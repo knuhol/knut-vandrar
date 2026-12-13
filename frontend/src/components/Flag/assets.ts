@@ -17,5 +17,6 @@ export async function readCountryFlag(country: string) {
 
   const resolve = createRequire(path.join(process.cwd(), 'package.json')).resolve
   const library = path.dirname(resolve('flag-icons/package.json'))
+
   return readFile(path.join(library, flag), 'utf8')
 }

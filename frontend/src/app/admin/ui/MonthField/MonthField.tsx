@@ -10,9 +10,9 @@ import styles from './MonthField.module.scss'
 import messages from '@/admin/messages/en.json'
 import type { Json } from '@/admin/resources'
 
-const monthWidth = 44
-const monthGap = 4
-export const monthRowWidth = messages.monthNames.length * (monthWidth + monthGap) - monthGap
+const MONTH_WIDTH = 44
+const MONTH_GAP = 4
+export const monthRowWidth = messages.monthNames.length * (MONTH_WIDTH + MONTH_GAP) - MONTH_GAP
 
 export function MonthField({
   value,
@@ -30,6 +30,15 @@ export function MonthField({
     : []
   const empty = enabled && selected.length === 0
 
+  let monthHint
+  if (!enabled) {
+    monthHint = messages.monthsNotSpecified
+  } else if (empty) {
+    monthHint = messages.selectHikingMonths
+  } else {
+    monthHint = messages.hikingMonthsHelp
+  }
+
   return (
     <FormControl error={Boolean(error)}>
       <Stack spacing={1} useFlexGap>
@@ -43,6 +52,7 @@ export function MonthField({
           {messages.monthNames.map((month, index) => {
             const number = index + 1
             const active = selected.includes(number)
+
             return (
               <ToggleButton
                 key={month.full}
@@ -65,12 +75,7 @@ export function MonthField({
           })}
         </Stack>
         <FieldHelp id={helpId} role={error ? 'alert' : undefined}>
-          {error ||
-            (!enabled
-              ? messages.monthsNotSpecified
-              : empty
-                ? messages.selectHikingMonths
-                : messages.hikingMonthsHelp)}
+          {error || monthHint}
         </FieldHelp>
         <EditorActionRow inline>
           <Button

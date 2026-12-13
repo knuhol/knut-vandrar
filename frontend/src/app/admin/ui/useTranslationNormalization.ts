@@ -40,10 +40,12 @@ export function useTranslationNormalization(
       }
     }
     const timer = window.setTimeout(() => void read(), 250)
+
     return () => {
       window.clearTimeout(timer)
       controller.abort()
     }
   }, [request])
+
   return result?.request === request ? result?.text : undefined
 }

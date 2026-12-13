@@ -44,8 +44,8 @@ const profiles = [
 
 type Profile = (typeof profiles)[number]
 type Band = { stacks: number[]; count: number }
-const minimumAspect = 0.65
-const maximumAspect = 5
+const MINIMUM_ASPECT = 0.65
+const MAXIMUM_ASPECT = 5
 
 function shape(
   columns: readonly number[],
@@ -63,6 +63,7 @@ function shape(
     const aspect = 1 / heights.reduce((sum, height) => sum + height, 0)
     widthPerHeight += aspect
     stackedGaps += aspect * (count - 1)
+
     return { aspect, heights }
   })
   const height = (width + gap * (stackedGaps - columns.length + 1)) / widthPerHeight
@@ -74,11 +75,14 @@ function shape(
       const tileHeight = columnWidth * relativeHeight
       const tile = { x, y, width: columnWidth, height: tileHeight }
       y += tileHeight + gap
+
       return tile
     })
     x += columnWidth + gap
+
     return column
   })
+
   return { height, tiles }
 }
 
@@ -129,7 +133,16 @@ function chooseBands(photos: readonly MosaicPhoto[], ratios: readonly number[], 
       ) {
         return
       }
-      const prominence = landscapeEnd ? 1.28 : mobile && portraitBand ? 1.1 : 1
+
+      let prominence
+      if (landscapeEnd) {
+        prominence = 1.28
+      } else if (mobile && portraitBand) {
+        prominence = 1.1
+      } else {
+        prominence = 1
+      }
+
       const target = features ? profile.featuredHeight * prominence : profile.height
       const heightError = Math.log(height / target)
       let score = heightError ** 2 * count
@@ -150,8 +163,19 @@ function chooseBands(photos: readonly MosaicPhoto[], ratios: readonly number[], 
         const largestSupport = Math.max(0, ...areas.filter((_, n) => !photos[start + n].featured))
         // A featured portrait can remain narrow while the neighbouring stack adds balance.
         score += Math.max(0, largestSupport / smallestFeature - 0.53) ** 2 * count * 2
-        const supportFloor =
-          profile.height * (mobile ? 0.75 : large ? 0.48 : wideFeature ? 0.55 : 0.79)
+
+        let supportRatio
+        if (mobile) {
+          supportRatio = 0.75
+        } else if (large) {
+          supportRatio = 0.48
+        } else if (wideFeature) {
+          supportRatio = 0.55
+        } else {
+          supportRatio = 0.79
+        }
+
+        const supportFloor = profile.height * supportRatio
         for (const [index, tile] of tiles.entries()) {
           if (!photos[start + index].featured) {
             score += Math.max(0, 1 - tile.height / supportFloor) ** 2 * 4
@@ -206,6 +230,7 @@ function chooseBands(photos: readonly MosaicPhoto[], ratios: readonly number[], 
   for (let index = 0; index < photos.length; index += choices[index].count) {
     bands.push(choices[index])
   }
+
   return bands
 }
 
@@ -213,7 +238,7 @@ function chooseBands(photos: readonly MosaicPhoto[], ratios: readonly number[], 
 // width plus a multiple of the gallery gap, keeping it fixed across widths.
 function layout(photos: readonly MosaicPhoto[], batches: readonly number[], profile: Profile) {
   const boundedRatios = photos.map(({ width, height }) =>
-    Math.min(maximumAspect, Math.max(minimumAspect, width / height)),
+    Math.min(MAXIMUM_ASPECT, Math.max(MINIMUM_ASPECT, width / height)),
   )
   const widestFeature = Math.max(0, ...boundedRatios.filter((_, index) => photos[index].featured))
   const compactSupport = profile.name === 'mobile' && photos.length <= 3 && widestFeature > 0
@@ -261,8 +286,10 @@ function layout(photos: readonly MosaicPhoto[], batches: readonly number[], prof
     start += count
     top += base.height
     topWithGap += withGap.height + 1
+
     return row
   })
+
   return { tiles, height: top, heightWithGap: topWithGap - 1 }
 }
 
@@ -293,8 +320,8 @@ export function composeGallery(photos: readonly MosaicPhoto[], batches: readonly
       const retainedFraction = Math.min(framedWidth / base.width, base.width / framedWidth)
       const contain =
         containBand ||
-        originalAspect < minimumAspect ||
-        originalAspect > maximumAspect ||
+        originalAspect < MINIMUM_ASPECT ||
+        originalAspect > MAXIMUM_ASPECT ||
         retainedFraction < 0.74
       tile.style[`--${profile.name}-fit`] = contain ? 'contain' : 'cover'
       const sourceWidth = contain
@@ -305,5 +332,6 @@ export function composeGallery(photos: readonly MosaicPhoto[], batches: readonly
       )
     }
   }
+
   return { canvas, tiles }
 }

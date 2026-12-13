@@ -20,6 +20,7 @@ export async function verifyPreviewPassword(password: string) {
     return false
   }
   const actual = (await derive(password, salt, 64)) as Buffer
+
   return timingSafeEqual(actual, Buffer.from(hash, 'hex'))
 }
 
@@ -41,6 +42,7 @@ export function validPreviewSession(token: string | undefined) {
     return false
   }
   const [expires, nonce, signed] = token.split('.')
+
   return (
     Number(expires) > Date.now() &&
     timingSafeEqual(
@@ -65,6 +67,7 @@ export function allowPreviewLogin() {
       database.prepare('INSERT INTO attempts VALUES (?)').run(Date.now())
     }
     database.exec('COMMIT')
+
     return allowed
   } finally {
     database.close()
@@ -93,6 +96,7 @@ export function publicPreviewAsset(uri: string, method: string) {
       return false
     }
     const pathname = new URL(decoded, previewConfig.origin).pathname
+
     return (
       pathname === '/preview' ||
       pathname === '/robots.txt' ||

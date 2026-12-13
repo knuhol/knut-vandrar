@@ -47,15 +47,21 @@ export function NightTimes({
   const departure = night.departure_at
   const formatter = fieldDate(timeZone)
   const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })
-  const date =
+
+  let date
+  if (
     arrival &&
     departure &&
     hikeLocalTime(arrival, timeZone).slice(0, 10) !==
       hikeLocalTime(departure, timeZone).slice(0, 10)
-      ? formatter.formatRange(Date.parse(arrival), Date.parse(departure))
-      : arrival || departure
-        ? formatter.format(Date.parse(arrival || departure || ''))
-        : fieldDate('UTC').format(Date.parse(night.date))
+  ) {
+    date = formatter.formatRange(Date.parse(arrival), Date.parse(departure))
+  } else if (arrival || departure) {
+    date = formatter.format(Date.parse(arrival || departure || ''))
+  } else {
+    date = fieldDate('UTC').format(Date.parse(night.date))
+  }
+
   const duration =
     arrival && (departure || night.ongoing)
       ? fieldDuration(minutesSince(arrival, departure ? Date.parse(departure) : now))

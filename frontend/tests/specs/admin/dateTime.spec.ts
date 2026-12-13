@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { hikeLocalTime, resolveLocalTime, utcOffsetLabel } from '@/admin/dateTime'
 
-const zone = 'Europe/Stockholm'
+const ZONE = 'Europe/Stockholm'
 
 describe('admin date/time conversion in Europe/Stockholm', () => {
   test.each([
@@ -13,7 +13,7 @@ describe('admin date/time conversion in Europe/Stockholm', () => {
     ['2026-07-15T12:34:56.123Z', '2026-07-15T14:34:56.123'],
     ['2026-12-31T23:30:00Z', '2027-01-01T00:30:00.000'],
   ])('displays %s as local time %s', (utc, local) => {
-    expect(hikeLocalTime(utc, zone)).toBe(local)
+    expect(hikeLocalTime(utc, ZONE)).toBe(local)
   })
 
   test.each([
@@ -24,7 +24,7 @@ describe('admin date/time conversion in Europe/Stockholm', () => {
     ['2026-01-15T13:34:56.12', '2026-01-15T12:34:56.120Z'],
     ['2028-02-29T13:34', '2028-02-29T12:34:00.000Z'],
   ])('saves %s as UTC %s', (local, utc) => {
-    expect(resolveLocalTime(local, zone)).toEqual({ kind: 'resolved', instant: utc })
+    expect(resolveLocalTime(local, ZONE)).toEqual({ kind: 'resolved', instant: utc })
   })
 
   test.each([
@@ -38,36 +38,36 @@ describe('admin date/time conversion in Europe/Stockholm', () => {
     ['offset suffix on a local time', '2026-01-15T10:00+01:00'],
     ['submillisecond precision', '2026-01-15T13:34:56.1234'],
   ])('rejects local time with %s', (_case, value) => {
-    expect(resolveLocalTime(value, zone)).toEqual({ kind: 'invalid' })
+    expect(resolveLocalTime(value, ZONE)).toEqual({ kind: 'invalid' })
   })
 })
 
-const early = '2026-10-25T00:30:00.123456Z'
-const late = '2026-10-25T02:30:00.123456+01:00'
+const EARLY = '2026-10-25T00:30:00.123456Z'
+const LATE = '2026-10-25T02:30:00.123456+01:00'
 
 test.each([
-  [early, '2026-10-25T00:31:00.000Z'],
-  [late, '2026-10-25T01:31:00.000Z'],
+  [EARLY, '2026-10-25T00:31:00.000Z'],
+  [LATE, '2026-10-25T01:31:00.000Z'],
 ])('preserves the original precision and offset when editing %s', (original, edited) => {
-  expect(resolveLocalTime('2026-10-25T02:30:00.123', zone, original)).toEqual({
+  expect(resolveLocalTime('2026-10-25T02:30:00.123', ZONE, original)).toEqual({
     kind: 'resolved',
     instant: original,
   })
-  expect(resolveLocalTime('2026-10-25T02:31', zone, original)).toEqual({
+  expect(resolveLocalTime('2026-10-25T02:31', ZONE, original)).toEqual({
     kind: 'resolved',
     instant: edited,
   })
 })
 
 test('asks for an offset for a new overlap and rejects a spring gap', () => {
-  expect(resolveLocalTime('2026-10-25T02:31', zone)).toEqual({
+  expect(resolveLocalTime('2026-10-25T02:31', ZONE)).toEqual({
     kind: 'ambiguous',
     occurrences: [
       { instant: '2026-10-25T00:31:00.000Z', offset: 7_200_000 },
       { instant: '2026-10-25T01:31:00.000Z', offset: 3_600_000 },
     ],
   })
-  expect(resolveLocalTime('2026-03-29T02:30', zone, early)).toEqual({ kind: 'gap' })
+  expect(resolveLocalTime('2026-03-29T02:30', ZONE, EARLY)).toEqual({ kind: 'gap' })
 })
 
 test('uses actual offsets, including a half-hour overlap and negative offsets', () => {

@@ -16,5 +16,6 @@ export default async function PrivacyPolicyPage({ params }: PageProps) {
   if (page.content.type !== 'standard') {
     notFound()
   }
+
   return <StaticPage content={page.content} />
 }

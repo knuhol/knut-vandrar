@@ -39,7 +39,15 @@ export const entityResources: Record<Identity, string> = {
 
 export function resourceIdentity(resource: string, kind?: unknown): Identity | undefined {
   if (resource === 'locations') {
-    return kind === 'area' ? 'hikingArea' : kind === 'trail' ? 'trail' : undefined
+    if (kind === 'area') {
+      return 'hikingArea'
+    }
+
+    if (kind === 'trail') {
+      return 'trail'
+    }
+
+    return undefined
   }
   return (Object.keys(entityResources) as Identity[]).find(
     (key) => entityResources[key] === resource,

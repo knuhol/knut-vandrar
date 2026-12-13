@@ -18,6 +18,7 @@ export function Pages({ items, descending }: { items: AdminListItem[]; descendin
     variants.sort((a, b) => adminLocaleRank(a.status) - adminLocaleRank(b.status))
   }
   const keys = [...pages.keys()].sort((a, b) => a.localeCompare(b, 'en') * (descending ? -1 : 1))
+
   return (
     <>
       {keys.map((key) => (
@@ -25,6 +26,7 @@ export function Pages({ items, descending }: { items: AdminListItem[]; descendin
           {pages.get(key)?.map((item) => {
             const locale = item.status as Locale
             const slug = getPathname({ locale, href: staticPages[key].href })
+
             return (
               <DirectoryRow key={item.id} layout="page">
                 <Stack direction="row" spacing={0.75} className={styles.identity}>

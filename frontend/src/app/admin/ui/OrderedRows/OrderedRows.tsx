@@ -56,6 +56,7 @@ export function useOrderedRows(start: number, onMove: (id: string, destination: 
     const offset = event.clientY - session.list.getBoundingClientRect().top
     const index = session.rows.findIndex((row) => offset < row.midpoint)
     const boundary = start + (index < 0 ? session.rows.length : index)
+
     return boundary > session.from ? boundary - 1 : boundary
   }
 
@@ -93,12 +94,16 @@ export function useOrderedRows(start: number, onMove: (id: string, destination: 
     if (position === from) {
       return { opacity: 0, pointerEvents: 'none' }
     }
-    const offset =
-      position > from && position <= destination
-        ? -step
-        : position < from && position >= destination
-          ? step
-          : 0
+
+    let offset
+    if (position > from && position <= destination) {
+      offset = -step
+    } else if (position < from && position >= destination) {
+      offset = step
+    } else {
+      offset = 0
+    }
+
     return { transform: offset ? `translateY(${String(offset)}px)` : undefined }
   }
 

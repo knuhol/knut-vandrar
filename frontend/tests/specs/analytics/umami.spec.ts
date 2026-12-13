@@ -6,7 +6,7 @@ import {
   trackPageView,
 } from '@/analytics/umami'
 
-const id = 'b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d'
+const ID = 'b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d'
 
 beforeEach(() => {
   stopAnalytics()
@@ -26,13 +26,13 @@ test('sends events without a consent choice once initialized', () => {
   window.umami = { track: jest.fn() }
   sendAnalyticsEvent('gallery_open', {})
   expect(window.umami.track).not.toHaveBeenCalled()
-  initializeAnalytics(id)
+  initializeAnalytics(ID)
   sendAnalyticsEvent('gallery_open', {})
   expect(window.umami.track).toHaveBeenCalledWith(expect.objectContaining({ name: 'gallery_open' }))
 })
 
 test('waits for the script, deduplicates pageviews, tracks navigation and stops when disabled', () => {
-  initializeAnalytics(id)
+  initializeAnalytics(ID)
   trackPageView()
   window.umami = { track: jest.fn() }
   window.history.replaceState(null, '', '/en/first?private=secret#password')
@@ -45,7 +45,7 @@ test('waits for the script, deduplicates pageviews, tracks navigation and stops 
   expect(window.umami.track).toHaveBeenCalledTimes(3)
   expect(window.umami.track).toHaveBeenNthCalledWith(
     1,
-    expect.objectContaining({ website: id, url: 'http://localhost/en/first', referrer: '' }),
+    expect.objectContaining({ website: ID, url: 'http://localhost/en/first', referrer: '' }),
   )
   expect(window.umami.track).toHaveBeenNthCalledWith(
     2,
@@ -60,7 +60,7 @@ test('waits for the script, deduplicates pageviews, tracks navigation and stops 
 })
 
 test('sanitizes vendor requests and explicit event page URLs', () => {
-  initializeAnalytics(id)
+  initializeAnalytics(ID)
   window.umami = { track: jest.fn() }
   expect(
     window.umamiBeforeSend?.('event', {
@@ -81,15 +81,15 @@ test('sanitizes vendor requests and explicit event page URLs', () => {
 })
 
 test('preserves native performance metrics and sanitizes their URL without converting them to events', () => {
-  initializeAnalytics(id)
+  initializeAnalytics(ID)
   const metrics = { lcp: 1234.5, cls: 0.075, inp: 120, fcp: 300, ttfb: 50 }
   const payload = window.umamiBeforeSend?.('performance', {
-    website: id,
+    website: ID,
     url: '/en/entry?private=secret#hidden',
     data: metrics,
   })
   expect(payload).toEqual({
-    website: id,
+    website: ID,
     url: 'http://localhost/en/entry',
     referrer: '',
     data: metrics,

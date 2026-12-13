@@ -35,6 +35,8 @@ import { useExplicitFieldErrors } from '../SectionSave'
 import { ReadError } from '../ReadError'
 import { useAdminSectionRead } from '../EditorSections/EditorSections'
 import { EditorSection } from '../EditorSection/EditorSection'
+import { draftFor, manualOverrides, stayPayload, stayValue, type Draft } from './stayDraft'
+import { useNearbyPois } from './useNearbyPois'
 import styles from './OvernightStaysEditor.module.scss'
 import { confirmAdmin } from '@/admin/confirm'
 import {
@@ -44,14 +46,14 @@ import {
   sectionAutomationEnabled,
   type WandAction,
 } from '@/admin/hikeAutomation'
-import { acknowledgedFields, changes, fieldAt, fieldChange, type Change } from '@/admin/persistence'
+import { acknowledgedFields, changes, fieldChange, type Change } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
 import { api } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
 import { overnightEditor, record, type Json } from '@/admin/resources'
-import type { OvernightPoi, OvernightStay, OvernightStayWrite } from '@/api/tracking'
+import type { OvernightStay } from '@/api/tracking'
 
 type AutomationRead = { stays: OvernightStay[]; overnight_register: Json }
 type AutomationScope =
@@ -61,26 +63,6 @@ type PendingAutomation = {
   expected_revision: string
   expected_stays: OvernightStay[]
   preview: AutomationRead
-}
-
-type Draft = Omit<OvernightStayWrite, 'latitude' | 'longitude' | 'overnight_dates'> & {
-  latitude: string
-  longitude: string
-  firstDate: string
-  nights: string
-}
-
-function draftFor(stay?: OvernightStay): Draft {
-  return {
-    name: stay?.name ?? '',
-    accommodation_type: stay?.accommodation_type ?? 'tent',
-    latitude: stay ? String(stay.latitude) : '',
-    longitude: stay ? String(stay.longitude) : '',
-    firstDate: stay?.overnight_dates.at(0) ?? stay?.provisional_date ?? '',
-    nights: String(Math.max(1, (stay?.night_count ?? 0) + Number(Boolean(stay?.provisional_date)))),
-    arrival_at: stay?.arrival_at ?? null,
-    departure_at: stay?.departure_at ?? null,
-  }
 }
 
 function stayAutomation(field: string, label: string) {
@@ -145,17 +127,12 @@ export function OvernightStaysEditor({
       return
     }
     onWriteChange?.(true)
+
     return () => onWriteChange?.(false)
   }, [busy, onWriteChange])
   const [error, setError] = useState('')
-  const [poiRequest, setPoiRequest] = useState<{ id: string }>()
-  const [pois, setPois] = useState<OvernightPoi[]>()
-  const [candidateIndex, setCandidateIndex] = useState<number>()
-  const candidate =
-    pois?.length === 1 ? pois[0] : candidateIndex === undefined ? undefined : pois?.[candidateIndex]
-  const hasResults = Boolean(pois && pois.length > 0)
-  const snappedSearch = useRef<{ results: OvernightPoi[]; selectedIndex?: number }>(null)
-  const [poiError, setPoiError] = useState(false)
+  const nearby = useNearbyPois(path, unavailable)
+  const { candidate, candidateIndex, pois, hasResults } = nearby
   const [snapPending, setSnapPending] = useState(false)
   const selectionCurrent = reviewCurrent && stays.some((stay) => stay.id === selection?.id)
   const displayedStays = pendingAutomation?.preview.stays ?? stays
@@ -208,7 +185,7 @@ export function OvernightStaysEditor({
       previous.latitude !== selection.latitude ||
       previous.longitude !== selection.longitude
     ) {
-      resetPoiSearch()
+      nearby.clearResults()
     }
     if (dirty || busy) {
       return
@@ -226,6 +203,7 @@ export function OvernightStaysEditor({
     if (unavailable) {
       setInitialError('')
       onSnapshotSettled?.('stays', snapshot)
+
       return
     }
     let active = true
@@ -253,50 +231,11 @@ export function OvernightStaysEditor({
       }
     }
     void load()
+
     return () => {
       active = false
     }
   }, [path, unavailable, snapshot, readRevision, setInitialError, onSnapshotSettled])
-
-  useEffect(() => {
-    if (unavailable || !poiRequest) {
-      return
-    }
-    const { id } = poiRequest
-    let active = true
-    async function load() {
-      try {
-        const result = await api(`${path}/${id}/nearby-pois`)
-        if (active) {
-          setPois(result as OvernightPoi[])
-        }
-      } catch {
-        if (active) {
-          setPoiError(true)
-        }
-      }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [path, poiRequest, unavailable])
-
-  function resetPoiSearch() {
-    setPoiRequest(undefined)
-    setPois(undefined)
-    setCandidateIndex(undefined)
-    setPoiError(false)
-  }
-
-  function restoreSnappedSearch() {
-    const search = snappedSearch.current
-    if (search) {
-      setPois(search.results)
-      setCandidateIndex(search.selectedIndex)
-      snappedSearch.current = null
-    }
-  }
 
   function resetSelection(stay: OvernightStay | null | undefined) {
     validation.clear()
@@ -305,9 +244,9 @@ export function OvernightStaysEditor({
     if (stay === null) {
       creationId.current = crypto.randomUUID()
     }
-    snappedSearch.current = null
+    nearby.forgetSnap()
     setSnapPending(false)
-    resetPoiSearch()
+    nearby.clearResults()
     setSelection(stay)
     setDraft(draftFor(stay ?? undefined))
     setError('')
@@ -337,26 +276,14 @@ export function OvernightStaysEditor({
       longitude: String(candidate.longitude),
       accommodation_type: candidate.accommodation_type,
     }
-    snappedSearch.current = { results: pois, selectedIndex: candidateIndex }
+    nearby.rememberSnap()
     setSnapPending(true)
     setDraft((previous) => ({
       ...previous,
       ...accommodation,
       name: candidate.name ?? '',
     }))
-    resetPoiSearch()
-  }
-
-  function stayValue(stay: OvernightStay): OvernightStayWrite {
-    return {
-      name: stay.name ?? null,
-      latitude: stay.latitude,
-      longitude: stay.longitude,
-      accommodation_type: stay.accommodation_type,
-      arrival_at: stay.arrival_at ?? null,
-      departure_at: stay.departure_at ?? null,
-      overnight_dates: stay.overnight_dates,
-    }
+    nearby.clearResults()
   }
 
   async function save(explicit: boolean) {
@@ -368,72 +295,31 @@ export function OvernightStaysEditor({
       return
     }
     if (!validation.validate(form.current, explicit)) {
-      restoreSnappedSearch()
+      nearby.restoreResults()
       return
     }
     if (!dirty && !selection?.provisional_date) {
       return
     }
     validation.clear()
-    const { firstDate, nights, latitude, longitude, ...details } = draft
-    const first = new Date(firstDate)
-    const dates = Array.from({ length: Number(nights) }, (_, offset) => {
-      const day = new Date(first)
-      day.setUTCDate(first.getUTCDate() + offset)
-      return day.toISOString().slice(0, 10)
-    })
-    const payload: OvernightStayWrite = {
-      ...details,
-      name: details.name?.trim() || null,
-      latitude: Number(latitude),
-      longitude: Number(longitude),
-      overnight_dates: dates,
-    }
+
+    const payload = stayPayload(draft)
     if (pendingAutomation && 'stay_id' in pendingAutomation.scope && selection?.id && working) {
-      const saved = stayValue(selection)
-      const previewed = stayValue(working)
-      const known = record(selection.automation as Json)
-      const touched = new Set(
-        editedFields.flatMap((field) => {
-          const group = automationForField(known, field)?.[0]
-          return group ? [group] : []
-        }),
-      )
-      const choices = Object.fromEntries(
-        Object.entries(pendingAutomation.scope.choices).filter(([group]) => !touched.has(group)),
-      )
-      const fields = new Map(
-        changes(previewed, payload).map(({ path }) => [
-          path[0],
-          {
-            path,
-            before: fieldAt(saved, path),
-            value: fieldAt(payload, path),
-          },
-        ]),
-      )
-      for (const group of touched) {
-        const members = record(known[group]).fields
-        if (Array.isArray(members)) {
-          for (const field of members) {
-            if (typeof field === 'string') {
-              const path = [field]
-              fields.set(field, {
-                path,
-                before: fieldAt(saved, path),
-                value: fieldAt(payload, path),
-              })
-            }
-          }
-        }
-      }
+      const { choices, fields } = manualOverrides({
+        selection,
+        working,
+        payload,
+        editedFields,
+        previewChoices: pendingAutomation.scope.choices,
+      })
       await saveAutomation(
         {
           ...pendingAutomation,
           scope: { stay_id: selection.id, choices },
         },
-        [...fields.values()],
+        fields,
       )
+
       return
     }
     ++writeGeneration.current
@@ -458,9 +344,9 @@ export function OvernightStaysEditor({
       setSelection(result)
       setDraft((current) => acknowledgedFields(draft, current, draftFor(result)))
       setSnapPending(false)
-      snappedSearch.current = null
+      nearby.forgetSnap()
     } catch (error_) {
-      restoreSnappedSearch()
+      nearby.restoreResults()
       if (!validation.report(error_, explicit)) {
         setError(error_ instanceof Error ? error_.message : messages.overnightSaveError)
       }
@@ -504,7 +390,7 @@ export function OvernightStaysEditor({
     if (next && submitted && next.id === selection?.id) {
       setSelection(next)
       setDraft((current) => acknowledgedFields(submitted, current, draftFor(next)))
-      resetPoiSearch()
+      nearby.clearResults()
       setSnapPending(false)
       validation.clear()
     } else if (selection !== null) {
@@ -521,14 +407,19 @@ export function OvernightStaysEditor({
     setMutation('preview')
     setError('')
     try {
-      const expected_revision = pendingAutomation?.expected_revision ?? revision
-      const expected_stays = pendingAutomation?.expected_stays ?? stays
+      const expectedRevision = pendingAutomation?.expected_revision ?? revision
+      const expectedStays = pendingAutomation?.expected_stays ?? stays
       const preview = (await api(path + '/automation/preview', 'POST', {
         ...scope,
-        expected_revision,
-        expected_stays: expected_stays as unknown as Json,
+        expected_revision: expectedRevision,
+        expected_stays: expectedStays as unknown as Json,
       })) as unknown as AutomationRead
-      setPendingAutomation({ scope, expected_revision, expected_stays, preview })
+      setPendingAutomation({
+        scope,
+        expected_revision: expectedRevision,
+        expected_stays: expectedStays,
+        preview,
+      })
       const stay = preview.stays.find((row) => row.id === selection?.id)
       if (stay) {
         setDraft((current) => acknowledgedFields(draft, current, draftFor(stay)))
@@ -824,10 +715,8 @@ export function OvernightStaysEditor({
                   </EditorFieldRow>
                   {selection?.id && (
                     <Stack spacing={1}>
-                      {poiRequest && !pois && !poiError && (
-                        <Typography role="status">{messages.loading}</Typography>
-                      )}
-                      {poiError && (
+                      {nearby.pending && <Typography role="status">{messages.loading}</Typography>}
+                      {nearby.error && (
                         <Alert severity="warning">{messages.overnightPoiLoadFailed}</Alert>
                       )}
                       {pois?.length === 0 && <Typography>{messages.overnightNoPois}</Typography>}
@@ -848,7 +737,7 @@ export function OvernightStaysEditor({
                               checked={candidateIndex === index}
                               disabled={busy || poi.location_status !== 'land'}
                               onChange={() => {
-                                setCandidateIndex(index)
+                                nearby.select(index)
                               }}
                               slotProps={{
                                 input: {
@@ -889,14 +778,10 @@ export function OvernightStaysEditor({
                     <Button
                       type="button"
                       variant="outlined"
-                      disabled={
-                        busy || !selectionCurrent || (Boolean(poiRequest) && !pois && !poiError)
-                      }
+                      disabled={busy || !selectionCurrent || nearby.pending}
                       onClick={() => {
                         if (selection.id) {
-                          snappedSearch.current = null
-                          resetPoiSearch()
-                          setPoiRequest({ id: selection.id })
+                          nearby.search(selection.id)
                         }
                       }}
                     >
@@ -947,6 +832,16 @@ export function OvernightStaysEditor({
                             field === 'latitude'
                               ? messages.overnightLatitude
                               : messages.overnightLongitude
+
+                          let coordinateValue
+                          if (draft[field] === '') {
+                            coordinateValue = null
+                          } else if (draft[field] === 'invalid') {
+                            coordinateValue = 'invalid'
+                          } else {
+                            coordinateValue = Number(draft[field])
+                          }
+
                           return (
                             <div
                               key={field}
@@ -957,13 +852,7 @@ export function OvernightStaysEditor({
                                 <NumberField
                                   error={validation.issues[field]}
                                   label={label}
-                                  value={
-                                    draft[field] === ''
-                                      ? null
-                                      : draft[field] === 'invalid'
-                                        ? 'invalid'
-                                        : Number(draft[field])
-                                  }
+                                  value={coordinateValue}
                                   required
                                   integer={false}
                                   min={overnightEditor.bounds[field].min}

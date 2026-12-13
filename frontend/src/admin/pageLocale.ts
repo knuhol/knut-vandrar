@@ -9,6 +9,7 @@ export function pageLocaleIdentity(key: unknown, language: unknown) {
     return
   }
   const page = key as PageKey
+
   return {
     locale,
     language: messages.entityList.languages[locale],

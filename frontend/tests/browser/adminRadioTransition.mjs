@@ -24,6 +24,7 @@ async function editor(context) {
   await group.waitFor({ timeout: 30000 })
   await group.scrollIntoViewIfNeeded()
   await group.getByRole('radio', { name: names[0], exact: true }).waitFor()
+
   return { page, group }
 }
 

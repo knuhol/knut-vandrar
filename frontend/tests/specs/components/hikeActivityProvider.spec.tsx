@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import type { OngoingHike, TrackingProgress } from '@/api/tracking'
 import { HikeActivityProvider } from '@/components/HikeActivityProvider'
-import { replayRefreshMs } from '@/hiking/replay'
+import { REPLAY_REFRESH_MS } from '@/hiking/replay'
 import { messages } from '@/i18n/messages'
 
 const hike: OngoingHike = {
@@ -69,11 +69,11 @@ test('signed-in preview badges track fresh operational replay, pause, resume, an
       return Promise.resolve()
     })
     expect(screen.getAllByText('Live')).toHaveLength(1)
-    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    await act(() => jest.advanceTimersByTimeAsync(REPLAY_REFRESH_MS))
     expect(screen.queryByText('Live')).not.toBeInTheDocument()
-    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    await act(() => jest.advanceTimersByTimeAsync(REPLAY_REFRESH_MS))
     expect(screen.getAllByText('Live')).toHaveLength(1)
-    await act(() => jest.advanceTimersByTimeAsync(replayRefreshMs))
+    await act(() => jest.advanceTimersByTimeAsync(REPLAY_REFRESH_MS))
     expect(screen.queryByText('Live')).not.toBeInTheDocument()
   } finally {
     jest.useRealTimers()

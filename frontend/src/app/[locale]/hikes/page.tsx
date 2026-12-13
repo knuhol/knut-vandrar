@@ -17,7 +17,7 @@ import { SectionNavigation } from '@/components/SectionNavigation/SectionNavigat
 import { StructuredData } from '@/components/StructuredData'
 import {
   collectionDates,
-  draftHikesSectionId,
+  DRAFT_HIKES_SECTION_ID,
   groupHikesByDeparture,
   orderMapChooser,
   sortHikeCollection,
@@ -62,6 +62,7 @@ export async function generateMetadata({ params }: Props) {
     return {}
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
+
   return pageMetadata({
     locale,
     title: t('hikes'),
@@ -89,7 +90,7 @@ export default async function Hikes({ params }: Props) {
   const archive = yearRows(groups, 'hikes', t('hikeCollection.unknownYear'))
   const draftYears = yearRows(
     groupHikesByDeparture(drafts, (hike) => hike.start_at ?? hike.end_at),
-    draftHikesSectionId,
+    DRAFT_HIKES_SECTION_ID,
     t('hikeCollection.unknownYear'),
   )
   const navigation = [
@@ -97,7 +98,7 @@ export default async function Hikes({ params }: Props) {
     ...(draftYears.length > 0
       ? [
           {
-            id: draftHikesSectionId,
+            id: DRAFT_HIKES_SECTION_ID,
             label: t('hikeCollection.drafts'),
             children: draftYears.map(({ id, label }) => ({ id, label })),
           },
@@ -131,6 +132,7 @@ export default async function Hikes({ params }: Props) {
     }
     const title = hike.title || t('untitledHike')
     const cover = hikeCoverSources(hike)
+
     return [
       {
         id: hike.id,
@@ -173,7 +175,7 @@ export default async function Hikes({ params }: Props) {
       <div id="hike-collection" className={`section-anchor-flush ${styles.collection}`}>
         {draftYears.length > 0 && (
           <section
-            id={draftHikesSectionId}
+            id={DRAFT_HIKES_SECTION_ID}
             className="section-anchor-flush"
             aria-labelledby="draft-hikes-heading"
           >

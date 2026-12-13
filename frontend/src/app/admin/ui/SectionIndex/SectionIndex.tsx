@@ -55,10 +55,12 @@ export const SectionIndex = memo(function SectionIndex({
       }
     }
     document.addEventListener('pointerdown', dismiss)
+
     return () => {
       document.removeEventListener('pointerdown', dismiss)
     }
   }, [open])
+
   return (
     <Box
       component="nav"
@@ -126,6 +128,7 @@ export const SectionIndex = memo(function SectionIndex({
           const description = [...states, section.dirty && messages.unsavedChanges, section.summary]
             .filter(Boolean)
             .join(' · ')
+
           return (
             <Tooltip
               key={section.id}

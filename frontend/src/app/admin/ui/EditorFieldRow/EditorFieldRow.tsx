@@ -1,13 +1,13 @@
 import { Box, Stack, Typography } from '@mui/material'
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import {
-  fieldIndicatorGap,
-  fieldIndicatorSize,
+  FIELD_INDICATOR_GAP,
+  FIELD_INDICATOR_SIZE,
   fieldLayoutQueries,
   formColumnGap,
   formDimensions,
   formInputWidth,
-  formLabelWidth,
+  FORM_LABEL_WIDTH,
   minimumFormWidth,
   pixels,
   usableInputWidth,
@@ -16,18 +16,19 @@ import {
 import styles from './EditorFieldRow.module.scss'
 
 export const sharedInputWidth = `var(--admin-form-input, ${formInputWidth('standard')})`
-const indicatorWidth = pixels(fieldIndicatorSize)
-const indicatorGap = pixels(fieldIndicatorGap)
-const indicatorSlot = pixels(fieldIndicatorSize + fieldIndicatorGap)
+const indicatorWidth = pixels(FIELD_INDICATOR_SIZE)
+const indicatorGap = pixels(FIELD_INDICATOR_GAP)
+const indicatorSlot = pixels(FIELD_INDICATOR_SIZE + FIELD_INDICATOR_GAP)
 
 const cappedColumns = `minmax(0, min(100%, ${sharedInputWidth})) minmax(0, 1fr)`
-const inputOffset = `calc(${formLabelWidth} + ${formColumnGap})`
-const horizontalColumns = `${formLabelWidth} ${formColumnGap} minmax(0, min(var(--admin-control-width), calc(100% - ${inputOffset}))) minmax(0, 1fr)`
+const inputOffset = `calc(${FORM_LABEL_WIDTH} + ${formColumnGap})`
+const horizontalColumns = `${FORM_LABEL_WIDTH} ${formColumnGap} minmax(0, min(var(--admin-control-width), calc(100% - ${inputOffset}))) minmax(0, 1fr)`
 const ordinaryQuery = `@container (min-width: ${pixels(minimumFormWidth(usableInputWidth.ordinary))})`
 
 function rowLayout(minimum: number) {
   const horizontal = `@container (min-width: ${pixels(minimumFormWidth(minimum))})`
   const labelTracks = fieldLayoutQueries()
+
   return {
     ...labelTracks,
     [horizontal]: {
@@ -152,6 +153,32 @@ export function EditorFieldRow({
   controlWidth?: Exclude<FormWidth, 'full'>
 }) {
   const vertical = stacked || editorial || labelHidden
+
+  let inputWidth
+  if (controlWidth) {
+    inputWidth = formInputWidth(controlWidth)
+  } else if (editorial) {
+    inputWidth = '100%'
+  }
+
+  let layoutRules
+  if (vertical) {
+    if (stacked && !editorial) {
+      layoutRules = { [ordinaryQuery]: { '--admin-field-columns': cappedColumns } }
+    }
+  } else {
+    layoutRules = {
+      '&:not(:has([role="combobox"], input[type="datetime-local"], [data-editor-rating]))':
+        horizontalLayout,
+      '&:has([role="combobox"]):not(:has(input[type="datetime-local"], [data-editor-rating]))':
+        controlWidth
+          ? rowLayout(Math.max(usableInputWidth.selection, formDimensions.inputs[controlWidth]))
+          : selectionLayout,
+      '&:has(input[type="datetime-local"]):not(:has([data-editor-rating]))': dateTimeLayout,
+      '&:has([data-editor-rating])': ratingLayout,
+    }
+  }
+
   return (
     <Box
       data-editor-field-row
@@ -159,36 +186,14 @@ export function EditorFieldRow({
       className={styles.row}
       data-hidden-label={labelHidden || undefined}
       style={{
-        '--admin-form-input': controlWidth
-          ? formInputWidth(controlWidth)
-          : editorial
-            ? '100%'
-            : undefined,
+        '--admin-form-input': inputWidth,
       }}
     >
       <Box
         className={styles.layout}
         data-indicated={Boolean(labelAdornment) || undefined}
         data-hidden-label={labelHidden || undefined}
-        sx={
-          vertical
-            ? stacked && !editorial
-              ? { [ordinaryQuery]: { '--admin-field-columns': cappedColumns } }
-              : undefined
-            : {
-                '&:not(:has([role="combobox"], input[type="datetime-local"], [data-editor-rating]))':
-                  horizontalLayout,
-                '&:has([role="combobox"]):not(:has(input[type="datetime-local"], [data-editor-rating]))':
-                  controlWidth
-                    ? rowLayout(
-                        Math.max(usableInputWidth.selection, formDimensions.inputs[controlWidth]),
-                      )
-                    : selectionLayout,
-                '&:has(input[type="datetime-local"]):not(:has([data-editor-rating]))':
-                  dateTimeLayout,
-                '&:has([data-editor-rating])': ratingLayout,
-              }
-        }
+        sx={layoutRules}
       >
         {labelAdornment && <FieldIndicator>{labelAdornment}</FieldIndicator>}
         {controlOnly ? <Box className={styles.controls}>{children}</Box> : children}

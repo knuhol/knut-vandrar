@@ -13,8 +13,8 @@ import { measureNavigation } from './timing.mjs'
 
 const [workspace, output, serializedWidths, matrix, role] = process.argv.slice(2)
 const api = new URL(process.env.INTERNAL_API_URL).origin
-const snapshotTime = '2026-06-08T12:00:00Z'
-const server = fork(new URL('./server.mjs', import.meta.url), [workspace, snapshotTime], {
+const SNAPSHOT_TIME = '2026-06-08T12:00:00Z'
+const server = fork(new URL('./server.mjs', import.meta.url), [workspace, SNAPSHOT_TIME], {
   stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
 })
 const [credentials] = await Promise.race([
@@ -26,7 +26,7 @@ const [credentials] = await Promise.race([
 const { origin, password } = credentials
 const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
-const location = 'b0000000-0000-4000-8000-000000000001'
+const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
 const states = {}
 const landscape = Buffer.from(await (await fetch(api + '/visual-landscape.png')).arrayBuffer())
 // Tile requests are fulfilled by the runner. No real tile, glyph or terrain service is contacted.
@@ -61,7 +61,7 @@ async function ready(page, target, admin) {
   }
   const info = await page.evaluate(() => {
     const css = [...document.styleSheets]
-      .filter((sheet) => !sheet.href || new URL(sheet.href).origin === location.origin)
+      .filter((sheet) => !sheet.href || new URL(sheet.href).origin === window.location.origin)
       .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
       .join('\n')
     return {
@@ -87,7 +87,7 @@ async function capture(context, key, pathname, select, admin, enlarged = false) 
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   try {
-    await page.clock.setFixedTime(new Date(snapshotTime))
+    await page.clock.setFixedTime(new Date(SNAPSHOT_TIME))
     if (key.includes('read-error')) {
       await page.route('**/api/admin/backend/admin-listings/hikes**', (route) =>
         route.fulfill({ status: 503, json: { detail: 'Fixture read unavailable' } }),
@@ -318,7 +318,7 @@ async function adminStates(width, enlarged = false) {
       await capture(
         context,
         prefix + 'editor',
-        '/admin/locations/' + location,
+        '/admin/locations/' + LOCATION_ID,
         async (page) => {
           const section = page.getByRole('button', { name: 'Location information', exact: true })
           if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click()

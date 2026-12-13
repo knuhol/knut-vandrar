@@ -165,6 +165,7 @@ export function RouteScope({
                         .replace('{start}', text(from))
                         .replace('{end}', text(to))
                     : labels[direction]
+
                 return (
                   <FormControlLabel
                     key={direction}

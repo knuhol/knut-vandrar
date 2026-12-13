@@ -74,6 +74,7 @@ test('hike readiness highlights blocked relationships and missing required and o
     if (path === 'translations/fields/hike/tagline/hike') {
       return Promise.resolve(translationFixtures('hike', 'hike.tagline', 'A day in Dalarna'))
     }
+
     return Promise.resolve([])
   })
   render(

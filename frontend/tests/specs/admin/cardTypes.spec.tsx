@@ -22,6 +22,7 @@ function CardsEditor({
   if (!schema) {
     throw new Error('Missing card schema')
   }
+
   return (
     <>
       {workspace ? (

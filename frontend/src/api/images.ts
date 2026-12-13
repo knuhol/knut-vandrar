@@ -3,6 +3,7 @@ import { publicConfig } from '@/config/public'
 export function imageUrl(url: string, draft = false) {
   const parsed = new URL(url, 'http://internal')
   const path = parsed.pathname + parsed.search
+
   return draft
     ? path.replace(/^\/api\//, '/api/admin/backend/')
     : `${publicConfig.apiBaseUrl}${path}`
@@ -60,5 +61,6 @@ export function hikeCoverSources(hike: {
   }
 
   const full = imageUrl(hike.cover_image_url, hike.published === false)
+
   return { full, desktop: full, mobile: `${full}?variant=mobile`, card: `${full}?variant=card` }
 }

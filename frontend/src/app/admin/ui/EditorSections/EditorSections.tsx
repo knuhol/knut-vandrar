@@ -140,6 +140,7 @@ export function EditorSections({
       ) {
         return current
       }
+
       return { ...current, [id]: next }
     })
   }, [])
@@ -256,6 +257,7 @@ export function EditorSections({
     // A bookmarked visit starts with its destination instead of the default panel.
     followFragment()
     window.addEventListener('hashchange', followFragment)
+
     return () => {
       cancelNavigation()
       window.removeEventListener('hashchange', followFragment)
@@ -286,6 +288,7 @@ export function EditorSections({
       void focusInvalid()
     }
     root?.addEventListener('admin-reveal-error', reveal)
+
     return () => {
       root?.removeEventListener('admin-reveal-error', reveal)
     }
@@ -313,6 +316,7 @@ export function EditorSections({
     }),
     [activeSection, sections, report, numbered, toggle],
   )
+
   return (
     <SectionsContext.Provider value={context}>
       {structure ? (
@@ -359,6 +363,7 @@ export function useAdminSectionRead(id: string, ready: boolean) {
     setRevision((current) => current + 1)
   }
   useInitialAdminRead({ pending: open && !ready && !error, error: open && error, retry })
+
   return { error, setError, retry, revision }
 }
 
@@ -367,5 +372,6 @@ export function useEditorSections() {
   if (!context) {
     throw new Error('EditorSection requires EditorSections')
   }
+
   return context
 }

@@ -68,16 +68,20 @@ export function TagSelector({
   const id = useId()
   const [failure, setFailure] = useState('')
   const page = choices
-  const status =
-    tagNameSearch(query).length < 3
-      ? labels.searchMinimum
-      : options.pending
-        ? messages.loading
-        : page.some(({ pending }) => pending)
-          ? labels.checkingMembership
-          : page.length === 0 && !options.error
-            ? labels.noMatches
-            : null
+
+  let status
+  if (tagNameSearch(query).length < 3) {
+    status = labels.searchMinimum
+  } else if (options.pending) {
+    status = messages.loading
+  } else if (page.some(({ pending }) => pending)) {
+    status = labels.checkingMembership
+  } else if (page.length === 0 && !options.error) {
+    status = labels.noMatches
+  } else {
+    status = null
+  }
+
   const conflicts = new Map<string, TagUsage[]>()
   for (const { reason, affected, pending } of page) {
     if (reason && !pending) {
@@ -178,6 +182,7 @@ export function TagSelector({
       {[...conflicts].map(([reason, affected], index) => {
         const byId = new Map(affected.map((entry) => [entry.id, usageLink(entry)]))
         const links = [...Map.groupBy(byId.values(), ({ entity }) => entity).values()]
+
         return (
           <Stack className={styles.unavailable} key={reason}>
             <Alert severity="error" id={id + String(index)}>
@@ -236,6 +241,7 @@ export function EntityTagsPanel({
     if (value.includes(tag.id)) {
       return { tag, action: 'assigned' }
     }
+
     return conflict
       ? {
           tag,

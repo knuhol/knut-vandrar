@@ -33,6 +33,7 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
     if (fallbackToHome) {
       query.set('fallback', 'home')
     }
+
     return `/api/language?${query.toString()}`
   }
 

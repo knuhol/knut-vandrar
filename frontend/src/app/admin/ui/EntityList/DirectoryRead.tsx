@@ -27,6 +27,7 @@ export function useDirectoryItems<T extends BaseRecord>(
       void fetchNextPage()
     }
   }, [loadAll, enabled, hasNextPage, isFetching, isError, fetchNextPage, pages])
+
   return {
     items: query.data?.pages.flatMap((page) => page.data) ?? [],
     more: hasNextPage && !isError,

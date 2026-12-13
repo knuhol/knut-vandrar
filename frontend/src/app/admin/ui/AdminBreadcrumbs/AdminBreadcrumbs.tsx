@@ -40,6 +40,7 @@ export function AdminBreadcrumbs({
   if (!route?.ancestors.length) {
     return null
   }
+
   return (
     <Box component="nav" aria-label={messages.adminBreadcrumbs.label} className={styles.navigation}>
       <Box component="ol" role="list" className={styles.trail}>

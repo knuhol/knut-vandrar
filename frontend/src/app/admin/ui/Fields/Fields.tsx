@@ -184,12 +184,15 @@ export function Fields({
     </Box>
   )
   if (label === 'tag_ids') {
-    const entity =
-      root.schema === 'HikeWrite'
-        ? 'hike'
-        : record(root.value).kind === 'area'
-          ? 'hiking_area'
-          : 'trail'
+    let entity: 'hike' | 'hiking_area' | 'trail'
+    if (root.schema === 'HikeWrite') {
+      entity = 'hike'
+    } else if (record(root.value).kind === 'area') {
+      entity = 'hiking_area'
+    } else {
+      entity = 'trail'
+    }
+
     return (
       <EntityTagsPanel
         entity={entity}
@@ -219,6 +222,7 @@ export function Fields({
     const selected =
       options.find((option) => option.properties.type.const === current.type) || options[0]
     const typeRequired = options.length > 1 && (selected.required?.includes('type') ?? false)
+
     return (
       <EditorFieldStack>
         {options.length > 1 && (
@@ -347,6 +351,7 @@ export function Fields({
             const dirty =
               baseline !== undefined &&
               group.fields.some((key) => !valuesEqual(current[key], record(baseline)[key]))
+
             return (
               <EditorSection
                 key={group.title}
@@ -414,6 +419,7 @@ export function Fields({
             bare={nested || (bare && orderedFields(field).length === 1)}
           />
         )
+
         return [
           key,
           <Box
@@ -450,6 +456,7 @@ export function Fields({
     if (bare) {
       return grid
     }
+
     return <Panel title={labelText}>{grid}</Panel>
   }
   if (field.type === 'array' && field.items) {
@@ -515,13 +522,19 @@ export function Fields({
           return []
         }
         const row = record(entry)
-        const name =
-          (complex
-            ? text(row.name || row.title) || (row.type && cardTypeLabel(text(row.type)))
-            : label === 'country_codes' && text(entry)
-              ? formatCountries([text(entry)])
-              : optionLabel(entry, itemSchema)) || messages.notSpecified
+
+        let entryName
+        if (complex) {
+          entryName = text(row.name || row.title) || (row.type && cardTypeLabel(text(row.type)))
+        } else if (label === 'country_codes' && text(entry)) {
+          entryName = formatCountries([text(entry)])
+        } else {
+          entryName = optionLabel(entry, itemSchema)
+        }
+
+        const name = entryName || messages.notSpecified
         const entryPath = path + '.' + String(index)
+
         return [
           {
             index,
@@ -534,6 +547,7 @@ export function Fields({
           },
         ]
       })
+
       return (
         <Stack data-field={path} className={styles.fieldset}>
           {!bare && !complex && (
@@ -558,6 +572,7 @@ export function Fields({
         </Stack>
       )
     }
+
     return (
       <Stack spacing={2} data-field={path}>
         {!bare && <Typography component="h3">{labelText}</Typography>}
@@ -592,6 +607,7 @@ export function Fields({
       </Stack>
     )
   }
+
   return scalar
 }
 
@@ -786,6 +802,27 @@ function ScalarFieldControl({
       : null
   const managedField = resolve(schema)['x-managed-translation']
   const managed = Boolean(managedScope?.id && managedField)
+
+  let minimumRows
+  if (markdown) {
+    if (compact && ['description_markdown', 'body_markdown'].includes(label)) {
+      minimumRows = 8
+    } else {
+      minimumRows = 4
+    }
+  } else if (multilineText) {
+    minimumRows = 3
+  }
+
+  let inputType
+  if (rootSchema === 'HikeWrite' && field.format === 'uri') {
+    inputType = 'url'
+  } else if (field.format === 'date') {
+    inputType = 'date'
+  } else {
+    inputType = 'text'
+  }
+
   const editor: EditingTextFieldProps = {
     fullWidth: markdown,
     label: managed ? undefined : labelText,
@@ -798,20 +835,9 @@ function ScalarFieldControl({
     helperText: hint || resolve(schema).description || field.description,
     multiline,
     markdown,
-    minRows: markdown
-      ? compact && ['description_markdown', 'body_markdown'].includes(label)
-        ? 8
-        : 4
-      : multilineText
-        ? 3
-        : undefined,
+    minRows: minimumRows,
     maxRows: compact && markdown ? 15 : undefined,
-    type:
-      rootSchema === 'HikeWrite' && field.format === 'uri'
-        ? 'url'
-        : field.format === 'date'
-          ? 'date'
-          : 'text',
+    type: inputType,
     slotProps: {
       inputLabel: {
         shrink: true,
@@ -835,6 +861,7 @@ function ScalarFieldControl({
     return <EditingTextField {...editor} />
   }
   const key = managedField.field_type
+
   return (
     <ManagedTranslationField
       key={`${managedScope.id}:${key}`}
@@ -865,6 +892,7 @@ function sameScalarField(
           ? valuesEqual(oldReference.filters, scopedReference.filters)
           : oldReference[key as keyof ReferenceOptions] === value,
       ))
+
   return (
     sameReference &&
     (Object.keys(field) as (keyof typeof field)[]).every((key) => oldField[key] === field[key])

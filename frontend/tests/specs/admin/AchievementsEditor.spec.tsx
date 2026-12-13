@@ -33,6 +33,7 @@ function editor(dirty = jest.fn(), owner: string | null = null) {
     </DraftOwner.Provider>,
   )
   fireEvent.click(screen.getByRole('button', { name: /^Achievements/ }))
+
   return dirty
 }
 
@@ -98,6 +99,7 @@ test('saves edited source and target fields within the achievement scope', async
       description: typeof description === 'string' ? description : source.description,
     }
     savedTarget = body.translation_changes[0]?.text ?? null
+
     return Promise.resolve({
       ...acknowledged,
       section_translations: translationFixtures(
@@ -184,6 +186,7 @@ test('creation retry after a translation failure does not create duplicate achie
       fail = false
       return Promise.reject(new Error('Translation failed'))
     }
+
     return Promise.resolve({
       ...source,
       title: 'New title',
@@ -256,13 +259,17 @@ test('deletion requires confirmation and removes the achievement inline', async 
 
 test('draft achievements acknowledge each row independently and retain newer typing', async () => {
   const pending = Promise.withResolvers<Json>()
-  request.mockImplementation((path, method) =>
-    method && method !== 'GET'
-      ? path.includes('a1?')
-        ? pending.promise
-        : Promise.resolve({ ...source, id: 'a2', title: 'Second edit' })
-      : Promise.resolve({ items: [source, { ...source, id: 'a2', title: 'Second' }], total: 2 }),
-  )
+  request.mockImplementation((path, method) => {
+    if (method && method !== 'GET') {
+      if (path.includes('a1?')) {
+        return pending.promise
+      }
+
+      return Promise.resolve({ ...source, id: 'a2', title: 'Second edit' })
+    }
+
+    return Promise.resolve({ items: [source, { ...source, id: 'a2', title: 'Second' }], total: 2 })
+  })
   const dirty = editor(jest.fn(), 'h1')
   const switchTo = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name + ' tent') }))

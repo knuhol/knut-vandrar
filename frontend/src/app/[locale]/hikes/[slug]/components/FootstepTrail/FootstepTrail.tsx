@@ -2,8 +2,8 @@ import { useId } from 'react'
 
 import styles from './FootstepTrail.module.scss'
 
-const tileHeight = 1920
-const routeWidth = 176
+const TILE_HEIGHT = 1920
+const ROUTE_WIDTH = 176
 
 // Give the route long traverses, short switchbacks, and stretches along one side.
 const bends = [
@@ -21,7 +21,7 @@ const bends = [
   { y: 1385, x: 30 },
   { y: 1560, x: 150 },
   { y: 1755, x: 132 },
-  { y: tileHeight, x: 128 },
+  { y: TILE_HEIGHT, x: 128 },
 ]
 
 function traceFootsteps(referenceWidth: number) {
@@ -46,18 +46,18 @@ function traceFootsteps(referenceWidth: number) {
       const progress = (y - start.y) / rise
       const eased = progress ** 2 * (3 - 2 * progress)
       const x = start.x + run * eased
-      distance += Math.hypot(((x - previousX) / routeWidth) * referenceWidth, 1)
+      distance += Math.hypot(((x - previousX) / ROUTE_WIDTH) * referenceWidth, 1)
       previousX = x
 
       const step = marks.length
       const stride = 39 + 3 * Math.sin(step * 2.7)
-      if (distance >= stride && y < tileHeight - 23) {
+      if (distance >= stride && y < TILE_HEIGHT - 23) {
         const side = step % 2 === 0 ? 1 : -1
-        const slope = (6 * progress * (1 - progress) * run * referenceWidth) / (rise * routeWidth)
+        const slope = (6 * progress * (1 - progress) * run * referenceWidth) / (rise * ROUTE_WIDTH)
         const angle = Math.atan(slope)
         const turn = (-angle * 180) / Math.PI + side * 6 + 3 * Math.sin(step * 1.4)
         marks.push({
-          x: (x / routeWidth) * 100,
+          x: (x / ROUTE_WIDTH) * 100,
           y,
           shiftX: side * 11 * Math.cos(angle),
           shiftY: -side * 11 * Math.sin(angle),
@@ -109,7 +109,7 @@ export function FootstepTrail() {
               key={name}
               id={`${id}-${name}`}
               width="100%"
-              height={tileHeight}
+              height={TILE_HEIGHT}
               patternUnits="userSpaceOnUse"
             >
               {marks.map(({ x, y, shiftX, shiftY, turn, side }) => (

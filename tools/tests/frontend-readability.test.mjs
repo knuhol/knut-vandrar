@@ -1,0 +1,82 @@
+/** Exercise the real scoped config on in-memory replacements of known project files. */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { ESLint } from 'eslint'
+
+const frontend = fileURLToPath(new URL('../../frontend/', import.meta.url))
+const lint = new ESLint({ cwd: frontend })
+const COMPONENT = 'src/components/Heading/Heading.tsx'
+const TEST = 'tests/specs/components/Heading.spec.tsx'
+const PARAGRAPH = '@stylistic/padding-line-between-statements'
+
+async function reports(code, rule, filePath = COMPONENT) {
+  const [result] = await lint.lintText(code, { filePath })
+  assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages.filter((m) => m.fatal)))
+
+  return result.messages.filter(({ ruleId, severity }) => ruleId === rule && severity === 2)
+}
+
+test('compound choices are rejected while ordinary JSX rendering stays readable', async () => {
+  for (const file of [COMPONENT, TEST]) {
+    for (const expression of [
+      'a ? b ? c : d : e',
+      'a ? b : c ? d : e',
+      '(a ? b : c) ? d : e',
+      'a ? ((b ? 1 : 2) satisfies number) : 3',
+      '((a ? b : false) satisfies boolean) ? 1 : 2',
+      'a ? (b ? 1 : 2) as number : 3',
+      'a ? (b ? one : two)<number> : one<number>',
+    ]) {
+      const code = `function choose() { return ${expression} }`
+      assert.ok((await reports(code, 'project/procedural-choices', file)).length, code)
+    }
+    const render = 'function View() { return a ? <List /> : b ? <ErrorPanel /> : null }'
+    assert.deepEqual(await reports(render, 'project/procedural-choices', file), [])
+    assert.deepEqual(
+      await reports('const result = a ? b : c', 'project/procedural-choices', file),
+      [],
+    )
+  }
+})
+
+test('nontrivial returns and exported functions need a paragraph', async () => {
+  assert.equal(
+    (await reports('function run() { read(); check(); return value }', PARAGRAPH)).length,
+    1,
+  )
+  assert.equal((await reports('read()\nexport async function run() {}', PARAGRAPH)).length, 1)
+  assert.deepEqual(await reports('function run() { read(); return value }', PARAGRAPH), [])
+  assert.deepEqual(await reports('read()\n\nexport function run() {}', PARAGRAPH), [])
+})
+
+test('respect message ownership, components and local aliases of wire fields', async () => {
+  const copy = 'function View() { return <span title="Outside">Visible</span> }'
+  for (const suffix of ['js', 'jsx', 'mjs', 'cjs', 'tsx']) {
+    const file = 'src/components/Heading/Heading.' + suffix
+    assert.equal((await reports(copy, 'project/visible-copy', file)).length, 2, file)
+    assert.ok((await reports('const node = <Bad_name />', 'react/jsx-pascal-case', file)).length)
+  }
+  assert.deepEqual(await reports(copy, 'project/visible-copy', TEST), [])
+  assert.deepEqual(
+    await reports('const node = <span title={labels.title}>{text}</span>', 'project/visible-copy'),
+    [],
+  )
+  const naming = '@typescript-eslint/naming-convention'
+  assert.ok((await reports('const expected_revision = read()', naming)).length)
+  assert.deepEqual(
+    await reports('const { expected_revision: expectedRevision } = data', naming),
+    [],
+  )
+  assert.deepEqual(await reports('const { expected_revision } = data', naming), [])
+})
+
+test('literal JSX copy stays visible through assertions, fragments and static templates', async () => {
+  const rule = 'project/visible-copy'
+  for (const expression of ["'Read more' as const", "'Read more' satisfies string", '`Read more`', "'Å'"]) {
+    const code = `const view = <><p title={${expression}} />{${expression}}</>`
+    assert.equal((await reports(code, rule)).length, 2, expression)
+  }
+  const code = '<p title={messages.title as string} data-id="test">{false}{0}{messages.text}</p>'
+  assert.deepEqual(await reports(code, rule), [])
+})

@@ -102,6 +102,7 @@ export function EditorSection({
   const showSummary = Boolean((indexed || sections.numbered) && summary && !expanded)
   const marked = dirty || nestedDirty
   const tinted = dirty || (nestedDirty && !expanded)
+
   return (
     <Accordion
       id={sectionId}

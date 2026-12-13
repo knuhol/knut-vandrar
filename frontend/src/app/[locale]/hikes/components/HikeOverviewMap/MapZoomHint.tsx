@@ -58,6 +58,7 @@ export function MapZoomHint({
     const observer = new ResizeObserver(align)
     observer.observe(surface, { box: 'border-box' })
     observer.observe(information, { box: 'border-box' })
+
     return () => {
       observer.disconnect()
     }

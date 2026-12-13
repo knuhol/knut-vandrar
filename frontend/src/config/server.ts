@@ -22,6 +22,7 @@ function websiteOrigin() {
       'SITE_URL must be a website origin without credentials, path, query, or fragment; production requires HTTPS',
     )
   }
+
   return origin.origin
 }
 
@@ -38,6 +39,7 @@ function analyticsConfig() {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
     throw new Error('UMAMI_SCRIPT_URL must be an HTTPS URL without credentials, query, or fragment')
   }
+
   return environment === 'prod' ? { websiteId, scriptUrl: url.href } : null
 }
 

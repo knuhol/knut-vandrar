@@ -115,6 +115,7 @@ test('prefetches nearby fullscreen images only after opening the viewer', () => 
   const constructor = jest.spyOn(window, 'Image').mockImplementation(() => {
     const image = document.createElement('img')
     requests.push(image)
+
     return image
   })
 

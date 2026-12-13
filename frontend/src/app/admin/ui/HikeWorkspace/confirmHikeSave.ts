@@ -55,5 +55,6 @@ export async function confirmHikeSave(
     }
     confirmations.confirm_calendar_reset = true
   }
+
   return confirmations
 }

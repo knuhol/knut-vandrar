@@ -55,6 +55,7 @@ export function RelationshipDisclosure({
       </RelationshipCard>
     )
   }
+
   return (
     <Box
       component="details"
@@ -111,6 +112,7 @@ export function RelationshipPanel({
   }
   const label = messages.directories.linked[first.entity]
   const heading = links.length === 1 ? label.one : label.many
+
   return (
     <RelationshipCard
       entity={first.entity}
@@ -162,6 +164,7 @@ export function HikeTracks({ links }: { links: Relation[] }) {
         const roles = tracks.get(link.id) ?? []
         const selected = roles.some((entry) => entry.role === 'selected')
         const caption = selected && tracks.size > 1 ? messages.directories.selected : undefined
+
         return <RelationLink link={link} metadata={caption} />
       }}
     />

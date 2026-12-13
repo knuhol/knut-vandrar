@@ -56,6 +56,7 @@ export function EditorCollection({
       }
     }
     node?.addEventListener('admin-reveal-error', reveal)
+
     return () => node?.removeEventListener('admin-reveal-error', reveal)
   }, [])
 
@@ -82,6 +83,7 @@ export function EditorCollection({
     onRemove(entry.index)
     setPicked(entry.index)
   }
+
   return (
     <Box ref={root} data-editor-collection>
       {complex ? (

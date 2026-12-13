@@ -67,6 +67,7 @@ export function EditingTextField({ onChange, onBlur, onKeyDown, ...props }: Edit
   const keyDown = useEditorEvent<Parameters<NonNullable<TextFieldProps['onKeyDown']>>, void>(
     (event) => onKeyDown?.(event),
   )
+
   return <EditingControl {...props} onChange={change} onBlur={blur} onKeyDown={keyDown} />
 }
 
@@ -135,6 +136,7 @@ const EditingControl = memo(function EditingControl({
       }}
     />
   )
+
   return markdown ? (
     <Box>
       {input}

@@ -20,14 +20,14 @@ import messages from '@/admin/messages/en.json'
 type Read = { pending: boolean; error?: string | false; retry: () => void }
 type FailedRead = { error: string; retry: () => void }
 type Status = 'loading' | 'ready' | FailedRead[]
-export const adminPageLoaderDelay = 150
+export const ADMIN_PAGE_LOADER_DELAY = 150
 
 function AdminPageLoader() {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setVisible(true)
-    }, adminPageLoaderDelay)
+    }, ADMIN_PAGE_LOADER_DELAY)
     return () => {
       window.clearTimeout(timer)
     }
@@ -72,13 +72,23 @@ function createPageRead() {
       const failures = [...reads.values()].flatMap(({ error, retry }) =>
         error ? [{ error, retry }] : [],
       )
-      const next = failures.length > 0 ? failures : reads.size > 0 ? 'loading' : 'ready'
+
+      let next: Status
+      if (failures.length > 0) {
+        next = failures
+      } else if (reads.size > 0) {
+        next = 'loading'
+      } else {
+        next = 'ready'
+      }
+
       if (next !== status) {
         status = next
         for (const notify of listeners) {
           notify()
         }
       }
+
       return undefined
     })
   }
@@ -142,6 +152,7 @@ export function AdminPage({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     page.start()
   }, [page])
+
   return (
     <>
       {status === 'loading' && <AdminPageLoader />}

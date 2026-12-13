@@ -13,6 +13,7 @@ export function collapsibleSections({ chapterLevel = 2 }: { chapterLevel?: 2 | 3
       return node
     }
     const match = /^h([2-6])$/.exec(node.tagName ?? '')
+
     return {
       ...node,
       ...(match ? { tagName: `h${String(Math.min(6, Number(match[1]) + chapterLevel - 1))}` } : {}),

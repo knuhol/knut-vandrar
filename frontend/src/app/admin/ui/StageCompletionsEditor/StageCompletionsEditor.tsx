@@ -102,6 +102,7 @@ export function StageCompletionsEditor({
       return
     }
     onWriteChange?.(true)
+
     return () => onWriteChange?.(false)
   }, [busy, onWriteChange])
   const [feedback, setFeedback] = useState<{ error?: boolean; text: string }>()
@@ -166,6 +167,7 @@ export function StageCompletionsEditor({
       }
     }
     void load()
+
     return () => {
       active = false
     }
@@ -307,7 +309,15 @@ export function StageCompletionsEditor({
       completion_documented: shown.override.completion_documented ?? false,
     }
     if (group === 'stage_status') {
-      override.status = 'enabled' in action ? (action.enabled ? null : shown.status) : 'completed'
+      if ('enabled' in action) {
+        if (action.enabled) {
+          override.status = null
+        } else {
+          override.status = shown.status
+        }
+      } else {
+        override.status = 'completed' as const
+      }
     } else {
       const enabled = 'enabled' in action && action.enabled
       const alternatives = record(record(record(shown.automation).stage_completion).alternatives)

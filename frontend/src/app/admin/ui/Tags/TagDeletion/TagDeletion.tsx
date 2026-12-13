@@ -15,11 +15,16 @@ export async function confirmTagDeletion(path: string, group: boolean) {
   async function ask(preview: TagDeletionPreview, changed: boolean): Promise<boolean> {
     const { name, members = [], assignments, signature } = preview
     const used = assignments.length
-    const detail = group
-      ? pluralCount(members.length, labels.deleteGroupDetail)
-      : used
-        ? pluralCount(used, labels.deleteUsed)
-        : labels.deleteUnused
+
+    let detail
+    if (group) {
+      detail = pluralCount(members.length, labels.deleteGroupDetail)
+    } else if (used) {
+      detail = pluralCount(used, labels.deleteUsed)
+    } else {
+      detail = labels.deleteUnused
+    }
+
     const owners = new Map(assignments.map((owner) => [owner.entity + owner.id, usageLink(owner)]))
     const related = Map.groupBy(owners.values(), (owner) => owner.entity)
     const confirmed = await confirmAdmin(
@@ -59,6 +64,7 @@ export async function confirmTagDeletion(path: string, group: boolean) {
       if (!detail || typeof detail !== 'object' || Array.isArray(detail) || !detail.preview) {
         throw error
       }
+
       return ask(detail.preview as TagDeletionPreview, true)
     }
   }

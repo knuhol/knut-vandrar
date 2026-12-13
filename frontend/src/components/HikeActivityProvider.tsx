@@ -7,13 +7,13 @@ import {
   ActivityContext,
   PublishActivityContext,
   isSendingLive,
-  liveRefreshMs,
+  LIVE_REFRESH_MS,
   type HikeActivity,
 } from './HikeActivity'
 
 import { trackingClient, type OngoingHike } from '@/api/tracking'
 import { publicConfig } from '@/config/public'
-import { replayRefreshMs } from '@/hiking/replay'
+import { REPLAY_REFRESH_MS } from '@/hiking/replay'
 import type { Locale } from '@/i18n/routing'
 
 const publicClient = trackingClient(publicConfig.apiBaseUrl)
@@ -45,7 +45,7 @@ export function HikeActivityProvider({
     let timer: ReturnType<typeof setTimeout>
 
     async function refresh() {
-      let delay = liveRefreshMs
+      let delay = LIVE_REFRESH_MS
       try {
         const response = await client['/api/hikes/ongoing'].get({
           query: { locale },
@@ -77,7 +77,7 @@ export function HikeActivityProvider({
         const progress = result.ok ? await result.json() : undefined
         controller.signal.throwIfAborted()
         if (progress?.operational_replay && progress.operational_replay.status !== 'exhausted') {
-          delay = replayRefreshMs
+          delay = REPLAY_REFRESH_MS
         }
         setSendingHikeId(isSendingLive(progress, Date.now()) ? current.id : undefined)
       } catch {
@@ -92,22 +92,24 @@ export function HikeActivityProvider({
     }
 
     void refresh()
+
     return () => {
       controller.abort()
       globalThis.clearTimeout(timer)
     }
   }, [client, locale, mapControlsStatus, router])
 
-  const activity =
-    mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug
-      ? { ...mapActivity, awaitingDeparture: hike.awaiting_departure }
-      : hike
-        ? {
-            slug: hike.slug,
-            sending: sendingHikeId === hike.id,
-            awaitingDeparture: hike.awaiting_departure,
-          }
-        : undefined
+  let activity
+  if (mapActivity && !mapActivity.replay && mapActivity.slug === hike?.slug) {
+    activity = { ...mapActivity, awaitingDeparture: hike.awaiting_departure }
+  } else if (hike) {
+    activity = {
+      slug: hike.slug,
+      sending: sendingHikeId === hike.id,
+      awaitingDeparture: hike.awaiting_departure,
+    }
+  }
+
   return (
     <PublishActivityContext.Provider value={setMapActivity}>
       <ActivityContext.Provider value={activity}>{children}</ActivityContext.Provider>

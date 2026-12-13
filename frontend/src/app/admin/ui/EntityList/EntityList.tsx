@@ -41,6 +41,7 @@ export function EntityList({
       { enabled: !options.open, loadAll: false },
     )
   useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
+
   return (
     <Stack spacing={2}>
       <ResourceListHeader

@@ -49,6 +49,15 @@ export function ConnectionTestPanel({
       {simulated ? messages.developer.testRecording : labels.test}
     </Button>
   )
+
+  const connectedTitle = simulated
+    ? messages.developer.simulatedVerified
+    : labels.verification.connected
+  let verificationTitle
+  if (verification) {
+    verificationTitle = verified ? connectedTitle : labels.verification[verification.status]
+  }
+
   const content = (
     <>
       {testing ? (
@@ -58,13 +67,7 @@ export function ConnectionTestPanel({
       ) : verification ? (
         <AdminMessage
           severity={verified ? 'success' : 'error'}
-          title={
-            verified
-              ? simulated
-                ? messages.developer.simulatedVerified
-                : labels.verification.connected
-              : labels.verification[verification.status]
-          }
+          title={verificationTitle}
           message={
             verification.status === 'empty'
               ? labels.verification.empty
@@ -102,6 +105,7 @@ export function ConnectionTestPanel({
       )}
     </>
   )
+
   return framed ? (
     <Panel title={title} icon={IconBuildingBroadcastTower} entity="garmin">
       {content}

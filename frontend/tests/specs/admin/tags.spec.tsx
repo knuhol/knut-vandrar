@@ -33,6 +33,7 @@ function searchEndpoint(items: (params: URLSearchParams) => unknown[]) {
     return response(items(url.searchParams))
   })
   globalThis.fetch = mock
+
   return mock
 }
 
@@ -46,6 +47,7 @@ function SelectorHarness({
   const [query, setQuery] = useState('')
   const options = useTagOptions(query, true)
   const byId = new Map(choices.map((choice) => [choice.tag.id, choice]))
+
   return (
     <TagSelector
       {...props}
@@ -292,6 +294,7 @@ test('registry combines effective applicability and member search in global orde
   const request = searchEndpoint((params) => {
     const entity = params.get('entity')
     const query = params.get('query')
+
     return rows.filter(
       (row) =>
         (!entity || !row.applies_to || row.applies_to.some((value) => value === entity)) &&

@@ -104,6 +104,7 @@ export function TranslationRequest({
     setDirty(false)
     setTab(next)
   }
+
   return (
     <Stack ref={workspace} className={workspaceStyles.workspace}>
       <TranslationWorkspaceHeading
@@ -123,6 +124,7 @@ export function TranslationRequest({
         {tabs.map((name) => {
           const count = name !== 'processing' && counts.data?.[name]
           const signal = name === 'processing' && counts.data?.processing_signal
+
           return (
             <Tab
               key={name}
@@ -270,6 +272,7 @@ function AiTranslations({
       running.current = false
     }
   }
+
   return (
     <Stack className={styles.models}>
       <Typography component="h2" variant="h6">
@@ -282,6 +285,7 @@ function AiTranslations({
             {counts.models.map(({ model, count }) => {
               const state = catalog.data?.models.find(({ id }) => id === model)
               const warnings = modelWarnings(state)
+
               return (
                 <Box key={model} className={styles.model}>
                   <Stack className={styles.modelDetails}>
@@ -408,6 +412,7 @@ function HumanTranslationQueue({
     setFocus({ key: next })
     onDirty(false)
   }
+
   return (
     <>
       {result.error && <ReadError message={result.error} retry={result.refresh} />}
@@ -467,6 +472,7 @@ function translationDrafts(item: EditorialItem, other?: OtherTarget) {
       }
     }
   }
+
   return drafts
 }
 
@@ -492,6 +498,7 @@ function editorialAction(
   if (unit.freshness === 'current' && !unit.approved && !unit.retranslation_requested) {
     return { unit, action: 'approve', value: null }
   }
+
   return undefined
 }
 
@@ -659,6 +666,7 @@ function HumanTranslationItem({
       handleSaveShortcut(event)
     }
     document.addEventListener('keydown', handleKey)
+
     return () => {
       document.removeEventListener('keydown', handleKey)
     }
@@ -681,6 +689,7 @@ function HumanTranslationItem({
           value: preserveInput && pending ? previous.value : (unit.target ?? ''),
         }
       }
+
       return result
     })
   }
@@ -753,6 +762,7 @@ function HumanTranslationItem({
         validated.some(({ unit, action, value }) => {
           const persisted = saved.find((result) => result.locale === unit.locale)
           const expected = anticipatedUnit(unit, action)
+
           return (
             !persisted ||
             persisted.target !== (action === 'save' ? value : unit.target) ||
@@ -871,6 +881,7 @@ function HumanTranslationItem({
                   return null
                 }
                 const change = changes.find((entry) => entry.unit.locale === locale)
+
                 return (
                   <ReviewTarget
                     key={locale}
@@ -980,6 +991,7 @@ const ReviewTarget = memo(function ReviewTarget({
   const saved = flagState(unit)
   const forecast = anticipatedUnit(unit, forecastAction)
   const anticipated = flagState(forecast)
+
   return (
     <Stack className={styles.target}>
       <TranslationStatusTransition

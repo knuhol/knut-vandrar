@@ -15,10 +15,10 @@ import {
   type DeploymentEnvironment,
 } from '../EnvironmentIndicator/EnvironmentIndicator'
 import styles from './AdminShell.module.scss'
-import { searchInputId, type AdminRoute } from '@/admin/routes'
+import { SEARCH_INPUT_ID, type AdminRoute } from '@/admin/routes'
 import messages from '@/admin/messages/en.json'
 
-const drawerId = 'admin-navigation-drawer'
+const DRAWER_ID = 'admin-navigation-drawer'
 
 export function AdminShell({
   route,
@@ -54,20 +54,20 @@ export function AdminShell({
         event.isComposing ||
         event.defaultPrevented ||
         document.querySelector(
-          `[aria-modal="true"]:not(#${drawerId}), [role="listbox"], [role="menu"]`,
+          `[aria-modal="true"]:not(#${DRAWER_ID}), [role="listbox"], [role="menu"]`,
         )
       ) {
         return
       }
       event.preventDefault()
-      const field = document.getElementById(searchInputId)
+      const field = document.getElementById(SEARCH_INPUT_ID)
       if (field && drawerOpen) {
         focusSearchAfterClose.current = true
         setDrawerRoute(undefined)
       } else if (field) {
         field.focus()
       } else {
-        const nav = document.querySelector(drawerOpen ? '#' + drawerId : '[data-admin-sidebar]')
+        const nav = document.querySelector(drawerOpen ? '#' + DRAWER_ID : '[data-admin-sidebar]')
         nav?.querySelector<HTMLAnchorElement>('[data-admin-search]')?.click()
       }
     }
@@ -78,6 +78,7 @@ export function AdminShell({
     }
     window.addEventListener('keydown', openSearch)
     window.addEventListener('pageshow', restore)
+
     return () => {
       window.removeEventListener('keydown', openSearch)
       window.removeEventListener('pageshow', restore)
@@ -126,7 +127,7 @@ export function AdminShell({
           aria-label={messages.navigation}
           aria-expanded={drawerOpen}
           aria-haspopup="dialog"
-          aria-controls={drawerOpen ? drawerId : undefined}
+          aria-controls={drawerOpen ? DRAWER_ID : undefined}
           onClick={() => {
             setDrawerRoute(routeKey)
           }}
@@ -147,13 +148,13 @@ export function AdminShell({
           paper: {
             className: styles.drawerPaper,
             'aria-label': messages.adminSections,
-            id: drawerId,
+            id: DRAWER_ID,
           },
           transition: {
             onExited: () => {
               if (focusSearchAfterClose.current) {
                 focusSearchAfterClose.current = false
-                document.getElementById(searchInputId)?.focus()
+                document.getElementById(SEARCH_INPUT_ID)?.focus()
               }
             },
           },

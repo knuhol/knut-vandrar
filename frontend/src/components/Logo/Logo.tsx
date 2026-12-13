@@ -2,7 +2,7 @@ import type { SVGProps } from 'react'
 
 import type { UIComponentProps } from '../uiComponentProps'
 import styles from './Logo.module.scss'
-import { WordmarkArtwork, wordmarkViewBox } from '@/brand/WordmarkArtwork'
+import { WordmarkArtwork, WORDMARK_VIEW_BOX } from '@/brand/WordmarkArtwork'
 import { messages } from '@/i18n/messages'
 import { routing, type Locale } from '@/i18n/routing'
 
@@ -44,7 +44,7 @@ export function Logo({
 
   return (
     <svg
-      viewBox={size === 'icon' ? '0 0 112 73' : wordmarkViewBox}
+      viewBox={size === 'icon' ? '0 0 112 73' : WORDMARK_VIEW_BOX}
       width={size === 'icon' ? 112 : 654}
       height={73}
       role="img"

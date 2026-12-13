@@ -22,8 +22,14 @@ export function StarRating({
       <span className={styles.rating} aria-hidden="true">
         <span className={styles.stars} data-tone={tone}>
           {[1, 2, 3, 4, 5].map((star) => {
-            const Icon =
-              score >= star ? IconStarFilled : score >= star - 0.5 ? IconStarHalfFilled : IconStar
+            let Icon
+            if (score >= star) {
+              Icon = IconStarFilled
+            } else if (score >= star - 0.5) {
+              Icon = IconStarHalfFilled
+            } else {
+              Icon = IconStar
+            }
 
             return <Icon key={star} className={styles.star} />
           })}

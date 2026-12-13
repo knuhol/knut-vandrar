@@ -155,6 +155,7 @@ test('tag hits use one direct link and a pageable disclosure for multiple links'
             ],
           },
         ]
+
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   })
   render(<SearchWorkspace />)

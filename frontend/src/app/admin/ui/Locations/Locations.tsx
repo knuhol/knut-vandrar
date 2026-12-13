@@ -34,6 +34,7 @@ export function Locations({ resource }: { resource: Resource }) {
   if (options.sort === 'title-desc') {
     visible.reverse()
   }
+
   return (
     <>
       <ResourceListHeader

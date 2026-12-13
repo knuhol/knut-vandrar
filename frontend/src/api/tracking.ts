@@ -35,9 +35,9 @@ export function trackingClient(endpoint: string, draft = false) {
   })
 }
 
-const overnightPath = '/api/hikes/{hike_id}/overnight-stays'
+const OVERNIGHT_PATH = '/api/hikes/{hike_id}/overnight-stays'
 type OvernightApi = NormalizeOAS<
-  Omit<Api, 'paths'> & { paths: Pick<Api['paths'], typeof overnightPath> }
+  Omit<Api, 'paths'> & { paths: Pick<Api['paths'], typeof OVERNIGHT_PATH> }
 >
 
 export function overnightsClient(
@@ -45,17 +45,21 @@ export function overnightsClient(
   draft = false,
   fetchFunction?: (input: string, init?: RequestInit) => Promise<Response>,
 ) {
+  const request = fetchFunction ?? (draft ? draftFetch : undefined)
+  const fetchOptions = request ? { fetchFn: request } : {}
+
   const client = createClient<OvernightApi>({
     endpoint,
-    ...(fetchFunction ? { fetchFn: fetchFunction } : draft ? { fetchFn: draftFetch } : {}),
+    ...fetchOptions,
     globalParams: { cache: 'no-store' },
   })
+
   return async (
     hikeId: string,
     signal?: AbortSignal,
     locale?: string,
   ): Promise<OvernightStay[]> => {
-    const response = await client[overnightPath].get({
+    const response = await client[OVERNIGHT_PATH].get({
       params: { hike_id: hikeId },
       query: { locale },
       signal,
@@ -63,6 +67,7 @@ export function overnightsClient(
     if (!response.ok) {
       throw new Error('Overnight request failed')
     }
+
     return response.json()
   }
 }

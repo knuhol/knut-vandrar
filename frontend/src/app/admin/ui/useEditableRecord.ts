@@ -33,6 +33,7 @@ export function useEditableRecord(initial: () => Json) {
     }
     const token = Symbol()
     pendingWrite.current = token
+
     return {
       acknowledge(saved: Json) {
         if (pendingWrite.current === token) {
@@ -58,5 +59,6 @@ export function useEditableRecord(initial: () => Json) {
   function reset(value: Json) {
     setState({ baseline: value, value, conflicts: [] })
   }
+
   return { ...state, edit, accept, acceptEquivalent, begin, resolve, reset }
 }

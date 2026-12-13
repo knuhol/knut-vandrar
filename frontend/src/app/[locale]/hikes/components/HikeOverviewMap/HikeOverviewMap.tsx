@@ -9,7 +9,8 @@ import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
 import { MarkerPosition } from './MarkerPosition'
 import { MapZoomHint } from './MapZoomHint'
-import { useOverviewMap, type MapCluster } from './useOverviewMap'
+import { useOverviewMap } from './useOverviewMap'
+import type { MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
 
 import { mapAttribution } from '@/maps/publicMap'
@@ -62,6 +63,7 @@ function clusterPaint(hikes: MapHike[]) {
   )
   const colors =
     present.length > 0 ? present.map((category) => paints[category]) : ['var(--color-ink)']
+
   return `conic-gradient(${colors
     .map(
       (color, index) =>
@@ -185,6 +187,7 @@ export function HikeOverviewMap({
               const hike = cluster.items[0]
               const clustered = cluster.items.length > 1
               const { key } = cluster
+
               return (
                 <MarkerPosition
                   key={key}

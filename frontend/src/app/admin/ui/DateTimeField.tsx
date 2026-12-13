@@ -57,14 +57,17 @@ function LocalInput({
   // A retained gap can become an ordinary wall time when the editor changes the hike zone.
   const resolvedDraft =
     value && !instantValue && resolution?.kind === 'resolved' ? resolution.instant : null
-  const problem =
-    resolution?.kind === 'invalid'
-      ? messages.invalidLocalDateTime
-      : resolution?.kind === 'gap'
-        ? messages.persistence.dst
-        : choices && !selected
-          ? messages.chooseTimeOffset
-          : ''
+
+  let problem
+  if (resolution?.kind === 'invalid') {
+    problem = messages.invalidLocalDateTime
+  } else if (resolution?.kind === 'gap') {
+    problem = messages.persistence.dst
+  } else if (choices && !selected) {
+    problem = messages.chooseTimeOffset
+  } else {
+    problem = ''
+  }
 
   useLayoutEffect(() => {
     const input = control.current
@@ -120,6 +123,7 @@ function LocalInput({
     message ||
     hint ||
     (!compact && messages.localDateTimeZone.replace('{timezone}', timezone))
+
   return (
     <TextField
       id={id}
@@ -206,5 +210,6 @@ export function DateTimeField(props: DateTimeProps) {
       />
     )
   }
+
   return <LocalInput key={hikeZone} {...props} timezone={hikeZone || browserZone} />
 }

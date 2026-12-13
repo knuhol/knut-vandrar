@@ -8,8 +8,8 @@ import {
 } from './trackingRefresh'
 import { useHistoricalReplay, useOperationalReplay } from './useReplay'
 import type { OvernightStay, PlannedMap, TrackingReplay } from '@/api/tracking'
-import { isSendingLive, liveRefreshMs, usePublishHikeActivity } from '@/components/HikeActivity'
-import { replayRefreshMs, replayTime, type ReplayState } from '@/hiking/replay'
+import { isSendingLive, LIVE_REFRESH_MS, usePublishHikeActivity } from '@/components/HikeActivity'
+import { REPLAY_REFRESH_MS, replayTime, type ReplayState } from '@/hiking/replay'
 
 const MINUTE_MS = 60_000
 
@@ -146,7 +146,7 @@ function useTrackingPoll(
         return
       }
 
-      const delayMs = historical || operational ? replayRefreshMs : liveRefreshMs
+      const delayMs = historical || operational ? REPLAY_REFRESH_MS : LIVE_REFRESH_MS
       timer = globalThis.setTimeout(() => void refresh(), delayMs)
     }
 

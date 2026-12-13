@@ -10,7 +10,7 @@ export type MapShareOperations = FromSchema<Schemas['MapShareOperations']>
 export type MapShareConnection = FromSchema<Schemas['MapShareConnection']>
 export type DiscoveryState = MapShareOperations['discovery']
 
-export const mapsharePath = 'settings/mapshare'
+export const MAPSHARE_PATH = 'settings/mapshare'
 
 const labels = messages.garmin
 const dateTime = adminDateTimeFormatter({ seconds: true })
@@ -34,6 +34,7 @@ export function relativeAge(seconds: number) {
   if (age >= 3600) {
     return relativeTime.format(-Math.floor(age / 3600), 'hour')
   }
+
   return age >= 60
     ? relativeTime.format(-Math.floor(age / 60), 'minute')
     : relativeTime.format(-age, 'second')
@@ -59,6 +60,7 @@ export function pollingDetails(polling: MapShareOperations['polling']) {
       value: dateTime.format(Date.parse(polling.next_attempt_at)),
     })
   }
+
   return rows
 }
 

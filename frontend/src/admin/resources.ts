@@ -1,4 +1,4 @@
-import { logoAccept, uploadLimits } from './uploads'
+import { LOGO_ACCEPT, uploadLimits } from './uploads'
 
 import type { EntityListingResource } from './listings'
 import messages from './messages/en.json'
@@ -35,7 +35,7 @@ export const resources = [
     write: 'LocationWrite',
     english: 'LocationEnglish',
     image: 'logo',
-    imageAccept: logoAccept,
+    imageAccept: LOGO_ACCEPT,
     imageMaxBytes: uploadLimits.logo,
     imageLimitMessage: 'fileTooLarge' as const,
   },
@@ -133,6 +133,7 @@ export function initialValue(schema: Schema): Json {
   if (resolved.type === 'array') {
     return []
   }
+
   return null
 }
 
@@ -150,6 +151,7 @@ export function arrayItemSchema(schema: Schema, values: Json[], index?: number):
   }
   const current = index === undefined ? undefined : record(values[index])[key]
   const used = new Set(values.map((value) => record(value)[key]))
+
   return {
     ...items,
     oneOf: items.oneOf.filter((option) => {
@@ -171,6 +173,7 @@ export function title(value: Json) {
   if (row.page_key && row.locale) {
     return `${text(record(row.content).title || row.page_key)} (${text(row.locale)})`
   }
+
   return text(row.name || row.title || row.alt || translated.title || row.id)
 }
 
@@ -180,6 +183,7 @@ export function writeValue(schema: Schema, value: Json): Json {
     return value
   }
   const source = record(value)
+
   return Object.fromEntries(
     Object.entries(fields).map(([key, field]) => {
       let current = source[key]
@@ -193,6 +197,7 @@ export function writeValue(schema: Schema, value: Json): Json {
       if (key === 'tag_ids' && Array.isArray(source.tags)) {
         current = source.tags.map((tag) => text(record(tag).id)).sort((a, b) => a.localeCompare(b))
       }
+
       return [key, current == null ? initialValue(field) : writeValue(field, current)]
     }),
   )
@@ -235,17 +240,23 @@ const referenceDefinitions: Partial<
       label: messages.trackCollection,
       resolveSelected: true,
       helperText: messages.trackCollectionHelp,
-      optionLabel: (value) =>
-        [
+      optionLabel: (value) => {
+        let ownerLabel
+        if (record(value).hike_id) {
+          ownerLabel = messages.customHikeCollection
+        } else if (record(value).location_id) {
+          ownerLabel = messages.trailCollection
+        } else {
+          ownerLabel = messages.directories.unassigned
+        }
+
+        return [
           title(value) === record(value).id ? messages.entityList.untitled : title(value),
-          record(value).hike_id
-            ? messages.customHikeCollection
-            : record(value).location_id
-              ? messages.trailCollection
-              : messages.directories.unassigned,
+          ownerLabel,
         ]
           .filter(Boolean)
-          .join(' — '),
+          .join(' — ')
+      },
     },
   },
 }
@@ -267,6 +278,7 @@ export function referencesFor(
       if (key === 'track_collection_id' && id) {
         filters.hike_id = id
       }
+
       return [
         key,
         {
@@ -365,6 +377,7 @@ export function fieldGroups(schema: Schema): EditorGroup[] {
   if (remaining.length === 0) {
     return groups
   }
+
   return groups.some((group) => group.title === 'details')
     ? groups.map((group) =>
         group.title === 'details' ? { ...group, fields: [...group.fields, ...remaining] } : group,
@@ -397,6 +410,7 @@ export function valuesEqual(value: Json | undefined, baseline: Json | undefined)
     )
   }
   const keys = Object.keys(value)
+
   return (
     keys.length === Object.keys(baseline).length &&
     keys.every((key) => Object.hasOwn(baseline, key) && valuesEqual(value[key], baseline[key]))
@@ -453,7 +467,9 @@ export function editorSchema(resource: Resource): Schema {
   if (resource.manualLocales) {
     const properties = { ...schema.properties }
     delete properties.published
+
     return { ...schema, properties }
   }
+
   return schema
 }

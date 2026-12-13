@@ -49,6 +49,7 @@ export function usePageShortcut(
     }
 
     window.addEventListener('keydown', activate)
+
     return () => {
       window.removeEventListener('keydown', activate)
     }
@@ -64,5 +65,6 @@ export function useClickShortcut<T extends HTMLElement>(key: string, options?: S
     element.current.click()
   }, [])
   usePageShortcut(key, click, options)
+
   return element
 }

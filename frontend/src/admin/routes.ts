@@ -3,7 +3,7 @@ import { entityResources, type Identity } from './entities'
 import messages from './messages/en.json'
 import { resources, type Resource } from './resources'
 
-export const searchInputId = 'admin-search-query'
+export const SEARCH_INPUT_ID = 'admin-search-query'
 
 const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
@@ -41,6 +41,7 @@ export const adminNavigation = [
     if (!destination) {
       throw new Error('Unknown admin destination ' + name)
     }
+
     return destination
   }),
 }))
@@ -123,16 +124,18 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
         return nestedBreadcrumb(workspace, messages.tags.title, messages.tags.reorder)
       }
       if (route.recordId) {
+        const creating = route.recordId === 'new'
+        let tagTitle
+        if (route.group) {
+          tagTitle = creating ? messages.tags.newGroup : messages.tags.group
+        } else {
+          tagTitle = creating ? messages.tags.newTag : messages.tags.title
+        }
+
         return nestedBreadcrumb(
           workspace,
           messages.tags.title,
-          route.group
-            ? route.recordId === 'new'
-              ? messages.tags.newGroup
-              : messages.tags.group
-            : route.recordId === 'new'
-              ? messages.tags.newTag
-              : messages.tags.title,
+          tagTitle,
           route.group ? messages.adminBreadcrumbs.tagGroup : messages.adminBreadcrumbs.tag,
         )
       }
@@ -158,6 +161,7 @@ export function adminBreadcrumbLabel(route: AdminBreadcrumbRoute, savedName?: st
   if (!name) {
     return route.fallback
   }
+
   return route.savedNameLabel?.replace('{name}', () => name) ?? name
 }
 
@@ -170,6 +174,7 @@ export function entityHref(link: { entity: Identity; id: string; hike_id?: strin
   if (link.hike_id && isHikeChild(resource)) {
     return adminHref('hikes', link.hike_id) + '#' + childSections[resource]
   }
+
   return adminHref(resource, link.id)
 }
 
@@ -188,6 +193,7 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
     if (segments.length !== 2) {
       return undefined
     }
+
     return { workspace: name, selection: { id: recordId } }
   }
   if (name === 'tags') {
@@ -199,6 +205,7 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
         ? { workspace: name, group: true, recordId: segments[2] }
         : undefined
     }
+
     return segments.length <= 2 ? { workspace: name, recordId } : undefined
   }
   if (segments.length > 2) {
@@ -220,5 +227,6 @@ export function adminRoute(segments: string[] = []): AdminRoute | undefined {
   if (name === 'settings' && !recordId) {
     return { workspace: 'garmin-inreach' }
   }
+
   return tool && !recordId ? { workspace: tool.name } : undefined
 }

@@ -21,6 +21,7 @@ test.each([
     if (path === 'hikes/hike?locale=en') {
       return Promise.resolve({ status: 'ongoing', english_title: title, published: false })
     }
+
     return Promise.resolve([])
   })
   render(

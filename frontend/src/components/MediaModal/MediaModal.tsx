@@ -54,6 +54,7 @@ export function MediaModal({
       setFullscreen(owner.fullscreenElement === surface)
     }
     owner.addEventListener('fullscreenchange', syncFullscreen)
+
     return () => {
       owner.removeEventListener('fullscreenchange', syncFullscreen)
     }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 
-const readTimeout = 12_000
+const READ_TIMEOUT = 12_000
 
 export function useAdminPolling(
   read: ((signal: AbortSignal) => Promise<void>) | undefined,
@@ -41,7 +41,7 @@ export function useAdminPolling(
       const deadline = new AbortController()
       deadlineTimer = window.setTimeout(() => {
         deadline.abort(new DOMException('Read timed out', 'TimeoutError'))
-      }, readTimeout)
+      }, READ_TIMEOUT)
       try {
         await load(AbortSignal.any([lifetime.signal, deadline.signal]))
       } finally {
@@ -72,6 +72,7 @@ export function useAdminPolling(
     if (interval !== null) {
       document.addEventListener('visibilitychange', visibilityChanged)
     }
+
     return () => {
       lifetime.abort()
       pendingRefresh.current = undefined
@@ -80,5 +81,6 @@ export function useAdminPolling(
       document.removeEventListener('visibilitychange', visibilityChanged)
     }
   }, [read, retry, interval])
+
   return { signal, invalidate }
 }

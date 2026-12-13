@@ -4,17 +4,18 @@ import { chromium } from 'playwright-core'
 const { origin } = new URL(process.argv[2])
 const ignoreHTTPSErrors = process.env.TEST_IGNORE_HTTPS_ERRORS === '1'
 const browser = await chromium.launch()
-const publicPath = '/en'
-const adminPath = '/admin/hikes'
+const PUBLIC_PATH = '/en'
+const ADMIN_PATH = '/admin/hikes'
 
 async function appearance(page, path) {
   await page.waitForURL(new URL(path, origin).href)
-  await page.locator(path === adminPath ? 'input[type=password]' : 'main h1').waitFor()
+  await page.locator(path === ADMIN_PATH ? 'input[type=password]' : 'main h1').waitFor()
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => Boolean(window.next?.router))
   const iconSelector =
-    path === adminPath ? '[aria-label="Show password"] svg' : 'main svg.tabler-icon'
+    path === ADMIN_PATH ? '[aria-label="Show password"] svg' : 'main svg.tabler-icon'
   await page.locator(iconSelector).first().waitFor()
+
   return page.evaluate((selector) => {
     const body = getComputedStyle(document.body)
     const icon = document.querySelector(selector)
@@ -22,6 +23,7 @@ async function appearance(page, path) {
       .filter((sheet) => !sheet.href || new URL(sheet.href).origin === window.location.origin)
       .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
       .join('\n')
+
     return {
       font: body.fontFamily,
       iconScale: getComputedStyle(icon).scale,
@@ -47,8 +49,8 @@ async function mobileLogin() {
     ignoreHTTPSErrors,
   })
   try {
-    await page.goto(new URL(adminPath, origin).href)
-    await appearance(page, adminPath)
+    await page.goto(new URL(ADMIN_PATH, origin).href)
+    await appearance(page, ADMIN_PATH)
     const panel = await page.locator('form').boundingBox()
     const badge = await page
       .getByRole('complementary', { name: 'Deployment environment' })
@@ -73,14 +75,14 @@ try {
   const page = await browser.newPage({
     ignoreHTTPSErrors,
   })
-  await page.goto(new URL(publicPath, origin).href)
-  const publicAppearance = await appearance(page, publicPath)
+  await page.goto(new URL(PUBLIC_PATH, origin).href)
+  const publicAppearance = await appearance(page, PUBLIC_PATH)
   assert.equal(publicAppearance.publicStyles, true)
   assert.equal(publicAppearance.adminStyles, false)
   assert.equal(publicAppearance.iconScale, 'none')
 
-  await page.goto(new URL(adminPath, origin).href)
-  const adminAppearance = await appearance(page, adminPath)
+  await page.goto(new URL(ADMIN_PATH, origin).href)
+  const adminAppearance = await appearance(page, ADMIN_PATH)
   const bar = await page
     .getByRole('complementary', { name: 'Deployment environment' })
     .boundingBox()
@@ -187,13 +189,13 @@ try {
     ring,
   )
 
-  assert.deepEqual(await push(page, publicPath), publicAppearance)
-  assert.deepEqual(await push(page, adminPath), adminAppearance)
-  assert.deepEqual(await push(page, publicPath), publicAppearance)
+  assert.deepEqual(await push(page, PUBLIC_PATH), publicAppearance)
+  assert.deepEqual(await push(page, ADMIN_PATH), adminAppearance)
+  assert.deepEqual(await push(page, PUBLIC_PATH), publicAppearance)
   await page.goBack()
-  assert.deepEqual(await appearance(page, adminPath), adminAppearance)
+  assert.deepEqual(await appearance(page, ADMIN_PATH), adminAppearance)
   await page.goForward()
-  assert.deepEqual(await appearance(page, publicPath), publicAppearance)
+  assert.deepEqual(await appearance(page, PUBLIC_PATH), publicAppearance)
   await mobileLogin()
   process.stdout.write(
     'Passed admin stylesheet, semantic colour, focus, router, history and responsive sign-in checks.\n',

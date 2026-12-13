@@ -23,12 +23,14 @@ export async function resolvePage(key: PageKey, params: PageProps['params']) {
   if (!page) {
     notFound()
   }
+
   return { page, locale }
 }
 
 export function staticPageMetadata(page: PublicPage) {
   const { content, locale } = page
   const href = staticPages[page.page_key].href
+
   return pageMetadata({
     locale,
     indexable: page.indexable,

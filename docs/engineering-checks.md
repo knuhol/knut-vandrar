@@ -123,6 +123,32 @@ shallow selectors and at most three nesting levels. Explain necessary global
 selectors and important declarations. Prettier owns formatting. Do not sort
 properties automatically or reorganize readable styles to satisfy a metric.
 
+### TypeScript and JavaScript checks
+
+The [web source check](../tools/check_web_policy.mjs) reads the Git inventory,
+including new files. It checks simple module-level `const` literals through
+assertions, `satisfies` and signed numbers. Next page, layout and route settings
+keep their framework names when exported from an actual entry point.
+JSX and TSX files and JavaScript files containing JSX under frontend source
+use PascalCase apart from Next file conventions. Private folders do not
+define routes. The same check rejects source directives that opt out of
+lint, formatting, typing or compilation.
+
+The [frontend ESLint configuration](../frontend/eslint.config.mjs) requires
+a blank before exported functions and returns after two statements in a
+block. It rejects directly nested choices in procedural code. A conditional
+that renders JSX can still select a component in another branch. Check that
+a complex decision has a domain name and that a rewrite preserves the order
+and conditions under which work runs. ESLint checks literal user-facing JSX
+copy and common display attributes, including static templates and type
+assertions. Review constructed text, translations and props with mixed
+roles such as `label`, which can also carry a field key. Ambient declarations
+mirror external names.
+
+Run `node tools/check_web_policy.mjs` at the root and use the installed
+ESLint, Prettier, TypeScript and Jest tools from `frontend` for focused checks.
+The repository commands and CI also check source ownership and imports.
+
 ### Python conditional expressions
 
 Use explicit branches or a guard. `make lint` and `make check` run the

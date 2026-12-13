@@ -29,10 +29,10 @@ const entries = await Promise.all(
 const sorted = entries.filter(Boolean).sort(([a], [b]) => a.localeCompare(b, 'en'))
 const registry = Object.fromEntries(sorted.map(([id, name]) => [id, name]))
 const outlineDirectory = new URL('../public/assets/tag-icons/', import.meta.url)
-const shardSize = 384
+const SHARD_SIZE = 384
 const shards = []
-for (let start = 0; start < sorted.length; start += shardSize) {
-  shards.push(sorted.slice(start, start + shardSize))
+for (let start = 0; start < sorted.length; start += SHARD_SIZE) {
+  shards.push(sorted.slice(start, start + SHARD_SIZE))
 }
 const check = process.argv.includes('--check')
 const targets = new Map([

@@ -26,6 +26,7 @@ export type TranslationPopoverAnchor = {
   locale: TranslationUnit['locale']
   focus: boolean
 }
+
 export function useTranslationPopover() {
   const [menu, setMenu] = useState<TranslationPopoverAnchor>()
   const popupId = useId()
@@ -64,6 +65,7 @@ export function useTranslationPopover() {
     },
     [cancelClose],
   )
+
   return { menu, popupId, cancelClose, closeMenu, scheduleClose, openMenu }
 }
 
@@ -119,6 +121,7 @@ export function TranslationPopover({
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', key)
+
     return () => {
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('keydown', key)
@@ -178,6 +181,7 @@ export function TranslationPopover({
         ]
       : []),
   ]
+
   return (
     <Popper
       open

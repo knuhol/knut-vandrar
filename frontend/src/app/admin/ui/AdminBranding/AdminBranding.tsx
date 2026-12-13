@@ -1,7 +1,7 @@
 import { Box, Stack, Typography } from '@mui/material'
 import styles from './AdminBranding.module.scss'
 
-import { WordmarkArtwork, wordmarkViewBox } from '@/brand/WordmarkArtwork'
+import { WordmarkArtwork, WORDMARK_VIEW_BOX } from '@/brand/WordmarkArtwork'
 import messages from '@/admin/messages/en.json'
 
 const monochrome = { forest: 'currentColor', sage: 'currentColor', accent: 'currentColor' }
@@ -17,7 +17,7 @@ export function AdminBranding({ surface }: { surface: 'navigation' | 'login' | '
     >
       <Box
         component="svg"
-        viewBox={wordmarkViewBox}
+        viewBox={WORDMARK_VIEW_BOX}
         role="img"
         aria-label={messages.knutVandrar}
         className={styles.wordmark}

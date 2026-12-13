@@ -23,8 +23,8 @@ export const replayIcons = {
   developer: IconFlask,
 }
 export const replaySpeeds = [5, 15, 30, 60, 120, 360] as const
-export const defaultReplaySpeed = 60
-export const replayRefreshMs = 1000
+export const DEFAULT_REPLAY_SPEED = 60
+export const REPLAY_REFRESH_MS = 1000
 
 interface ReplayClock {
   at: number

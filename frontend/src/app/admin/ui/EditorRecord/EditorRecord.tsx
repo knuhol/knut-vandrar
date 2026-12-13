@@ -21,6 +21,7 @@ export function EditorRecord<T extends object>({
 }) {
   const { data, refresh, refreshing, error } = useEditorRead(read)
   useInitialAdminRead({ pending: !data && !error, error: data ? false : error, retry: refresh })
+
   return (
     <>
       {data ? (

@@ -39,5 +39,6 @@ export function openMapDetails(
   close?.setAttribute('aria-label', closeLabel)
   close?.classList.add('focus-inset')
   close?.setAttribute('data-keyboard-focus-only', '')
+
   return { popup, close }
 }

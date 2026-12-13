@@ -76,6 +76,7 @@ export function hikeFieldScopes(schema: Schema) {
       : [key],
   )
   const assigned = new Set(Object.values(scopes).flat())
+
   return {
     ...scopes,
     journey: [...scopes.journey, ...paths.filter((path) => !assigned.has(path))],

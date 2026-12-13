@@ -11,6 +11,7 @@ function pixels(length: string, width: number) {
   if (!match) {
     throw new Error(`Unexpected gallery length: ${length}`)
   }
+
   return (Number(match[1]) * width) / 100 + Number(match[2]) * 3
 }
 

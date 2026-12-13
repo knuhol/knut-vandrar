@@ -48,6 +48,7 @@ export function HikeDates({
   const periods = ['planned', 'actual'] as const
   const requiredDates = requiredHikeDates(current.status)
   const savedPeriod = (root.savedStatus ?? current.status) === 'planned' ? 'planned' : 'actual'
+
   return (
     <>
       {!formatter && <FieldHelp>{messages.hikeImport.resolveTimeZone}</FieldHelp>}
@@ -110,6 +111,20 @@ export function HikeDates({
               !timestamp &&
               period === 'actual' &&
               (current.status === 'planned' || current.status === 'ongoing')
+
+            let displayDate
+            if (timestamp && Number.isFinite(Date.parse(timestamp))) {
+              displayDate = formatter?.format(new Date(timestamp)) ?? timestamp
+            } else if (future) {
+              if (bound === 'start') {
+                displayDate = messages.hikeEditor.awaitingStart
+              } else {
+                displayDate = messages.hikeEditor.awaitingFinish
+              }
+            } else {
+              displayDate = messages.editor.noneRecorded
+            }
+
             return applies ? (
               <Box
                 key={key}
@@ -153,13 +168,7 @@ export function HikeDates({
                         : messages.hikeImport.resolveTimeZone
                     }
                   >
-                    {timestamp && Number.isFinite(Date.parse(timestamp))
-                      ? (formatter?.format(new Date(timestamp)) ?? timestamp)
-                      : future
-                        ? bound === 'start'
-                          ? messages.hikeEditor.awaitingStart
-                          : messages.hikeEditor.awaitingFinish
-                        : messages.editor.noneRecorded}
+                    {displayDate}
                   </span>
                 </Typography>
               </Box>

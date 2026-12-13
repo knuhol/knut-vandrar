@@ -190,6 +190,7 @@ function AchievementEditor({
             }
             return ['en', key]
           }
+
           return path
         })
       ) {
@@ -380,6 +381,7 @@ export function AchievementsEditor({
         signal,
       )) as unknown as { items: Achievement[]; total: number }
       const next = Object.fromEntries(page.items.map((item) => [item.id, { en: item }]))
+
       return { next, total: page.total, count: page.items.length }
     },
     [hikeId],
@@ -407,6 +409,7 @@ export function AchievementsEditor({
           setBusy(false)
         }
       })
+
     return () => {
       controller.abort()
     }
@@ -437,18 +440,22 @@ export function AchievementsEditor({
     ([, a], [, b]) => (a.en?.sort_order ?? 0) - (b.en?.sort_order ?? 0),
   )
   const active = picked && Object.hasOwn(items, picked) ? picked : entries[0]?.[0]
+
+  let achievementProgress
+  if (translationMissing) {
+    achievementProgress = 'missing' as const
+  } else if (countKnown && (total === 0 || translationReadiness.data !== undefined)) {
+    achievementProgress = hikeCountState('achievements', total).progress
+  } else {
+    achievementProgress = 'unknown' as const
+  }
+
   return (
     <EditorSection
       sectionId={achievementSection.title}
       title={messages[achievementSection.title]}
       summary={countKnown ? hikeCountState('achievements', total).summary : undefined}
-      progress={
-        translationMissing
-          ? 'missing'
-          : countKnown && (total === 0 || translationReadiness.data !== undefined)
-            ? hikeCountState('achievements', total).progress
-            : 'unknown'
-      }
+      progress={achievementProgress}
       optionalTranslationsMissing={total > 0 && translationReadiness.data === true}
       nestedDirty={dirty}
     >
@@ -547,6 +554,7 @@ export function AchievementsEditor({
                   setItems((current) => ({ ...current, ...result.next }))
                   setLoaded((current) => current + result.count)
                   setTotal(result.total)
+
                   return undefined
                 })
                 .catch((error: unknown) => {

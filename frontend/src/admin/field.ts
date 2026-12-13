@@ -9,4 +9,4 @@ export type FieldNight = FromSchema<Schemas['FieldNight']>
 export type FieldPoi = FromSchema<Schemas['FieldPoi']>
 export type FieldNightReview = FromSchema<Schemas['FieldNightReview']>
 
-export const fieldPath = 'admin/field'
+export const FIELD_PATH = 'admin/field'

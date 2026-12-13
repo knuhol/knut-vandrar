@@ -54,6 +54,7 @@ export function TagsWorkspace({
       </EditorRecord>
     )
   }
+
   return (
     <EditorRecord read={readTag}>
       {({ tag, groups }) => (

@@ -38,6 +38,7 @@ test('a delayed route-template deletion reports only page feedback and retains m
         stages: [],
       })
     }
+
     return Promise.resolve({ items: [] })
   })
   const { container } = render(<TrackCollections selection={{ id }} onDirtyChange={jest.fn()} />)

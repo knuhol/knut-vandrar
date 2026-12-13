@@ -24,9 +24,11 @@ export async function viewerFetch(input: string, init?: RequestInit) {
     if (adminHeaders) {
       const headers = new Headers(init?.headers)
       headers.set('Authorization', adminHeaders.Authorization)
+
       return fetch(input, { ...init, headers, cache: 'no-store' })
     }
   }
+
   return fetch(input, init)
 }
 

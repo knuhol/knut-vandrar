@@ -125,6 +125,7 @@ export function useTemplatePreparation(source: Source, recording?: File, hikeId?
     if (!name.trim()) {
       return { template_name: labels.nameRequired }
     }
+
     return {}
   }
 
@@ -169,6 +170,7 @@ export function TemplatePreparation({
     change()
     onChange(scopeChanged)
   }
+
   return (
     <Panel
       title={labels.title}
@@ -285,6 +287,7 @@ export function TemplatePreparation({
               {(['preserve', 'reverse'] as const).map((choice) => {
                 const rows = preview[choice]
                 const endpoints = endpointNames(rows[0]?.start, rows.at(-1)?.end)
+
                 return (
                   <FormControlLabel
                     key={choice}

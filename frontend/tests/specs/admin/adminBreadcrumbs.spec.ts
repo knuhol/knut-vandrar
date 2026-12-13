@@ -10,6 +10,7 @@ function route(path: string) {
   if (!parsed) {
     throw new Error('Invalid admin fixture route ' + path)
   }
+
   return parsed
 }
 

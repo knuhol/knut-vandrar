@@ -28,5 +28,6 @@ export async function encodeRouteFile(file: File): Promise<Record<string, Json>>
     )
     reader.readAsDataURL(file)
   })
+
   return { filename: file.name, content }
 }

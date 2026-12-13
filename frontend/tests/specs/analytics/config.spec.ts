@@ -3,8 +3,8 @@
 jest.mock('server-only', () => ({}))
 jest.mock('@/config/public', () => ({ publicConfig: { apiBaseUrl: 'http://localhost:8000' } }))
 
-const websiteId = 'b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d'
-const scriptUrl = 'https://umami.vandrar.se/script.js'
+const WEBSITE_ID = 'b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d'
+const SCRIPT_URL = 'https://umami.vandrar.se/script.js'
 
 beforeEach(() => {
   jest.resetModules()
@@ -12,8 +12,8 @@ beforeEach(() => {
     ...process.env,
     DEPLOYMENT_ENVIRONMENT: 'prod',
     SITE_URL: 'https://knut.vandrar.se',
-    UMAMI_WEBSITE_ID: websiteId,
-    UMAMI_SCRIPT_URL: scriptUrl,
+    UMAMI_WEBSITE_ID: WEBSITE_ID,
+    UMAMI_SCRIPT_URL: SCRIPT_URL,
   })
 })
 
@@ -21,7 +21,7 @@ test('passes public runtime tracker configuration only in production', async () 
   const { serverConfig } = await import(
     /* webpackChunkName: 'analytics-server-config' */ '@/config/server'
   )
-  expect(serverConfig.analytics).toEqual({ websiteId, scriptUrl })
+  expect(serverConfig.analytics).toEqual({ websiteId: WEBSITE_ID, scriptUrl: SCRIPT_URL })
 })
 
 test.each(['local', 'dev'])('disables analytics in %s', async (environment) => {

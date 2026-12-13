@@ -14,6 +14,7 @@ let mapCount = 0
 export async function loadMapLibre() {
   const maplibre = await import(/* webpackChunkName: 'hike-map' */ 'maplibre-gl')
   maplibre.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href)
+
   return maplibre
 }
 
@@ -62,6 +63,7 @@ export function createPublicMap(
       mapCount -= 1
       releaseTopography()
     })
+
     return map
   } catch (error) {
     releaseTopography()
@@ -87,6 +89,7 @@ export function moveMapSurface(map: MapLibre.Map, target: HTMLElement, fullscree
     map.cooperativeGestures.enable()
   }
   const frame = requestAnimationFrame(() => map.resize())
+
   return () => {
     cancelAnimationFrame(frame)
   }

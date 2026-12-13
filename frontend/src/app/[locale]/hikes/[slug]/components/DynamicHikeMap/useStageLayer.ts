@@ -2,92 +2,16 @@
 
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
-import type {
-  ExpressionSpecification,
-  FilterSpecification,
-  Map as MapInstance,
-  MapMouseEvent,
-  Popup,
-} from 'maplibre-gl'
+import type { Map as MapInstance, MapMouseEvent, Popup } from 'maplibre-gl'
 
 import { detailGroup, detailIcon, detailRow, detailText } from './mapDetailContent'
-import { stageCursor, type StageCursor } from './positionMotion'
+import type { StageCursor } from './positionMotion'
 import type { stageFeatures } from './stageFeatures'
-import { overnightInteractiveLayers } from './useOvernightLayer'
-import { addRouteLayer } from './routeLayerOrder'
+import { attachStageLayers, stageAt, type UpdateStagePaint } from './stageLayers'
 import styles from './RouteMap.module.scss'
 
 import type { PlannedMap, RouteStage, StageStatuses } from '@/api/tracking'
 import { openMapDetails } from '@/maps/mapDetailsPopup'
-import { motionDuration } from '@/navigation/motion'
-
-const source = 'hike-stages'
-const hit = 'hike-stage-hit'
-const hover = 'hike-stage-hover'
-const highlight = 'hike-stage-highlight'
-const boundaries = 'hike-stage-boundaries'
-const endpoints = 'hike-stage-endpoints'
-const layers = [hit, hover, highlight, boundaries, endpoints]
-
-type Coordinate = [number, number]
-type UpdateStagePaint = (
-  tracking: boolean,
-  completed: boolean,
-  cursor: StageCursor | undefined,
-  statuses?: StageStatuses,
-) => void
-
-function nearestStage(map: MapInstance, point: Coordinate) {
-  const [clickX, clickY] = point
-  const hits = map.queryRenderedFeatures(point, { layers: [hit] })
-  let nearest: string | undefined
-  let bestDistanceSquared = Number.POSITIVE_INFINITY
-
-  for (const { properties, geometry } of hits) {
-    const id: unknown = properties.stage
-    if (typeof id !== 'string') {
-      continue
-    }
-
-    if (geometry.type !== 'MultiLineString' && geometry.type !== 'LineString') {
-      continue
-    }
-
-    const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates
-    for (const line of lines) {
-      const [firstLongitude, firstLatitude] = line[0]
-      let previous = map.project([firstLongitude, firstLatitude])
-
-      for (const [longitude, latitude] of line.slice(1)) {
-        const projected = map.project([longitude, latitude])
-        const edge = projected.sub(previous)
-        const offsetX = clickX - previous.x
-        const offsetY = clickY - previous.y
-
-        // Clamp the projection to the segment. Repeated vertices use the first point.
-        const lengthSquared = edge.x ** 2 + edge.y ** 2
-        let fraction = 0
-        if (lengthSquared) {
-          const projection = edge.x * offsetX + edge.y * offsetY
-          fraction = Math.min(1, Math.max(0, projection / lengthSquared))
-        }
-
-        const gapX = offsetX - fraction * edge.x
-        const gapY = offsetY - fraction * edge.y
-        const distanceSquared = gapX ** 2 + gapY ** 2
-
-        if (distanceSquared < bestDistanceSquared) {
-          bestDistanceSquared = distanceSquared
-          nearest = id
-        }
-
-        previous = projected
-      }
-    }
-  }
-
-  return nearest
-}
 
 export function useStageLayer({
   map,
@@ -193,216 +117,14 @@ export function useStageLayer({
     const instance = map
     const stages = route.stages
     const canvas = instance.getCanvas()
-    const style = getComputedStyle(canvas)
-    const color = style.getPropertyValue('--color-orange-dark').trim()
-    const outline = route.tokens[route.overlay.outlineColorToken]
-    const enlargement = route.overlay.markerStrokeWidth / 2
-    const selectedRadius = route.overlay.markerRadius + enlargement
-    const loopRing = 'endpoint-loop-ring'
-    const ringRadius: unknown = instance.getLayer(loopRing)
-      ? instance.getPaintProperty(loopRing, 'circle-radius')
-      : undefined
-    const { data, boundaryIds, trailEndpoints } = stageData
-    const trailRadius = instance.getPaintProperty(
-      'endpoint',
-      'circle-radius',
-    ) as ExpressionSpecification
-    const stageLine = (id: string): FilterSpecification => [
-      'all',
-      ['==', ['geometry-type'], 'LineString'],
-      ['==', ['get', 'stage'], id],
-    ]
-    const stageEndpoints = (id: string): FilterSpecification => [
-      'all',
-      ['==', ['geometry-type'], 'Point'],
-      ['==', ['get', 'stage'], id],
-    ]
-    const layout = { 'line-cap': 'round', 'line-join': 'round' } as const
-    instance.addSource(source, { type: 'geojson', data })
-    addRouteLayer(instance, {
-      id: hit,
-      source,
-      type: 'line',
-      filter: ['==', ['geometry-type'], 'LineString'],
-      layout,
-      paint: { 'line-width': 36, 'line-opacity': 0 },
-    })
-    addRouteLayer(instance, {
-      id: hover,
-      source,
-      type: 'line',
-      layout,
-      filter: stageLine(''),
-      paint: {
-        'line-width': route.overlay.outlineWidth,
-        'line-color': color,
-        'line-opacity': 0,
-      },
-    })
-    addRouteLayer(instance, {
-      id: highlight,
-      source,
-      type: 'line',
-      layout,
-      filter: stageLine(''),
-      paint: {
-        'line-width': route.overlay.outlineWidth,
-        'line-color': color,
-      },
-    })
-    addRouteLayer(instance, {
-      id: boundaries,
-      source: pointSource,
-      type: 'circle',
-      filter: ['has', 'boundary'],
-      paint: {
-        'circle-radius': route.overlay.markerRadius * 0.65,
-        'circle-color': color,
-        'circle-stroke-color': outline,
-        'circle-stroke-width': route.overlay.markerStrokeWidth / 2,
-      },
-    })
-    addRouteLayer(instance, {
-      id: endpoints,
-      source: pointSource,
-      type: 'circle',
-      filter: stageEndpoints(''),
-      paint: {
-        'circle-radius': selectedRadius,
-        'circle-color': color,
-        'circle-stroke-color': outline,
-        'circle-stroke-width': route.overlay.markerStrokeWidth,
-      },
-    })
-
-    const green = route.tokens[route.overlay.startColorToken]
-    updatePaint.current = (tracking, completed, cursor, statuses) => {
-      let position = cursor
-      if (!tracking) {
-        position = route.stop ? stageCursor(route.lines, route.stop) : undefined
-      }
-
-      const incomplete: string[] = []
-      const recordedCompletedStages: string[] = []
-
-      for (const stage of stages) {
-        if (!tracking && stage.status === 'completed') {
-          recordedCompletedStages.push(stage.track_id)
-        }
-
-        const status = statuses?.[stage.track_id] ?? stage
-        if (completed || status.status === 'completed') {
-          continue
-        }
-
-        const atStart = position && stage.first_line === position.line && position.atStart
-        if (!position || stage.first_line > position.line || atStart) {
-          incomplete.push(stage.track_id)
-        }
-      }
-
-      const unfinished: ExpressionSpecification = ['in', ['get', 'stage'], ['literal', incomplete]]
-      const lineColor: ExpressionSpecification = ['case', unfinished, green, color]
-      instance.setPaintProperty(hover, 'line-color', lineColor)
-      instance.setPaintProperty(highlight, 'line-color', lineColor)
-
-      const recordedBoundaries = recordedCompletedStages.flatMap((id) => boundaryIds.get(id) ?? [])
-      function pointColor(
-        property: 'stage' | 'boundary',
-        recorded: string[],
-      ): ExpressionSpecification | string {
-        if (completed) {
-          return color
-        }
-
-        return [
-          'case',
-          [
-            'any',
-            ['==', ['get', 'passed'], true],
-            ['in', ['get', property], ['literal', recorded]],
-          ],
-          color,
-          green,
-        ]
-      }
-      instance.setPaintProperty(
-        boundaries,
-        'circle-color',
-        pointColor('boundary', recordedBoundaries),
-      )
-      instance.setPaintProperty(
-        endpoints,
-        'circle-color',
-        pointColor('stage', recordedCompletedStages),
-      )
-    }
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    function setTransition() {
-      const duration = motionDuration(canvas, '--duration-control-color')
-      instance.setPaintProperty(hover, 'line-opacity-transition', { duration })
-    }
-    setTransition()
-    reducedMotion.addEventListener('change', setTransition)
+    const layers = attachStageLayers({ instance, route, stageData, pointSource })
+    updatePaint.current = layers.updatePaint
 
     let current: Popup | undefined
     let request = 0
-    let selected = ''
-    let hovered: string | undefined
-    function setHovered(id?: string) {
-      if (hovered === id) {
-        return
-      }
-      hovered = id
-      canvas.style.cursor = id ? 'pointer' : ''
-      if (id && id !== selected) {
-        instance.setFilter(hover, stageLine(id))
-      }
-      instance.setPaintProperty(hover, 'line-opacity', id && id !== selected ? 1 : 0)
-    }
-    function select(id: string) {
-      selected = id
-      setHovered()
-      instance.setFilter(highlight, stageLine(id))
-      instance.setFilter(endpoints, stageEndpoints(id))
 
-      const trailEnds = trailEndpoints.get(id)
-      let radius = trailRadius
-      if (trailEnds) {
-        radius = [
-          'case',
-          ['in', ['get', 'kind'], ['literal', [...trailEnds]]],
-          selectedRadius,
-          trailRadius,
-        ]
-      }
-
-      instance.setPaintProperty('endpoint', 'circle-radius', radius)
-
-      if (typeof ringRadius === 'number') {
-        const extraRadius = trailEnds?.has('loop') ? enlargement : 0
-        instance.setPaintProperty(loopRing, 'circle-radius', ringRadius + extraRadius)
-      }
-
-      instance.setFilter(boundaries, [
-        'all',
-        ['has', 'boundary'],
-        ['!', ['in', ['get', 'boundary'], ['literal', boundaryIds.get(id) ?? []]]],
-      ])
-    }
-    function stageAt(point: Coordinate) {
-      const overnightLayers = overnightInteractiveLayers.filter((layer) => instance.getLayer(layer))
-      if (
-        overnightLayers.length > 0 &&
-        instance.queryRenderedFeatures(point, { layers: overnightLayers }).length > 0
-      ) {
-        return
-      }
-      return nearestStage(instance, point)
-    }
     async function onClick(event: MapMouseEvent) {
-      const id = stageAt([event.point.x, event.point.y])
+      const id = stageAt(instance, [event.point.x, event.point.y])
       const stage = stages.find((entry) => entry.track_id === id)
       if (!stage) {
         return
@@ -424,14 +146,14 @@ export function useStageLayer({
         { keepOpen: true },
       )
       current = popup
-      select(stage.track_id)
+      layers.select(stage.track_id)
       open.current = { stage, content }
       close?.focus({ preventScroll: true })
       popup.on('close', () => {
         const focused = document.activeElement === close || document.activeElement === document.body
         open.current = undefined
         current = undefined
-        select('')
+        layers.select('')
         if (focused) {
           returnFocus()
         }
@@ -447,10 +169,12 @@ export function useStageLayer({
         return
       }
       const bounds = canvas.getBoundingClientRect()
-      setHovered(stageAt([event.clientX - bounds.left, event.clientY - bounds.top]))
+      layers.setHovered(
+        stageAt(instance, [event.clientX - bounds.left, event.clientY - bounds.top]),
+      )
     }
     const leave = () => {
-      setHovered()
+      layers.setHovered()
     }
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && current) {
@@ -464,28 +188,17 @@ export function useStageLayer({
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerleave', leave)
     canvas.addEventListener('pointerdown', leave)
+
     return () => {
       updatePaint.current = undefined
       request++
       current?.remove()
-      if (selected) {
-        select('')
-      }
       instance.off('click', click)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerleave', leave)
       canvas.removeEventListener('pointerdown', leave)
-      reducedMotion.removeEventListener('change', setTransition)
       instance.getContainer().removeEventListener('keydown', keydown)
-      leave()
-      for (const layer of layers) {
-        if (instance.getLayer(layer)) {
-          instance.removeLayer(layer)
-        }
-      }
-      if (instance.getSource(source)) {
-        instance.removeSource(source)
-      }
+      layers.detach()
     }
   }, [enabled, map, pointSource, route, stageData])
 

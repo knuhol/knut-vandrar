@@ -49,7 +49,7 @@ import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
 const createTag = entityActionLabel('create', 'tag')
-const nameField = 'tag.name'
+const NAME_FIELD = 'tag.name'
 
 export type TagDetails = {
   english: { name: string }
@@ -75,14 +75,15 @@ export function useTagTranslations() {
   const [busy, setBusy] = useState(false)
   const register = useCallback((_field: string, capture: CaptureTargetEdits | null) => {
     if (capture) {
-      editors.current.set(nameField, capture)
+      editors.current.set(NAME_FIELD, capture)
     } else {
-      editors.current.delete(nameField)
+      editors.current.delete(NAME_FIELD)
     }
   }, [])
   const onDirty = useCallback((_field: string, value: boolean) => {
     setDirty(value)
   }, [])
+
   return { editors, dirty, busy, register, onDirty, onWrite: setBusy }
 }
 
@@ -113,7 +114,7 @@ export function TagName({
       >
         <ManagedTranslationField
           id={id}
-          field={nameField}
+          field={NAME_FIELD}
           label={labels.name}
           long={false}
           maxLength={200}
@@ -152,6 +153,7 @@ export function tagFailure(error: unknown): TagFailure {
     signature?: string
     member_index?: number
   } | null
+
   return {
     message: error instanceof Error ? error.message : messages.saveFailed,
     issues: error instanceof ApiError && error.status === 422 ? error.issues : [],
@@ -174,6 +176,7 @@ export function tagFieldIssues(issue: TagFailure, memberIds: readonly string[] =
     }
     const position = path[0] === 'members' ? Number(path[1]) : issue.memberIndex
     const id = position === undefined ? undefined : memberIds[position]
+
     return id ? [{ path: ['members', id, field], message }] : [{ path: [field], message }]
   })
 }
@@ -186,6 +189,7 @@ export function tagInputIssues(name: string, icon: string, prefix: string[] = []
   if (!icon) {
     issues.push({ path: [...prefix, 'icon'], message: labels.chooseIcon })
   }
+
   return issues
 }
 
@@ -204,6 +208,7 @@ export function TagValidation({
 }) {
   const tags = new Map(issue.matches.map((tag) => [tag.id, tag]))
   const affected = Map.groupBy(issue.affected, (owner) => owner.entity)
+
   return (
     <Alert severity={issue.similar ? 'warning' : 'error'}>
       <Stack className={styles.validation}>
@@ -217,6 +222,7 @@ export function TagValidation({
             if (!tag) {
               return <RelationLink link={link} />
             }
+
             return (
               <Stack className={styles.issue} direction="row">
                 <RelationLink
@@ -328,13 +334,16 @@ export function TagEditor({
     setPending(true)
     setFailure(undefined)
     try {
-      const translation_changes = await plan.prepare()
+      const translationChanges = await plan.prepare()
       const next = saved
         ? await tagApi<TagDefinition>('/' + saved.id, 'PATCH', {
             changes: edits,
-            translation_changes,
+            translation_changes: translationChanges,
           })
-        : await tagApi<TagDefinition>('', 'POST', { ...draft, translation_changes })
+        : await tagApi<TagDefinition>('', 'POST', {
+            ...draft,
+            translation_changes: translationChanges,
+          })
       plan.accept(next)
       setSaved(next)
       setDraft(editableTag(next))

@@ -55,6 +55,7 @@ export function MarkerPosition({
     animation.onfinish = () => {
       finish(id, motion)
     }
+
     return () => {
       if (animation.playState !== 'finished') {
         // A quick reversal continues from the currently visible position and opacity.

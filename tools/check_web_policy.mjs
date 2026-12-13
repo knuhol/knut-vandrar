@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript-eslint'
+import { unwrap } from '../frontend/scripts/expressions.mjs'
 
 const COMMENT =
   /^\s*(?:[*/]+\s*)?(?:eslint(?:-|\s+(?=[\w'"@/.-]+\s*:))|stylelint-disable|prettier-ignore|@ts-(?:expect-error|ignore|nocheck)|@react-compiler-disable)/im
@@ -26,6 +27,68 @@ const NEGATIVE_TESTS = new Map([
   ],
 ])
 
+const NEXT_ROUTE_OPTIONS = new Set([
+  'dynamic',
+  'dynamicParams',
+  'revalidate',
+  'fetchCache',
+  'runtime',
+  'preferredRegion',
+  'maxDuration',
+])
+const NEXT_ENTRY = /^(?:.*\/)?(?:layout|page|route)\.[jt]sx?$/
+const NEXT_COMPONENT =
+  /^(?:global-not-found|global-error|(?:.*\/)?(?:layout|page|default|loading|not-found|error|template|forbidden|unauthorized|opengraph-image|twitter-image|icon|apple-icon))\.[jt]sx?$/
+const CONSTANT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/
+
+function isScalarLiteral(initializer) {
+  const value = unwrap(initializer)
+  if (value.type === 'TemplateLiteral') return value.expressions.length === 0
+  if (value.type === 'UnaryExpression' && ['+', '-'].includes(value.operator)) {
+    const operand = unwrap(value.argument)
+
+    return operand.type === 'Literal' && ['number', 'bigint'].includes(typeof operand.value)
+  }
+
+  return (
+    value.type === 'Literal' &&
+    ['number', 'bigint', 'boolean', 'string'].includes(typeof value.value)
+  )
+}
+
+function nextFile(path) {
+  const root = 'frontend/src/app/'
+  if (!path.startsWith(root)) return ''
+
+  // Next excludes private folders and their entire subtree from routing.
+  const relative = path.slice(root.length)
+  if (relative.split('/').some((part) => part.startsWith('_'))) return ''
+
+  return relative
+}
+
+function declarationErrors(path, statements) {
+  const errors = []
+  const entry = NEXT_ENTRY.test(nextFile(path))
+  for (const statement of statements) {
+    const exported = statement.type === 'ExportNamedDeclaration'
+    const declaration = exported ? statement.declaration : statement
+    if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') continue
+
+    for (const { id, init } of declaration.declarations) {
+      if (id.type !== 'Identifier' || !init || CONSTANT.test(id.name)) continue
+      if (exported && entry && NEXT_ROUTE_OPTIONS.has(id.name)) continue
+      if (isScalarLiteral(init)) {
+        errors.push(
+          `${path}:${id.loc.start.line}: Use UPPER_SNAKE_CASE for module constant ${id.name}.`,
+        )
+      }
+    }
+  }
+
+  return errors
+}
+
 export function violations(path, code) {
   const { ast, visitorKeys } = ts.parser.parseForESLint(code, {
     filePath: path,
@@ -34,7 +97,7 @@ export function violations(path, code) {
     loc: true,
     range: true,
   })
-  const errors = []
+  const errors = declarationErrors(path, ast.body)
   const lines = code.split(/\r?\n/)
   let expected = NEGATIVE_TESTS.get(path)
 
@@ -51,7 +114,9 @@ export function violations(path, code) {
 
   if (expected) errors.push(`${path}:1: Review the changed or unused negative test.`)
 
+  let hasMarkup = false
   function visit(node) {
+    if (node.type === 'JSXElement' || node.type === 'JSXFragment') hasMarkup = true
     if (
       node.type === 'ExpressionStatement' &&
       ['use no memo', 'use no forget'].includes(node.directive)
@@ -66,6 +131,14 @@ export function violations(path, code) {
     }
   }
   visit(ast)
+
+  const component = /\.[jt]sx$/.test(path) || (hasMarkup && /\.[cm]?js$/.test(path))
+  if (component && path.startsWith('frontend/src/') && !NEXT_COMPONENT.test(nextFile(path))) {
+    const filename = path.split('/').at(-1)
+    if (!/^[A-Z][A-Za-z0-9]*\.(?:[jt]sx|[cm]?js)$/.test(filename)) {
+      errors.push(`${path}:1: Use a PascalCase filename for a component.`)
+    }
+  }
 
   return errors
 }

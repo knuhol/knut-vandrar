@@ -2,7 +2,7 @@ import type { OvernightStay } from '@/api/tracking'
 
 type LabelStay = Pick<OvernightStay, 'overnight_dates' | 'provisional_date'>
 
-const dayMs = 86_400_000
+const DAY_MS = 86_400_000
 type NightRange = [first: number, last: number]
 
 function consecutiveRanges(numbers: number[]): NightRange[] {
@@ -36,6 +36,7 @@ function localDay(timestamp: string, timeZone: string): number {
     day: 'numeric',
   }).formatToParts(new Date(timestamp))
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, Number(value)]))
+
   return Date.UTC(values.year, values.month - 1, values.day)
 }
 
@@ -50,7 +51,7 @@ export function overnightNightRanges(
     const nights: number[] = []
 
     for (const day of overnightDays(stay)) {
-      const night = (day - firstDay) / dayMs + 1
+      const night = (day - firstDay) / DAY_MS + 1
       if (Number.isInteger(night) && night >= 1) {
         nights.push(night)
       }
@@ -76,14 +77,15 @@ export function overnightLabel(
   const numbers = ranges.map(([start, end]) =>
     start === end ? number.format(start) : `${number.format(start)}–${number.format(end)}`,
   )
+
   return formatList(new Intl.ListFormat(locale).format(numbers))
 }
 
 export function overnightDateLabel(dates: string[], locale: string): string {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-  const days = dates.map((day) => Date.parse(day) / dayMs)
+  const days = dates.map((day) => Date.parse(day) / DAY_MS)
   const ranges = consecutiveRanges(days)
-  const labels = ranges.map(([first, last]) => date.formatRange(first * dayMs, last * dayMs))
+  const labels = ranges.map(([first, last]) => date.formatRange(first * DAY_MS, last * DAY_MS))
 
   return new Intl.ListFormat(locale).format(labels)
 }

@@ -1,4 +1,4 @@
-export const wordmarkViewBox = '0 0 654.23364 72.620659'
+export const WORDMARK_VIEW_BOX = '0 0 654.23364 72.620659'
 
 type WordmarkColors = {
   forest: string

@@ -29,7 +29,7 @@ import { saveFormShortcut } from '@/admin/shortcuts'
 import { api } from '@/admin/client'
 import { fieldChange, changes } from '@/admin/persistence'
 import messages from '@/admin/messages/en.json'
-import { mapsharePath } from '@/admin/mapshare'
+import { MAPSHARE_PATH } from '@/admin/mapshare'
 import { record, text, schemaFor, type Json } from '@/admin/resources'
 
 const labels = messages.garmin
@@ -98,7 +98,7 @@ export function MapShareSettings({
         return
       }
       try {
-        const result = await api(mapsharePath, 'PATCH', { changes: sent })
+        const result = await api(MAPSHARE_PATH, 'PATCH', { changes: sent })
         submission.acknowledge(result)
         if (connection) {
           onConnectionSaved?.()

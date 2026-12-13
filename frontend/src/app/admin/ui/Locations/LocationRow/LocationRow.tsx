@@ -40,10 +40,12 @@ function NamedLinks({
         undefined,
         signal,
       )) as { items: NamedLink[]; total: number }
+
       return { ...data, items: data.items.map((item) => ({ ...item, entity })) }
     },
     [entity, locationId, relation],
   )
+
   return <RelationshipCollection count={count} load={load} inset={false} />
 }
 
@@ -87,6 +89,7 @@ export function LocationDisclosures({
       />
     </RelationshipDisclosure>
   )
+
   return padded ? (
     <>
       {hikes}
@@ -103,6 +106,7 @@ export function LocationDisclosures({
 export function LocationRow({ location }: { location: Location }) {
   const countries = formatCountries(location.country_codes ?? [])
   const owner = location.name || messages.entityList.untitled
+
   return (
     <DirectoryRow relationshipColumns>
       <Box>

@@ -24,7 +24,17 @@ export function InfoCard({
   emphasis?: 'standard' | 'film'
 }) {
   const interactive = Boolean(href || onClick)
-  const Tag = interactive ? (onClick ? 'button' : 'a') : 'article'
+
+  let Tag: 'button' | 'a' | 'article'
+  if (interactive) {
+    if (onClick) {
+      Tag = 'button'
+    } else {
+      Tag = 'a'
+    }
+  } else {
+    Tag = 'article'
+  }
 
   return (
     <Tag

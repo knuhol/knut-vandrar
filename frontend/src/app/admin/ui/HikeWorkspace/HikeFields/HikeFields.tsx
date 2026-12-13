@@ -84,6 +84,7 @@ function sameShownFields(first: Json, second: Json, paths: string[]) {
   }
   const previous = record(first)
   const next = record(second)
+
   // Top-level fields can affect other sections' options or applicability.
   // English fields are rendered in their owning section and have no cross-section conditions.
   return (
@@ -101,6 +102,7 @@ function sameShownFields(first: Json, second: Json, paths: string[]) {
 function unchangedSection(previous: HikeFieldsProps, next: HikeFieldsProps) {
   const { readinessFields: oldReadiness, ...oldContext } = previous.editorContext
   const { readinessFields, ...context } = next.editorContext
+
   return (
     previous.scope === next.scope &&
     previous.paths === next.paths &&
@@ -159,12 +161,21 @@ export const HikeFields = memo(function HikeFields({
   )
   const savedTemplate = text(record(baseline).track_collection_id)
   const replacementLocked = editorContext.savedStatus === 'ongoing' && Boolean(savedTemplate)
-  const stageRangeIssue: Record<string, string> =
-    current.track_collection_id && (current.start_stage == null) !== (current.end_stage == null)
-      ? current.start_stage == null
-        ? { start_stage: messages.tags.missingStart }
-        : { end_stage: messages.tags.missingEnd }
-      : {}
+
+  let stageRangeIssue: Record<string, string>
+  if (
+    current.track_collection_id &&
+    (current.start_stage == null) !== (current.end_stage == null)
+  ) {
+    if (current.start_stage == null) {
+      stageRangeIssue = { start_stage: messages.tags.missingStart }
+    } else {
+      stageRangeIssue = { end_stage: messages.tags.missingEnd }
+    }
+  } else {
+    stageRangeIssue = {}
+  }
+
   const mandatory = new Set(['english.title', 'status', 'time_zone'])
   for (const [left, right] of [
     ['start_latitude', 'start_longitude'],
@@ -215,6 +226,7 @@ export const HikeFields = memo(function HikeFields({
           templateStageLabel(stage, current.route_direction === 'backward'),
         ]),
       )
+
       return (
         <EditorFieldRow
           key={key}
@@ -293,6 +305,7 @@ export const HikeFields = memo(function HikeFields({
     if (key === 'tag_ids') {
       return control
     }
+
     return (
       <Box
         key={name}

@@ -29,6 +29,7 @@ function frame(element: HTMLDivElement, control: HTMLButtonElement): PanelFrame 
   const box = element.getBoundingClientRect()
   const button = control.getBoundingClientRect()
   const { borderRadius, boxShadow } = getComputedStyle(element)
+
   return {
     element,
     rect: {
@@ -83,6 +84,7 @@ function captureContent(content: HTMLElement): PanelSnapshot {
     width: pixels(width),
     height: pixels(height),
   })
+
   return {
     element: snapshot,
     opacity: getComputedStyle(content).opacity,

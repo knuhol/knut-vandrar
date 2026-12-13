@@ -25,10 +25,10 @@ import { pluralCount } from '@/admin/plural'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
-const radius = 4
+const RADIUS = 4
 const windowSizes = [12, 20, 50] as const
-const orderColumns = '32px 36px minmax(0, 1fr) 32px'
-const actionColumns = '32px 36px minmax(0, 1fr) 32px 32px'
+const ORDER_COLUMNS = '32px 36px minmax(0, 1fr) 32px'
+const ACTION_COLUMNS = '32px 36px minmax(0, 1fr) 32px 32px'
 
 type OrderColumn<T> = { label: string; render: (item: T) => ReactNode }
 type ManualOrder<T> = {
@@ -89,7 +89,7 @@ export function OrderedTable<T extends { id: string }>({
   const matching = matchItem
     ? items.filter((item) => matchItem(item)).map((item) => item.id)
     : undefined
-  const grid = rowActions ? actionColumns : orderColumns
+  const grid = rowActions ? ACTION_COLUMNS : ORDER_COLUMNS
 
   async function save() {
     if (!manual || !draft || !dirty || !canMove) {
@@ -148,8 +148,8 @@ export function OrderedTable<T extends { id: string }>({
   const start =
     focus < 0
       ? Math.min(offset, Math.max(0, Math.floor((items.length - 1) / pageWindow) * pageWindow))
-      : Math.max(focus - radius, 0)
-  const end = Math.min(items.length, start + (focus < 0 ? pageWindow : radius * 2 + 1))
+      : Math.max(focus - RADIUS, 0)
+  const end = Math.min(items.length, start + (focus < 0 ? pageWindow : RADIUS * 2 + 1))
 
   const paging = (positions ? items.length > 0 : items.length > pageWindow) && (
     <Stack direction="row" className={styles.pagination}>
@@ -334,6 +334,7 @@ export function OrderedTable<T extends { id: string }>({
                 {items.slice(start, end).map((item, index) => {
                   const position = start + index
                   const active = picked?.id === item.id || dragged?.id === item.id
+
                   return (
                     <DirectoryRow
                       key={item.id}

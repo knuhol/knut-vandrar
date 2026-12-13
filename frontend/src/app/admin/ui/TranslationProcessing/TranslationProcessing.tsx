@@ -32,16 +32,16 @@ import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import {
   translationMessages as m,
-  translationChanged,
+  TRANSLATION_CHANGED,
   translationSubmissionFeedback,
   type TranslationSchema,
 } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 
-const endpoint = 'translations/processing'
+const ENDPOINT = 'translations/processing'
 const stages = ['succeeded', 'running', 'queued', 'retry', 'failed', 'superseded'] as const
-const pageSize = 20
-const jobsPageSize = 30
+const PAGE_SIZE = 20
+const JOBS_PAGE_SIZE = 30
 type Processing = FromSchema<TranslationSchema['ProcessingRead']>
 type Job = Processing['jobs']['items'][number]
 type Batch = Omit<FromSchema<TranslationSchema['ModelProgress']>, 'counts'> & {
@@ -62,6 +62,7 @@ function totals(batch: Batch) {
   const counts = batch.counts
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const finished = (counts.succeeded ?? 0) + (counts.superseded ?? 0) + (counts.failed ?? 0)
+
   return { total, finished }
 }
 
@@ -81,7 +82,7 @@ export function TranslationProcessing({
   const load = useCallback(
     async (signal: AbortSignal) =>
       (await api(
-        `${endpoint}?scope=attention&limit=${String(jobsPageSize)}&offset=${String(jobOffset)}`,
+        `${ENDPOINT}?scope=attention&limit=${String(JOBS_PAGE_SIZE)}&offset=${String(jobOffset)}`,
         'GET',
         undefined,
         signal,
@@ -91,7 +92,7 @@ export function TranslationProcessing({
   const loadHistory = useCallback(
     async (signal: AbortSignal) =>
       (await api(
-        `${endpoint}/submissions?limit=${String(pageSize)}&offset=${String(offset)}`,
+        `${ENDPOINT}/submissions?limit=${String(PAGE_SIZE)}&offset=${String(offset)}`,
         'GET',
         undefined,
         signal,
@@ -123,13 +124,13 @@ export function TranslationProcessing({
       if (!(await confirmAdmin('retryTranslation', detail, model))) {
         return
       }
-      const result = (await api(`${endpoint}/${job.id}/retry`, 'POST', {
+      const result = (await api(`${ENDPOINT}/${job.id}/retry`, 'POST', {
         model,
         confirm_paid: true,
         confirm_additional_charge: true,
       })) as unknown as Submission
       setFeedback({ text: translationSubmissionFeedback(result), error: false })
-      window.dispatchEvent(new Event(translationChanged))
+      window.dispatchEvent(new Event(TRANSLATION_CHANGED))
       refreshCounts()
     } catch (error) {
       setFeedback({
@@ -151,6 +152,7 @@ export function TranslationProcessing({
       (job) => job.status === 'failed' || job.provider_outcome === 'uncertain',
     ) ?? []
   const scheduled = current?.jobs.items.filter((job) => backoff(job)) ?? []
+
   return (
     <Stack className={styles.workspace}>
       <Stack className={styles.jobs}>
@@ -195,7 +197,7 @@ export function TranslationProcessing({
               <ProcessingPagination
                 offset={offset}
                 total={submissions.data.total}
-                limit={pageSize}
+                limit={PAGE_SIZE}
                 onChange={setOffset}
               />
             )}
@@ -228,7 +230,7 @@ export function TranslationProcessing({
         <ProcessingPagination
           offset={jobOffset}
           total={current.jobs.total}
-          limit={jobsPageSize}
+          limit={JOBS_PAGE_SIZE}
           onChange={setJobOffset}
         />
       )}
@@ -320,8 +322,14 @@ function JobRow({
     stage === 'retry'
       ? m.retryAt.replace('{reason}', reason ?? m.retry).replace('{time}', dated(job.available_at))
       : reason
-  const Icon =
-    stage === 'failed' ? IconAlertCircle : stage === 'retry' ? IconAlertTriangle : undefined
+
+  let Icon
+  if (stage === 'failed') {
+    Icon = IconAlertCircle
+  } else if (stage === 'retry') {
+    Icon = IconAlertTriangle
+  }
+
   return (
     <Box className={styles.job}>
       <Stack className={styles.identity}>
@@ -389,7 +397,7 @@ function HistoryBatch({
   const load = useCallback(
     async (signal: AbortSignal) =>
       (await api(
-        `${endpoint}?submission_id=${encodeURIComponent(batch.submission_id)}&limit=${String(jobsPageSize)}&offset=${String(offset)}`,
+        `${ENDPOINT}?submission_id=${encodeURIComponent(batch.submission_id)}&limit=${String(JOBS_PAGE_SIZE)}&offset=${String(offset)}`,
         'GET',
         undefined,
         signal,
@@ -410,6 +418,7 @@ function HistoryBatch({
           .replace('{stage}', m[stage].toLowerCase()),
       ),
   ].join(' · ')
+
   return (
     <Accordion
       expanded={open}
@@ -439,7 +448,7 @@ function HistoryBatch({
           <ProcessingPagination
             offset={offset}
             total={result.data.jobs.total}
-            limit={jobsPageSize}
+            limit={JOBS_PAGE_SIZE}
             onChange={setOffset}
           />
         )}

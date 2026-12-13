@@ -41,6 +41,7 @@ export function IconPicker({
   const accent = entity ? adminColor('entity', entity) : 'primary.main'
   const fieldId = useId()
   const [open, setOpen] = useState(false)
+
   return (
     <>
       <EditorFieldRow>

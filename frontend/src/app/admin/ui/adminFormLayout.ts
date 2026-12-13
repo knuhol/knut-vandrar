@@ -20,13 +20,12 @@ export function pixels(value: number) {
 }
 
 export const formColumnGap = pixels(formDimensions.gap)
-export const editorFieldGap = 1
-export const fieldIndicatorSize = 24
-export const fieldIndicatorGap = 8
-export const comparisonIndicatorSlot = fieldIndicatorSize + fieldIndicatorGap
+export const FIELD_INDICATOR_SIZE = 24
+export const FIELD_INDICATOR_GAP = 8
+export const comparisonIndicatorSlot = FIELD_INDICATOR_SIZE + FIELD_INDICATOR_GAP
 export const [firstLabelTrack] = formDimensions.labels
 
-export const formLabelWidth = 'var(--admin-field-label-width)'
+export const FORM_LABEL_WIDTH = 'var(--admin-field-label-width)'
 export const usableInputWidth = {
   ordinary: 160,
   selection: 224,

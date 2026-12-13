@@ -114,18 +114,22 @@ export function LiveTracking({
     ? Math.max(0, (pointNow - Date.parse(tracking.last_point)) / 60_000)
     : undefined
   const freshness = trackingPointFreshness(exactAge, tracking.interval_minutes)
-  const freshnessLabel =
-    freshness === 'overdue'
-      ? messages.garmin.pointLate
-      : freshness === 'stale'
-        ? messages.garmin.pointStale
-        : undefined
-  const lastPoint =
-    age === undefined
-      ? labels.noPoint
-      : replay || (health && health !== 'idle' && health !== 'unavailable')
-        ? fill(labels.pointInterval, { age, interval: tracking.interval_minutes })
-        : fill(labels.pointAge, { duration: fieldDuration(age) })
+
+  let freshnessLabel
+  if (freshness === 'overdue') {
+    freshnessLabel = messages.garmin.pointLate
+  } else if (freshness === 'stale') {
+    freshnessLabel = messages.garmin.pointStale
+  }
+
+  let lastPoint
+  if (age === undefined) {
+    lastPoint = labels.noPoint
+  } else if (replay || (health && health !== 'idle' && health !== 'unavailable')) {
+    lastPoint = fill(labels.pointInterval, { age, interval: tracking.interval_minutes })
+  } else {
+    lastPoint = fill(labels.pointAge, { duration: fieldDuration(age) })
+  }
 
   return (
     <Panel title={labels.liveTracking} icon={IconBuildingBroadcastTower} entity="garmin">
@@ -172,20 +176,26 @@ export function FieldHikeOverview({
   const { averageProgress, estimate, elapsedTime } = statistics
   const completedKm =
     progress?.completed != null ? progress.completed / 1000 : (stages?.recorded_km ?? null)
-  const distance = stages
-    ? fill(labels.kilometres, {
-        actual: completedKm == null ? labels.unknown : kilometres.format(completedKm),
-        planned: kilometres.format(stages.planned_km),
-      })
-    : completedKm == null
-      ? undefined
-      : fill(labels.distanceKm, { distance: kilometres.format(completedKm) })
+
+  let distance
+  if (stages) {
+    distance = fill(labels.kilometres, {
+      actual: completedKm == null ? labels.unknown : kilometres.format(completedKm),
+      planned: kilometres.format(stages.planned_km),
+    })
+  } else if (completedKm == null) {
+    distance = undefined
+  } else {
+    distance = fill(labels.distanceKm, { distance: kilometres.format(completedKm) })
+  }
+
   const distanceProgress =
     stages && stages.planned_km > 0 && completedKm != null
       ? Math.min(100, Math.max(0, (completedKm / stages.planned_km) * 100))
       : undefined
   const currentStage = stages?.current
   const primary = Boolean(distance || elapsedTime)
+
   return (
     <Box className={styles.overview}>
       <Panel title={labels.overview} icon={entityIcons.hike} entity={null}>

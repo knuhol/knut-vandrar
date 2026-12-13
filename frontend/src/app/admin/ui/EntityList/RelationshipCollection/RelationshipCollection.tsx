@@ -9,8 +9,8 @@ import styles from './RelationshipCollection.module.scss'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.directories.collection
-const visibleRows = 5
-const readSize = 25
+const VISIBLE_ROWS = 5
+const READ_SIZE = 25
 
 export type RelationshipPageRequest = { query: string; offset: number; limit: number }
 
@@ -20,7 +20,7 @@ type LoadRelationships = (
 ) => Promise<{ items: NamedRelation[]; total: number }>
 
 export function relationshipNeedsSearch(count: number) {
-  return count > visibleRows
+  return count > VISIBLE_ROWS
 }
 
 function RelationshipSearch({
@@ -60,13 +60,14 @@ function RelationshipResults({
   if (items.length === 0) {
     return <Typography variant="body2">{labels.noMatches}</Typography>
   }
+
   return (
     <Typography
       component="div"
       variant={scrollable ? typography : 'inherit'}
       role={scrollable ? 'group' : undefined}
       aria-label={scrollable ? labels.results : undefined}
-      tabIndex={scrollable && items.length > visibleRows ? 0 : undefined}
+      tabIndex={scrollable && items.length > VISIBLE_ROWS ? 0 : undefined}
       onScroll={
         onMore
           ? (event) => {
@@ -81,7 +82,7 @@ function RelationshipResults({
       data-scrollable={scrollable || undefined}
       data-inset={inset || undefined}
       data-actions={hasActions || undefined}
-      style={{ '--admin-visible-rows': visibleRows }}
+      style={{ '--admin-visible-rows': VISIBLE_ROWS }}
     >
       {items.map((link) => (
         <Fragment key={link.id}>{renderLink(link)}</Fragment>
@@ -100,16 +101,17 @@ export function LocalRelationshipCollection({
   hasActions?: boolean
 }) {
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState({ term: '', limit: readSize })
+  const [page, setPage] = useState({ term: '', limit: READ_SIZE })
   const searchable = relationshipNeedsSearch(links.length)
   const term = query.trim().toLocaleLowerCase()
-  const limit = page.term === term ? page.limit : readSize
+  const limit = page.term === term ? page.limit : READ_SIZE
   const items =
     searchable && term
       ? links.filter(({ name }) =>
           (name || messages.entityList.untitled).toLocaleLowerCase().includes(term),
         )
       : links
+
   return (
     <Stack className={styles.local}>
       {searchable && <RelationshipSearch query={query} onChange={setQuery} />}
@@ -122,7 +124,7 @@ export function LocalRelationshipCollection({
         onMore={
           items.length > limit
             ? () => {
-                setPage({ term, limit: limit + readSize })
+                setPage({ term, limit: limit + READ_SIZE })
               }
             : undefined
         }
@@ -144,7 +146,7 @@ function PagedRelationships({
 }) {
   const [previous, setPrevious] = useState<NamedRelation[]>([])
   const offset = previous.length
-  const limit = searchable ? readSize : visibleRows
+  const limit = searchable ? READ_SIZE : VISIBLE_ROWS
   const read = useCallback(
     (signal: AbortSignal) => load({ query, offset, limit }, signal),
     [load, limit, offset, query],
@@ -152,6 +154,7 @@ function PagedRelationships({
   const { data, error, refreshing, refresh } = useEditorRead(read)
   const items = data ? [...previous, ...data.items] : previous
   const more = data && !refreshing && !error && data.items.length > 0 && items.length < data.total
+
   return (
     <Stack aria-busy={refreshing} className={styles.paged}>
       {(data || items.length > 0) && (
@@ -185,6 +188,7 @@ export function RelationshipCollection({
   const [query, setQuery] = useState('')
   const searchable = relationshipNeedsSearch(count)
   const term = searchable ? query.trim() : ''
+
   return (
     <Stack className={styles.collection} data-inset={inset || undefined}>
       {searchable && <RelationshipSearch query={query} onChange={setQuery} />}

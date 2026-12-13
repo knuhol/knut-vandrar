@@ -33,6 +33,7 @@ export function MapLoading({
     }
 
     void finishReveal()
+
     return () => {
       active = false
     }

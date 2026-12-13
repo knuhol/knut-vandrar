@@ -8,6 +8,16 @@ export function translationFixtures(
 ) {
   return (['sv', 'cs'] as const).map((locale) => {
     const target = locale === 'sv' ? sv : null
+
+    let availability: 'available' | 'missing' | 'not_applicable'
+    if (target) {
+      availability = 'available'
+    } else if (source) {
+      availability = 'missing'
+    } else {
+      availability = 'not_applicable'
+    }
+
     return {
       owner_id: owner,
       field_type: field,
@@ -18,7 +28,7 @@ export function translationFixtures(
       source_fingerprint: source ? `hash:${source}` : null,
       source_revision: null,
       target_revision: target ? 'target-revision' : null,
-      availability: target ? 'available' : source ? 'missing' : 'not_applicable',
+      availability,
       freshness: target ? 'current' : null,
       protected: Boolean(target),
       approved: Boolean(target),

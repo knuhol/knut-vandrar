@@ -46,7 +46,7 @@ import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import { adminTargetLocales, type AdminTargetLocale } from '@/admin/locales'
 import {
-  translationChanged,
+  TRANSLATION_CHANGED,
   translationMessages as m,
   type TranslationSchema,
 } from '@/admin/managedTranslations'
@@ -54,11 +54,11 @@ import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 import { saveFormShortcut } from '@/admin/shortcuts'
 
-const workspace = 'translation-configurations'
-const directoryPath = adminHref(workspace)
-const assignmentsPath = adminHref(workspace, 'assignments')
-const endpoint = 'translations/configurations'
-const policiesPath = 'translations/policies'
+const WORKSPACE = 'translation-configurations'
+const directoryPath = adminHref(WORKSPACE)
+const assignmentsPath = adminHref(WORKSPACE, 'assignments')
+const ENDPOINT = 'translations/configurations'
+const POLICIES_PATH = 'translations/policies'
 const reasoningLabels: Partial<Record<string, string>> = m.reasoning
 const assignmentLabels: Partial<Record<string, string>> = m.assignmentFields
 const settingsByLocale = { cs: 'czech', sv: 'swedish' } as const satisfies Record<
@@ -131,8 +131,8 @@ export function TranslationConfigurations({
   const load = useCallback(
     async (signal: AbortSignal) => {
       const [configurations, policies] = await Promise.all([
-        api(endpoint, 'GET', undefined, signal),
-        assignments ? api(policiesPath, 'GET', undefined, signal) : [],
+        api(ENDPOINT, 'GET', undefined, signal),
+        assignments ? api(POLICIES_PATH, 'GET', undefined, signal) : [],
       ])
       return {
         configurations: configurations as unknown as Config[],
@@ -162,16 +162,17 @@ export function TranslationConfigurations({
       </Stack>
     )
   }
+
   return (
     <Stack className={workspaceStyles.workspace}>
       <TranslationWorkspaceHeading
-        resource={workspace}
+        resource={WORKSPACE}
         title={m.configurations}
         description={m.configurationsDescription}
         showActions={!assignments}
         dirty={assignments && assignmentDirty}
         actions={
-          <Button href={adminHref(workspace, 'new')} variant="contained">
+          <Button href={adminHref(WORKSPACE, 'new')} variant="contained">
             {m.addConfiguration}
           </Button>
         }
@@ -209,12 +210,12 @@ function ConfigDirectory({ configurations }: { configurations: Config[] }) {
       {configurations.map((config) => (
         <ListItemButton
           component="a"
-          href={adminHref(workspace, config.id)}
+          href={adminHref(WORKSPACE, config.id)}
           key={config.id}
           className={styles.configuration}
         >
           <Box className={styles.icon}>
-            <WorkspaceIcon resource={workspace} />
+            <WorkspaceIcon resource={WORKSPACE} />
           </Box>
           <Stack className={styles.copy}>
             <Typography variant="listingName" color="primary.main">
@@ -300,7 +301,7 @@ function ConfigEditor({
     setError('')
     try {
       await action()
-      window.dispatchEvent(new Event(translationChanged))
+      window.dispatchEvent(new Event(TRANSLATION_CHANGED))
     } catch (error_) {
       if (error_ instanceof ApiError && error_.status === 422) {
         const issues = error_.issues.filter(({ path }) => Object.hasOwn(draft, path[0] ?? ''))
@@ -348,7 +349,7 @@ function ConfigEditor({
     }
     void perform(async () => {
       const saved = (await api(
-        editing && record ? `${endpoint}/${record.id}` : endpoint,
+        editing && record ? `${ENDPOINT}/${record.id}` : ENDPOINT,
         editing ? 'PUT' : 'POST',
         draft,
       )) as unknown as Config
@@ -366,7 +367,7 @@ function ConfigEditor({
           ) as ConfigWrite,
       )
       if (!editing) {
-        navigate(adminHref(workspace, saved.id), { replace: true, persisted: true })
+        navigate(adminHref(WORKSPACE, saved.id), { replace: true, persisted: true })
       } else {
         refresh()
       }
@@ -393,7 +394,7 @@ function ConfigEditor({
       return
     }
     await perform(async () => {
-      await api(`${endpoint}/${record.id}`, 'DELETE')
+      await api(`${ENDPOINT}/${record.id}`, 'DELETE')
       navigate(directoryPath, { replace: true, persisted: true })
     })
   }
@@ -411,7 +412,7 @@ function ConfigEditor({
     >
       <Stack className={styles.editor}>
         <TranslationWorkspaceHeading
-          resource={workspace}
+          resource={WORKSPACE}
           title={editing && record ? record.name : m.addConfiguration}
           breadcrumbName={record?.name}
           dirty={dirty}
@@ -615,6 +616,7 @@ function LanguageConfigForm({
       termPath(index, Object.keys(patch)[0]),
     )
   }
+
   return (
     <Stack className={styles.editor}>
       <TextField
@@ -784,6 +786,7 @@ function FieldAssignments({
       } else {
         next[policy.field_type] = { value, expected }
       }
+
       return next
     })
     setError('')
@@ -798,22 +801,25 @@ function FieldAssignments({
     setError('')
     try {
       await api(
-        policiesPath,
+        POLICIES_PATH,
         'PUT',
         Object.entries(changes).flatMap(([field_type, change]) =>
           change ? [{ field_type, ...change.value, expected: change.expected }] : [],
         ),
       )
       setChanges({})
-      window.dispatchEvent(new Event(translationChanged))
+      window.dispatchEvent(new Event(TRANSLATION_CHANGED))
     } catch (error_) {
-      setError(
-        error_ instanceof ApiError && error_.status === 412
-          ? m.changedAssignments
-          : error_ instanceof Error
-            ? error_.message
-            : messages.saveFailed,
-      )
+      let errorMessage
+      if (error_ instanceof ApiError && error_.status === 412) {
+        errorMessage = m.changedAssignments
+      } else if (error_ instanceof Error) {
+        errorMessage = error_.message
+      } else {
+        errorMessage = messages.saveFailed
+      }
+
+      setError(errorMessage)
     } finally {
       refresh()
       setBusy(false)
@@ -837,6 +843,7 @@ function FieldAssignments({
           if (fields.length === 0) {
             return null
           }
+
           return (
             <Accordion
               key={kind}
@@ -867,6 +874,7 @@ function FieldAssignments({
                 {fields.map((policy) => {
                   const value = changes[policy.field_type]?.value ?? policy
                   const fieldName = assignmentLabels[policy.field_type] ?? policy.label
+
                   return (
                     <Box key={policy.field_type} className={styles.policy}>
                       <Stack className={styles.assignmentControl}>

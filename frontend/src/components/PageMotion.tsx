@@ -50,6 +50,7 @@ export function PageMotion() {
     window.addEventListener('touchstart', cancelPageScroll, { passive: true })
     // Cancel previous motion before controls handle the key and start a new scroll.
     window.addEventListener('keydown', cancelPageScroll, true)
+
     return () => {
       if (frame !== undefined) {
         cancelAnimationFrame(frame)

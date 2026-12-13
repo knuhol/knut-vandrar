@@ -7,7 +7,7 @@ import {
   fieldLayoutQueries,
   formColumnGap,
   formDimensions,
-  formLabelWidth,
+  FORM_LABEL_WIDTH,
   minimumComparisonWidth,
   pixels,
   usableInputWidth,
@@ -21,6 +21,7 @@ type ComparisonRow = {
   values: [ReactNode, ReactNode]
   indicators?: [ReactNode, ReactNode]
 }
+
 export function EditorComparison({
   columns,
   rows,
@@ -44,10 +45,11 @@ export function EditorComparison({
   const sideBySide = `@container (min-width: ${pixels(minimum)})`
   const track = pixels(formDimensions.inputs[width])
   const columnTrack = pixels(formDimensions.inputs[width] + indicatorWidth)
-  const labelTrack = labelled ? `${formLabelWidth} ` : ''
+  const labelTrack = labelled ? `${FORM_LABEL_WIDTH} ` : ''
   const remainingWidth = labelled
-    ? `calc((100% - ${formLabelWidth} - 2 * ${formColumnGap}) / 2)`
+    ? `calc((100% - ${FORM_LABEL_WIDTH} - 2 * ${formColumnGap}) / 2)`
     : `calc((100% - ${formColumnGap}) / 2)`
+
   return (
     <Box data-editor-comparison className={styles.container}>
       <Box

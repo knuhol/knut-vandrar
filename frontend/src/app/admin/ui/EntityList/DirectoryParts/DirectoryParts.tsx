@@ -68,6 +68,14 @@ export function DirectoryRow({
   dirty?: boolean
 } & Pick<ComponentPropsWithoutRef<'li'>, 'onDragStart' | 'onDragEnd' | 'style'>) {
   const entityDirectory = useContext(EntityDirectory)
+
+  let rowElevation
+  if (reorderable) {
+    rowElevation = 0
+  } else if (entityDirectory) {
+    rowElevation = 1
+  }
+
   return (
     <Paper
       component="li"
@@ -76,7 +84,7 @@ export function DirectoryRow({
       data-unsaved={dirty || undefined}
       {...rowEvents}
       variant={reorderable || entityDirectory ? 'elevation' : 'outlined'}
-      elevation={reorderable ? 0 : entityDirectory ? 1 : undefined}
+      elevation={rowElevation}
       className={styles.row}
       data-listing={entityDirectory || undefined}
       data-layout={layout}
@@ -123,6 +131,16 @@ export function DirectoryLink({
 }) {
   const entityDirectory = useContext(EntityDirectory)
   const relationshipTypography = useRelationshipTypography()
+
+  let linkVariant
+  if (entityDirectory) {
+    if (primary) {
+      linkVariant = 'primary'
+    } else {
+      linkVariant = 'relationship'
+    }
+  }
+
   return (
     <ButtonBase
       component="a"
@@ -135,7 +153,7 @@ export function DirectoryLink({
       <Typography
         component="span"
         variant={primary && entityDirectory ? 'listingName' : relationshipTypography}
-        data-name-weight={entityDirectory ? (primary ? 'primary' : 'relationship') : undefined}
+        data-name-weight={linkVariant}
         title={
           !primary && typeof children === 'string'
             ? [children, metadata].filter(Boolean).join(' · ')
@@ -226,5 +244,6 @@ export function WorkspaceIcon({ resource }: { resource: string }) {
     )
   }
   const entity = resourceIdentity(resource)
+
   return entity ? <EntityIcon entity={entity} /> : null
 }

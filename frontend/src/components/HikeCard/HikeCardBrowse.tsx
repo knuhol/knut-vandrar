@@ -9,7 +9,7 @@ import { BrowseMediaVisible } from './HikeBrowsePhoto'
 
 import { Button } from '@/components/Button/Button'
 
-const coverLoadMargin = '500px 0px'
+const COVER_LOAD_MARGIN = '500px 0px'
 
 export function HikeCardBrowse({ children, label }: { children: ReactNode; label: string }) {
   const t = useTranslations('Site.hikeCollection')
@@ -38,9 +38,10 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
           observer.disconnect()
         }
       },
-      { rootMargin: coverLoadMargin },
+      { rootMargin: COVER_LOAD_MARGIN },
     )
     observer.observe(element)
+
     return () => {
       observer.disconnect()
     }
@@ -59,6 +60,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
       const visible = cards.flatMap((card, index) => {
         const { left, right, width } = card.getBoundingClientRect()
         const overlap = Math.min(right, boundary.right) - Math.max(left, boundary.left)
+
         return overlap >= width / 2 ? [index + 1] : []
       })
       const columns = getComputedStyle(grid).getPropertyValue('--hike-grid-columns')
@@ -72,6 +74,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
     const observer = new ResizeObserver(update)
     observer.observe(element)
     element.addEventListener('scroll', update, { passive: true })
+
     return () => {
       observer.disconnect()
       element.removeEventListener('scroll', update)

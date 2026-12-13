@@ -26,8 +26,13 @@ export function Alert({
   announcement?: 'polite' | 'assertive'
 }) {
   const Icon = icons[tone]
-  const role =
-    announcement === 'assertive' ? 'alert' : announcement === 'polite' ? 'status' : undefined
+
+  let role: 'alert' | 'status' | undefined
+  if (announcement === 'assertive') {
+    role = 'alert'
+  } else if (announcement === 'polite') {
+    role = 'status'
+  }
 
   return (
     <div className={styles.alert} data-tone={tone}>

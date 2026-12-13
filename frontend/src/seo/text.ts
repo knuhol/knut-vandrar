@@ -22,6 +22,7 @@ function nodeText(node: TextNode): string {
   }
 
   const text = (node.children || []).map((child) => nodeText(child)).join('')
+
   return ['paragraph', 'heading', 'listItem', 'tableCell', 'code'].includes(node.type)
     ? `${text} `
     : text
@@ -43,5 +44,6 @@ export function metadataDescription(markdown: string, fallback: string, context?
   }
   const prefix = text.slice(0, 157)
   const boundary = prefix.lastIndexOf(' ')
+
   return `${boundary > 100 ? prefix.slice(0, boundary) : prefix}…`
 }
