@@ -13,7 +13,7 @@ from knut_vandrar_backend.hikes.collection_time import (
     crosses_confirmation,
     postgres_crosses_confirmation,
 )
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL, instant
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, optional_instant
 from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike
@@ -31,14 +31,7 @@ def collection_period(hike: Hike) -> tuple[datetime | None, datetime | None]:
     else:
         start, end = hike.planned_start_at, hike.planned_end_at
 
-    return _optional_instant(start), _optional_instant(end)
-
-
-def _optional_instant(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-
-    return instant(value)
+    return optional_instant(start), optional_instant(end)
 
 
 def collection_distance(hike: Hike) -> float | None:

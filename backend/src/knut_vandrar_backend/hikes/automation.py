@@ -54,6 +54,7 @@ def json_value(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, tuple | list):
         return [json_value(member) for member in value]
+
     return value
 
 
@@ -90,6 +91,7 @@ def set_retained_stage_results(hike: Any, retained: dict[str, Any]) -> None:
 def source_priority(owner: Any, name: str) -> tuple[str, ...]:
     if name == "end_coordinates" and owner.status == HikeStatus.ABORTED:
         return ("planned",)
+
     return GROUPS[name].sources
 
 
@@ -108,10 +110,19 @@ def reconcile_group(
     if enabled and selected is not None:
         for field, value in zip(group.fields, candidates[selected], strict=True):
             setattr(owner, field, value)
-    available = candidates if alternatives is None else alternatives
+
+    if alternatives is None:
+        available = candidates
+    else:
+        available = alternatives
+
+    source_used = selected
+    if not enabled:
+        source_used = "manual"
+
     automation[name] = {
         "enabled": enabled,
-        "source": selected if enabled else "manual",
+        "source": source_used,
         "alternatives": {
             source: json_value(available[source]) for source in priority if source in available
         },
@@ -128,15 +139,19 @@ def view_groups(owner: Any, names: tuple[str, ...]) -> dict[str, dict[str, Any]]
         claimed = saved.get("source")
         priority = source_priority(owner, name)
         alternatives = attempted.get(name, saved).get("alternatives", {})
+        if claimed not in (*priority, "manual"):
+            claimed = None
+
         groups[name] = {
             "fields": list(GROUPS[name].fields),
             "potential_sources": list(priority),
             "enabled": not protected(owner, name),
-            "source": claimed if claimed in (*priority, "manual") else None,
+            "source": claimed,
             "alternatives": {
                 source: alternatives[source] for source in priority if source in alternatives
             },
         }
+
     return groups
 
 
@@ -144,12 +159,19 @@ def apply_choice(owner: Any, group: str, enabled: bool | None, source: str | Non
     if (enabled is None) == (source is None):
         raise ValueError("Choose either an automation setting or one source value.")
     if enabled is not None:
-        (enable if enabled else protect)(owner, group)
+        if enabled:
+            enable(owner, group)
+        else:
+            protect(owner, group)
+
         return
+
     alternatives = view_groups(owner, (group,))[group]["alternatives"]
     if source not in alternatives:
         raise ValueError("This source value is no longer available.")
-    for field, value in zip(GROUPS[group].fields, alternatives[source], strict=True):
+
+    for field, stored in zip(GROUPS[group].fields, alternatives[source], strict=True):
+        value = stored
         if field.endswith("_at") and value is not None:
             value = datetime.fromisoformat(value)
         elif field == "stop_stage" and value is not None:
@@ -158,5 +180,7 @@ def apply_choice(owner: Any, group: str, enabled: bool | None, source: str | Non
             field.endswith(("_latitude", "_longitude")) or field == "distance_km"
         ) and value is not None:
             value = Decimal(str(value))
+
         setattr(owner, field, value)
+
     protect(owner, group)

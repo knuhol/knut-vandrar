@@ -57,6 +57,7 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
 
     def fix(minutes: int) -> Fix:
         stamp = activation + timedelta(minutes=minutes)
+
         return Fix(
             str(minutes), stamp, stamp, {"valid": True, "coordinates": [15 + minutes / 1000, 59]}
         )
@@ -72,6 +73,7 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
         assert db.query(GarminPoint).count() == 3
         assert utc(hike.actual_start_at) == fix(0).recorded_at
         hike_id = hike.id
+
     assert editor_client.put(path, json={"armed": True}).status_code == 409
     prefix = f"/api/hikes/{hike_id}"
     assert editor_client.get(prefix + "/planned-map").json()["tracking_only"]
@@ -109,6 +111,7 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     assert editor_client.get(prefix + "/tracking-progress").status_code == 404
     with factory() as db:
         assert db.query(GarminPoint).count() == 3
+
     assert editor_client.get(path).json()["armed_at"] is None
 
 
@@ -143,7 +146,11 @@ def test_optimised_actual_route_replaces_the_existing_template(
     from tests.test_garmin_tracking import GPX
     from tests.test_kv55_domain import file, location
 
-    planning = {"planning": file(GPX), "direction": "forward"} if initial_role == "planning" else {}
+    if initial_role == "planning":
+        planning = {"mode": "custom", "planning": file(GPX), "direction": "forward"}
+    else:
+        planning = {"mode": "recorded"}
+
     created = editor_client.post(
         "/api/hike-imports",
         json={
@@ -152,7 +159,6 @@ def test_optimised_actual_route_replaces_the_existing_template(
             "status": "completed",
             "recorded": file(GPX),
             "template": {
-                "mode": "custom" if planning else "recorded",
                 "orientation": "preserve",
                 "template_name": "Actual route fixture",
                 **planning,
@@ -240,6 +246,7 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
 
         def point(owner: UUID, minute: int, longitude: int, *, valid: bool = True) -> GarminPoint:
             time = start + timedelta(minutes=minute)
+
             return GarminPoint(
                 hike_id=owner,
                 source_id=f"synthetic-unit-{longitude}",
@@ -269,6 +276,7 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
 
     with factory.begin() as db:
         db.add_all([point(hike_id, 0, 5), point(hike_id, 60, 6)])
+
     for locale in ("en", "cs", "sv"):
         map_data = reader_client.get(path + "/planned-map", params={"locale": locale})
         progress = reader_client.get(path + "/tracking-progress", params={"locale": locale})
@@ -285,6 +293,7 @@ def test_public_live_map_is_limited_to_the_published_hikes_eligible_live_fixes(
         hike = db.get_one(Hike, hike_id)
         hike.status = HikeStatus.COMPLETED
         hike.published = False
+
     assert reader_client.get(path + "/planned-map").status_code == 404
     assert reader_client.get(path + "/tracking-progress").status_code == 404
 
@@ -294,4 +303,5 @@ def discovery_fixture(db: Session, start: datetime) -> Hike:
 
     config = GarminSettings(id=1, armed_at=start)
     db.add(config)
+
     return discover(db, config, Fix("seed", start, start, {"coordinates": [5, 50], "valid": True}))
