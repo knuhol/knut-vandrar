@@ -179,6 +179,8 @@ def _copy_owned_route(
             )
         )
 
+    # The hike's foreign keys require the copied stages to exist before we reference them.
+    db.flush()
     if source.start_stage:
         clone.start_stage = stage_ids.get(source.start_stage)
     else:
