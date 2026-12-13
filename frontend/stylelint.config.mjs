@@ -2,6 +2,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import stylelint from 'stylelint'
 
+import { decodeCssEscapes } from './scripts/css-escapes.mjs'
+
 const SOURCE = fileURLToPath(new URL('./src/', import.meta.url))
 const RULE_NAME = 'project/important-contract'
 
@@ -73,7 +75,9 @@ function matchesContract(file, declaration) {
 const importantContract = stylelint.createPlugin(RULE_NAME, () => (root, result) => {
   const file = path.relative(SOURCE, root.source.input.file).split(path.sep).join('/')
   root.walkDecls((declaration) => {
-    if (!declaration.important || matchesContract(file, declaration)) {
+    const important =
+      declaration.important || /!\s*important\s*$/i.test(decodeCssEscapes(declaration.value))
+    if (!important || matchesContract(file, declaration)) {
       return
     }
 

@@ -287,3 +287,71 @@ test('Sass line comments can explain imports but cannot hide or create them', (t
     assert.deepEqual(checkPanel(code), [], code)
   }
 })
+
+test('static Sass dependencies match quoted directives and load-css mixin arguments', (t) => {
+  const panel = 'app/admin/panel.scss'
+  const targets = { 'styles/_typography.scss': '' }
+  for (const code of [
+    "@use'typography';",
+    "@forward'../../styles/typography';",
+    "@import'typography';",
+    "@use 'sass:meta'; @include meta.load-css('typography');",
+    "@use 'sass:meta' as *; .panel { @include load-css('../../styles/typography'); }",
+    "@use 'sass:meta' as m; @include m.load_css($url: 'typography');",
+    "@use 'sass:meta' as m; @include m.load-css($with: (), $url: 'typography');",
+    "@use 'typo%67raphy' as text;",
+    "@use 'typo\\67 raphy' as text;",
+    "@use 'typo\\graphy' as text;",
+    "@use 'typography?query' as text;",
+    "@use 'typography#fragment' as text;",
+  ]) {
+    const failures = check(t, { ...targets, [panel]: code })
+    assert.deepEqual(
+      failures,
+      ['Admin imports public styling: ' + panel + ' -> styles/_typography.scss'],
+      code,
+    )
+    assert.deepEqual(
+      check(t, {
+        ...targets,
+        [panel]: code.replace('../../styles/', ''),
+        'app/admin/_typography.scss': '',
+      }),
+      [],
+      code,
+    )
+  }
+  for (const text of [
+    "@use 'typography';",
+    "@include meta.load-css('typography')",
+    "composes: label from 'typography'",
+  ]) {
+    assert.deepEqual(check(t, { ...targets, [panel]: `.panel { content: "${text}"; }` }), [])
+  }
+})
+
+test('only legacy imports search import-only partials before regular Sass files', (t) => {
+  const panel = 'app/admin/panel.scss'
+  assert.deepEqual(
+    check(t, { [panel]: "@use '../../styles/' as theme;", 'styles/_index.scss': '' }),
+    ['Admin imports public styling: app/admin/panel.scss -> styles/_index.scss'],
+  )
+  for (const target of ['styles/_colors.import.scss', 'styles/colors/_index.import.scss']) {
+    const files = { [target]: '' }
+    assert.deepEqual(check(t, { ...files, [panel]: "@use 'colors';" }), [])
+    assert.deepEqual(check(t, { ...files, [panel]: "@import 'colors';" }), [
+      `Admin imports public styling: ${panel} -> ${target}`,
+    ])
+  }
+  const sources = {
+    'styles/_colors.import.scss': '',
+    'styles/_colors.scss': '',
+    'styles/colors.css': '',
+  }
+  assert.deepEqual(check(t, { ...sources, [panel]: "@import 'colors.scss';" }), [
+    `Admin imports public styling: ${panel} -> styles/_colors.import.scss`,
+  ])
+  assert.deepEqual(check(t, { ...sources, [panel]: "@use 'colors';" }), [
+    `Admin imports public styling: ${panel} -> styles/_colors.scss`,
+  ])
+})

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
-import { sassLoadPaths } from '../frontend/src/styles/sassPaths.mjs'
+import { styleReferences } from './style_dependencies.mjs'
 
 const requireFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
 const ts = requireFrontend('typescript')
@@ -191,59 +191,13 @@ function scriptReferences(name, source) {
   return { client, server, references, classes }
 }
 
-function withoutStyleComments(name, source) {
-  // A slash pair in a quoted value or an unquoted URL is data, not a Sass comment.
-  const tokens =
-    /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:https?:)?\/\/[^)]*\)|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gi
-
-  return source.replace(tokens, (token) => {
-    if (token.startsWith('/*')) return ' '
-    if (token.startsWith('//') && name.endsWith('.scss')) return ' '
-
-    return token
-  })
-}
-
-function styleReferences(name, source, failures) {
-  const statements = withoutStyleComments(name, source)
-  const retired =
-    /@(?:apply|theme|tailwind|config|utility|variant|custom-variant|reference|source|plugin)\b|--tw-/
-  if (retired.test(statements)) failures.push(`Retired utility directive or variable: ${name}`)
-  const references = new Set()
-  // Sass allows several imports in one statement. Consume the leading path
-  // of each clause, leaving media conditions and @use configuration alone.
-  const imports = /@(?:import|use|forward|reference)\s+([^;{}]+)/gi
-  const paths = /(?:^|,)\s*(?:url\(\s*)?(?:["']([^"']+)["']|([^"'\s;,)]+))/gi
-  for (const [, statement] of statements.matchAll(imports)) {
-    for (const match of statement.matchAll(paths)) {
-      references.add(match[1] ?? match[2])
-    }
-  }
-
-  // CSS Modules can pull in a stylesheet without an @import.
-  const modules =
-    /(?:\b(?:composes|compose-with)\s*:[^;{}]*?\bfrom\s+|@value\s+[^;{}]*?\bfrom\s+|:import\(\s*)["']([^"']+)["']/gi
-  for (const [, dependency] of statements.matchAll(modules)) references.add(dependency)
-
-  return references
-}
-
-function resolve(files, owner, reference) {
+function resolveScript(files, owner, reference) {
   let base
   if (reference.startsWith('@/')) base = reference.slice(2)
-  else if (reference.startsWith('.') || (isStyle(owner) && !reference.includes(':'))) {
-    base = path.posix.join(path.posix.dirname(owner), reference)
-  } else return undefined
-  const extensions = isStyle(owner) ? styleExtensions : [...scriptExtensions, ...styleExtensions]
-  const local = resolveFile(files, base, extensions)
-  if (local || !isStyle(owner) || reference.startsWith('@/')) return local
+  else if (reference.startsWith('.')) base = path.posix.join(path.posix.dirname(owner), reference)
+  else return reference
 
-  for (const folder of sassLoadPaths) {
-    const target = resolveFile(files, path.posix.join(folder, reference), styleExtensions)
-    if (target) return target
-  }
-
-  return undefined
+  return resolveFile(files, base, [...scriptExtensions, ...styleExtensions]) ?? reference
 }
 
 function resolveFile(files, base, extensions) {
@@ -321,7 +275,7 @@ export function frontendBoundaries(directory = frontend) {
   for (const name of files) {
     const content = fs.readFileSync(path.join(directory, name), 'utf8')
     const { references, client, server, classes } = isStyle(name)
-      ? { references: styleReferences(name, content, failures) }
+      ? { references: styleReferences(name, content, files, failures) }
       : scriptReferences(name, content)
     if (name.endsWith('.module.css') || name.endsWith('.sass'))
       failures.push(`Use a colocated SCSS Module: ${name}`)
@@ -343,7 +297,9 @@ export function frontendBoundaries(directory = frontend) {
     }
     graph.set(
       name,
-      [...references].map((reference) => resolve(files, name, reference) ?? reference),
+      isStyle(name)
+        ? [...references]
+        : [...references].map((ref) => resolveScript(files, name, ref)),
     )
   }
   for (const name of files) {

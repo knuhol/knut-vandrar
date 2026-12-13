@@ -34,6 +34,8 @@ test('Stylelint separates correctness from review of tokens and external selecto
     ['.label { color: #fail; }', 'color-no-invalid-hex'],
     ['.label { color: red; color: red; }', 'declaration-block-no-duplicate-properties'],
     ['.label { display: block !important; }', IMPORTANT],
+    ['.label { display: none !i\\mportant; }', IMPORTANT],
+    ['.label { display: none !\\69 mportant; }', IMPORTANT],
   ]) {
     const warnings = await lint(source)
     assert.ok(
@@ -52,6 +54,7 @@ test('Stylelint separates correctness from review of tokens and external selecto
     ]),
   )
   assert.deepEqual(await lint('.labelText { composes: control; display: flex; }'), [])
+  assert.deepEqual(await lint('.label { content: "!important"; }'), [])
 })
 
 test('important overrides stay bound to the exact owner and cascade condition', async () => {
