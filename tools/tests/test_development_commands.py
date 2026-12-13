@@ -1,6 +1,7 @@
 """Public development entry points work before any app settings, credentials or Docker."""
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -20,6 +21,15 @@ class DevelopmentCommandTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as working:
             return subprocess.run(args, cwd=working, env=env, text=True, capture_output=True)
+
+    def test_host_tools_generate_editor_types_with_test_settings(self):
+        result = self.invoke("make", "-n", "-C", ROOT, "host-tools")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = "run test frontend-build -- npm --workspace frontend run typegen"
+        self.assertIn(command, result.stdout)
+        self.assertLess(result.stdout.index("npm ci"), result.stdout.index(command))
+        package = json.loads((ROOT / "frontend/package.json").read_text())
+        self.assertEqual(package["scripts"]["typegen"], "next typegen")
 
     def test_operator_help_and_invalid_command_without_setup(self):
         for command, expected in (
