@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.session import create_database_engine
-from knut_vandrar_backend.maps.geometry import route_data, segments
+from knut_vandrar_backend.maps.geometry import bounds, distance, route_data, segments
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
@@ -48,6 +48,17 @@ def route_environment(tmp_path: Path) -> Iterator[tuple[sessionmaker[Session], P
         )
     yield factory, tmp_path, hike_id
     engine.dispose()
+
+
+def test_distance_uses_metres_and_ignores_height_across_the_dateline() -> None:
+    assert distance([179, 0, 100], [-179, 0]) == pytest.approx(222_390.16, abs=0.01)
+    assert distance([15, 60, 400], [15, 60, 100]) == 0
+
+
+def test_bounds_unwrap_the_dateline_and_keep_the_same_frame_for_equal_gaps() -> None:
+    assert bounds([[179, 2], [-179, -3]]) == [[179, -3], [181, 2]]
+    assert bounds([[0, -4], [180, 5]]) == [[0, -4], [180, 5]]
+    assert bounds([[-15, 4], [-15, 7]]) == [[-15, 4], [-15, 7]]
 
 
 def test_segments_never_connect_separate_tracks() -> None:

@@ -2,7 +2,7 @@
 
 import warnings
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
@@ -15,12 +15,12 @@ MAX_PHOTO_PIXELS = 64_000_000
 MAX_PHOTO_EDGE = 32_768
 MAX_LOGO_PIXELS = 40_000_000
 _LEGACY_PHOTO_PIXELS = 40_000_000
+_CODEC_THREADS = 2
 
 # Decode one large source at a time per worker. Pillow's own bomb guard stays active.
 _raster_processing = Lock()
-_codec_threads = 2
-AvifImagePlugin.DEFAULT_MAX_THREADS = _codec_threads
-register_heif_opener(decode_threads=_codec_threads)
+AvifImagePlugin.DEFAULT_MAX_THREADS = _CODEC_THREADS
+register_heif_opener(decode_threads=_CODEC_THREADS)
 
 
 class ImageEncodingError(Exception):
@@ -73,21 +73,20 @@ def optimize_images(
     """Decode a bounded raster source and generate size-limited delivery images."""
     largest = max(size for size, _ in variants.values())
     limits = _RasterLimits(max_pixels)
+
     with _raster_operation(content, limits):
         source, original_type, original_size = _decode_photo(
             content, max(largest, intermediate_bound or 0), limits
         )
         images = {}
-        with source:
-            for name, (max_dimension, quality) in variants.items():
-                dimensions = fit_image_dimensions(original_size, max_dimension)
-                if dimensions == source.size:
-                    images[name] = _encode(source, quality, lossless, name in avif_variants)
-                else:
-                    with source.resize(
-                        dimensions, Image.Resampling.LANCZOS, reducing_gap=2
-                    ) as scaled:
-                        images[name] = _encode(scaled, quality, lossless, name in avif_variants)
+
+        with closing(source):
+            for name, (max_edge_px, quality) in variants.items():
+                dimensions = fit_image_dimensions(original_size, max_edge_px)
+                images[name] = _encode_variant(
+                    source, dimensions, quality, lossless=lossless, avif=name in avif_variants
+                )
+
         return images, original_type
 
 
@@ -199,10 +198,26 @@ def _decode_photo(
         return _delivery_image(source), original_type, size
 
 
+def _encode_variant(
+    source: Image.Image,
+    dimensions: tuple[int, int],
+    quality: int,
+    *,
+    lossless: bool,
+    avif: bool,
+) -> bytes:
+    """Borrow the decoded source and release only the temporary resize after encoding."""
+    if dimensions == source.size:
+        return _encode(source, quality, lossless, avif)
+
+    with closing(source.resize(dimensions, Image.Resampling.LANCZOS, reducing_gap=2)) as scaled:
+        return _encode(scaled, quality, lossless, avif)
+
+
 def _encode(image: Image.Image, quality: int, lossless: bool, avif: bool) -> bytes:
     output = BytesIO()
     if avif:
-        image.save(output, format="AVIF", quality=quality, speed=6, max_threads=_codec_threads)
+        image.save(output, format="AVIF", quality=quality, speed=6, max_threads=_CODEC_THREADS)
     else:
         image.save(output, format="WEBP", quality=quality, method=6, lossless=lossless)
     return output.getvalue()
