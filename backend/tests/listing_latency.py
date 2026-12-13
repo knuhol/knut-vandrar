@@ -70,6 +70,7 @@ def profile_parallel(
         connection = connect()
         with mutex:
             acquisition.append((perf_counter() - start) * 1000)
+
         return connection
 
     def read(_: int) -> None:

@@ -14,6 +14,7 @@ def _required(name: str) -> str:
     value = os.getenv(name, "")
     if value == "":
         raise RuntimeError(f"Required configuration variable {name} is not set")
+
     return value
 
 
@@ -24,6 +25,7 @@ def _port(name: str) -> int:
         raise RuntimeError(f"Configuration variable {name} must be an integer port") from exc
     if not 1 <= value <= 65535:
         raise RuntimeError(f"Configuration variable {name} must be between 1 and 65535")
+
     return value
 
 
@@ -35,6 +37,7 @@ def _openai_timeout() -> int:
         raise RuntimeError(f"{name} must be a positive integer") from exc
     if value <= 0:
         raise RuntimeError(f"{name} must be a positive integer")
+
     return value
 
 
@@ -46,6 +49,7 @@ def _write_token() -> SecretStr | None:
         raise RuntimeError(
             "API_WRITE_TOKEN must be a randomly generated URL-safe token of 43–128 characters"
         )
+
     return SecretStr(value)
 
 
@@ -60,6 +64,7 @@ def _garmin_encryption_key() -> SecretStr | None:
         Fernet(value)
     except ValueError:
         raise RuntimeError(f"{name} must be a Fernet key") from None
+
     return SecretStr(value)
 
 
@@ -72,6 +77,7 @@ def _database_url() -> URL:
             raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL")
         if url.drivername == "postgresql":
             url = url.set(drivername="postgresql+psycopg2")
+
         return url
 
     return URL.create(
@@ -132,6 +138,7 @@ def load_settings() -> Settings:
     if garmin_poll_seconds < 60:
         raise RuntimeError("GARMIN_POLL_SECONDS must be at least 60")
     environment = os.getenv("DEPLOYMENT_ENVIRONMENT", "prod")
+
     return Settings(
         database_url=_database_url(),
         cors_origins=origins,

@@ -121,6 +121,7 @@ def _load_alpha(engine: Engine, tmp_path: Path) -> tuple[Path, dict[tuple[UUID, 
                 "other": OTHER_PHOTO,
             },
         )
+
     return store.root.resolve(), store.origins
 
 

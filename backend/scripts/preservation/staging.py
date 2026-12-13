@@ -39,6 +39,7 @@ def _external(namespace: str, expected: tuple[Evidence, ...]) -> tuple[Evidence,
     ):
         raise ValueError("Expected one non-secret file store namespace")
     _records(records)  # Validate complete identities, relative paths and measurements before I/O.
+
     return records
 
 

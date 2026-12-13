@@ -65,4 +65,5 @@ def sequence_state(db: Connection) -> tuple[int, bool]:
     """The first nextval depends on both fields. Never advance the sequence to inspect it."""
     require_snapshot(db)
     value, called = db.execute(text(f'SELECT last_value, is_called FROM "{SEQUENCE}"')).one()
+
     return value, called

@@ -105,6 +105,7 @@ def editorial_items(dialect: str) -> Subquery:
             )
             .where(source.locale_code == SOURCE, has_text(value, dialect))
         )
+
     return union_all(*projections).subquery("editorial_items")
 
 

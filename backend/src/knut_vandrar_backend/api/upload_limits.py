@@ -43,6 +43,7 @@ class UploadBoundRoute(APIRoute):
                 if message["type"] == "http.request":
                     size += len(message.get("body", b""))
                     reject(size)
+
                 return message
 
             return await handle(Request(request.scope, receive))

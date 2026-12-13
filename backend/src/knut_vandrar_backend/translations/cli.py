@@ -31,6 +31,7 @@ def main() -> int:
     except (WorkloadExpanded, ModelCapabilityError) as exc:
         parser.error(str(exc))
     print(f"Queued {queued} field translation job(s), skipped {skipped}.")
+
     return 0
 
 

@@ -199,6 +199,7 @@ def native_client(
             db.add(GarminSettings(id=1, password="audit-fixture"))
         else:
             config.password = "audit-fixture"
+
     return editor_client
 
 
@@ -277,6 +278,7 @@ def test_poll_boundary_finish_and_retry_are_serialized(
     def feed(*_args: object) -> list[Fix]:
         feed_entered.set()
         assert release_feed.wait(8)
+
         return fixes
 
     monkeypatch.setattr(editing, "lock_tracking", edit_lock)
@@ -315,6 +317,7 @@ def test_poll_boundary_finish_and_retry_are_serialized(
     def final_feed(*_args: object) -> list[Fix]:
         finish_entered.set()
         assert release_finish.wait(8)
+
         return fixes
 
     def import_lock(db: Session) -> None:
@@ -510,6 +513,7 @@ def test_imported_evidence_identity_and_independent_source_candidates(
         with ZipFile(buffer, "w", compression=compression) as archive:
             for name, content in members:
                 archive.writestr(name, content)
+
         return file(buffer.getvalue(), "recording.zip")
 
     def save(**edits: dict[str, str] | None) -> str:
@@ -523,6 +527,7 @@ def test_imported_evidence_identity_and_independent_source_candidates(
             },
         )
         assert response.is_success, response.text
+
         return str(response.json()["publication_revision"])
 
     parses = {"recorded": 0, "mapshare": 0}

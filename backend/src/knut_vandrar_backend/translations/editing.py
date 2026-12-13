@@ -57,6 +57,7 @@ def section_field(key: str, kinds: Sequence[str]) -> TextField:
     field = FIELDS.get(key)
     if field is None or field.owner not in kinds:
         raise InvalidTranslation("Translation field is outside this editor")
+
     return field
 
 
@@ -73,6 +74,7 @@ def acknowledge_creation(
                 "This creation request already saved different translations. Reopen the saved record."
             )
         units.append(unit)
+
     return units
 
 
@@ -97,6 +99,7 @@ def prepare_translations(
                 {"code": "protected_target_removal", "field": field.key, "locale": unit.locale}
             )
         prepared[key] = PreparedTranslation(field, change.locale, value, unit.source_fingerprint)
+
     return list(prepared.values())
 
 
@@ -114,6 +117,7 @@ def apply_translations(
             )
             apply_action(db, unit, "save", change.text, rebase_source=rebase)
         units.append(read_unit(db, change.field, owner_id, change.locale))
+
     return units
 
 

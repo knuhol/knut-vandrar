@@ -33,6 +33,7 @@ def release_target(event_name, event, repository, read_api):
         raise ValueError("Invalid deployment revision.")
     if read_api(f"git/ref/heads/{branch}")["object"]["sha"] != revision:
         raise ValueError(f"{branch} has advanced. The queued deployment is stale.")
+
     return environment, revision
 
 

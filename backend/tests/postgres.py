@@ -64,6 +64,7 @@ def native_url() -> str | None:
             if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
                 raise ValueError
             url = url.update_query_dict({"host": str(directory)})
+
         return url.set(drivername="postgresql+psycopg2").render_as_string(hide_password=False)
     except (OSError, ValueError, SQLAlchemyError):
         raise pytest.UsageError(
@@ -94,6 +95,7 @@ def postgres_url() -> str:
     target = native_url()
     if not target:
         pytest.skip("Set TEST_POSTGRES_URL for the native PostgreSQL lane")
+
     return target
 
 
@@ -135,6 +137,7 @@ def alpha_postgres(empty_postgres: Engine) -> Engine:
             SELECT gen_random_uuid(), jsonb_build_object('seed', n), '[]'
             FROM generate_series(1, 12) AS n
         """)
+
     return empty_postgres
 
 
