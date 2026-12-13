@@ -48,23 +48,29 @@ def test_recovery_after_feed_expiry_and_final_field_read(
     def fetch(url: str, password: str, since: datetime, end: datetime) -> list[Fix]:
         if start + interval < now < recovery:
             raise TimeoutError
-        available = [
-            Fix(
-                key,
-                at,
-                now,
-                {"valid": lon is not None, "coordinates": [lon, 59] if lon is not None else None},
+
+        available = []
+        for key, (at, lon) in ledger.items():
+            if not max(now - retention, since) <= at <= end:
+                continue
+
+            coordinates = None
+            if lon is not None:
+                coordinates = [lon, 59]
+
+            available.append(
+                Fix(key, at, now, {"valid": lon is not None, "coordinates": coordinates})
             )
-            for key, (at, lon) in ledger.items()
-            if max(now - retention, since) <= at <= end
-        ]
+
         return list(reversed(available)) + available[:1]
 
     configured = replace(settings, garmin_mapshare_username="fixture", garmin_poll_seconds=120)
     for module in (worker, connection, mapshare):
         monkeypatch.setattr(module, "settings", configured)
+
     for module in (worker, field, mapshare):
         monkeypatch.setattr(module, "datetime", Clock)
+
     monkeypatch.setattr(worker, "fetch_fixes", fetch)
     monkeypatch.setattr(worker, "SessionLocal", migrated_postgres)
     monkeypatch.setattr(reconcile, "nearby_place", lambda *_: None)
@@ -96,6 +102,7 @@ def test_recovery_after_feed_expiry_and_final_field_read(
         polling = mapshare.get_operations(db).polling
         assert polling.outcome == "empty"
         assert polling.covered_until == start + timedelta(days=7)
+
     now += interval
     worker.poll()
     with migrated_postgres() as db:
@@ -118,6 +125,7 @@ def test_recovery_after_feed_expiry_and_final_field_read(
             hike_id, field.FinishFieldHike(status=HikeStatus.COMPLETED), db
         )
         assert result.final_mapshare_error is None
+
     worker.poll()
     with migrated_postgres() as db:
         hike = db.scalars(select(Hike)).one()
@@ -167,6 +175,7 @@ def test_late_fix_on_the_first_mapshare_second_survives_every_read(
     monkeypatch.setattr(worker, "SessionLocal", migrated_postgres)
     with migrated_postgres.begin() as db:
         db.add(GarminSettings(id=1, password="exercise", armed_at=activation))
+
     worker.poll()
     with migrated_postgres() as db:
         assert db.get_one(GarminSettings, 1).armed_at == activation
@@ -185,6 +194,7 @@ def test_late_fix_on_the_first_mapshare_second_survives_every_read(
                 )
         else:
             worker.poll()
+
         with migrated_postgres() as db:
             point = db.scalars(select(GarminPoint).where(GarminPoint.source_id == source)).one()
             assert point.recorded_at == boundary

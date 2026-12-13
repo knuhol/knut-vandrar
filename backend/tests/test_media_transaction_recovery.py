@@ -43,6 +43,7 @@ Native = tuple[Engine, dict[str, str], Path]
 def raster(color: str) -> bytes:
     data = BytesIO()
     Image.new("RGB", (97, 61), color).save(data, "PNG")
+
     return data.getvalue()
 
 
@@ -51,6 +52,7 @@ def run_python(env: dict[str, str], *args: str, data: bytes = b"") -> bytes:
         [sys.executable, *args], input=data, capture_output=True, env=env, timeout=30
     )
     assert result.returncode == 0, result.stderr.decode(errors="replace")
+
     return result.stdout
 
 
@@ -92,7 +94,9 @@ def wait_for_advisory(db: Connection, application: str) -> None:
             == "advisory"
         ):
             return
+
         sleep(0.02)
+
     pytest.fail(f"{application} never reached the expected PostgreSQL lock wait")
 
 
@@ -138,9 +142,11 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
                 CREATE CONSTRAINT TRIGGER pause_media_commit AFTER INSERT OR UPDATE ON {table}
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pause_media_commit();
             """)
+
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as gate:
         if deferred:
             gate.exec_driver_sql(f"SELECT pg_advisory_lock({GATE})")
+
         try:
             with subprocess.Popen(
                 [sys.executable, *WORKER, phase, kind],
@@ -153,6 +159,7 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
                     else:
                         assert writer.stdout is not None
                         assert writer.stdout.readline() == b"at-commit-boundary\n"
+
                     physical = files(root)
                     new_keys = physical.keys() - old_keys
                     assert new_keys
@@ -161,6 +168,7 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
                 finally:
                     if writer.poll() is None:
                         writer.kill()
+
             with subprocess.Popen(
                 [sys.executable, *ENDPOINT, "cleanup", "test"],
                 env={**env, "PGAPPNAME": "kv54-cleanup"},
@@ -176,6 +184,7 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
                         wait_for_advisory(gate, "kv54-cleanup")
                         assert files(root) == physical
                         gate.exec_driver_sql(f"SELECT pg_advisory_unlock({GATE})")
+
                     result, _ = cleaner.communicate(timeout=10)
                     assert cleaner.returncode == 0
                 finally:
@@ -184,22 +193,32 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
         finally:
             if deferred:
                 gate.exec_driver_sql("SELECT pg_advisory_unlock_all()")
+
     plan = json.loads(result)
     success = phase in {"commit", "after"}
     if success:
         assert new_keys.isdisjoint(plan["obsolete"])
     else:
         assert new_keys <= plan["obsolete"].keys()
+
     run_python(
         env, *ENDPOINT, "cleanup-apply", "test", data=json.dumps({**CLEANUP, "plan": plan}).encode()
     )
     with engine.begin() as db:
         _, keys = media_references(db)
-        assert new_keys <= keys if success else keys == old_keys
+        if success:
+            assert new_keys <= keys
+            expected_cover = OTHER
+        else:
+            assert keys == old_keys
+            expected_cover = PHOTO
+
         if kind == "cover":
-            assert db.exec_driver_sql("SELECT photo_id FROM hike_covers").scalar_one() == (
-                OTHER if success else PHOTO
+            assert (
+                db.exec_driver_sql("SELECT photo_id FROM hike_covers").scalar_one()
+                == expected_cover
             )
+
     assert files(root) == {key: physical[key] for key in keys}
     assert all(file_digest(root / key) == key_digest(key) for key in keys)
 
@@ -212,17 +231,21 @@ def test_exact_upload_repairs_missing_and_corrupt_files(
     run_python(env, *WORKER, "seed", "photo")
     with Session(engine, autoflush=False) as db:
         uploaded = upload_photo(HIKE, raster("gold"), db, request_id=REQUEST)
+
     with engine.begin() as db:
         db.exec_driver_sql("UPDATE photo_translations SET caption = 'Retained caption'")
+
     expected = files(root)
     first, second = sorted(expected)
     (root / first).unlink()
     (root / second).write_bytes(b"corrupt")
     with Session(engine, autoflush=False) as db, pytest.raises(HTTPException) as conflict:
         upload_photo(HIKE, raster("blue"), db, request_id=REQUEST)
+
     assert conflict.value.status_code == 409
     with Session(engine, autoflush=False) as db:
         repaired = upload_photo(HIKE, raster("gold"), db, request_id=REQUEST)
+
     assert repaired["id"] == uploaded["id"] == REQUEST
     assert repaired["sort_order"] == uploaded["sort_order"]
     assert repaired["caption"] == "Retained caption"
@@ -238,6 +261,7 @@ def worker(phase: str, kind: str) -> None:
                 self.flush()
                 print("at-commit-boundary", flush=True)
                 sleep(15)
+
             super().commit()
             if phase == "after":
                 print("at-commit-boundary", flush=True)
@@ -256,11 +280,13 @@ def worker(phase: str, kind: str) -> None:
                     text("INSERT INTO hiking_locations(id, kind) VALUES (:id, 'trail')"),
                     {"id": LOCATION},
                 )
+
             db.commit()
             if kind == "cover":
                 upload_photo(HIKE, raster("red"), db, request_id=PHOTO)
                 upload_photo(HIKE, raster("blue"), db, request_id=OTHER)
                 set_cover(HIKE, PhotoCoverWrite(photo_id=PHOTO, expected=None), db)
+
             return
         if phase == "rollback":
             db.execute(text("SET LOCAL kv54.test_rollback = 'on'"))

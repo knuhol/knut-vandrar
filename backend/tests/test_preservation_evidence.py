@@ -50,6 +50,7 @@ def put(root: Path, name: str, data: bytes) -> Path:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
     return path
 
 
@@ -68,6 +69,7 @@ def test_catalogue_and_opaque_key_custody() -> None:
     compare_evidence([*records, custody], [custody, *reversed(records)])
     with pytest.raises(ValueError, match="Evidence mismatch") as error:
         compare_evidence([custody], [replace(custody, custody_ref="custodian-slot-2")])
+
     assert "custodian-slot-" not in str(error.value)
     for invalid in [
         replace(custody, custody_ref=None),
@@ -86,8 +88,10 @@ def test_five_corrected_file_controls(tmp_path: Path, monkeypatch: pytest.Monkey
         patch.setattr(evidence, "EVIDENCE_CLASSES", CLASSES - {"recovered-kml"})
         with pytest.raises(ValueError, match="Unmapped evidence class"):
             compare_evidence([KML], actual)
+
     with pytest.raises(ValueError, match="Evidence mismatch"):
         compare_evidence([KML], [])
+
     for changed in (
         replace(KML, evidence_class="original-kml"),
         replace(KML, owner="other-hike"),
@@ -108,10 +112,13 @@ def test_compare_every_edge_field_and_reject_incomplete_observations() -> None:
     ):
         with pytest.raises(ValueError, match="Evidence mismatch"):
             compare_evidence([KML], [changed])
+
     with pytest.raises(ValueError, match="Duplicate evidence edge"):
         compare_evidence([KML, KML], [KML])
+
     with pytest.raises(ValueError, match="Duplicate evidence edge"):
         compare_evidence([KML, replace(KML, size=1)], [KML])
+
     incomplete = replace(KML, size=None)
     with pytest.raises(ValueError, match="Completed evidence"):
         compare_evidence([incomplete], [incomplete])
@@ -134,6 +141,7 @@ def test_shared_bytes_keep_every_owner_role_and_width(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="Evidence mismatch"):
         compare_evidence(observed, swapped)
+
     with pytest.raises(ValueError, match="Evidence mismatch"):
         compare_evidence(observed, capture_files(tmp_path, "media", [original, first]))
 
@@ -178,11 +186,13 @@ def test_pin_size_kind_and_inventory_id_are_validated(tmp_path: Path) -> None:
     name = pin_inventory(tmp_path, "backup", wrong)
     with pytest.raises(ValueError, match="bytes or size disagree"):
         capture_files(tmp_path, "media")
+
     pin = tmp_path / PINS / (name + ".json")
     for bad_name in ["incoming-wrong.json", "other-" + wrong.inventory_id + ".json"]:
         invalid = pin.rename(pin.with_name(bad_name))
         with pytest.raises(ValueError, match="name or inventory ID"):
             capture_files(tmp_path, "media")
+
         invalid.rename(pin)
 
 
@@ -198,7 +208,11 @@ def test_all_unclaimed_files_are_retained_without_a_database_reference(tmp_path:
         "empty-file": "unrecognized-file",
     }
     for path in cases:
-        put(tmp_path, path, RAW if path != "empty-file" else b"")
+        if path == "empty-file":
+            put(tmp_path, path, b"")
+        else:
+            put(tmp_path, path, RAW)
+
     records = capture_files(tmp_path, "media")
     assert {r.relative_name: r.role for r in records} == cases
     assert {r.lineage for r in records} == {"retain-pending-disposition"}
@@ -207,6 +221,7 @@ def test_all_unclaimed_files_are_retained_without_a_database_reference(tmp_path:
     (tmp_path / "empty-file").unlink()
     with pytest.raises(ValueError, match="Evidence mismatch"):
         compare_evidence(records, capture_files(tmp_path, "media"))
+
     (tmp_path / file_key(DIGEST)).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="content-addressed name"):
         capture_files(tmp_path, "media")
@@ -226,12 +241,14 @@ def test_explicit_external_store_includes_sqlite_sidecars(tmp_path: Path) -> Non
                 relative_name=name,
             )
         )
+
     captured = capture_files(tmp_path, "sessions", refs)
     assert {r.relative_name: r.size for r in captured} == {
         r.relative_name: len(r.relative_name) for r in refs
     }
     with pytest.raises(ValueError, match="different namespace"):
         capture_files(tmp_path, "preview", refs)
+
     (tmp_path / "sessions.sqlite-wal").unlink()
     with pytest.raises(ValueError, match="Missing evidence bytes"):
         capture_files(tmp_path, "sessions", refs)
@@ -248,17 +265,22 @@ def test_store_never_follows_links_or_opens_special_files(tmp_path: Path) -> Non
         link.symlink_to(entry)
         with pytest.raises(ValueError, match="symbolic link or special file"):
             capture_files(root, "media")
+
         link.unlink()
+
     link.symlink_to(elsewhere)
     with pytest.raises(ValueError, match="safely open"):
         capture_files(link, "media")
+
     sub = elsewhere / "subdir"
     sub.mkdir()
     with pytest.raises(ValueError, match="safely open"):
         capture_files(link / "subdir", "media")
+
     link.unlink()
     os.mkfifo(link)
     with pytest.raises(ValueError, match="symbolic link or special file"):
         capture_files(root, "media")
+
     with pytest.raises(ValueError, match="relative evidence name"):
         capture_files(root, "media", [replace(KML, relative_name="../outside/opaque")])

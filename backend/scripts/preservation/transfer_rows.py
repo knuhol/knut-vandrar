@@ -6,7 +6,7 @@ from itertools import batched
 from sqlalchemy import Connection, TextClause, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from knut_vandrar_backend.media.storage import file_key
+from knut_vandrar_backend.media.storage import MediaKind, file_key
 from scripts.preservation.catalogue import SEQUENCE, TABLES, Table, require_snapshot
 from scripts.preservation.evidence import Evidence
 from scripts.preservation.rows import Row, compare_rows, sequence_state, source_rows
@@ -45,6 +45,11 @@ def _media_edges(media: tuple[Evidence, ...]) -> Edges:
         kml = item.evidence_class in {"original-kml", "recovered-kml"} and item.role == "mapshare"
         if not (photo or kml):
             continue
+
+        kind: MediaKind = "mapshare"
+        if photo:
+            kind = "images"
+
         key = (item.owner, item.role)
         if (
             key in result
@@ -53,11 +58,13 @@ def _media_edges(media: tuple[Evidence, ...]) -> Edges:
             or item.sha256 is None
             or item.size is None
             or item.size < 0
-            or item.relative_name != file_key(item.sha256, kind="images" if photo else "mapshare")
+            or item.relative_name != file_key(item.sha256, kind=kind)
             or (photo and (type(item.width) is not int or item.width <= 0))
         ):
             raise ValueError("Invalid or duplicate transformed media evidence")
+
         result[key] = item
+
     return result
 
 
@@ -65,6 +72,7 @@ def _take(edges: Edges, owner: str, role: str, digest: str | None, ordinal: int 
     edge = edges.pop((owner, role), None)
     if edge is None or edge.sha256 != digest or edge.ordinal != ordinal:
         raise ValueError("Missing or mismatched transformed media evidence")
+
     return edge
 
 
@@ -72,6 +80,7 @@ def _insert(name: str, columns: Sequence[str]) -> TextClause:
     # All identifiers are literals or members of the reviewed 11a field map.
     names = ", ".join(f'"{c}"' for c in columns)
     binds = ", ".join(f":{c}" for c in columns)
+
     return text(f'INSERT INTO "{name}" ({names}) VALUES ({binds})')
 
 
@@ -90,6 +99,7 @@ def _copy_table(source: Connection, target: Connection, table: Table, edges: Edg
     columns = [c for c in table.fields if c not in table.derivatives]
     if table.lineage:
         columns.append(table.lineage)
+
     insert = _insert(table.destination, columns)
     derivative_insert = _insert("hike_photo_derivatives", ("photo_id", "kind", "sha256", "width"))
     for batch in batched(source_rows(source, table.name), BATCH):
@@ -104,11 +114,13 @@ def _copy_table(source: Connection, target: Connection, table: Table, edges: Edg
                     edges, f"hike/{values['hike_id']}", "mapshare", values["digest"], None
                 )
                 values = {**values, table.lineage: origin.evidence_class}
+
             for column, kind in table.derivatives.items():
                 owner = f"hike/{values['hike_id']}/photo/{values['id']}"
                 position = values["sort_order"]
                 if position is None:
                     raise ValueError("hike_photos/sort_order")
+
                 edge = _take(edges, owner, f"photo/{kind}", values[column], int(position))
                 derivatives.append(
                     {
@@ -118,7 +130,9 @@ def _copy_table(source: Connection, target: Connection, table: Table, edges: Edg
                         "width": edge.width,
                     }
                 )
+
             records.append({column: values[column] for column in columns})
+
         target.execute(insert, records)
         if derivatives:
             target.execute(derivative_insert, derivatives)
@@ -149,22 +163,30 @@ def copy_rows(source: Connection, target: Connection, media: tuple[Evidence, ...
             _copy_table(source, target, TABLES[name], edges)
         if edges:
             raise ValueError("Unmatched transformed media evidence")
+
         _restore_itineraries(source, target)
         value, called = sequence_state(source)
         target.execute(
             text("SELECT setval(CAST(:sequence AS regclass), :value, :called)"),
             {"sequence": SEQUENCE, "value": value, "called": called},
         )
+
         return
     except SQLAlchemyError:
         # Native constraint errors may include complete rows. Discard their context.
         pass
+
     raise ValueError("copy: native database operation failed")
 
 
 def _projected_rows(db: Connection, table: Table, *, beta: bool) -> Iterator[Row]:
     """Project both databases into Alpha's field map, independently of the copy operation."""
-    name = table.destination if beta else table.name
+
+    if beta:
+        name = table.destination
+    else:
+        name = table.name
+
     fields = {column: f'p."{column}"::text' for column in table.fields}
     joins = ""
     where = ""
@@ -185,7 +207,9 @@ def _projected_rows(db: Connection, table: Table, *, beta: bool) -> Iterator[Row
         field = f'p."{key}"'
         if table.fields[key].native_type.startswith("character varying"):
             field += ' COLLATE "C"'
+
         ordering.append(field)
+
     query = (
         f'SELECT {", ".join(fields.values())} FROM "{name}" p{joins}{where}'
         f" ORDER BY {', '.join(ordering)}"
@@ -210,6 +234,7 @@ def _verify_media_columns(target: Connection, media: tuple[Evidence, ...]) -> No
             )
             if width != edge.width:
                 raise ValueError("hike_photo_derivatives/width")
+
     origins = text("SELECT hike_id, digest, evidence_origin FROM hike_mapshare_files")
     with target.execute(origins.execution_options(yield_per=BATCH)) as rows:
         for hike_id, digest, origin in rows:
@@ -232,11 +257,14 @@ def verify_rows(source: Connection, target: Connection, media: tuple[Evidence, .
                     _projected_rows(source, table, beta=False),
                     _projected_rows(target, table, beta=True),
                 )
+
         _verify_media_columns(target, media)
         actual = target.execute(text(f'SELECT last_value, is_called FROM "{SEQUENCE}"')).one()
         if tuple(actual) != sequence_state(source):
             raise ValueError("sequence/state")
+
         return
     except SQLAlchemyError:
         pass
+
     raise ValueError("verify: native database operation failed")

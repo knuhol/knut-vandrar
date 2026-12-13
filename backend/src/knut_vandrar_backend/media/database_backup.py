@@ -47,6 +47,7 @@ def write_database_zip(
             checksum, size = hash_stream(dump, entry, meter.advance)
         if not size or size != dump_size:
             raise ValueError("Database dump is empty or changed during backup")
+
         archive.writestr(MANIFEST_NAME, raw)
         archive.writestr(
             BACKUP_NAME,
@@ -62,6 +63,7 @@ def write_database_zip(
             ),
         )
         meter.advance(files=1)
+
     meter.finish()
 
 
@@ -77,6 +79,7 @@ def read_database_zip(path: Path) -> Iterator[tuple[DatabaseBackup, ZipFile]]:
             raise ValueError("Database backup metadata exceeds its size limit")
         if entries[MANIFEST_NAME].file_size > MAX_MANIFEST_BYTES:
             raise ValueError("Database media manifest exceeds its size limit")
+
         metadata = json.loads(archive.read(BACKUP_NAME), object_pairs_hook=unique_object)
         if (
             not isinstance(metadata, dict)
@@ -87,15 +90,18 @@ def read_database_zip(path: Path) -> Iterator[tuple[DatabaseBackup, ZipFile]]:
             or metadata["version"] != BACKUP_VERSION
         ):
             raise ValueError("Unsupported database backup format")
+
         size = metadata["dump_size"]
         checksum = metadata["dump_sha256"]
         if type(size) is not int or size <= 0 or entries[DUMP_NAME].file_size != size:
             raise ValueError("Database dump size differs from backup metadata")
         if not isinstance(checksum, str) or not DIGEST.fullmatch(checksum):
             raise ValueError("Invalid database dump checksum")
+
         raw = archive.read(MANIFEST_NAME)
         if hashlib.sha256(raw).hexdigest() != metadata["manifest_sha256"]:
             raise ValueError("Media manifest checksum mismatch")
+
         yield DatabaseBackup(Manifest.decode(raw), size, checksum), archive
 
 
@@ -106,11 +112,16 @@ def verify_dump(
     *,
     output: IO[bytes] | None = None,
 ) -> None:
-    label = "Extracting and verifying database dump" if output else "Verifying database ZIP"
+    if output:
+        label = "Extracting and verifying database dump"
+    else:
+        label = "Verifying database ZIP"
+
     meter = Meter(label, send, files=1, data=backup.dump_size)
     with archive.open(DUMP_NAME) as source:
         if hash_stream(source, output, meter.advance) != (backup.dump_sha256, backup.dump_size):
             raise ValueError("Database dump checksum mismatch")
+
     meter.advance(files=1)
     meter.finish()
 

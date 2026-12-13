@@ -17,6 +17,7 @@ def test_every_source_field_has_an_owner_and_destination() -> None:
         assert table.writer and table.consumers and table.destination
         assert table.key and set(table.key) <= table.fields.keys()
         assert all(field.purpose for field in table.fields.values())
+
     assert {t.name for t in TABLES.values() if t.archive} == {
         "legacy_translation_configuration_snapshots"
     }
@@ -97,6 +98,7 @@ def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
     engine = alpha_postgres
     with engine.begin() as writer:
         seed(writer)
+
     profiles = "legacy_translation_configuration_snapshots"
     with source_snapshot(engine) as db:
         assert db.scalar(text("SHOW transaction_read_only")) == "on"
@@ -104,15 +106,18 @@ def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
         before = {name: list(source_rows(db, name)) for name in TABLES}
         for name, table in TABLES.items():
             compare_rows(table, before[name], source_rows(db, name))
+
         assert sequence_state(db) == position
         with pytest.raises(ValueError, match="^table-map$"):
             check_catalogue(db, {k: v for k, v in TABLES.items() if k != profiles})
+
         hikes = TABLES["hikes"]
         incomplete = replace(
             hikes, fields={k: v for k, v in hikes.fields.items() if k != "imported_candidates"}
         )
         with pytest.raises(ValueError, match="^column-map/hikes$"):
             check_catalogue(db, {**TABLES, "hikes": incomplete})
+
         with pytest.raises(ValueError, match="^primary-key/field_translations$"):
             check_catalogue(
                 db,
@@ -121,6 +126,7 @@ def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
                     "field_translations": replace(TABLES["field_translations"], key=("owner_id",)),
                 },
             )
+
     assert len(before[profiles]) == 13
     assert before["garmin_settings"][0].values["verification"] == "null"
     assert before["hikes"][0].values["actual_start_at"] == "2025-10-26 01:30:00.123456+00"
@@ -135,6 +141,7 @@ def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
     swapped = replace(original, identity=(other,), values={**original.values, "profile_id": other})
     with pytest.raises(ValueError, match=f"^{profiles}/keys$"):
         compare_rows(TABLES[profiles], [original], [swapped])
+
     for name, column, loss in (
         (profiles, "profile", "{}"),
         (profiles, "glossary", '[{"term": "b"}, {"term": "a"}]'),
@@ -145,7 +152,11 @@ def test_native_projection_detects_each_loss(alpha_postgres: Engine) -> None:
         ("hikes", "actual_start_at", "2025-10-26 00:30:00.123456+00"),
         ("hikes", "actual_start_at", "2025-10-26 01:30:00.123455+00"),
     ):
-        row = original if name == profiles else before[name][0]
+        if name == profiles:
+            row = original
+        else:
+            row = before[name][0]
+
         changed = replace(row, values={**row.values, column: loss})
         with pytest.raises(ValueError, match=f"^{name}/{column}$"):
             compare_rows(TABLES[name], [row], [changed])
@@ -159,8 +170,10 @@ def test_rejects_nonrepeatable_reads_and_unmapped_native_changes(
         db.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY")
         with pytest.raises(ValueError, match="repeatable source snapshot"):
             list(source_rows(db, "hikes"))
+
         with pytest.raises(ValueError, match="repeatable source snapshot"):
             sequence_state(db)
+
     for statement, reason in (
         ("CREATE INDEX synthetic_extra ON hikes(time_zone)", "index-map"),
         ("ALTER TABLE hikes ADD CHECK (time_zone <> '')", "constraint-map"),
@@ -187,5 +200,7 @@ def test_rejects_nonrepeatable_reads_and_unmapped_native_changes(
                 db.exec_driver_sql(statement)
                 with pytest.raises(ValueError, match=f"^{reason}$"):
                     check_catalogue(db)
+
                 example.rollback()
+
             check_catalogue(db)

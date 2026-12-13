@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 from tarfile import TarError, TarFile
@@ -77,6 +77,7 @@ def snapshot(database: str | None = None) -> Iterator[Connection]:
     source = engine
     if database:
         source = create_database_engine(settings.database_url.set(database=database))
+
     try:
         with (
             source.connect().execution_options(isolation_level="REPEATABLE READ") as db,
@@ -97,11 +98,14 @@ def manifest_for(db: Connection, root: Path, application: str) -> Manifest:
     if missing or corrupt:
         for path in missing[:10]:
             event(detail=f"Missing media: {path}")
+
         for path in corrupt[:10]:
             event(detail=f"Corrupted media: {path}")
+
         raise ValueError(
             f"{len(missing)} missing and {len(corrupt)} corrupted source files. Repair the source and retry."
         )
+
     return Manifest.create(valid, application, schema)
 
 
@@ -119,9 +123,11 @@ def unpack(root: Path, count: int, total: int) -> None:
             or header.size > MAX_MANIFEST_BYTES
         ):
             raise ValueError("Invalid media stream manifest")
+
         metadata = archive.extractfile(header)
         if metadata is None:
             raise ValueError("Missing media stream manifest")
+
         manifest = Manifest.decode(metadata.read())
         files = {item.path: item for item in manifest.files}
         with volume_lock(root):
@@ -129,6 +135,7 @@ def unpack(root: Path, count: int, total: int) -> None:
                 item.size for item in files.values()
             ):
                 raise ValueError("Invalid media transfer totals")
+
             protection = pin_inventory(root, "incoming", manifest)
             event(detail=f"Incoming media protection: {protection}")
             meter = Meter("Transferring media", progress, files=count, data=total)
@@ -144,15 +151,19 @@ def unpack(root: Path, count: int, total: int) -> None:
                     or meter.data + item.size > total
                 ):
                     raise ValueError("Unexpected media stream member")
+
                 source = archive.extractfile(member)
                 if source is None:
                     raise ValueError("Missing media file data")
+
                 with source:
                     publish_file(root, item.path, source, item.size, on_bytes=meter.advance)
+
                 seen.add(item.path)
                 meter.advance(files=1)
             if (meter.files, meter.data) != (count, total):
                 raise ValueError("Media transfer ended early. Retry using the same snapshot.")
+
             meter.finish()
             verify_incoming(root, manifest)
             reply({"files": meter.files, "bytes": meter.data, "protection": protection})
@@ -180,6 +191,7 @@ def do_cleanup(root: Path, apply: bool) -> None:
                 raise ValueError(
                     "Media inventory changed during confirmation. Review a new cleanup plan."
                 )
+
             removals = {**plan["obsolete"], **plan["incomplete"]}
             remove = Meter(
                 "Removing approved files",
@@ -193,12 +205,16 @@ def do_cleanup(root: Path, apply: bool) -> None:
                 path.unlink()
                 affected.add(path.parent)
                 remove.advance(size, files=1)
+
             for name in release:
                 (root / PINS / (name + ".json")).unlink()
                 affected.add(root / PINS)
+
             for directory in affected:
                 sync_directory(directory)
+
             remove.finish()
+
         reply(plan)
 
 
@@ -207,6 +223,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
     manifest = Manifest.decode(json.dumps(options["manifest"]).encode())
     if operation.target != options["database"]:
         raise ValueError("The target database changed after confirmation")
+
     dump = options["dump_sha256"]
     if not isinstance(dump, str) or not DIGEST.fullmatch(dump):
         raise ValueError("Invalid restore dump identity")
@@ -221,6 +238,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
                 raise ValueError("Restore database names no longer match the proposed operation")
             if RestoreEvidence.read(staged[1]) is not None:
                 raise ValueError("This operation already attempted cutover. Reconcile its outcome.")
+
             evidence = RestoreEvidence(
                 operation.id,
                 operation.target,
@@ -235,6 +253,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
 
         if evidence.original_oid != options["original_oid"]:
             raise ValueError("The active database changed after preflight. Review the destination.")
+
         require_restore_schema(manifest.schema, supported_schema())
         staged_check = Meter("Checking the restored database before cutover", progress)
         with snapshot(operation.staged) as db:
@@ -243,6 +262,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
             raise ValueError(
                 "Restored database revision or media references differ from the dump manifest"
             )
+
         staged_check.finish()
         integrity = inspect_manifest(
             root, manifest, progress, "Rechecking destination media before cutover"
@@ -258,6 +278,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
         rollback_check = Meter("Reading media references for rollback", progress)
         with publication_barrier(engine), snapshot() as db:
             previous_schema, previous_keys = media_references(db)
+
         rollback_check.finish()
         valid, _, _ = check_references(
             root, previous_keys, send=progress, label="Checking rollback media"
@@ -285,6 +306,7 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
                 f"ALTER DATABASE {quote(operation.staged)} RENAME TO {active_name}"
             )
             evidence.write(control, operation.target)
+
         switch.finish()
         event(detail=f"Previous database: {operation.previous}")
         restored = Meter("Verifying the active database", progress)
@@ -292,18 +314,33 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
             after_schema, after_keys = media_references(db)
         if (after_schema, after_keys) != (manifest.schema, keys):
             raise ValueError("Post-cutover database verification failed")
+
         restored.finish()
         integrity = inspect_manifest(root, manifest, progress, "Verifying media after restoration")
         pending = root / PINS / f"incoming-{manifest.inventory_id}.json"
         if pending.exists():
             pending.unlink()
             sync_directory(pending.parent)
+
         with control.begin():
             control.exec_driver_sql("SET LOCAL synchronous_commit = on")
             replace(
                 evidence, state="verified", media={k: len(v) for k, v in integrity.items()}
             ).write(control, operation.target)
+
         reply({"integrity": integrity, "rollback_protection": rollback})
+
+
+@contextmanager
+def _read_volume(root: Path) -> Iterator[None]:
+    """Lock existing storage for reading without creating a missing media directory."""
+    if not root.exists():
+        yield
+
+        return
+
+    with volume_lock(root):
+        yield
 
 
 def serve(action: str, application: str, args: list[str]) -> None:
@@ -322,6 +359,7 @@ def serve(action: str, application: str, args: list[str]) -> None:
     elif action == "backfill-gallery":
         if args not in ([], ["--dry-run"]):
             raise ValueError("Invalid gallery backfill options")
+
         reply(
             backfill_gallery(
                 root,
@@ -342,6 +380,7 @@ def serve(action: str, application: str, args: list[str]) -> None:
             active = db.exec_driver_sql(
                 "SELECT oid FROM pg_database WHERE datname = current_database()"
             ).scalar_one()
+
         reply(
             {
                 "schema": schema,
@@ -358,10 +397,10 @@ def serve(action: str, application: str, args: list[str]) -> None:
         )
     elif action == "probe":
         manifest = read_manifest()
-        with volume_lock(root) if root.exists() else nullcontext():
+        with _read_volume(root):
             reply(inspect_manifest(root, manifest, progress, "Comparing required media checksums"))
     elif action in {"inventory", "snapshot", "export"}:
-        with volume_lock(root) if root.exists() else nullcontext(), snapshot() as db:
+        with _read_volume(root), snapshot() as db:
             manifest = manifest_for(db, root, application)
             if action == "snapshot":
                 snapshot_meter = Meter("Preparing the PostgreSQL snapshot", progress)
@@ -387,7 +426,7 @@ def serve(action: str, application: str, args: list[str]) -> None:
                 outgoing().write(manifest.encode())
     elif action == "export-snapshot":
         manifest = read_manifest()
-        with volume_lock(root) if root.exists() else nullcontext():
+        with _read_volume(root):
             write_zip(
                 outgoing(), manifest, lambda item: media_path(root, item.path).open("rb"), progress
             )
@@ -398,12 +437,14 @@ def serve(action: str, application: str, args: list[str]) -> None:
         selected = [item for item in manifest.files if item.path in need]
         if len(need) != len(selected):
             raise ValueError("Requested files are outside the source inventory")
-        with volume_lock(root) if root.exists() else nullcontext():
+
+        with _read_volume(root):
 
             def open_verified(item: MediaFile) -> IO[bytes]:
                 path = media_path(root, item.path)
                 if path.stat().st_size != item.size:
                     raise ValueError(f"Source file changed: {item.path}")
+
                 return path.open("rb")
 
             write_tar(outgoing(), manifest, selected, open_verified)
@@ -419,16 +460,21 @@ def main() -> int:
         event(
             error="Database operation failed. Check connectivity, permissions, and the schema revision."
         )
+
         return 1
     except BrokenPipeError:
         # Keep the failed sender from emitting a second error when Python flushes stdout.
         with open(os.devnull, "wb") as sink:
             os.dup2(sink.fileno(), sys.stdout.fileno())
+
         event(error="The operation response stream disconnected.")
+
         return 1
     except (OSError, ValueError, TarError, IndexError) as error:
         event(error=str(error))
+
         return 1
+
     return 0
 
 

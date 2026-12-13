@@ -45,6 +45,7 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
     """)
     ):
         raise ValueError("Incomplete standard photo derivative metadata")
+
     images = db.scalars(
         text("""
         SELECT digest FROM hike_photos
@@ -69,6 +70,7 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
         file_key(digest, kind="legacy-evidence")
         for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_normalized_evidence"))
     )
+
     return schema, keys
 
 
@@ -82,6 +84,7 @@ def check_references(
     ordered = sorted(keys)
     if not ordered:
         return [], [], []
+
     meter = Meter(label, send, files=len(ordered))
     valid: list[MediaFile] = []
     missing: list[str] = []
@@ -100,13 +103,20 @@ def check_references(
             missing.append(key)
         except (OSError, ValueError):
             corrupt.append(key)
+
         meter.advance(files=1)
+
     meter.total_data = sum(item[2] for item in readable)
     meter.emit("sample")
+
+    progress = None
+    if send:
+        progress = meter.advance
+
     for key, path, size in readable:
         try:
             expected = key_digest(key)
-            if file_digest(path, meter.advance if send else None) != expected:
+            if file_digest(path, progress) != expected:
                 corrupt.append(key)
             else:
                 valid.append(MediaFile(key, size, expected))
@@ -114,8 +124,11 @@ def check_references(
             missing.append(key)
         except (OSError, ValueError):
             corrupt.append(key)
+
         meter.advance(files=1)
+
     meter.finish()
+
     return valid, sorted(missing), sorted(corrupt)
 
 
@@ -127,6 +140,7 @@ def inspect_manifest(
 ) -> dict[str, list[str]]:
     sizes = {item.path: item.size for item in manifest.files}
     valid, missing, corrupt = check_references(root, sizes, sizes, send, label)
+
     return {"valid": [item.path for item in valid], "missing": missing, "corrupt": corrupt}
 
 
@@ -144,6 +158,7 @@ def pin_inventory(root: Path, kind: str, manifest: Manifest) -> str:
             sync_directory(pins)
         finally:
             path.unlink(missing_ok=True)
+
     return name
 
 
@@ -151,17 +166,21 @@ def pins_in(root: Path) -> dict[str, Manifest]:
     directory = root / PINS
     if directory.is_symlink():
         raise ValueError("Unsafe media protection directory")
+
     pins = {}
     for path in directory.glob("*.json"):
         if path.is_symlink():
             raise ValueError("Unsafe media protection file")
+
         with path.open("rb") as source:
             manifest = Manifest.decode(source.read(MAX_MANIFEST_BYTES + 1))
         if path.stem not in {
             kind + "-" + manifest.inventory_id for kind in ("incoming", "backup", "rollback")
         }:
             raise ValueError("Invalid media protection file")
+
         pins[path.stem] = manifest
+
     return pins
 
 
@@ -176,6 +195,7 @@ def cleanup_plan(
     pins = pins_in(root)
     if release - pins.keys():
         raise ValueError(f"Unknown protection: {', '.join(sorted(release - pins.keys()))}")
+
     protected = {
         item.path
         for name, manifest in pins.items()
@@ -185,10 +205,16 @@ def cleanup_plan(
     valid, missing, corrupt = check_references(
         root, keys, send=send, label="Checking referenced media"
     )
+
+    unreferenced = protected - keys
+    protection_progress = None
+    if unreferenced:
+        protection_progress = send
+
     incoming, waiting, damaged = check_references(
         root,
-        protected - keys,
-        send=send if protected - keys else None,
+        unreferenced,
+        send=protection_progress,
         label="Checking protected media",
     )
     scan = Meter("Scanning for reclaimable files", send)
@@ -198,6 +224,7 @@ def cleanup_plan(
         directory = root / kind
         if directory.is_symlink():
             raise ValueError(f"Unsafe media directory: {kind}")
+
         for path in directory.glob("*/*"):
             scan.advance(files=1)
             key = path.relative_to(root).as_posix()
@@ -211,12 +238,15 @@ def cleanup_plan(
                     key_digest(key)
                 except ValueError:
                     continue
+
                 obsolete[key] = path.stat().st_size
+
     legacy: dict[str, int] = {}
     for folder in ("photos", ".track-drafts"):
         parent = root / folder
         if parent.is_symlink():
             raise ValueError(f"Unsafe legacy directory: {folder}")
+
         for current_directory, _, filenames in os.walk(parent, followlinks=False):
             for name in filenames:
                 path = Path(current_directory) / name
@@ -226,7 +256,12 @@ def cleanup_plan(
                     legacy[key] = path.stat().st_size
     if retire_legacy:
         obsolete.update(legacy)
+        retained = 0
+    else:
+        retained = len(legacy)
+
     scan.finish()
+
     return {
         "valid": len(valid),
         "incoming": len(incoming),
@@ -237,5 +272,5 @@ def cleanup_plan(
         "obsolete": obsolete,
         "incomplete": incomplete,
         "protections": sorted(pins),
-        "legacy_retained": 0 if retire_legacy else len(legacy),
+        "legacy_retained": retained,
     }

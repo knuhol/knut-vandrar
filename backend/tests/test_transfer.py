@@ -45,6 +45,7 @@ def make_plan(
         directory = tmp_path / name
         directory.mkdir()
         (directory / "synthetic").write_bytes(b"fixture")
+
     archives = tmp_path / "archives"
     fingerprint = (tmp_path / "frozen-rows.sha256").read_text()
     inputs = Inputs(
@@ -70,6 +71,7 @@ def make_plan(
         archives=archives.resolve(),
     )
     plan = Plan(source, target, inputs)
+
     return replace(plan, approved=prepare(plan))
 
 
@@ -84,18 +86,23 @@ def test_replay_is_read_only_and_profile_is_retrievable(
     root = plan.inputs.generation
     with pytest.raises(ValueError, match="approval"):
         convert(replace(plan, approved="0" * 64))
+
     with pytest.raises(ValueError, match="complete verified"):
         convert(plan, verify_only=True)
+
     with pytest.raises(ValueError, match="Changed transfer inputs"):
         convert(replace(plan, inputs=plan.inputs.model_copy(update={"config": "changed"})))
+
     with source_snapshot(plan.source) as db:
         profile = next(source_rows(db, ARCHIVED))
+
     record = (root / "review.json").read_bytes()
     with source_snapshot(plan.source) as db:
         dump = plan.inputs.archives / "alpha.dump"
         assert lookup_profile(db, dump, record, plan.approved, UUID(profile.identity[0])) == profile
         with pytest.raises(ValueError, match="not found"):
             lookup_profile(db, dump, record, plan.approved, uuid4())
+
     convert(plan)
     assert _state(plan)["phase"] == "verified"
     receipt = (root / "state.json").stat()
@@ -105,8 +112,10 @@ def test_replay_is_read_only_and_profile_is_retrievable(
     assert (root / "state.json").stat() == receipt
     with plan.target.begin() as db:
         db.execute(text("DELETE FROM hike_slug_aliases"))
+
     with pytest.raises(ValueError, match="hike_slug_aliases/keys"):
         convert(plan)
+
     assert _state(plan)["failure"] == "verification/hike_slug_aliases/keys"
 
 
@@ -137,8 +146,10 @@ def test_crash_never_publishes_or_appends(
             patch.setattr(conversion, "verify_rows", stop)
         else:
             patch.setattr(conversion, "_verify", stop)
+
         with pytest.raises(KeyboardInterrupt):
             convert(plan)
+
     assert (
         _state(plan)["phase"]
         == {
@@ -150,6 +161,7 @@ def test_crash_never_publishes_or_appends(
     assert (root / "media").is_dir()
     with plan.target.connect() as db:
         assert inspect(db).has_table("hikes") == (crash == "post-commit")
+
     with pytest.raises(ValueError, match="Incomplete generation"):
         convert(plan)
     if crash == "post-commit":
@@ -162,6 +174,7 @@ def test_crash_never_publishes_or_appends(
             restart = replace(restart, approved=prepare(restart))
             convert(restart)
             assert _state(restart)["phase"] == "verified"
+
         assert _state(plan)["phase"] == "committed"
 
 
@@ -191,12 +204,18 @@ def test_changed_input_blocks_transfer(
             (plan.inputs.sessions / "synthetic").write_bytes(b"changed")
         else:
             stack.enter_context(plan.target.connect())
+
         with pytest.raises(ValueError):
             convert(plan)
+
     assert _state(plan)["phase"] == "rejected"
     assert not (plan.inputs.generation / "media").exists()
     with plan.target.connect() as db:
-        assert inspect(db).get_table_names() == (["unrelated"] if change == "target" else [])
+        tables = inspect(db).get_table_names()
+        if change == "target":
+            assert tables == ["unrelated"]
+        else:
+            assert tables == []
 
 
 def test_wrong_paths_and_shared_database_fail_before_preparation(
@@ -287,8 +306,10 @@ def test_unresolved_owner_blocks_capture(
     source, target, *_ = restored_pair
     with source.begin() as db:
         db.exec_driver_sql(mutation)
+
     with pytest.raises(ValueError, match=table):
         make_plan(*restored_pair, tmp_path)
+
     assert not (tmp_path / "generation").exists()
     with target.connect() as db:
         assert not inspect(db).get_table_names()
@@ -302,11 +323,14 @@ def test_reject_directory_alias_before_exclusive_locks(tmp_path: Path) -> None:
     if not alias.exists():
         # Simulate the alternate directory handle on a case-sensitive filesystem.
         alias = media
+
     assert alias.samefile(media)
     for parent in (alias, alias / "nested"):
         with pytest.raises(ValueError, match="Overlapping store identities"):
             conversion._disjoint_directories(parent / "output", (media,))
+
         assert not (parent / "output").exists()
+
     with pytest.raises(ValueError, match="Overlapping store identities"):
         conversion._disjoint_directories(tmp_path / "output", (media, alias))
 
@@ -332,7 +356,9 @@ def test_both_catalogues_reject_changed_sequence_or_rewrite_rule(
                     db.exec_driver_sql(change)
                     with pytest.raises(ValueError, match=reason):
                         check(db)
+
                     example.rollback()
+
                 check(db)
 
 
@@ -348,6 +374,7 @@ def test_wrong_garmin_key_alone_blocks_staging(
     )
     with pytest.raises(credentials.GarminCredentialError):
         convert(plan)
+
     assert not (plan.inputs.generation / "media").exists()
 
 
@@ -359,6 +386,7 @@ def test_shared_admin_store_and_retired_job_are_preserved(
     shared = plan.inputs.sessions
     for name in ("sessions.sqlite", "preview-attempts.sqlite", "preview-attempts.sqlite-wal"):
         (shared / name).write_bytes(name.encode())
+
     pair = replace(
         plan,
         inputs=plan.inputs.model_copy(
@@ -371,6 +399,7 @@ def test_shared_admin_store_and_retired_job_are_preserved(
     convert(replace(pair, approved=prepare(pair)))
     for path in shared.iterdir():
         assert (pair.inputs.generation / "sessions" / path.name).read_bytes() == path.read_bytes()
+
     assert not (pair.inputs.generation / "preview").exists()
     with pair.target.connect() as db:
         assert db.scalar(text("SELECT count(*) FROM translation_jobs WHERE status='failed'")) == 1
@@ -381,6 +410,8 @@ def test_preparation_does_not_trust_a_modified_restore(
 ) -> None:
     with restored_pair[0].begin() as db:
         db.execute(text("DELETE FROM translation_jobs WHERE status='failed'"))
+
     with pytest.raises(ValueError, match="retained source fingerprint"):
         make_plan(*restored_pair, tmp_path)
+
     assert not (tmp_path / "generation").exists()
