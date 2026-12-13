@@ -39,6 +39,7 @@ def create_template(
         },
     )
     assert response.status_code == 201, response.text
+
     return tracks.TrackCollectionDetail.model_validate(response.json())
 
 
@@ -107,11 +108,13 @@ def test_import_orientation_preserves_source_order_bytes_and_official_identifier
     reverse = orientation == "reverse"
     if reverse:
         sequence.reverse()
+
     stored = stored_stages(template.id, tmp_path / "media")
     for position, (stage, source_index) in enumerate(zip(template.stages, sequence, strict=True)):
         start, end = f"Trailhead {source_index}", f"Summit {source_index}"
         if reverse:
             start, end = end, start
+
         number = numbers[source_index]
         assert (stage.position, stage.stage, stage.start, stage.end, stage.route_name) == (
             position,
@@ -129,6 +132,7 @@ def test_import_orientation_preserves_source_order_bytes_and_official_identifier
         }
         original = originals[source_index]
         assert stored[stage.id] == (sha256(original).hexdigest(), reverse, original)
+
     assert "name" not in created.json()["stages"][0]
     assert (
         editor_client.post(f"{TEMPLATES}/{template.id}/itinerary/reverse", json={}).status_code
@@ -152,10 +156,17 @@ def test_import_orientation_preserves_source_order_bytes_and_official_identifier
     details = editor_client.get(path).json()
     assert details["start_point"] == template.stages[0].start
     assert details["end_point"] == template.stages[-1].end
-    assert details["start_latitude"] == (59.01 if reverse else 59)
+
+    if reverse:
+        latitude, descent = 59.01, 10
+    else:
+        latitude, descent = 59.0, 0
+
+    assert details["start_latitude"] == latitude
+
     stages = editor_client.get(path + "/stages").json()
     assert [row["track_id"] for row in stages] == [str(stage.id) for stage in template.stages]
-    assert [row["descent_metres"] for row in stages] == [10 if reverse else 0] * len(stages)
+    assert [row["descent_metres"] for row in stages] == [descent] * len(stages)
 
 
 @pytest.mark.parametrize(
@@ -176,7 +187,11 @@ def test_stage_metadata_migration_preserves_explicit_fields(
     source, overrides, extracted, old_title = migrate_stage_metadata(raw, {"end": "Gillersklack"})
     assert old_title == title
     assert source["stage"] == identifier
-    assert extracted == (identifier if existing is None else None)
+    if existing is None:
+        assert extracted == identifier
+    else:
+        assert extracted is None
+
     assert source["route_name"] is None
     assert source["start"] == "Kloten" and overrides["end"] == "Gillersklack"
     assert source["source"] == raw["source"]
@@ -225,6 +240,7 @@ def test_move_large_itinerary_and_row_scoped_geometry(
         assert (
             editor_client.put(reorder, json={"before": before, "order": invalid}).status_code == 422
         )
+
     assert editor_client.get(path).json() == template.model_dump(mode="json")
     response = editor_client.put(reorder, json={"before": before, "order": submitted})
     assert response.is_success, response.text
@@ -326,6 +342,7 @@ def test_all_structure_operations_reject_restricted_templates(
         with app.state.testing_session_local.begin() as db:
             template_row = tracks.get_template(db, template.id)
             template_row.published = True
+
     path = f"{TEMPLATES}/{template.id}"
     previous = editor_client.get(path).json()
     stage = f"{path}/stages/{template.stages[0].id}"
