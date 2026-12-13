@@ -176,13 +176,11 @@ def _apply(
 
     if stay.provisional:
         row.provisional_date = stay.provisional.day.isoformat()
-    else:
-        row.provisional_date = None
-
-    if stay.provisional:
         row.stationary_since = stay.provisional.arrival
     else:
+        row.provisional_date = None
         row.stationary_since = None
+
     if reviewed_nights(row):
         return
 
