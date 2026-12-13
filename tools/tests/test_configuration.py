@@ -258,11 +258,18 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
             text.replace(hint, " # arbitrary"),
             text.replace(recipient, recipient.replace('="0', '="1')),
             text + "\n" + recipient,
-            text + "\nAPI_WRITE_TOKEN=synthetic-plaintext" + hint,
+            text + "\nAPI_WRITE_TOKEN=synthetic-plaintext",
         ):
             source.write_text(invalid)
             with self.assertRaisesRegex(ValueError, "ciphertext recipient|must be encrypted"):
                 self.get("development", parent)
+        password = next(line for line in text.splitlines() if line.startswith("POSTGRES_PASSWORD="))
+        source.write_text(text.replace(password, password + hint))
+        with self.assertRaisesRegex(ValueError, "Unexpected key hint"):
+            self.get("development", parent)
+        source.write_text(text + "\n" + password)
+        with self.assertRaisesRegex(ValueError, "Duplicate configuration entry"):
+            self.get("development", parent)
         source.write_text(text)
         key.chmod(0o644)
         with self.assertRaisesRegex(ValueError, "Missing or insecure"):

@@ -150,6 +150,7 @@ def load(root, target, parent, *, binary=None):
             key_names == ["DOTENV_PRIVATE_KEY_" + target.upper()],
             f"Key file must contain only the selected {target} private key.",
         )
+        seen = set()
         for line in text.splitlines():
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -158,6 +159,10 @@ def load(root, target, parent, *, binary=None):
                 sep and name in (CONFIG | {public_key}),
                 f"Unexpected configuration entry in {target}.",
             )
+            require(name not in seen, f"Duplicate configuration entry in {target}.")
+            seen.add(name)
+            if name != public_key:
+                require(not re.search(r"#[ \t]*-fk\b", value), f"Unexpected key hint in {target}.")
             if name in SENSITIVE:
                 require(
                     value in ("", "''", '""') or value.lstrip("\"'").startswith("encrypted:"),
