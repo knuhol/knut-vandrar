@@ -195,3 +195,95 @@ test('shared developer accents and neutral Flag geometry have narrow exceptions'
     1,
   )
 })
+
+test('Sass uses the same load paths as the application and prefers local partials', (t) => {
+  for (const directive of ['use', 'forward', 'import']) {
+    const files = {
+      'app/admin/panel.scss': `@${directive} 'public-typography';`,
+      'styles/_public-typography.scss': '',
+    }
+    assert.ok(check(t, files).some((item) => item.includes('Admin imports public styling')))
+    assert.deepEqual(check(t, { ...files, 'app/admin/_public-typography.scss': '' }), [])
+  }
+})
+
+test('a module needs a real import from its component or page with matching spelling', (t) => {
+  const sheet = { 'components/Card/Card.module.scss': '' }
+  const owner = 'components/Card/Card.tsx'
+  const code = "import styles from './Card.module.scss'"
+  assert.deepEqual(check(t, { ...sheet, [owner]: code }), [])
+  for (const files of [
+    sheet,
+    { ...sheet, [owner]: code.toLowerCase() },
+    { ...sheet, 'components/Card/Other.tsx': code },
+  ]) {
+    assert.ok(check(t, files).some((item) => item.includes('Missing matching SCSS Module owner')))
+  }
+  assert.deepEqual(
+    check(t, { 'app/[locale]/page.tsx': code, 'app/[locale]/Card.module.scss': '' }),
+    [],
+  )
+})
+
+test('indented Sass cannot bypass the SCSS parser', (t) => {
+  const files = {
+    'components/Test/Test.tsx': "import './Test.module.sass'",
+    'components/Test/Test.module.sass': '.label\\n  display: block !important',
+  }
+  assert.ok(check(t, files).some((item) => item.includes('Use a colocated SCSS Module')))
+})
+
+test('each Sass import and CSS Modules composition respects the surface boundary', (t) => {
+  const panel = 'app/admin/Panel.module.scss'
+  const targets = {
+    'app/admin/Panel.tsx': "import './Panel.module.scss'",
+    'app/admin/_local.scss': '',
+    'styles/_colors.scss': '',
+    'components/Card/Card.tsx': "import './Card.module.scss'",
+    'components/Card/Card.module.scss': '.accent { color: red }',
+  }
+  for (const code of [
+    "@import 'local',\n /* theme */ '../../styles/colors';",
+    "@import url('local'), url('../../styles/colors');",
+    ".label { composes: accent from '../../components/Card/Card.module.scss'; }",
+    "@value accent from '../../components/Card/Card.module.scss';",
+    ":import('../../components/Card/Card.module.scss') { label: accent; }",
+  ]) {
+    const failures = check(t, { ...targets, [panel]: code })
+    assert.ok(
+      failures.some((line) => line.includes('Admin imports public styling')),
+      code,
+    )
+  }
+  assert.deepEqual(
+    check(t, { ...targets, [panel]: "@use 'local'; .label { composes: base; }" }),
+    [],
+  )
+})
+
+test('Sass line comments can explain imports but cannot hide or create them', (t) => {
+  const checkPanel = (code) =>
+    check(t, {
+      'app/admin/panel.scss': code,
+      'app/admin/_local.scss': '',
+      'styles/_colors.scss': '',
+    })
+  for (const code of [
+    "@import 'local',\n // theme\n '../../styles/colors';",
+    "@use // theme\n '../../styles/colors';",
+    "@import url(https://example.invalid/a), '../../styles/colors';",
+    "@import 'https://example.invalid/a', '../../styles/colors';",
+  ]) {
+    assert.ok(
+      checkPanel(code).some((line) => line.includes('Admin imports public styling')),
+      code,
+    )
+  }
+  for (const code of [
+    "// @use '../../styles/colors';\n@use 'local';",
+    "/* @import '../../styles/colors'; */ @use 'local';",
+    ".local { content: '//'; } // @import '../../styles/colors';",
+  ]) {
+    assert.deepEqual(checkPanel(code), [], code)
+  }
+})

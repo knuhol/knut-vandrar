@@ -164,6 +164,32 @@ A runtime symbol alone cannot prove that the compiler optimized a component.
 If a Next upgrade or routing change alters this output, compare enabled and
 disabled builds and update the check and controls together.
 
+### Stylesheet checks
+
+From the repository root run `node tools/check_frontend_boundaries.mjs`
+for case-sensitive SCSS Module ownership and public versus admin imports.
+Shared layout entries, public map adapters and page styles have explicit
+owners. Keep associated controls inside a feature folder when it owns the
+whole operation. A matching import identifies the owner. Review additional
+consumers and computed paths. The checker follows static Sass imports and
+CSS Modules composition but cannot resolve generated references.
+
+Exercise responsive layouts on both sides of each breakpoint. Also test a
+narrow parent on a wide viewport and long localized content. Check actual
+text bounds for overlap, including when a grid item shrinks to zero width.
+
+From `frontend`, `npm run lint:styles` runs the mandatory Stylelint checks.
+The project command includes hidden source paths. Run
+`npm run lint:styles -- --warnings` to see additional review warnings.
+Check token choices, nesting, global selectors and cascade
+order in context. Class-name checks allow vendor spellings. Only use them
+for actual vendor markup. The lint configuration verifies precise conditions
+for reduced motion, hidden streamed content and vendor inline overrides.
+Do not add inline suppressions or run an automatic property sorter.
+Prettier owns operator spacing and line breaks. Review unknown pseudo-classes
+in SCSS until Stylelint can check an unknown pseudo after an attribute
+selector without crashing. Retest that input when upgrading.
+
 ### Python conditional expressions
 
 Use explicit branches or a guard. `make lint` and `make check` run the

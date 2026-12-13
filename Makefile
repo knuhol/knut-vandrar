@@ -62,7 +62,7 @@ format-check: ## Check formatting without modifying source.
 	npm --workspace frontend run format:check
 	"$(PYTHON)" -I tools/check_readability.py --ruff format-check
 
-lint: ## Run ESLint and Ruff with the repository rules.
+lint: ## Check frontend, stylesheet and Python source against the repository rules.
 	"$(PYTHON)" -I tools/check_readability.py
 	"$(PYTHON)" -I tools/check_policy.py
 	node tools/check_web_policy.mjs

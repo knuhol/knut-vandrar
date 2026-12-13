@@ -4,10 +4,12 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
+import { sassLoadPaths } from '../frontend/src/styles/sassPaths.mjs'
+
 const requireFrontend = createRequire(new URL('../frontend/package.json', import.meta.url))
 const ts = requireFrontend('typescript')
 const frontend = fileURLToPath(new URL('../frontend/src/', import.meta.url))
-const scriptExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
+const scriptExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']
 const styleExtensions = ['.css', '.scss', '.sass']
 const isStyle = (name) => styleExtensions.includes(path.extname(name))
 const isAdmin = (name) => /^(?:app\/admin|admin)\//.test(name)
@@ -189,15 +191,41 @@ function scriptReferences(name, source) {
   return { client, server, references, classes }
 }
 
+function withoutStyleComments(name, source) {
+  // A slash pair in a quoted value or an unquoted URL is data, not a Sass comment.
+  const tokens =
+    /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:https?:)?\/\/[^)]*\)|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gi
+
+  return source.replace(tokens, (token) => {
+    if (token.startsWith('/*')) return ' '
+    if (token.startsWith('//') && name.endsWith('.scss')) return ' '
+
+    return token
+  })
+}
+
 function styleReferences(name, source, failures) {
-  // Support local CSS imports and Sass modules, including named partials.
-  const statements = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  const statements = withoutStyleComments(name, source)
   const retired =
     /@(?:apply|theme|tailwind|config|utility|variant|custom-variant|reference|source|plugin)\b|--tw-/
   if (retired.test(statements)) failures.push(`Retired utility directive or variable: ${name}`)
-  const imports =
-    /@(?:import|use|forward|reference)\s+(?:url\(\s*)?(?:["']([^"']+)["']|([^"'\s;)]+))/g
-  return [...statements.matchAll(imports)].map((match) => match[1] ?? match[2])
+  const references = new Set()
+  // Sass allows several imports in one statement. Consume the leading path
+  // of each clause, leaving media conditions and @use configuration alone.
+  const imports = /@(?:import|use|forward|reference)\s+([^;{}]+)/gi
+  const paths = /(?:^|,)\s*(?:url\(\s*)?(?:["']([^"']+)["']|([^"'\s;,)]+))/gi
+  for (const [, statement] of statements.matchAll(imports)) {
+    for (const match of statement.matchAll(paths)) {
+      references.add(match[1] ?? match[2])
+    }
+  }
+
+  // CSS Modules can pull in a stylesheet without an @import.
+  const modules =
+    /(?:\b(?:composes|compose-with)\s*:[^;{}]*?\bfrom\s+|@value\s+[^;{}]*?\bfrom\s+|:import\(\s*)["']([^"']+)["']/gi
+  for (const [, dependency] of statements.matchAll(modules)) references.add(dependency)
+
+  return references
 }
 
 function resolve(files, owner, reference) {
@@ -206,8 +234,20 @@ function resolve(files, owner, reference) {
   else if (reference.startsWith('.') || (isStyle(owner) && !reference.includes(':'))) {
     base = path.posix.join(path.posix.dirname(owner), reference)
   } else return undefined
-  if (files.has(base)) return base
   const extensions = isStyle(owner) ? styleExtensions : [...scriptExtensions, ...styleExtensions]
+  const local = resolveFile(files, base, extensions)
+  if (local || !isStyle(owner) || reference.startsWith('@/')) return local
+
+  for (const folder of sassLoadPaths) {
+    const target = resolveFile(files, path.posix.join(folder, reference), styleExtensions)
+    if (target) return target
+  }
+
+  return undefined
+}
+
+function resolveFile(files, base, extensions) {
+  if (files.has(base)) return base
   for (const ext of extensions) {
     const partial = path.posix.join(path.posix.dirname(base), '_' + path.posix.basename(base))
     for (const candidate of [
@@ -247,6 +287,31 @@ function violations(graph, roots, invalid, description, stop = new Set()) {
   return failures
 }
 
+// Pages name their styles after the feature. Layouts and map adapters share a
+// stylesheet within their own surface. Other modules belong to a sibling component.
+const sharedOwners = new Map([
+  [
+    'app/PublicLayout.module.scss',
+    ['app/[locale]/layout.tsx', 'app/preview/layout.tsx', 'app/global-not-found.tsx'],
+  ],
+  [
+    'maps/PublicMap.module.scss',
+    [
+      'maps/publicMap.ts',
+      'maps/mapDetailsPopup.ts',
+      'app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap.tsx',
+    ],
+  ],
+])
+
+function hasModuleOwner(name, graph) {
+  const component = name.replace(/\.module\.scss$/, '.tsx')
+  const page = path.posix.join(path.posix.dirname(name), 'page.tsx')
+  const owners = sharedOwners.get(name) ?? [component, page]
+
+  return owners.some((owner) => graph.get(owner)?.includes(name))
+}
+
 export function frontendBoundaries(directory = frontend) {
   const files = new Set(sourceFiles(directory))
   const graph = new Map()
@@ -258,7 +323,8 @@ export function frontendBoundaries(directory = frontend) {
     const { references, client, server, classes } = isStyle(name)
       ? { references: styleReferences(name, content, failures) }
       : scriptReferences(name, content)
-    if (name.endsWith('.module.css')) failures.push(`Use a colocated SCSS Module: ${name}`)
+    if (name.endsWith('.module.css') || name.endsWith('.sass'))
+      failures.push(`Use a colocated SCSS Module: ${name}`)
     for (const reference of references) {
       if (/(?:^|\/)@?tailwindcss(?:\/|$)/.test(reference))
         failures.push(`Retired style import: ${name} -> ${reference}`)
@@ -280,6 +346,12 @@ export function frontendBoundaries(directory = frontend) {
       [...references].map((reference) => resolve(files, name, reference) ?? reference),
     )
   }
+  for (const name of files) {
+    if (name.endsWith('.module.scss') && !hasModuleOwner(name, graph)) {
+      failures.push(`Missing matching SCSS Module owner or case-sensitive import: ${name}`)
+    }
+  }
+
   const names = [...files]
   return [
     ...failures,
