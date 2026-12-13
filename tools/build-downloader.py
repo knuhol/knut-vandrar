@@ -1,10 +1,10 @@
 """Build independent unpacked extensions and deterministic Store archives."""
 
+import json
 from argparse import ArgumentParser
 from pathlib import Path
 from shutil import copyfile
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
-import json
 
 TOOLS = Path(__file__).resolve().parent
 EXTENSIONS = ("garmin-connect-extension", "plotaroute-extension")
@@ -14,8 +14,10 @@ ASSET_TYPES = {".css", ".html", ".js", ".json", ".png", ".svg", ".txt"}
 def assets(directory: Path, prefix: Path = Path()):
     for path in directory.rglob("*"):
         relative = path.relative_to(directory)
-        if path.is_file() and path.suffix in ASSET_TYPES and not any(
-            part.startswith(".") for part in relative.parts
+        if (
+            path.is_file()
+            and path.suffix in ASSET_TYPES
+            and not any(part.startswith(".") for part in relative.parts)
         ):
             yield prefix / relative, path
 

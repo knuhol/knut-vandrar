@@ -49,28 +49,38 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
         },
     )
     assert result.is_success, result.text
-    itinerary = template.stages if direction == "forward" else template.stages[::-1]
+
+    if direction == "forward":
+        itinerary = template.stages
+    else:
+        itinerary = template.stages[::-1]
     if scope == "partial":
         itinerary = itinerary[1:]
     elif scope == "single":
         itinerary = itinerary[1:2]
+
     selected = {"mode": "existing", "template_id": str(template.id), "direction": direction}
     if scope != "all":
         selected.update(start_stage=str(itinerary[0].id), end_stage=str(itinerary[-1].id))
-    created = draft(
-        editor_client,
-        place,
-        status="aborted",
-        template=selected,
-        **({"recorded": file()} if recorded else {}),
-    )
+
+    files = {}
+    if recorded:
+        files["recorded"] = file()
+
+    created = draft(editor_client, place, status="aborted", template=selected, **files)
     hike_id = UUID(created["id"])
     path = f"/api/hikes/{hike_id}"
     planned = editor_client.get(path + "/planned-map").json()
     line = planned["lines"][0]
-    longitude, latitude = (
-        line[-1][:2] if boundary else [sum(point[i] for point in line[:2]) / 2 for i in range(2)]
-    )
+    if boundary:
+        longitude, latitude = line[-1][:2]
+        expected_status = "completed"
+    else:
+        start, end = line[:2]
+        longitude = (start[0] + end[0]) / 2
+        latitude = (start[1] + end[1]) / 2
+        expected_status = "pending"
+
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike is not None
@@ -83,7 +93,9 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
         if stage is None:
             stage = StageCompletion(hike_id=hike_id, track_id=itinerary[0].id)
             db.add(stage)
+
         stage.override_status = "completed"
+
     admin = editor_client.get(path).json()
     public = editor_client.get("/api/hikes/en/" + admin["translation"]["slug"]).json()
     assert (public["end_longitude"], public["end_latitude"]) == pytest.approx((longitude, latitude))
@@ -103,9 +115,7 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
     if scope == "single":
         assert mapped["stages"] == []
     else:
-        assert [row["status"] for row in mapped["stages"]] == [
-            "completed" if boundary else "pending"
-        ]
+        assert [row["status"] for row in mapped["stages"]] == [expected_status]
 
 
 def test_original_kml_and_gpx_commit_together_and_survive_failed_replacement(

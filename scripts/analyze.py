@@ -21,6 +21,7 @@ def changed_lines(base, path):
     result = set()
     for start, count in re.findall(r"^@@ -[0-9,]+ \+(\d+)(?:,(\d+))? @@", patch, re.MULTILINE):
         result.update(range(int(start), int(start) + int(count or 1)))
+
     return result
 
 
@@ -34,6 +35,7 @@ def code_blocks(path):
             block = tuple(item.strip() for item in lines[start - 1 : end - 1])
             if sum(map(len, block)) >= 80 and any(re.search(r"\w\(", item) for item in block):
                 yield start, end, block
+
         start = end + 1
 
 
@@ -45,6 +47,7 @@ def duplicates(files, selection):
                 n in selection.get(path, ()) for n in range(start, end)
             )
             matches.setdefault(block, []).append((path, start, touched))
+
     for group in matches.values():
         if len(group) > 1 and any(touched for _, _, touched in group):
             print("  " + ", ".join(f"{path}:{line}" for path, line, _ in group))
@@ -54,6 +57,7 @@ def check_json(args):
     result = subprocess.run(args, cwd=ROOT, text=True, stdout=subprocess.PIPE)
     if result.returncode:
         raise SystemExit(f"Analysis tool failed: {args[0]} (exit {result.returncode})")
+
     return json.loads(result.stdout)
 
 
@@ -61,9 +65,13 @@ def complexity(files):
     python = ROOT / "backend/.venv/bin/python"
     python_files = [path for path in files if Path(path).suffix == ".py"]
     if python_files:
+        executable = sys.executable
+        if python.exists():
+            executable = str(python)
+
         results = check_json(
             [
-                str(python) if python.exists() else sys.executable,
+                executable,
                 "-m",
                 "ruff",
                 "check",
@@ -80,6 +88,7 @@ def complexity(files):
             print(
                 f"  {Path(item['filename']).relative_to(ROOT)}:{item['location']['row']} {item['message']}"
             )
+
     js_files = [path for path in files if Path(path).suffix in JAVASCRIPT]
     if js_files:
         results = check_json(
@@ -110,17 +119,20 @@ def complexity(files):
 
 def coverage(revision, component, selected):
     directory = ROOT / "coverage" / revision
-    filename = directory / (
-        "backend.json" if component == "backend" else "frontend/coverage-summary.json"
-    )
+    if component == "backend":
+        filename = directory / "backend.json"
+    else:
+        filename = directory / "frontend/coverage-summary.json"
     if not filename.is_file():
         return None
+
     data = json.loads(filename.read_text())
-    entries = (
-        data["files"]
-        if component == "backend"
-        else {key: val for key, val in data.items() if key != "total"}
-    )
+
+    if component == "backend":
+        entries = data["files"]
+    else:
+        entries = {key: val for key, val in data.items() if key != "total"}
+
     covered = total = 0
     for name, entry in entries.items():
         path = Path(name)
@@ -129,6 +141,7 @@ def coverage(revision, component, selected):
             indexes = [i for i, part in enumerate(path.parts) if part == component]
             if not indexes:
                 continue
+
             path = Path(*path.parts[indexes[-1] :])
         elif not path.parts or path.parts[0] != component:
             path = Path(component) / path
@@ -140,6 +153,7 @@ def coverage(revision, component, selected):
         else:
             covered += entry["lines"]["covered"]
             total += entry["lines"]["total"]
+
     return (covered, total)
 
 
@@ -156,6 +170,7 @@ def main():
             "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}"
         ).strip()
         base = git("merge-base", head, requested).strip()
+
     files = sorted(
         p
         for p in git("ls-files", "-z").split("\0")
@@ -170,27 +185,37 @@ def main():
             git("diff", "--name-only", "-z", "--diff-filter=ACMRT", base, "--").split("\0")
         )
         selected = {p: changed_lines(base, p) for p in files if p in touched}
-    scope = files if selected is None else sorted(selected)
-    print(
-        f"Revision {head}"
-        + (f" · merge base {base}" if base else "")
-        + f" · {len(scope)} source files"
-    )
+
+    if selected is None:
+        scope = files
+    else:
+        scope = sorted(selected)
+
+    revisions = [head]
+    title = f"Revision {head}"
+    if base:
+        revisions.insert(0, base)
+        title += f" · merge base {base}"
+
+    print(f"{title} · {len(scope)} source files")
     print("Functions with cyclomatic complexity above 10")
     complexity(scope)
     print("Repeated code blocks of at least six nonblank lines")
     duplicates(files, selected)
     print("Measured line coverage for the selected files")
-    for revision in [base, head] if base else [head]:
+    for revision in revisions:
         for component in ("backend", "frontend"):
             sample = coverage(revision, component, selected)
             if sample is None:
                 result = "no sample; run make coverage at this revision"
             else:
                 hit, total = sample
-                result = (
-                    f"{hit}/{total} ({hit / total:.1%})" if total else "no measured lines in scope"
-                )
+
+                if total:
+                    result = f"{hit}/{total} ({hit / total:.1%})"
+                else:
+                    result = "no measured lines in scope"
+
             print(f"  {revision[:10]} {component}: {result}")
 
 

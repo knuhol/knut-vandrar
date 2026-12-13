@@ -214,6 +214,37 @@ def test_optimised_actual_route_replaces_the_existing_template(
         assert route.reverse_geometry
 
 
+def test_stationary_segment_keeps_its_end_and_respects_the_cutoff() -> None:
+    from knut_vandrar_backend.tracks.recorded_route import optimise_recording
+
+    # Both later samples lie within 20 m of the first but over 5 m apart.
+    track = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+        <trkpt lat="0" lon="10"><time>2026-06-01T12:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="10.0001"><time>2026-06-01T12:05:00Z</time></trkpt>
+        <trkpt lat="0" lon="10.00016"><ele>3</ele><time>2026-06-01T12:10:00Z</time></trkpt>
+    </trkseg></trk></gpx>"""
+    cutoff = datetime(2026, 6, 1, 12, 10, tzinfo=UTC)
+    before = cutoff - timedelta(seconds=1)
+
+    assert optimise_recording(track, before) == [[[10, 0], [10.0001, 0]]]
+    assert optimise_recording(track, cutoff) == [[[10, 0], [10.00016, 0, 3]]]
+
+
+def test_spike_requires_a_fast_return_to_the_previous_position() -> None:
+    from knut_vandrar_backend.tracks.recorded_route import optimise_recording
+
+    track = """<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+        <trkpt lat="0" lon="10"><time>2026-06-01T12:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="10.001"><time>2026-06-01T12:00:01Z</time></trkpt>
+        <trkpt lat="0" lon="10.0001"><time>2026-06-01T12:00:{second}Z</time></trkpt>
+    </trkseg></trk></gpx>"""
+    immediate = track.format(second="02").encode()
+    gradual = track.format(second="40").encode()
+
+    assert optimise_recording(immediate, None) == [[[10, 0], [10.0001, 0]]]
+    assert optimise_recording(gradual, None) == [[[10, 0], [10.001, 0], [10.0001, 0]]]
+
+
 def test_visual_gap_boundary(monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.tracks import recorded_route
 

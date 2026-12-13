@@ -69,9 +69,11 @@ def valid_deployment_blob(path: str, oid: bytes) -> bool:
         return False
     if git("cat-file", "-t", oid.decode()).strip() != b"blob":
         return False
+
     content = git("cat-file", "blob", oid.decode())
     if content == b"# Awaiting owner provisioning\n":
         return True
+
     try:
         lines = content.decode("utf-8").split("\n")
     except UnicodeDecodeError:
@@ -112,6 +114,7 @@ def approved_selective_encryption(path: str, lines: list[str]) -> bool:
         name, separator, value = line.partition("=")
         if not separator or name in seen or name.startswith("DOTENV_PRIVATE_KEY"):
             return False
+
         seen.add(name)
 
         if name == recipient:
@@ -122,6 +125,7 @@ def approved_selective_encryption(path: str, lines: list[str]) -> bool:
             encoded = value.removeprefix("encrypted:")
             if not valid_ciphertext(encoded, allow_empty=False):
                 return False
+
             public_lines.append(name + "=encrypted:")
             continue
         elif name not in PUBLIC_SETTINGS and line != "DATABASE_URL=":
@@ -133,6 +137,7 @@ def approved_selective_encryption(path: str, lines: list[str]) -> bool:
         return False
 
     visible = "\n".join(public_lines).encode("utf-8")
+
     return hashlib.sha256(visible).hexdigest() == APPROVED_PUBLIC_SHA256[path]
 
 
@@ -147,19 +152,23 @@ def fully_encrypted(path: str, lines: list[str]) -> bool:
         "#/----------------------------------------------------------/",
         f"# {path}",
     }
-    for line in lines:
+    for raw_line in lines:
+        line = raw_line
         if not line.strip() or line in public_comments:
             continue
         # Admit only the pinned CLI's matching key hint, never a free-form comment.
         if line.startswith(recipient + "="):
             target = path.removeprefix(".env.")
             line = line.removesuffix(f" # -fk {target}.keys")
+
         item = re.fullmatch(r'([A-Z][A-Z0-9_]*)=("?)([^"\s]+)\2', line)
         if not item:
             return False
+
         key, _, value = item.groups()
         if key in keys or (key.startswith("DOTENV_") and key != recipient):
             return False
+
         keys.add(key)
         if key == recipient:
             if not re.fullmatch(r"0[23][a-fA-F0-9]{64}", value):
@@ -169,6 +178,7 @@ def fully_encrypted(path: str, lines: list[str]) -> bool:
                 return False
         else:
             return False
+
     return recipient in keys and len(keys) > 1
 
 
@@ -183,11 +193,13 @@ def private_path_kind(path: str) -> str | None:
         return "private local application data"
     if name == ".kv-local-services.json" or name.startswith(".kv-config-"):
         return "private generated service configuration"
-    if name == ".env" or name.endswith(".keys") or (
-        name.startswith(".env.")
-        and path != ".env.example"
+    if (
+        name == ".env"
+        or name.endswith(".keys")
+        or (name.startswith(".env.") and path != ".env.example")
     ):
         return "private environment configuration"
+
     return None
 
 
@@ -199,13 +211,26 @@ def candidate_files(base: str | None):
             yield mode, oid, path.decode(errors="backslashreplace")
     if not base:
         return
+
     revision = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
     commits = git("rev-list", "HEAD", "^" + revision)
     # Inspect each changed path, even if its blob is also reachable under a different name.
     # Recursive raw diffs have modes and blob IDs for files, and omit directory tree objects.
     raw = subprocess.check_output(
-        ["git", "diff-tree", "--stdin", "--root", "-m", "-r", "--raw", "-z",
-         "--no-commit-id", "--no-renames", "--diff-filter=ACMT", "--no-abbrev"],
+        [
+            "git",
+            "diff-tree",
+            "--stdin",
+            "--root",
+            "-m",
+            "-r",
+            "--raw",
+            "-z",
+            "--no-commit-id",
+            "--no-renames",
+            "--diff-filter=ACMT",
+            "--no-abbrev",
+        ],
         input=commits,
     )
     if not raw:
@@ -229,6 +254,7 @@ def tracked_blobs(base: str | None) -> tuple[dict[bytes, str], dict[str, str]]:
             private_files[name] = kind
         elif mode.startswith(b"100"):
             blobs.setdefault(oid, name)
+
     return blobs, private_files
 
 
@@ -239,9 +265,11 @@ def metadata_kind(raw: bytes) -> str | None:
         return None
     if not isinstance(data, dict):
         return None
-    if data.get("format") == "knut-vandrar-offline-transfer" or {
-        "dump_sha256", "alpha_commit", "beta_commit", "garmin_key_ref", "dotenvx_key_ref"
-    } <= data.keys():
+    if (
+        data.get("format") == "knut-vandrar-offline-transfer"
+        or {"dump_sha256", "alpha_commit", "beta_commit", "garmin_key_ref", "dotenvx_key_ref"}
+        <= data.keys()
+    ):
         return "private transfer record"
     if data.get("format") in ("knut-vandrar-database", "knut-vandrar-media"):
         return "operational backup metadata"
@@ -255,6 +283,7 @@ def metadata_kind(raw: bytes) -> str | None:
         return "database companion manifest"
     if media_manifest(data):
         return "operational media manifest"
+
     return None
 
 
@@ -271,9 +300,7 @@ def dump_header(prefix: bytes) -> bool:
     return prefix.startswith(b"PGDMP") or DUMP_HEADER in prefix.splitlines()
 
 
-def archive_kind(
-    source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes
-) -> str | None:
+def archive_kind(source: tempfile.SpooledTemporaryFile[bytes], prefix: bytes) -> str | None:
     try:
         if prefix.startswith(b"PK\x03\x04"):
             with zipfile.ZipFile(source) as archive:
@@ -282,34 +309,27 @@ def archive_kind(
                     return "database backup ZIP"
                 if "manifest.json" in names:
                     entry = archive.getinfo("manifest.json")
-                    if entry.file_size <= MAX_MANIFEST and metadata_kind(
-                        archive.read(entry)
-                    ):
+                    if entry.file_size <= MAX_MANIFEST and metadata_kind(archive.read(entry)):
                         return "operational media ZIP"
         else:
             if prefix.startswith(b"\x1f\x8b"):
                 with gzip.GzipFile(fileobj=source, mode="rb") as wrapped:
                     if dump_header(wrapped.read(512)):
                         return "compressed PostgreSQL dump"
+
                 source.seek(0)
+
             with tarfile.open(fileobj=source, mode="r|*") as archive:
                 first = archive.next()
                 if first is None or not first.isfile():
                     return None
-                if (
-                    first.name in ("toc.dat", "manifest.json")
-                    and first.size <= MAX_MANIFEST
-                ):
+                if first.name in ("toc.dat", "manifest.json") and first.size <= MAX_MANIFEST:
                     member = archive.extractfile(first)
                     if member:
                         with member:
-                            if first.name == "toc.dat" and dump_header(
-                                member.read(512)
-                            ):
+                            if first.name == "toc.dat" and dump_header(member.read(512)):
                                 return "PostgreSQL dump TAR"
-                            if first.name == "manifest.json" and metadata_kind(
-                                member.read()
-                            ):
+                            if first.name == "manifest.json" and metadata_kind(member.read()):
                                 return "operational media TAR"
     except (
         OSError,
@@ -321,6 +341,7 @@ def archive_kind(
     ):
         # Ordinary or malformed archives without a recognized backup signature are outside this check.
         return None
+
     return None
 
 
@@ -347,27 +368,31 @@ def scan_blob(source: IO[bytes], size: int) -> str | None:
                 chunk = source.read(min(remaining, BLOCK))
                 if not chunk:
                     raise EOFError("Incomplete Git object stream")
+
                 archive.write(chunk)
                 remaining -= len(chunk)
+
             archive.seek(0)
             kind = archive_kind(archive, prefix)
+
     while remaining:
         chunk = source.read(min(remaining, BLOCK))
         if not chunk:
             raise EOFError("Incomplete Git object stream")
+
         remaining -= len(chunk)
+
     return kind
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--base", help="Also scan Git objects introduced since this commit"
-    )
+    parser.add_argument("--base", help="Also scan Git objects introduced since this commit")
     options = parser.parse_args()
     blobs, private_files = tracked_blobs(options.base)
     for path, kind in sorted(private_files.items()):
         print(f"{kind}: {path!r}", file=sys.stderr)
+
     found = bool(private_files)
     with subprocess.Popen(
         ["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -377,11 +402,10 @@ def main() -> int:
             reader.stdin.write(oid + b"\n")
             reader.stdin.flush()
             _, object_type, length = reader.stdout.readline().split()
-            kind = (
-                scan_blob(reader.stdout, int(length))
-                if object_type == b"blob"
-                else None
-            )
+
+            kind = None
+            if object_type == b"blob":
+                kind = scan_blob(reader.stdout, int(length))
             if object_type != b"blob":
                 reader.stdout.read(int(length))
             if reader.stdout.read(1) != b"\n":
@@ -389,6 +413,7 @@ def main() -> int:
             if kind:
                 print(f"{kind}: {path!r}", file=sys.stderr)
                 found = True
+
         reader.stdin.close()
         if reader.wait():
             return 1
@@ -397,6 +422,7 @@ def main() -> int:
             "Keep operational backups and private local data outside version control.",
             file=sys.stderr,
         )
+
     return int(found)
 
 

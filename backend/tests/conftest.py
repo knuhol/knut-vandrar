@@ -65,11 +65,16 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
     values = payload.model_dump(exclude={"english", "cards", "tag_ids", "named_route_url"})
     if values["track_collection_id"] and values["route_direction"] is None:
         values["route_direction"] = RouteDirection.FORWARD
+
+    route_url = None
+    if payload.named_route_url:
+        route_url = str(payload.named_route_url)
+
     hike = Hike(
         **values,
         published=True,
         initial_status=payload.status,
-        named_route_url=str(payload.named_route_url) if payload.named_route_url else None,
+        named_route_url=route_url,
     )
     db.add(hike)
     db.flush()
@@ -86,10 +91,12 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
         _set_source_label(db, hike.id, payload.english.geographic_label, None)
     if payload.tag_ids:
         write_assignments(db, hike, payload.tag_ids)
+
     _replace_cards(db, hike, payload)
     db.flush()
     result = _detail(db, hike, translation, request, admin=True)
     db.commit()
+
     return result
 
 
@@ -148,12 +155,14 @@ def api_database(
 
     for module in (hike_imports, hikes, photos, reconcile, routes, store, tracking, tracks):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
+
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
     # Command and worker tests use this disposable database as a current installation.
     with engine.begin() as connection:
         connection.exec_driver_sql("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
         connection.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (supported_schema(),))
+
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
     app.state.testing_session_local = testing_session_local
     with testing_session_local.begin() as db:
@@ -195,10 +204,14 @@ def api_database(
         db.add(general)
         db.flush()
         for field in FIELDS.values():
+            configuration_id = None
+            if not field.manual_default:
+                configuration_id = general.id
+
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,
-                    configuration_id=None if field.manual_default else general.id,
+                    configuration_id=configuration_id,
                     missing=field.default_missing,
                 )
             )
@@ -240,6 +253,7 @@ def mapshare_ready(editor_client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     configured = replace(settings, garmin_mapshare_username="fixture")
     for module in (mapshare, discovery, field):
         monkeypatch.setattr(module, "settings", configured)
+
     monkeypatch.setattr(connection, "settings", configured)
     monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
     assert editor_client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success

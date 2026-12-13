@@ -18,6 +18,16 @@ from scripts import config as runtime_config
 from scripts import local_storage as storage
 
 
+def inspected_mount(target, kind, source):
+    mount = {"Destination": target, "Type": kind}
+    if kind == "volume":
+        mount["Name"] = source
+    else:
+        mount["Source"] = source
+
+    return mount
+
+
 class StorageBindingTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -26,8 +36,10 @@ class StorageBindingTest(unittest.TestCase):
         self.roots = {role: self.root / role for role in storage.ROLES}
         for path in self.roots.values():
             path.mkdir()
+
         for name, value in [(".nvmrc", "node-fixture"), (".python-version", "python-fixture")]:
             (self.root / name).write_text(value)
+
         (self.root / storage.WITNESS).mkdir()
         self.binding = {
             "owner": "synthetic-owner",
@@ -50,6 +62,7 @@ class StorageBindingTest(unittest.TestCase):
         evidence.write_bytes(b"preserved")
         with self.assertRaisesRegex(ValueError, "Nonempty unowned tracks"):
             storage.verify_stores(self.binding, self.roots, claim=True)
+
         self.assertEqual(evidence.read_bytes(), b"preserved")
         self.assertFalse(any((p / storage.MARKER).exists() for p in self.roots.values()))
 
@@ -60,6 +73,7 @@ class StorageBindingTest(unittest.TestCase):
         for role, path in self.roots.items():
             with self.subTest(role=role), self.assertRaisesRegex(ValueError, "another binding"):
                 storage.verify_stores(second, {role: path}, claim=True)
+
         with self.assertRaisesRegex(ValueError, "another binding"):
             storage.verify_stores(self.binding, {"postgres": self.roots["gallery"]})
 
@@ -90,6 +104,7 @@ class StorageBindingTest(unittest.TestCase):
 
         with patch.object(os, "link", side_effect=interrupt), self.assertRaises(InterruptedError):
             storage.verify_stores(self.binding, {role: directory}, claim=True)
+
         self.assertFalse(marker.exists())
         # A SIGKILL before the link can also leave partial bytes in the private staging directory.
         staging = next(directory.iterdir())
@@ -119,6 +134,7 @@ class StorageBindingTest(unittest.TestCase):
                     storage.verify_stores(
                         self.binding, {**self.roots, "postgres": root}, claim=True
                     )
+
                 self.assertFalse((root / storage.MARKER).exists())
 
     def test_legacy_control_must_be_readable_and_cleanly_stopped(self):
@@ -142,6 +158,7 @@ class StorageBindingTest(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, "separately verified target"):
                         storage.check_legacy_cluster("fixture-image", "fixture-volume")
+
                 self.assertIn(
                     "type=volume,source=fixture-volume,target=/var/lib/postgresql,readonly,volume-nocopy",
                     check.call_args.args[0],
@@ -154,14 +171,7 @@ class StorageBindingTest(unittest.TestCase):
         def mounts(*entries):
             return (
                 json.dumps(
-                    [
-                        {
-                            "Destination": target,
-                            "Type": kind,
-                            "Name" if kind == "volume" else "Source": source,
-                        }
-                        for target, kind, source in entries
-                    ]
+                    [inspected_mount(target, kind, source) for target, kind, source in entries]
                 )
                 + "\nnull\nnull"
             )
@@ -214,6 +224,7 @@ class StorageBindingTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, message),
             ):
                 storage.live_mounts(self.root, self.binding, adopting=True)
+
         with patch.object(storage, "run", side_effect=valid):
             storage.live_mounts(self.root, self.binding, adopting=True)
 
@@ -229,6 +240,7 @@ class StorageBindingTest(unittest.TestCase):
             storage.setup(
                 self.root, argparse.Namespace(new=False, verified_recovery_set="reviewed")
             )
+
         inspect.assert_not_called()
         self.assertFalse((self.root / storage.OVERRIDE).exists())
         self.assertFalse((self.root / "frontend/.preview").exists())
@@ -242,8 +254,10 @@ class StorageBindingTest(unittest.TestCase):
         (other / storage.OVERRIDE).write_bytes((self.root / storage.OVERRIDE).read_bytes())
         with self.assertRaisesRegex(ValueError, "different checkout"):
             storage.binding_from(other)
+
         with self.assertRaisesRegex(ValueError, "different physical checkout"):
             storage.check_checkout(other / storage.WITNESS, self.root / storage.WITNESS)
+
         storage.check_checkout(self.root / storage.WITNESS, self.root / storage.WITNESS)
 
     def test_ready_setup_never_creates_volumes_or_replaces_a_missing_marker(self):
@@ -260,6 +274,7 @@ class StorageBindingTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "Unclaimed"):
                 storage.setup(self.root, argparse.Namespace(new=False, verified_recovery_set=None))
+
         check.assert_called_once_with(self.binding)
         self.assertEqual((self.root / ".env").read_text(), "SHOULD_SURVIVE=yes\n")
         self.assertFalse(any((p / storage.MARKER).exists() for p in self.roots.values()))
@@ -271,6 +286,7 @@ class StorageBindingTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "Unexpected owner"),
         ):
             storage.check_volumes(self.binding, initialize=True)
+
         command.assert_not_called()
 
     def test_aliased_local_driver_is_rejected(self):
@@ -293,6 +309,7 @@ class StorageBindingTest(unittest.TestCase):
         (self.root / ".python-version").write_text("new-python-pin")
         with self.assertRaisesRegex(ValueError, "runtime pins"):
             storage.binding_from(self.root)
+
         self.assertEqual(storage.binding_from(self.root, refresh_runtimes=True), self.binding)
         self.assertEqual(storage.binding_from(self.root), self.binding)
 
@@ -335,11 +352,7 @@ class StorageBindingTest(unittest.TestCase):
             for adopting in (False, True):
                 with self.subTest(service=service, target=target, adopting=adopting):
                     mounts = [
-                        {
-                            "Destination": dest,
-                            "Type": kind,
-                            "Name" if kind == "volume" else "Source": source,
-                        }
+                        inspected_mount(dest, kind, source)
                         for dest, (kind, source) in protected[service].items()
                     ]
                     if service == "frontend":
@@ -354,9 +367,12 @@ class StorageBindingTest(unittest.TestCase):
                         mounts.append(
                             {"Destination": target, "Type": "volume", "Name": "unrelated"}
                         )
-                    metadata = (
-                        json.dumps(mounts) + "\n" + json.dumps({target: "rw"} if tmpfs else None)
-                    )
+
+                    temporary_mounts = None
+                    if tmpfs:
+                        temporary_mounts = {target: "rw"}
+
+                    metadata = json.dumps(mounts) + "\n" + json.dumps(temporary_mounts)
                     metadata += "\nnull"
                     labels = {
                         "com.docker.compose.project.working_dir": str(self.root),
@@ -420,6 +436,7 @@ class StorageBindingTest(unittest.TestCase):
                     storage.setup(
                         self.root, argparse.Namespace(new=True, verified_recovery_set=None)
                     )
+
                 docker.assert_not_called()
                 self.assertEqual(list(existing.iterdir()), [record])
                 self.assertFalse((self.root / storage.OVERRIDE).exists())
@@ -450,12 +467,14 @@ class StorageBindingTest(unittest.TestCase):
                     ),
                 ):
                     storage.check_host_isolation(self.root, str(tracks), fresh=True)
+
         for store in (self.root / "engine", self.root / "engine/volumes/test/_data/tracks"):
             with (
                 patch.object(storage, "run", return_value=str(self.root / "engine")),
                 self.assertRaisesRegex(ValueError, "overlap Docker volume"),
             ):
                 storage.check_host_isolation(self.root, str(store), fresh=False)
+
         with patch.object(storage, "run", side_effect=[str(self.root / "engine"), ""]):
             storage.check_host_isolation(self.root, str(tracks), fresh=True)
 
@@ -468,6 +487,7 @@ class StorageBindingTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "local Unix-socket"),
         ):
             storage.local_docker_context()
+
         command.assert_not_called()
 
     @unittest.skipUnless(
@@ -477,6 +497,7 @@ class StorageBindingTest(unittest.TestCase):
         source = Path(__file__).resolve().parents[2]
         for name in ("docker-compose.yml", ".env.example", ".nvmrc", ".python-version"):
             shutil.copyfile(source / name, self.root / name)
+
         shutil.copyfile(self.root / ".env.example", self.root / ".env")
         selected = runtime_config.load(self.root, "test", {}, binary=bootstrap_tool.install(source))
         (self.root / runtime_config.LOCAL_SERVICES).write_bytes(
@@ -508,18 +529,23 @@ class StorageBindingTest(unittest.TestCase):
                 for service in storage.DATABASE_CLIENTS:
                     if service == "translation-worker" and not profile:
                         continue
+
                     env = raw["services"][service]["environment"]
                     self.assertEqual(env["DATABASE_SERVICE_HOST"], "postgres")
                     self.assertEqual(env["DATABASE_URL"], "")
+
                 self.assertNotIn("192.0.2.123", json.dumps(raw["services"]["postgres"]["networks"]))
+
         previous_tracks = self.root / "established/route-media/tracks"
         previous_config = json.loads(json.dumps(config))
         for service in ("backend", "migrate", "storage-check"):
             for mount in previous_config["services"][service]["volumes"]:
                 if mount["target"] in ("/media/tracks", "/stores/tracks"):
                     mount["source"] = str(previous_tracks)
+
         with self.assertRaisesRegex(ValueError, "nonsymlinked backend/.media/tracks"):
             storage.host_targets(previous_config, self.root)
+
         self.assertEqual(
             storage.host_targets(previous_config, self.root, established=True),
             (str(previous_tracks), self.binding["database"]),
@@ -530,16 +556,20 @@ class StorageBindingTest(unittest.TestCase):
             config["services"]["postgres"]["networks"]["default"] = {"aliases": ["192.0.2.123"]}
             with self.subTest(service=service), self.assertRaisesRegex(ValueError, "must connect"):
                 storage.host_targets(config, self.root)
+
             env["DATABASE_SERVICE_HOST"] = "postgres"
+
         config["services"]["migrate"]["tmpfs"] = ["/media/tracks:rw"]
         with self.assertRaisesRegex(ValueError, "different /media/tracks mount"):
             storage.host_targets(config, self.root)
+
         config["services"]["migrate"].pop("tmpfs")
         config["services"]["frontend"]["volumes"].append(
             {"type": "bind", "target": "/app/.preview/attempts.sqlite", "source": "/tmp/elsewhere"}
         )
         with self.assertRaisesRegex(ValueError, "masking protected storage"):
             storage.host_targets(config, self.root)
+
         guard = config["services"]["storage-check"]
         self.assertEqual(
             config["services"]["postgres"]["depends_on"]["storage-check"]["condition"],
@@ -572,6 +602,7 @@ class StorageBindingTest(unittest.TestCase):
             path = self.root / ("fixture-" + name)
             path.write_text(name)
             self.binding["configuration"][name] = runtime_config.digest(path)
+
         self.write_override()
         storage.verify_stores(self.binding, self.roots, claim=True)
         mounts = {
@@ -588,6 +619,7 @@ class StorageBindingTest(unittest.TestCase):
             name = str(Path(*parts))
             if name in ("/runtime/source", "/runtime/services"):
                 return self.root / ("fixture-" + Path(name).name)
+
             return mounts.get(name, Path(name))
 
         with (
@@ -641,4 +673,5 @@ class StorageBindingTest(unittest.TestCase):
             storage.verify_stores(
                 self.binding, {**self.roots, "tracks": other}, bound_tracks=self.roots["tracks"]
             )
+
         storage.verify_stores(self.binding, self.roots, bound_tracks=self.roots["tracks"])

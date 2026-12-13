@@ -19,6 +19,7 @@ TEST_WRITE_TOKEN = "test-write-token-" + "a" * 32
 def _png_image(size: tuple[int, int]) -> bytes:
     output = BytesIO()
     Image.new("RGB", size, (20, 100, 180)).save(output, format="PNG")
+
     return output.getvalue()
 
 
@@ -37,11 +38,13 @@ def _planned_payload(**overrides: object) -> dict[str, object]:
         "cards": [{"type": "route", "url": "https://example.com/route.gpx"}],
     }
     payload.update(overrides)
+
     return payload
 
 
 def _db_session(client: TestClient) -> Session:
     factory = cast(sessionmaker[Session], app.state.testing_session_local)
+
     return factory()
 
 
@@ -50,6 +53,7 @@ def _get_jobs(client: TestClient) -> list[dict[str, object]]:
     jobs = db.scalars(select(TranslationJob)).all()
     result: list[dict[str, object]] = [{"target_locale": job.target_locale} for job in jobs]
     db.close()
+
     return result
 
 
@@ -67,7 +71,12 @@ def _save_translation(
     path = f"/api/translations/fields/{kind}/{field}/{owner}"
     units = client.get(path).json()
     unit = next(item for item in units if item["locale"] == locale)
-    query = f"?draft_owner={draft_owner}" if draft_owner else ""
+
+    if draft_owner:
+        query = f"?draft_owner={draft_owner}"
+    else:
+        query = ""
+
     return client.patch(
         f"{path}/{locale}{query}",
         json={
@@ -95,4 +104,5 @@ def _select_uploaded_cover(
         json={"photo_id": upload.json()["id"], "expected": previous},
     )
     assert selected.status_code == 200, selected.text
+
     return cast(dict[str, Any], client.get(path).json())

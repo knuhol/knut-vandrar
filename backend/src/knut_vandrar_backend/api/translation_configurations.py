@@ -76,6 +76,7 @@ def translation_models(db: DatabaseSession) -> ModelCatalog:
         model_status(model, inventory)
         for model in sorted(configurations.keys() | (inventory or {}).keys())
     )
+
     return ModelCatalog(
         models=[
             ConfiguredModel(
@@ -103,6 +104,7 @@ def require_configuration(
     record = db.get(TranslationConfiguration, configuration_id, with_for_update=lock or None)
     if record is None:
         raise HTTPException(404, "Translation configuration not found")
+
     return record
 
 
@@ -114,6 +116,7 @@ def configuration_read(
         policy.field_type for policy in policies if policy.configuration_id == record.id
     )
     result.active = active_jobs(db, TranslationJob.configuration_id == record.id)
+
     return result
 
 
@@ -130,6 +133,7 @@ def save_configuration(
         raise HTTPException(
             409, "A translation configuration with this name already exists"
         ) from exc
+
     return result
 
 
@@ -161,6 +165,7 @@ def edit_configuration(
     require_configuration_capability(payload.model, payload.reasoning_effort)
     for key, value in payload.model_dump().items():
         setattr(record, key, value)
+
     return save_configuration(db, record)
 
 
@@ -173,6 +178,7 @@ def duplicate_configuration(
     values = TranslationConfigurationWrite.model_validate(
         original, from_attributes=True
     ).model_dump(exclude={"name"})
+
     return save_configuration(db, TranslationConfiguration(name=payload.name, **values))
 
 
@@ -195,6 +201,7 @@ def delete_configuration(configuration_id: UUID, db: DatabaseSession) -> Respons
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "This translation configuration is assigned to a field") from exc
+
     return Response(status_code=204)
 
 
@@ -229,6 +236,7 @@ def list_policies(db: DatabaseSession) -> list[FieldPolicyRead]:
             select(TranslationJob.field_type).where(TranslationJob.status.in_(ACTIVE)).distinct()
         )
     )
+
     return [read_policy(policies[key], key in active) for key in FIELDS]
 
 
@@ -238,6 +246,7 @@ def edit_policy(
 ) -> FieldPolicyRead:
     result = apply_policy(db, f"{kind}.{name}", payload)
     commit_policies(db)
+
     return result
 
 
@@ -247,12 +256,15 @@ def edit_field_assignments(
 ) -> list[FieldPolicyRead]:
     if len({item.field_type for item in changes}) != len(changes):
         raise HTTPException(422, "Each field can be changed only once per submission")
-    result = [
-        apply_policy(db, item.field_type, item, item.expected)
-        for item in sorted(changes, key=lambda item: item.field_type)
-    ]
+
+    # Take row locks in the same order for every submission, then commit the group together.
+    assignments = []
+    for change in sorted(changes, key=lambda item: item.field_type):
+        updated = apply_policy(db, change.field_type, change, change.expected)
+        assignments.append(updated)
     commit_policies(db)
-    return result
+
+    return assignments
 
 
 def apply_policy(
@@ -285,6 +297,7 @@ def apply_policy(
         require_configuration(db, payload.configuration_id)
     policy.configuration_id = payload.configuration_id
     policy.missing = payload.missing
+
     return read_policy(policy, active)
 
 

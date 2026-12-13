@@ -35,19 +35,25 @@ class Imports(ast.NodeVisitor):
         )
 
     def visit_ImportFrom(self, node):
-        base = (
-            resolve_name("." * node.level + (node.module or ""), self.package)
-            if node.level
-            else node.module
-        )
+        if node.level:
+            base = resolve_name("." * node.level + (node.module or ""), self.package)
+        else:
+            base = node.module
+
         for alias in node.names:
             self.references.append((base + "." + alias.name, base, self.phase, node.lineno))
 
     def deferred(self, nodes, phase):
         before = self.phase
-        self.phase = phase if before != "typing" else before
+
+        if before != "typing":
+            self.phase = phase
+        else:
+            self.phase = before
+
         for node in nodes:
             self.visit(node)
+
         self.phase = before
 
     def visit_FunctionDef(self, node):
@@ -70,15 +76,24 @@ def architecture(
     module_paths = {}
     for path in package_root.rglob("*.py"):
         parts = path.relative_to(package_root.parent).with_suffix("").parts
-        module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+
+        module = ".".join(parts)
         module_paths[module] = path
+
     graph = {name: set() for name in module_paths}
     observed = set()
     deferred = set()
     failures = []
     for module, path in module_paths.items():
         name = module.removeprefix(PACKAGE + ".")
-        package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+
+        if path.name == "__init__.py":
+            package = module
+        else:
+            package = module.rpartition(".")[0]
+
         imports = Imports(package)
         imports.visit(ast.parse(path.read_text(), filename=str(path)))
         for symbol, base, phase, line in imports.references:
@@ -90,11 +105,16 @@ def architecture(
                 observed.add((name, local))
                 if local not in exceptions.get(name, set()):
                     failures.append(f"{name}:{line}: domain imports HTTP symbol {local}")
-            target = symbol if symbol in module_paths else base
+
+            if symbol in module_paths:
+                target = symbol
+            else:
+                target = base
             if phase == "deferred" and (name, local) in deferred_exceptions:
                 deferred.add((name, local))
             elif phase != "typing" and target in module_paths and target != module:
                 graph[module].add(target)
+
     failures.extend(
         f"Remove obsolete deferred exception {name} -> {symbol}"
         for name, symbol in sorted(deferred_exceptions - deferred)
@@ -107,6 +127,7 @@ def architecture(
         tuple(TopologicalSorter(graph).static_order())
     except CycleError as exc:
         failures.append("Runtime import cycle: " + " -> ".join(exc.args[1]))
+
     return sorted(failures)
 
 
@@ -114,4 +135,5 @@ if __name__ == "__main__":
     errors = architecture(ROOT / "backend/src" / PACKAGE)
     if errors:
         raise SystemExit("\n".join(errors))
+
     print("Python domain and import boundaries pass.")

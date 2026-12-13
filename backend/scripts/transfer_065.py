@@ -17,35 +17,36 @@ from scripts.preservation.capture import Inputs, Plan, database_digest, identity
 from scripts.preservation.conversion import convert, lookup_profile, prepare
 from scripts.preservation.rows import source_snapshot
 
+LIBPQ_OVERRIDES = (
+    "PGHOSTADDR",
+    "PGHOST",
+    "PGSERVICE",
+    "PGSERVICEFILE",
+    "PGOPTIONS",
+    "PGPORT",
+    "PGUSER",
+    "PGDATABASE",
+    "PGPASSWORD",
+    "PGPASSFILE",
+)
+
 
 def endpoint(socket: Path, port: int, user: str, database: str) -> URL:
     """The CLI has no network mode, service lookup, connection strings or password flags."""
-    if (
-        not socket.is_absolute()
-        or socket.resolve(strict=True) != socket
-        or not socket.is_dir()
-        or socket.stat().st_uid != os.getuid()
-        or socket.stat().st_mode & 0o077
-        or "," in str(socket)
-        or not 1 <= port <= 65535
-        or not re.fullmatch(r"[a-zA-Z0-9_-]+", database)
-        or any(
-            name in os.environ
-            for name in (
-                "PGHOSTADDR",
-                "PGHOST",
-                "PGSERVICE",
-                "PGSERVICEFILE",
-                "PGOPTIONS",
-                "PGPORT",
-                "PGUSER",
-                "PGDATABASE",
-                "PGPASSWORD",
-                "PGPASSFILE",
-            )
-        )
-    ):
-        raise ValueError("Require one private local socket and a clean libpq environment")
+    message = "Require one private local socket and a clean libpq environment"
+    if not socket.is_absolute() or socket.resolve(strict=True) != socket or not socket.is_dir():
+        raise ValueError(message)
+    if socket.stat().st_uid != os.getuid() or socket.stat().st_mode & 0o077:
+        raise ValueError(message)
+
+    # A comma would let libpq interpret a second host.
+    if "," in str(socket) or not 1 <= port <= 65535:
+        raise ValueError(message)
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", database):
+        raise ValueError(message)
+    if any(name in os.environ for name in LIBPQ_OVERRIDES):
+        raise ValueError(message)
+
     return URL.create(
         "postgresql+psycopg2",
         username=user,
@@ -75,13 +76,19 @@ def main() -> int:
     )
     parser.add_argument("--archive", type=Path, help="retained Alpha dump for profile retrieval")
     args = parser.parse_args()
-    if (args.action in {"fingerprint", "prepare"}) != (args.review is None):
+    requires_review = args.action in {"convert", "verify", "profile"}
+    has_review = args.review is not None
+    if requires_review != has_review:
         parser.error("Provide --review only for convert, verify or profile")
-    for option in (args.profile_id, args.archive, args.restored_db):
-        if (args.action == "profile") != (option is not None):
-            parser.error(
-                "Profile requires a review record, --profile-id, --archive and --restored-db"
-            )
+
+    profile_inputs = (args.profile_id, args.archive, args.restored_db)
+    if args.action == "profile":
+        valid_profile_inputs = all(value is not None for value in profile_inputs)
+    else:
+        valid_profile_inputs = all(value is None for value in profile_inputs)
+    if not valid_profile_inputs:
+        parser.error("Profile requires a review record, --profile-id, --archive and --restored-db")
+
     try:
         path: Path = args.inputs
         if args.action == "fingerprint":
@@ -92,6 +99,7 @@ def main() -> int:
             ) as db:
                 identity(db, name)
                 print("Frozen rows SHA-256", database_digest(db, row_inventory(db)))
+
             return 0
         if (
             not path.is_file()
@@ -108,6 +116,7 @@ def main() -> int:
                 identity(db, args.restored_db)
                 lookup_profile(db, args.archive, path.read_bytes(), args.review, args.profile_id)
             print("Archived profile and ordered glossary verified.")
+
             return 0
         inputs = Inputs.model_validate(
             json.loads(path.read_bytes(), object_pairs_hook=unique_object)
@@ -119,7 +128,8 @@ def main() -> int:
                 engine = create_engine(url, hide_parameters=True, poolclass=NullPool)
                 stack.callback(engine.dispose)
                 engines.append(engine)
-            plan = Plan(engines[0], engines[1], inputs, args.review or "")
+            source, target = engines
+            plan = Plan(source, target, inputs, args.review or "")
             if args.action == "prepare":
                 print("Private review record SHA-256", prepare(plan))
             else:
@@ -132,6 +142,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
     return 0
 
 

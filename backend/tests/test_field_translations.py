@@ -29,12 +29,14 @@ def location(client: TestClient, name: str = "National Park") -> tuple[str, str]
     )
     assert owner.status_code == 201, owner.text
     owner_id = owner.json()["id"]
+
     return f"/api/locations/{owner_id}", f"/api/translations/fields/location/season_note/{owner_id}"
 
 
 def read(client: TestClient, endpoint: str) -> dict[str, Any]:
     response = client.get(endpoint)
     assert response.status_code == 200, response.text
+
     return cast(dict[str, Any], response.json()[0])
 
 
@@ -435,13 +437,15 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
 
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
-    names = {
-        name: editor_client.post(
+    names = {}
+    for name in ("Summit", "Beach"):
+        created = editor_client.post(
             "/api/achievements",
             json={"hike_id": owner, "icon": "trophy", "sort_order": 0, "english": {"title": name}},
-        ).json()["id"]
-        for name in ("Summit", "Beach")
-    }
+        )
+        assert created.is_success
+        names[name] = created.json()["id"]
+
     assert editor_client.put(
         "/api/translations/policies/achievement/title",
         json={"configuration_id": None, "missing": "required"},
@@ -622,6 +626,7 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
             ],
         )
         assert response.is_success, response.text
+
         return cast(dict[str, Any], response.json()[0])
 
     expected = {"value": "Národní park", "empty": False, "changed": False, "action": "approve"}

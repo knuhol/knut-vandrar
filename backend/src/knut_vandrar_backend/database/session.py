@@ -16,6 +16,13 @@ from knut_vandrar_backend.translations.core import usable_slug
 from knut_vandrar_backend.translations.fields import fingerprint
 
 
+def _sqlite_search_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    return search_text(value)
+
+
 def _configure_sqlite(connection: Connection, _: ConnectionPoolEntry) -> None:
     connection.execute("PRAGMA foreign_keys=ON")
     connection.create_function("elapsed_seconds", 2, sqlite_elapsed_seconds, deterministic=True)
@@ -27,7 +34,7 @@ def _configure_sqlite(connection: Connection, _: ConnectionPoolEntry) -> None:
     connection.create_function(
         "search_text",
         1,
-        lambda value: None if value is None else search_text(value),
+        _sqlite_search_text,
         deterministic=True,
     )
 
@@ -36,6 +43,7 @@ def create_database_engine(url: str | URL) -> Engine:
     engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
     if engine.dialect.name == "sqlite":
         event.listen(engine, "connect", _configure_sqlite)
+
     return engine
 
 
