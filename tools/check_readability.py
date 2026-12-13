@@ -21,22 +21,40 @@ def python_paths(root: Path, *args: str) -> set[str]:
     return set(os.fsdecode(names).split("\0")) - {""}
 
 
-def conditional_expressions(source: bytes, path: str) -> list[ast.IfExp]:
-    tree = ast.parse(source, filename=path)
-    return [node for node in ast.walk(tree) if isinstance(node, ast.IfExp)]
+Context = tuple[str, ...]
+ExpressionKey = tuple[int, int, Context, str]
 
 
-def unchanged_expressions(original: bytes, current: bytes, path: str) -> set[tuple[int, str]]:
-    """Match complete, unchanged lines and syntax. A copy elsewhere gets no exemption."""
+def conditional_expressions(source: bytes, path: str) -> dict[ast.IfExp, Context]:
+    """Keep the enclosing scopes and distinguish with items from the body."""
+    expressions = {}
+
+    def visit(node: ast.AST, context: Context) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            context = (*context, f"{type(node).__name__} {node.name}")
+        elif isinstance(node, (ast.stmt, ast.withitem, ast.Lambda)):
+            context = (*context, type(node).__name__)
+        elif isinstance(node, ast.IfExp):
+            expressions[node] = context
+
+        for child in ast.iter_child_nodes(node):
+            visit(child, context)
+
+    visit(ast.parse(source, filename=path), ())
+    return expressions
+
+
+def unchanged_expressions(original: bytes, current: bytes, path: str) -> set[ExpressionKey]:
+    """Translate complete, unchanged expression spans to their current line numbers."""
     previous = conditional_expressions(original, path)
     lines = SequenceMatcher(None, original.splitlines(), current.splitlines(), autojunk=False)
     unchanged = set()
 
     for old_start, new_start, length in lines.get_matching_blocks():
-        for node in previous:
+        for node, context in previous.items():
             if old_start < node.lineno and node.end_lineno <= old_start + length:
                 new_line = node.lineno + new_start - old_start
-                unchanged.add((new_line, ast.dump(node)))
+                unchanged.add((new_line, node.col_offset, context, ast.dump(node)))
 
     return unchanged
 
@@ -67,8 +85,8 @@ def violations(root: Path, base: str) -> list[str]:
             original = git(root, "show", f"{commit}:{path}")
             existing = unchanged_expressions(original, source, path)
 
-        for node in expressions:
-            if (node.lineno, ast.dump(node)) in existing:
+        for node, context in expressions.items():
+            if (node.lineno, node.col_offset, context, ast.dump(node)) in existing:
                 continue
 
             errors.append(

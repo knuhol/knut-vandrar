@@ -69,8 +69,9 @@ on this check.
 
 The check compares Python source and stubs with the reviewed base. An
 existing expression can remain while its syntax and source lines are
-unchanged in the same file. Editing those lines, including a formatting
-change, may require writing out the branch. New files are checked in full.
+unchanged in the same file, named scope and enclosing statement context.
+Moving a branch into a resource acquisition, renaming its function or
+reformatting its lines can require writing it out. New files are checked in full.
 See [local and CI comparisons](quality.md#match-a-local-check-to-ci).
 
 ## Architecture and dependency checks

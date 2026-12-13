@@ -132,7 +132,7 @@ def encode_legacy_gallery(content: bytes, profiles: VariantProfiles) -> tuple[En
 
 
 def _legacy_variants(oriented: Image.Image, profiles: VariantProfiles) -> EncodedVariants:
-    """Each thumbnail mutates its input. Only a sole variant may use the original directly."""
+    """Only a sole variant may mutate the oriented image directly."""
     derivatives: EncodedVariants = {}
     single_variant = len(profiles) == 1
 
