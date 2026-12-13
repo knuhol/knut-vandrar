@@ -20,9 +20,11 @@ def upgrade() -> None:
     # Only migration-owned reference rows. Imported content has a separate offline path.
     for table, rows in json.loads((SNAPSHOT / "reference.json").read_text()).items():
         columns = ", ".join(rows[0])
-        changed = table == "field_translations"
-        target = columns + (", text_changed_at" if changed else "")
-        values = columns + (", now()" if changed else "")
+        target = values = columns
+        if table == "field_translations":
+            target += ", text_changed_at"
+            values += ", now()"
+
         statement = sa.text(
             f"INSERT INTO {table} ({target}) SELECT {values} "
             f"FROM json_populate_recordset(NULL::{table}, CAST(:rows AS json))"

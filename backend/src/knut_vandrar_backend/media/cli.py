@@ -71,21 +71,30 @@ class Endpoint:
     ):
         self.root = root
         self.environment = environment
-        self.host = host if environment != "local" else None
-        self.label = f"{environment}@{self.host}" if self.host else environment
+        self.host = host
+        if environment == "local":
+            self.host = None
+
+        self.label = environment
+        if self.host:
+            self.label = f"{environment}@{self.host}"
+
         self.report = report
 
     def command(self, service: str, *args: str) -> list[str]:
         arguments = [self.environment, service, *args]
         if self.host is None:
             return [str(self.root / "scripts/operation-endpoint.sh"), *arguments]
+
         checkout_root = Path(os.environ.get("MEDIA_REMOTE_CHECKOUTS_DIR") or "/srv/knut-vandrar")
         if not checkout_root.is_absolute():
             raise ValueError("The remote checkouts directory must be absolute")
+
         checkout = checkout_root / self.environment
         command = f"cd {shlex.quote(str(checkout))} && exec " + shlex.join(
             ["./scripts/operation-endpoint.sh", *arguments],
         )
+
         return [
             "ssh",
             "-T",
@@ -108,6 +117,7 @@ class Endpoint:
         report = self.report
         if report is None:
             return
+
         for line in stream:
             value = line.decode(errors="replace").strip()
             if value.startswith(EVENT_PREFIX):
@@ -132,20 +142,23 @@ class Endpoint:
         source: IO[bytes] | int = subprocess.PIPE,
         output: IO[bytes] | int = subprocess.PIPE,
     ) -> Iterator[subprocess.Popen[bytes]]:
+        """Stop the child process group on early exit, then join the diagnostics reader."""
+        diagnostics = None
+        if self.report:
+            diagnostics = subprocess.PIPE
+
         with subprocess.Popen(
             self.command(service, *args),
             stdin=source,
             stdout=output,
-            stderr=subprocess.PIPE if self.report else None,
+            stderr=diagnostics,
             start_new_session=True,
         ) as process:
-            reader = (
-                Thread(target=self._diagnostics, args=(process.stderr,), daemon=True)
-                if process.stderr
-                else None
-            )
-            if reader is not None:
+            reader = None
+            if process.stderr:
+                reader = Thread(target=self._diagnostics, args=(process.stderr,), daemon=True)
                 reader.start()
+
             stopped = True
             try:
                 yield process
@@ -169,17 +182,29 @@ class Endpoint:
         source: IO[bytes] | None = None,
         output: IO[bytes] | int = subprocess.PIPE,
     ) -> bytes:
-        with self.process(
-            service, *args, source=source if source is not None else subprocess.PIPE, output=output
-        ) as child:
+        input_stream: IO[bytes] | int = subprocess.PIPE
+        if source is not None:
+            input_stream = source
+
+        with self.process(service, *args, source=input_stream, output=output) as child:
             if child.stdin is not None:
                 with child.stdin:
                     child.stdin.write(data)
-            result = child.stdout.read() if child.stdout is not None else b""
+
+            if child.stdout is not None:
+                result = child.stdout.read()
+            else:
+                result = b""
+
             code = child.wait()
         if code:
-            detail = self.report.last_detail if self.report else None
+            if self.report:
+                detail = self.report.last_detail
+            else:
+                detail = None
+
             raise ValueError(detail or f"{self.label} reported an error (exit {code}).")
+
         return result
 
     def backend(self, action: str, data: bytes = b"", *args: str) -> bytes:
@@ -199,6 +224,7 @@ class Endpoint:
             raise ValueError(f"{self.label} reported a different deployment environment")
         if not isinstance(value["database"], str) or not value["database"]:
             raise ValueError("The target database is not configured")
+
         return value["database"]
 
 
@@ -247,6 +273,7 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
             metavar="DATABASE.zip",
             help="use the inventory from a specific database snapshot",
         )
+
     parser.add_argument(
         "--ssh", metavar="HOST", help="SSH host or configured alias for remote environments"
     )
@@ -254,6 +281,7 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         parser.add_argument(
             "--dry-run", action="store_true", help="show the operation without applying it"
         )
+
     parser.add_argument(
         "--verbose",
         action="store_true",
@@ -275,17 +303,26 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         parser.error("--dry-run applies to --from and --database applies to --reconcile")
     if operation == "media-sync" and ns.source == ns.target:
         parser.error("Choose different source and destination environments")
+
     return ns
 
 
 def default_output(root: Path, endpoint: Endpoint, *, media: bool = False) -> Path:
     now = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    prefix = "media" if media else "knut-vandrar"
+
+    if media:
+        prefix = "media"
+    else:
+        prefix = "knut-vandrar"
+
     return root / "backups" / f"{prefix}-{endpoint.environment}-{now}.zip"
 
 
 def zip_output(path: Path) -> Path:
-    return path if path.suffix.lower() == ".zip" else path.with_name(path.name + ".zip")
+    if path.suffix.lower() == ".zip":
+        return path
+
+    return path.with_name(path.name + ".zip")
 
 
 @contextmanager
@@ -293,6 +330,7 @@ def local_temporary(path: Path) -> Iterator[tuple[Path, IO[bytes]]]:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.is_symlink():
         raise ValueError(f"Destination already exists: {path}")
+
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".backup-", delete=False) as file:
         temporary = Path(file.name)
         try:
@@ -309,6 +347,7 @@ def integrity_warning(result: Mapping[str, Any], report: Reporter) -> bool:
     missing, corrupt = result["missing"], result["corrupt"]
     if not (missing or corrupt):
         return False
+
     report.message(
         f"Media integrity warning — {len(missing):,} missing, {len(corrupt):,} corrupted.",
         "warning",
@@ -321,7 +360,16 @@ def integrity_warning(result: Mapping[str, Any], report: Reporter) -> bool:
         for state, paths in (("Missing", missing), ("Corrupted", corrupt)):
             for path in paths:
                 report.diagnostic(f"{state}: {path}")
+
     return True
+
+
+def _integrity_exit_code(warnings: bool) -> int:
+    """Distinguish a completed operation with integrity warnings from a failure."""
+    if warnings:
+        return 3
+
+    return 0
 
 
 def encode(value: object) -> bytes:
@@ -339,6 +387,7 @@ def comparison(
         for state in ("missing", "corrupt"):
             for path in result[state]:
                 report.diagnostic(f"Destination {state}: {path}")
+
     need = [item for item in manifest.files if item.path not in valid]
     transfer_bytes = sum(item.size for item in need)
     reused = sum(item.size for item in manifest.files) - transfer_bytes
@@ -350,6 +399,7 @@ def comparison(
             "Transfer size": report.bytes(transfer_bytes),
         }
     )
+
     return need, reused
 
 
@@ -363,7 +413,9 @@ def receive(
 ) -> dict[str, Any]:
     if not need:
         result: dict[str, Any] = json.loads(endpoint.backend("retain", manifest.encode()))
+
         return result
+
     args = ("receive", str(len(need)), str(sum(item.size for item in need)))
     if source:
         with source.process("backend", "pack") as sender:
@@ -377,6 +429,7 @@ def receive(
                         }
                     )
                 )
+
             data = endpoint.run("backend", *args, source=sender.stdout)
             if sender.wait():
                 raise ValueError("Source transfer was interrupted. Retry using the same snapshot.")
@@ -391,12 +444,15 @@ def receive(
             assert receiver.stdin is not None and receiver.stdout is not None
             with receiver.stdin:
                 write_tar(receiver.stdin, manifest, need, open_entry)
+
             data = receiver.stdout.read()
             if receiver.wait():
                 raise ValueError(
                     "Destination could not verify the transferred media. Retry to resume."
                 )
+
     result = json.loads(data)
+
     return result
 
 
@@ -428,10 +484,12 @@ def perform_transfer(
         report.message(
             "All required files are already available. Verifying the destination.", "success"
         )
+
     report.remaining = "Verify any remaining files at the destination"
     result = receive(target, manifest, need, source=source, archive=archive)
     if report.verbose:
         report.diagnostic(f"Media protection: {result['protection']}")
+
     return Result(
         {
             "Files verified": f"{count:,} / {count:,}",
@@ -447,6 +505,7 @@ def read_snapshot(path: Path, report: Reporter) -> Manifest:
     stage = report.start("Reading the media manifest from the database backup")
     manifest = snapshot_manifest(path)
     stage.finish()
+
     return manifest
 
 
@@ -461,6 +520,7 @@ def media_sync(
             raise ValueError("The source cannot supply the specified snapshot")
     else:
         manifest = Manifest.decode(source.backend("inventory"))
+
     return perform_transfer(target, manifest, report, dry_run=ns.dry_run, source=source)
 
 
@@ -470,19 +530,22 @@ def media_export(
     source.identity()
     report.remaining = "Publish a verified media ZIP"
     with local_temporary(output) as (temporary, local):
-        manifest = read_snapshot(ns.snapshot, report) if ns.snapshot else None
-        source.run(
-            "backend",
-            "export-snapshot" if manifest else "export",
-            data=manifest.encode() if manifest else b"",
-            output=local,
-        )
+        action = "export"
+        payload = b""
+        if ns.snapshot:
+            snapshot = read_snapshot(ns.snapshot, report)
+            if snapshot:
+                action = "export-snapshot"
+                payload = snapshot.encode()
+
+        source.run("backend", action, data=payload, output=local)
         local.flush()
         with read_zip(temporary, report.update, "Verifying the completed media ZIP") as (
             manifest,
             _,
         ):
             count = len(manifest.files)
+
     return Result(
         {
             "Archive": str(output),
@@ -544,30 +607,35 @@ def media_cleanup(target: Endpoint, ns: argparse.Namespace, report: Reporter) ->
         assessment["Unresolved media"] = (
             f"{len(plan['missing']):,} missing, {len(plan['corrupt']):,} corrupted"
         )
-    return Result(
-        {
-            **assessment,
-            "Files eligible" if ns.dry_run else "Files removed": f"{count:,}",
-            "Reclaimable space" if ns.dry_run else "Space reclaimed": report.bytes(amount),
-        },
-        3 if warnings else 0,
-    )
+
+    if ns.dry_run:
+        assessment["Files eligible"] = f"{count:,}"
+        assessment["Reclaimable space"] = report.bytes(amount)
+    else:
+        assessment["Files removed"] = f"{count:,}"
+        assessment["Space reclaimed"] = report.bytes(amount)
+
+    return Result(assessment, _integrity_exit_code(warnings))
 
 
 def media_backfill_gallery(target: Endpoint, ns: argparse.Namespace) -> Result:
     target.identity()
-    options = ["--dry-run"] if ns.dry_run else []
+    options = []
+    label = "Derivatives generated"
+    if ns.dry_run:
+        options.append("--dry-run")
+        label = "Derivatives needed"
+
     summary = json.loads(target.backend("backfill-gallery", b"", *options))
     failed = summary["failed"]
+
     return Result(
         {
             "Photos checked": f"{summary['checked']:,}",
-            "Derivatives needed" if ns.dry_run else "Derivatives generated": (
-                f"{summary['derivatives']:,}"
-            ),
+            label: f"{summary['derivatives']:,}",
             "Photos requiring attention": f"{failed:,}",
         },
-        3 if failed else 0,
+        _integrity_exit_code(bool(failed)),
     )
 
 
@@ -591,6 +659,7 @@ def database_dump(
                     raise ValueError(
                         report.last_detail or "Could not obtain a matched database snapshot."
                     )
+
                 metadata = json.loads(line)
                 manifest = Manifest.decode(encode(metadata["manifest"]))
                 stage = report.start("Dumping PostgreSQL from the matched snapshot")
@@ -608,6 +677,7 @@ def database_dump(
                 raise ValueError("The database snapshot closed unexpectedly.")
         if report.verbose:
             report.diagnostic(f"Backup media protection: {metadata['protection']}")
+
         dump_size = dump.seek(0, os.SEEK_END)
         dump.seek(0)
         check = report.start("Checking the PostgreSQL dump catalog")
@@ -618,6 +688,7 @@ def database_dump(
         local.flush()
         with read_database_zip(temporary) as (backup, archive):
             verify_dump(archive, backup, report.update)
+
     return Result(
         {
             "Archive": str(output),
@@ -649,6 +720,7 @@ def recovery_command(target: Endpoint, operation: RestoreOperation) -> str:
     ]
     if target.host:
         command.extend(("--ssh", target.host))
+
     return shlex.join(command)
 
 
@@ -665,19 +737,25 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
         check.finish()
         if result["cutover_in_progress"]:
             details["Cutover session"] = "Still running"
+
         for field, label in (
             ("active_oid", "Active database OID"),
             ("staging_oid", "Staging database OID"),
             ("predecessor_oid", "Predecessor database OID"),
         ):
             oid = result[field]
-            details[label] = str(oid) if oid else "Absent"
+
+            if oid:
+                details[label] = str(oid)
+            else:
+                details[label] = "Absent"
         if evidence := result["evidence"]:
             details["Dump SHA-256"] = evidence["dump_sha256"]
             details["Media inventory"] = evidence["inventory"]
             details["Backup schema"] = evidence["schema"]
             if evidence["rollback_protection"]:
                 details["Rollback media protection"] = evidence["rollback_protection"]
+
     match result["status"]:
         case "verified":
             media = result["evidence"]["media"]
@@ -687,6 +765,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "Restored media requires attention. Run media cleanup in dry-run mode to inspect the active references.",
                     "warning",
                 )
+
             return Result(
                 {
                     **details,
@@ -696,7 +775,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "Media corrupted": f"{media['corrupt']:,}",
                     "Rollback": "Previous database retained",
                 },
-                3 if warnings else 0,
+                _integrity_exit_code(warnings),
             )
         case "switched":
             details["Active database"] = "Incoming database"
@@ -704,6 +783,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                 "Keep editorial writes paused. Check application health and active media, "
                 "and retain the predecessor for rollback. Reconcile again if the cutover session is still running."
             )
+
             return Result(
                 details, 1, "Database restoration — cutover succeeded, verification incomplete"
             )
@@ -712,6 +792,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
             details["Next action"] = (
                 "Inspect the reported failure and retained staging database before a new restore."
             )
+
             return Result(details, 1, "Database restoration — failed before cutover")
         case _:
             details["Recovery"] = (
@@ -719,7 +800,9 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
             )
             if result.get("staging_oid") and not result.get("evidence"):
                 details["Staging verification"] = "Cutover attempt has not been recorded"
+
             details["Next action"] = recovery_command(target, operation)
+
             return Result(details, 1, "Database restoration — outcome unknown")
 
 
@@ -736,11 +819,13 @@ def database_restore(
             opening.finish()
             verify_dump(archive, backup, report.update, output=source)
             manifest = backup.manifest
+
         check = report.start("Checking the PostgreSQL dump and schema compatibility")
         contract = json.loads(target.backend("restore-schema"))
         supported = contract["schema"]
         if contract["database"] != database:
             raise ValueError("The selected database changed during preflight")
+
         source.seek(0)
         target.pg(
             "pg_restore",
@@ -753,6 +838,7 @@ def database_restore(
         )
         if revision.seek(0, os.SEEK_END) > 65536:
             raise ValueError("The PostgreSQL dump schema metadata exceeds its size limit")
+
         revision.seek(0)
         actual = dump_schema(revision.read())
         if actual != manifest.schema:
@@ -760,13 +846,15 @@ def database_restore(
                 f"Backup manifest schema {manifest.schema} differs from PostgreSQL dump schema "
                 f"{actual}. Destination supports {supported}. Create a new matched backup."
             )
+
         require_restore_schema(actual, supported)
         check.finish()
         preflight = json.loads(target.backend("probe", manifest.encode()))
         warnings = integrity_warning(preflight, report)
         preflight_details = {"Backup schema": actual, **restore_details(preflight, manifest)}
         if ns.dry_run:
-            return Result(preflight_details, 3 if warnings else 0)
+            return Result(preflight_details, _integrity_exit_code(warnings))
+
         operation = RestoreOperation(uuid4().hex[:24], database)
         identity = {
             **restore_identity(operation),
@@ -804,15 +892,20 @@ def database_restore(
             )
             restore.finish()
         except (ValueError, OSError, KeyboardInterrupt) as error:
+            code = 1
+            if isinstance(error, KeyboardInterrupt):
+                code = 130
+
             return Result(
                 {
                     **identity,
                     "Cause": str(error) or "Interrupted by the operator.",
                     "Next action": "Check the staging database before starting another restoration.",
                 },
-                130 if isinstance(error, KeyboardInterrupt) else 1,
+                code,
                 "Database restoration — failed before cutover",
             )
+
         report.remaining = "Verify the database cutover and its media"
         try:
             summary = json.loads(
@@ -836,10 +929,13 @@ def database_restore(
                 raise ValueError("Invalid verification response from the destination")
         except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
             report.message(str(error) or "Interrupted by the operator.", "warning")
+
             return reconcile_restore(target, report, operation)
     if report.verbose:
         report.diagnostic(f"Rollback media protection: {rollback}")
+
     warnings = integrity_warning(result, report)
+
     return Result(
         {
             **identity,
@@ -847,7 +943,7 @@ def database_restore(
             "Database verification": "Passed",
             "Rollback": "Previous database retained",
         },
-        3 if warnings else 0,
+        _integrity_exit_code(warnings),
     )
 
 
@@ -883,13 +979,21 @@ def main() -> int:
     source_value = getattr(ns, "source", None)
     if not isinstance(source_value, (str, Path, type(None))):
         raise ValueError("Invalid source")
+
     for signal_ in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signal_, interrupt)
+
     with Reporter(verbose=ns.verbose) as report:
-        source = (
-            Endpoint(root, source_value, ns.ssh, report) if isinstance(source_value, str) else None
-        )
-        target = Endpoint(root, ns.target, ns.ssh, report) if isinstance(ns.target, str) else None
+        if isinstance(source_value, str):
+            source = Endpoint(root, source_value, ns.ssh, report)
+        else:
+            source = None
+
+        if isinstance(ns.target, str):
+            target = Endpoint(root, ns.target, ns.ssh, report)
+        else:
+            target = None
+
         fields: dict[str, str] = {}
         if source:
             fields["Source"] = source.environment
@@ -903,6 +1007,7 @@ def main() -> int:
             fields["Mode"] = "Dry run"
         elif operation == "db-restore" and ns.reconcile:
             fields["Mode"] = "Read-only reconciliation"
+
         shown = False
         try:
             output = None
@@ -912,82 +1017,112 @@ def main() -> int:
                 )
                 if operation == "db-dump":
                     output = zip_output(output)
+
                 fields["Destination"] = output.name
+
             report.header(name, fields)
             shown = True
             database = ""
             if operation in {"db-dump", "db-restore"} and (endpoint := source or target):
                 connection = report.start("Checking the selected database")
-                database = (
-                    ns.database if operation == "db-restore" else None
-                ) or endpoint.identity()
+                if operation == "db-restore" and ns.database:
+                    database = ns.database
+                else:
+                    database = endpoint.identity()
+
                 connection.finish()
                 fields["Database"] = database
                 report.details({"Database": database})
-            if operation == "media-sync" and source and target:
-                result = media_sync(source, target, ns, report)
-            elif operation == "media-export" and source and output:
-                result = media_export(source, ns, report, output)
-            elif operation == "media-import" and target:
-                result = media_import(target, ns, report)
-            elif operation == "media-cleanup" and target:
-                result = media_cleanup(target, ns, report)
-            elif operation == "media-backfill-gallery" and target:
-                result = media_backfill_gallery(target, ns)
-            elif operation == "db-dump" and source and output:
-                result = database_dump(source, report, database, output)
-            elif operation == "db-restore" and target:
-                result = (
-                    reconcile_restore(target, report, RestoreOperation(ns.reconcile, database))
-                    if ns.reconcile
-                    else database_restore(target, ns, report, database)
-                )
-            else:
-                raise ValueError("Unsupported operation")
+
+            result = _dispatch(operation, ns, report, source, target, database, output)
         except Cancelled as error:
             report.summary(f"{name} cancelled", {"Reason": str(error)}, tone="warning")
+
             return 1
         except (OSError, ValueError, BadZipFile, EOFError) as error:
             if not shown:
                 report.header(name, fields)
-            reason = (
-                (report.last_detail or str(error))
-                if isinstance(error, BrokenPipeError)
-                else str(error)
-            )
+
+            if isinstance(error, BrokenPipeError):
+                reason = report.last_detail or str(error)
+            else:
+                reason = str(error)
+
             advice = (
                 "Correct the reported problem and retry. Existing verified files can be reused."
             )
             if operation == "db-restore":
                 advice = "Review the reported prerequisite and verify the backup and destination."
+
             report.failure(f"{name} did not complete", reason, advice)
+
             return 1
         except KeyboardInterrupt:
             if not shown:
                 report.header(name, fields)
-            report.failure(
-                f"{name} interrupted",
-                "Interrupted by the operator.",
-                (
-                    "Review the last completed stage before proceeding."
-                    if operation == "db-restore"
-                    else "Retry after checking the last completed stage."
-                ),
-            )
+
+            advice = "Retry after checking the last completed stage."
+            if operation == "db-restore":
+                advice = "Review the last completed stage before proceeding."
+
+            report.failure(f"{name} interrupted", "Interrupted by the operator.", advice)
+
             return 130
-        status = "completed with integrity warnings" if result.code else "completed successfully"
-        if ns.dry_run:
-            status = (
-                "dry run completed with integrity warnings" if result.code else "dry run completed"
-            )
+
+        status = _completion_status(result.code, dry_run=ns.dry_run)
         if "Archive" in result.details:
             fields.pop("Destination", None)
+
         report.summary(
             result.title or f"{name} {status}",
             {**fields, **result.details},
             tone={0: "success", 3: "warning"}.get(result.code, "error"),
         )
+
         return result.code
+
+
+def _dispatch(
+    operation: str,
+    ns: argparse.Namespace,
+    report: Reporter,
+    source: Endpoint | None,
+    target: Endpoint | None,
+    database: str,
+    output: Path | None,
+) -> Result:
+    if operation == "media-sync" and source and target:
+        return media_sync(source, target, ns, report)
+    if operation == "media-export" and source and output:
+        return media_export(source, ns, report, output)
+    if operation == "media-import" and target:
+        return media_import(target, ns, report)
+    if operation == "media-cleanup" and target:
+        return media_cleanup(target, ns, report)
+    if operation == "media-backfill-gallery" and target:
+        return media_backfill_gallery(target, ns)
+    if operation == "db-dump" and source and output:
+        return database_dump(source, report, database, output)
+    if operation == "db-restore" and target:
+        if ns.reconcile:
+            return reconcile_restore(target, report, RestoreOperation(ns.reconcile, database))
+
+        return database_restore(target, ns, report, database)
+
+    raise ValueError("Unsupported operation")
+
+
+def _completion_status(code: int, *, dry_run: bool) -> str:
+    if dry_run:
+        if code:
+            return "dry run completed with integrity warnings"
+
+        return "dry run completed"
+
+    if code:
+        return "completed with integrity warnings"
+
+    return "completed successfully"
 
 
 if __name__ == "__main__":

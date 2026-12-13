@@ -48,6 +48,7 @@ def test_copy_and_verify_cross_schema(store: Store, beta: Connection) -> None:
             },
         )
         writer.exec_driver_sql(f"SELECT setval('{SEQUENCE}',73,false)")
+
     with source_snapshot(store.engine) as source:
         media = store.capture()
         copy_rows(source, beta, media)
@@ -121,11 +122,13 @@ def test_copy_and_verify_cross_schema(store: Store, beta: Connection) -> None:
                 beta.execute(text(mutation), {"photo": PHOTO, "other": OTHER_PHOTO})
                 with pytest.raises(ValueError, match=f"^{field}$"):
                     verify_rows(source, beta, media)
+
                 example.rollback()
         # The value alone does not determine the next call. setval is outside MVCC.
         beta.exec_driver_sql(f"SELECT setval('{SEQUENCE}',73,true)")
         with pytest.raises(ValueError, match="^sequence/state$"):
             verify_rows(source, beta, media)
+
         beta.exec_driver_sql(f"SELECT setval('{SEQUENCE}',74,false)")
         with pytest.raises(ValueError, match="^sequence/state$"):
             verify_rows(source, beta, media)
@@ -136,20 +139,29 @@ def test_refuse_unmatched_edges_and_private_database_details(
 ) -> None:
     media = store.capture()
     thumb = next(e for e in media if e.role == "photo/thumbnail")
+    wrong_ordinal = []
+    for item in media:
+        if item == thumb:
+            wrong_ordinal.append(replace(item, ordinal=0))
+        else:
+            wrong_ordinal.append(item)
+
     with source_snapshot(store.engine) as source:
         for bad in (
             tuple(e for e in media if e != thumb),
             (*media, thumb),
-            tuple(replace(e, ordinal=0) if e == thumb else e for e in media),
+            tuple(wrong_ordinal),
             (*media, replace(thumb, owner="hike/other/photo/absent")),
         ):
             with beta.begin_nested() as example:
                 with pytest.raises(ValueError, match="transformed media evidence"):
                     copy_rows(source, beta, bad)
+
                 example.rollback()
         # Force the native server to report its offending row. No SQL, parameters or
         # row data should reach the caller through the exception or its context.
         beta.exec_driver_sql("ALTER TABLE languages ADD CHECK (name <> 'Swedish')")
         with pytest.raises(ValueError, match="^copy: native database operation failed$") as caught:
             copy_rows(source, beta, media)
+
         assert caught.value.__context__ is None

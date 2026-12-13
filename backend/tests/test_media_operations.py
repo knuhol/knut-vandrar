@@ -25,6 +25,7 @@ from knut_vandrar_backend.media.storage import file_key
 def test_invalid_sync_target_is_rejected(arguments_: list[str]) -> None:
     with pytest.raises(SystemExit) as error:
         arguments("media-sync", arguments_)
+
     assert error.value.code == 2
 
 
@@ -55,6 +56,7 @@ def test_comparison_reuses_good_files_individually(
     def probe(_endpoint: Endpoint, action: str, payload: bytes) -> bytes:
         assert action == "probe"
         assert Manifest.decode(payload) == manifest
+
         return json.dumps(
             {
                 "valid": [items[0].path, items[2].path],
@@ -84,11 +86,13 @@ def test_noop_transfer_reverifies_and_protects_media(
     def backend(_endpoint: Endpoint, action: str, payload: bytes) -> bytes:
         actions.append(action)
         assert Manifest.decode(payload) == manifest
-        reply = (
-            {"valid": [key], "missing": [], "corrupt": []}
-            if action == "probe"
-            else {"files": 0, "bytes": 0, "protection": "internal-protection"}
-        )
+        reply: dict[str, object]
+
+        if action == "probe":
+            reply = {"valid": [key], "missing": [], "corrupt": []}
+        else:
+            reply = {"files": 0, "bytes": 0, "protection": "internal-protection"}
+
         return json.dumps(reply).encode()
 
     monkeypatch.setattr(Endpoint, "backend", backend)

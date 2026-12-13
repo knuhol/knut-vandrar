@@ -40,6 +40,7 @@ def test_database_zip_round_trip_and_streaming_progress(
             restored = BytesIO()
             verify_dump(archive, backup, seen.append, output=restored)
             assert restored.getvalue() == dump
+
     assert list(output.parent.iterdir()) == [output]
     assert snapshot_manifest(output) == manifest
     assert zip_output(output) == output
@@ -55,18 +56,26 @@ def test_database_zip_rejects_bad_payload_and_unexpected_members(tmp_path: Path)
         write_database_zip(
             stream, BytesIO(dump), Manifest.create([], "revision", "schema"), len(dump)
         )
+
     with ZipFile(output) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
+
     with ZipFile(output, "w") as archive:
         for name, data in members.items():
-            archive.writestr(name, b"x" * len(data) if name == DUMP_NAME else data)
+            if name == DUMP_NAME:
+                archive.writestr(name, b"x" * len(data))
+            else:
+                archive.writestr(name, data)
+
     with (
         read_database_zip(output) as (backup, archive),
         pytest.raises(ValueError, match="dump checksum mismatch"),
     ):
         verify_dump(archive, backup)
+
     with ZipFile(output, "a") as archive:
         archive.writestr("unexpected", b"unrelated")
+
     with pytest.raises(ValueError, match="Database ZIP must contain"), read_database_zip(output):
         pytest.fail("unexpected contents")
 
@@ -78,6 +87,7 @@ def test_interrupted_archive_is_not_published(tmp_path: Path) -> None:
     with pytest.raises(KeyboardInterrupt), local_temporary(output) as (_, stream):
         stream.write(b"partial data")
         raise KeyboardInterrupt
+
     assert not list(output.parent.iterdir())
 
 
@@ -89,6 +99,7 @@ def test_redirected_progress_uses_no_control_codes() -> None:
         report.summary(
             "Database backup completed successfully", {"Size": report.bytes(458_000_000)}
         )
+
     text = stream.getvalue()
     assert "\033" not in text and "\r" not in text
     assert "%" not in text

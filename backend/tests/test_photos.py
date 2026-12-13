@@ -59,6 +59,7 @@ def test_gallery_upload_delivery_order_and_private_original(editor_client: TestC
             with Image.open(BytesIO(data)) as image:
                 assert row.width == source["width"] == image.width
                 assert image.height == image.width // 2
+
     for key, size in (("thumbnail_url", (640, 320)), ("image_url", (2560, 1280))):
         response = editor_client.get(photo[key])
         assert response.headers["content-type"] == "image/webp"
@@ -66,6 +67,7 @@ def test_gallery_upload_delivery_order_and_private_original(editor_client: TestC
         with Image.open(BytesIO(response.content)) as image:
             assert image.size == size
             assert not image.getexif()
+
     original = f"/api/photos/{photo['id']}/original"
     assert editor_client.get(original).content == content
     token = editor_client.headers.pop("Authorization")
@@ -163,12 +165,17 @@ def test_missing_standard_reference_requires_recovery(
     saved = editor_client.post(upload, content=content).json()
     with _db_session(editor_client) as db, db.begin():
         db.delete(db.get_one(PhotoDerivative, (photo_id, missing)))
-    url = saved["thumbnail_url" if missing == "thumbnail" else "image_url"]
+    if missing == "thumbnail":
+        url = saved["thumbnail_url"]
+    else:
+        url = saved["image_url"]
+
     assert editor_client.get(url).status_code == 404
     assert editor_client.get(path).status_code == 503
     assert editor_client.post(upload, content=content).status_code == 503
     with pytest.raises(ValueError, match="missing photo derivative metadata"):
         backfill_gallery.backfill_photo(tmp_path / "media", hike_id, photo_id, dry_run=False)
+
     with _db_session(editor_client) as db:
         assert db.get(PhotoDerivative, (photo_id, missing)) is None
 
@@ -282,6 +289,7 @@ def _historical_webp(content: bytes, bound: int) -> tuple[bytes, tuple[int, int]
             variant.info.clear()
             buffer = BytesIO()
             variant.save(buffer, "WEBP", quality=82, method=6, lossless=False)
+
             return buffer.getvalue(), variant.size
 
 
@@ -302,9 +310,11 @@ def test_recover_preserved_panorama_without_changing_saved_versions(
         exif = source.getexif()
         exif[274] = 6
         source.save(output, "PNG", exif=exif)
+
     original = output.getvalue()
     with pytest.raises(ImageTooLarge, match="32,768 pixels on each side"):
         process_photo(original)
+
     digest = publish_bytes(root, original)
     profiles = {"thumbnail": 640, "fullscreen": 2560, "gallery-960": 960, "gallery-1600": 1600}
     expected = {kind: _historical_webp(original, bound) for kind, bound in profiles.items()}
@@ -323,15 +333,18 @@ def test_recover_preserved_panorama_without_changing_saved_versions(
             photo.derivatives[kind] = PhotoDerivative(
                 kind=kind, sha256=publish_bytes(root, data), width=dimensions[0]
             )
+
         db.add(photo)
         db.flush()
         db.add(PhotoTranslation(photo_id=photo_id, locale_code="en", alt="Panorama"))
+
     path = f"/api/photos/{photo_id}"
     saved = editor_client.get(path).json()
     original_path = media_path(root, file_key(digest))
     original_path.write_bytes(b"damaged stored original")
     with pytest.raises(ValueError, match="Original checksum mismatch"):
         backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False)
+
     original_path.write_bytes(original)
     assert backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False) == 2
     with _db_session(editor_client) as db:
@@ -340,6 +353,7 @@ def test_recover_preserved_panorama_without_changing_saved_versions(
             assert (row.sha256, row.width) == (hashlib.sha256(data).hexdigest(), dimensions[0])
             assert media_path(root, file_key(row.sha256)).read_bytes() == data
             assert editor_client.get(f"{path}/images/{kind}/{row.sha256}").content == data
+
     for kind in ("thumbnail", "gallery-960", "fullscreen"):
         data, _ = expected[kind]
         damaged = media_path(root, file_key(hashlib.sha256(data).hexdigest()))
@@ -348,15 +362,19 @@ def test_recover_preserved_panorama_without_changing_saved_versions(
         assert not damaged.exists()
         assert backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False) == 1
         assert damaged.read_bytes() == data
+
     repaired = editor_client.get(path).json()
     for key in ("thumbnail_url", "image_url"):
         assert saved[key] == repaired[key]
+
     assert editor_client.get(path + "/original").content == original
     impossible = hashlib.sha256(b"a different archived derivative").hexdigest()
     with _db_session(editor_client) as db, db.begin():
         db.get_one(PhotoDerivative, (photo_id, "gallery-960")).sha256 = impossible
+
     with pytest.raises(ValueError, match="Restore the exact referenced derivative"):
         backfill_gallery.backfill_photo(root, hike_id, photo_id, dry_run=False)
+
     assert not media_path(root, file_key(impossible)).exists()
     with _db_session(editor_client) as db:
         assert db.get_one(PhotoDerivative, (photo_id, "gallery-960")).sha256 == impossible
@@ -381,6 +399,7 @@ def test_gallery_backfill_reproduces_the_referenced_derivative(
         orientation = image.getexif()
         orientation[274] = 6
         image.save(source, "JPEG", exif=orientation)
+
     content = source.getvalue()
     uploaded = editor_client.post(f"/api/hikes/{hike_id}/photos", content=content)
     assert uploaded.status_code == 201, uploaded.text
@@ -397,6 +416,7 @@ def test_gallery_backfill_reproduces_the_referenced_derivative(
             path = media_path(root, file_key(row.sha256))
         else:
             path.unlink()
+
     endpoint.serve("backfill-gallery", "local", [])
     assert json.loads(capsys.readouterr().out) == {"checked": 1, "derivatives": 1, "failed": 0}
     assert path.read_bytes() == expected
@@ -416,6 +436,7 @@ def test_gallery_checks_stream_size_without_content_length() -> None:
     request = StarletteRequest({"type": "http", "headers": []}, receive)
     with pytest.raises(HTTPException) as error:
         asyncio.run(read_image_body(request, max_bytes=4))
+
     assert error.value.status_code == 413
 
 
@@ -427,6 +448,7 @@ def test_webp_panorama_keeps_original_and_generates_gallery_and_cover_variants(
     with Image.new("RGB", (12000, 4000), "darkgreen") as image:
         image.paste("darkblue", (0, 0, 12000, 1500))
         image.save(output, "WEBP")
+
     content = output.getvalue()
     response = editor_client.post(f"/api/hikes/{hike_id}/photos", content=content)
     assert response.status_code == 201, response.text
@@ -435,6 +457,7 @@ def test_webp_panorama_keeps_original_and_generates_gallery_and_cover_variants(
     for source in photo["sources"]:
         with Image.open(BytesIO(editor_client.get(source["url"]).content)) as derivative:
             assert derivative.size == (source["width"], round(source["width"] / 3))
+
     selected = editor_client.put(
         f"/api/hikes/{hike_id}/photos/cover", json={"photo_id": photo["id"], "expected": None}
     )
@@ -450,16 +473,16 @@ def test_webp_panorama_keeps_original_and_generates_gallery_and_cover_variants(
         editor_client.get(sources["thumbnail"]).content
         == editor_client.get(photo["thumbnail_url"]).content
     )
-    for variant, width in (
-        ("full", 3840),
-        ("desktop", 2560),
-        ("wide", 3840),
-        ("mobile", 1600),
-        ("card", 960),
+    for variant, width, expected_format in (
+        ("full", 3840, "WEBP"),
+        ("desktop", 2560, "WEBP"),
+        ("wide", 3840, "AVIF"),
+        ("mobile", 1600, "WEBP"),
+        ("card", 960, "WEBP"),
     ):
         with Image.open(BytesIO(editor_client.get(sources[variant]).content)) as derivative:
             assert derivative.size == (width, round(width / 3))
-            assert derivative.format == ("AVIF" if variant == "wide" else "WEBP")
+            assert derivative.format == expected_format
 
 
 @pytest.mark.parametrize(
@@ -542,6 +565,7 @@ def test_multi_picture_jpeg_uses_primary_still(editor_client: TestClient, destin
         original = editor_client.get(f"/api/photos/{response.json()['id']}/original")
         assert original.headers["content-type"] == "image/jpeg"
         assert original.content == content
+
     with Image.open(BytesIO(editor_client.get(image_url).content)) as optimized:
         assert optimized.size == (80, 60)
         pixel = optimized.getpixel((40, 30))
@@ -691,6 +715,7 @@ def test_upload_retry_after_failed_commit(
         patch.setattr(photos, "set_source", fail)
         with pytest.raises(RuntimeError, match="Simulated metadata failure"):
             editor_client.post(upload, content=content)
+
     assert editor_client.get(path).json()["total"] == 0
     saved = editor_client.post(upload, content=content)
     assert saved.status_code == 201
@@ -740,6 +765,7 @@ def test_failed_replacement_preserves_cover_and_delete_checks_consequence(
             invalid.json()["detail"]
             == "The original could not be decoded. Restore the original and retry."
         )
+
     assert editor_client.get(path + "/cover-image").content == old_cover
 
     def disk_full(_root: object, _content: object) -> str:
@@ -748,6 +774,7 @@ def test_failed_replacement_preserves_cover_and_delete_checks_consequence(
     with monkeypatch.context() as patch:
         patch.setattr(photos, "publish_bytes", disk_full)
         assert editor_client.put(path + "/photos/cover", json=replacement).status_code == 503
+
     assert editor_client.get(path + "/cover-image").content == old_cover
     assert editor_client.get(path + "/photos").json() == gallery
     from sqlalchemy.exc import SQLAlchemyError
@@ -759,6 +786,7 @@ def test_failed_replacement_preserves_cover_and_delete_checks_consequence(
     with monkeypatch.context() as patch:
         patch.setattr(Session, "commit", reject_commit)
         assert editor_client.put(path + "/photos/cover", json=replacement).status_code == 503
+
     assert editor_client.get(path + "/cover-image").content == old_cover
     assert editor_client.get(path + "/photos").json() == gallery
     assert editor_client.put(path + "/photos/cover", json=replacement).is_success
@@ -794,19 +822,23 @@ def test_public_gallery_and_hike_reads_follow_publication_and_locale(
     ]
     for path in paths:
         assert reader_client.get(path).status_code == 200, path
+
     assert reader_client.get("/api/hikes").json()["total"] == 1
     assert reader_client.get("/api/photos").json()["total"] == 1
     for path in (root, gallery, metadata, cover, photo["image_url"], root + "/overnight-stays"):
         assert reader_client.get(path, params={"locale": "cs"}).status_code == 404, path
+
     etag = reader_client.get(cover).headers["etag"]
     with _db_session(editor_client) as db:
         record = db.get(Hike, UUID(hike["id"]))
         assert record is not None
         record.published = False
         db.commit()
+
     for path in paths:
         assert reader_client.get(path, headers={"If-None-Match": etag}).status_code == 404, path
         assert editor_client.get(path).status_code == 200, path
+
     assert reader_client.get("/api/hikes").json()["total"] == 0
     assert reader_client.get("/api/photos").json()["total"] == 0
     assert reader_client.get(metadata + "/original").status_code == 401
@@ -833,6 +865,7 @@ def test_postgres_serializes_competing_cover_selections(postgres_editor_client: 
 
     with ThreadPoolExecutor(max_workers=2) as concurrency:
         assert sorted(concurrency.map(replace_cover, newer)) == [200, 412]
+
     selected = client.get(path).json()
     assert selected["cover_photo_id"] in newer
     assert client.get(selected["cover_sources"]["wide"]).headers["content-type"] == "image/avif"

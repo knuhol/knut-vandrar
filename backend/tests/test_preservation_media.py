@@ -45,6 +45,7 @@ class Store:
 def raster(width: int, codec: str) -> bytes:
     buffer = BytesIO()
     Image.new("RGB", (width, 4), color="green").save(buffer, format=codec)
+
     return buffer.getvalue()
 
 
@@ -97,6 +98,7 @@ def make_store(alpha_postgres: Engine, tmp_path: Path) -> Store:
             """),
                 {"hike": hike_id, "kml": kml},
             )
+
         db.execute(
             text("""
             INSERT INTO hiking_locations (id) VALUES (:location);
@@ -131,6 +133,7 @@ def make_store(alpha_postgres: Engine, tmp_path: Path) -> Store:
                 "responsive": responsive,
             },
         )
+
     return Store(engine, root, kml)
 
 
@@ -181,22 +184,30 @@ def test_native_media_ownership_and_measured_widths(store: Store) -> None:
         len(b'<svg xmlns="http://www.w3.org/2000/svg"/>'),
     )
     thumb = next(e for e in result if e.role == "photo/thumbnail")
+    changed = list(result)
+    changed[changed.index(thumb)] = replace(thumb, width=29)
+
     with pytest.raises(ValueError, match="Evidence mismatch"):
-        compare_evidence(result, [replace(e, width=29) if e == thumb else e for e in result])
+        compare_evidence(result, changed)
 
 
 def test_native_reserved_kind_and_mismatched_metadata_block_capture(store: Store) -> None:
     with store.engine.begin() as writer:
         writer.execute(text("UPDATE hike_photo_derivatives SET width=12"))
+
     with pytest.raises(ValueError, match="width disagrees"):
         store.capture()
+
     with store.engine.begin() as writer:
         writer.execute(text("UPDATE hike_photo_derivatives SET kind='thumbnail', width=13"))
+
     with pytest.raises(ValueError, match="reserved gallery kind"):
         store.capture()
+
     with store.engine.begin() as writer:
         writer.execute(text("UPDATE hike_photo_derivatives SET kind='gallery-960'"))
         writer.execute(text("UPDATE location_logos SET content=decode('0001','hex')"))
+
     with pytest.raises(ValueError, match="location logo"):
         store.capture()
 
@@ -206,13 +217,16 @@ def test_native_reader_requires_exact_classified_source_and_independent_media_co
 ) -> None:
     with store.engine.connect() as writable, pytest.raises(ValueError, match="read-only"):
         capture_media(writable, store.root, store.origins)
+
     with store.engine.connect() as read_committed, read_committed.begin():
         read_committed.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY")
         with pytest.raises(ValueError, match="repeatable source snapshot"):
             capture_media(read_committed, store.root, store.origins)
+
     with source_snapshot(store.engine) as db:
         with pytest.raises(ValueError, match="matched KML provenance"):
             capture_media(db, store.root, {(HIKE, store.kml): store.origins[(HIKE, store.kml)]})
+
         extra = store.origins | {
             (NEIGHBOR, "a" * 64): KmlOrigin("recovered-kml", "unmatched-report")
         }
@@ -221,6 +235,7 @@ def test_native_reader_requires_exact_classified_source_and_independent_media_co
 
         def new_reader(connection: Connection) -> tuple[str, set[str]]:
             assert connection is db
+
             return REVISION, {"an-unmapped-new-source"}
 
         monkeypatch.setattr(media, "media_references", new_reader)
