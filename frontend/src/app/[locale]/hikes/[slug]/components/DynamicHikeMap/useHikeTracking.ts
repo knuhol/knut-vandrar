@@ -40,18 +40,25 @@ export function useHikeTracking(options: TrackingOptions) {
   const commands = useOperationalReplay(hikeId, publish)
   const replaying = history.enabled && replay !== undefined
   const showActivity = (Boolean(ongoing) && !trackingEnded) || replaying
-  const shown =
-    (ongoing || replaying) && progress?.revision === route?.revision ? progress : undefined
-  const sending = (!session || session.status === 'running') && isSendingLive(shown, effectiveTime)
+  const matchesRoute = progress?.revision === route?.revision
+  const showProgress = (ongoing || replaying) && matchesRoute
+  const shown = showProgress ? progress : undefined
+
+  const activeSession = !session || session.status === 'running'
+  const sending = activeSession && isSendingLive(shown, effectiveTime)
+  const liveClock = ongoing && !operational && !replaying
 
   useTrackingPoll(options, snapshot, history, commands.revision, publish)
-  useFixAge(ongoing && !operational && !replaying ? shown?.latest_recorded_at : undefined, publish)
+  useFixAge(liveClock ? shown?.latest_recorded_at : undefined, publish)
   useActivityPublication(hikeSlug, showActivity, sending, replaying)
 
-  const displayedRoute = useMemo(
-    () => (replaying && route?.stop ? { ...route, stop: null } : route),
-    [replaying, route],
-  )
+  const displayedRoute = useMemo(() => {
+    if (replaying && route?.stop) {
+      return { ...route, stop: null }
+    }
+
+    return route
+  }, [replaying, route])
 
   return {
     route: displayedRoute,
@@ -135,10 +142,12 @@ function useTrackingPoll(
         // Keep the last good fix until the next ordinary poll.
       }
 
-      if (!controller.signal.aborted && !finished && !(paused && historical)) {
-        const delayMs = historical || operational ? replayRefreshMs : liveRefreshMs
-        timer = globalThis.setTimeout(() => void refresh(), delayMs)
+      if (controller.signal.aborted || finished || (historical && paused)) {
+        return
       }
+
+      const delayMs = historical || operational ? replayRefreshMs : liveRefreshMs
+      timer = globalThis.setTimeout(() => void refresh(), delayMs)
     }
 
     void refresh()
@@ -177,7 +186,9 @@ function useFixAge(lastFix: string | null | undefined, publish: PublishTracking)
     let timer: ReturnType<typeof setTimeout>
     function scheduleTick(now: number) {
       const elapsed = now - recordedAt
-      const nextMinute = elapsed < 0 ? MINUTE_MS - elapsed : MINUTE_MS - (elapsed % MINUTE_MS)
+      const intoMinute = elapsed < 0 ? elapsed : elapsed % MINUTE_MS
+      const nextMinute = MINUTE_MS - intoMinute
+
       timer = globalThis.setTimeout(() => {
         const time = Date.now()
         publish({ effectiveTime: time })

@@ -70,11 +70,14 @@ export function HikeProgressPanel({
     t,
     format.number,
   )
+
   const lastFixTime = lastFix ? Date.parse(lastFix) : undefined
-  const minutes =
-    lastFixTime !== undefined && now !== undefined
-      ? Math.max(0, Math.floor((now - lastFixTime) / 60_000))
-      : undefined
+  let minutes: number | undefined
+  if (lastFixTime !== undefined && now !== undefined) {
+    const elapsedMs = now - lastFixTime
+    minutes = Math.max(0, Math.floor(elapsedMs / 60_000))
+  }
+
   const freshness = trackingPointFreshness(minutes, interval ?? undefined)
   const kilometers = (meters: number) => format.number(meters / 1000, { maximumFractionDigits: 0 })
 

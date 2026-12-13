@@ -114,19 +114,14 @@ export function useOvernightLayer({
     () => overnightNightRanges(stays, startsAt, timeZone),
     [stays, startsAt, timeZone],
   )
-  const nightLabels = useMemo(
-    () =>
-      nightRanges.map((ranges) =>
-        overnightLabel(
-          ranges,
-          locale,
-          (first, last) =>
-            first === last ? t('nightNumber', { number: first }) : t('nightRange', { first, last }),
-          (numbers) => t('nightList', { numbers }),
-        ),
-      ),
-    [locale, nightRanges, t],
-  )
+  const nightLabels = useMemo(() => {
+    const rangeLabel = (first: number, last: number) =>
+      first === last ? t('nightNumber', { number: first }) : t('nightRange', { first, last })
+    const listLabel = (numbers: string) => t('nightList', { numbers })
+
+    return nightRanges.map((ranges) => overnightLabel(ranges, locale, rangeLabel, listLabel))
+  }, [locale, nightRanges, t])
+
   const lastSnapshot = useRef<{ source: GeoJSONSource; contents: string } | undefined>(undefined)
 
   const renderDetails = useEffectEvent((key: string, target: HTMLDivElement) => {
@@ -134,6 +129,7 @@ export function useOvernightLayer({
     if (!enabled || index === -1) {
       return false
     }
+
     const stay = stays[index]
     const type = accommodationType(stay.accommodation_type)
     const kind = kindLabel(type)
@@ -141,6 +137,7 @@ export function useOvernightLayer({
     const localDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone })
     const localTime = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone })
     const night = nightLabels[index]
+
     const heading = detailText('h2', undefined, styles.mapDetailsHeading)
     heading.append(detailOutlineIcon(accommodationIcons[type].shapes), night || kind)
     const place = detailText('div', undefined, styles.overnightPlace)
@@ -150,6 +147,7 @@ export function useOvernightLayer({
     if (stay.name && night) {
       place.append(detailText('p', kind, styles.detailLabel))
     }
+
     const timing = detailGroup()
     function addTimestamp(icon: 'arrival' | 'departure', label: string, value: string) {
       const instant = new Date(value)
@@ -172,22 +170,30 @@ export function useOvernightLayer({
       const remainder = minutes % 60
       const unit = (value: number, name: 'hour' | 'minute') =>
         new Intl.NumberFormat(locale, { style: 'unit', unit: name }).format(value)
-      return [
-        hours > 0 ? unit(hours, 'hour') : '',
-        remainder || !hours ? unit(remainder, 'minute') : '',
-      ]
-        .filter(Boolean)
-        .join(' ')
+
+      const parts = []
+      if (hours > 0) {
+        parts.push(unit(hours, 'hour'))
+      }
+      if (remainder || !hours) {
+        parts.push(unit(remainder, 'minute'))
+      }
+
+      return parts.join(' ')
     }
+
     const footer = detailGroup()
     if (stay.provisional_date && stay.stationary_since) {
-      const minutes = Math.max(
-        0,
-        Math.floor(((effectiveTime ?? Date.now()) - Date.parse(stay.stationary_since)) / 60_000),
-      )
-      const presumed = stay.arrival_at
-        ? t('presumedOvernight')
-        : `${t('presumedOvernight')} · ${date.format(new Date(stay.provisional_date))}`
+      const now = effectiveTime ?? Date.now()
+      const stationaryMs = now - Date.parse(stay.stationary_since)
+      const minutes = Math.max(0, Math.floor(stationaryMs / 60_000))
+
+      let presumed = t('presumedOvernight')
+      if (!stay.arrival_at) {
+        const nightDate = date.format(new Date(stay.provisional_date))
+        presumed += ` · ${nightDate}`
+      }
+
       const row = detailRow(
         'presumed',
         detailText('strong', presumed),
@@ -200,9 +206,10 @@ export function useOvernightLayer({
       row.dataset.detailStatus = 'presumed'
       footer.append(row)
     } else if (stay.arrival_at && stay.departure_at) {
-      const minutes = Math.floor(
-        (Date.parse(stay.departure_at) - Date.parse(stay.arrival_at)) / 60_000,
-      )
+      const arrival = Date.parse(stay.arrival_at)
+      const departure = Date.parse(stay.departure_at)
+      const minutes = Math.floor((departure - arrival) / 60_000)
+
       if (minutes >= 0) {
         const duration = detailText('div', undefined, styles.overnightDuration)
         duration.append(
@@ -212,6 +219,7 @@ export function useOvernightLayer({
         footer.append(detailRow('duration', duration))
       }
     }
+
     target.replaceChildren(heading, place, timing, footer)
     return true
   })

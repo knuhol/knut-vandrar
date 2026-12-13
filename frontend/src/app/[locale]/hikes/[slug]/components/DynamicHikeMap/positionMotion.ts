@@ -42,7 +42,8 @@ export function positionMotion(
       return to
     }
 
-    const weight = (reverse ? 1 - progress : progress) * totalWeight
+    const forwardProgress = reverse ? 1 - progress : progress
+    const weight = forwardProgress * totalWeight
     const leg = legAtWeight(legs, weight)
 
     return interpolate(leg, weight)
@@ -50,18 +51,23 @@ export function positionMotion(
 }
 
 export function stageCursor(lines: RouteLines, location: RouteLocation): StageCursor {
-  const points = lines[location.line]
   const { line, edge, coordinates } = location
+  const points = lines[line]
+  const lastEdge = points.length - 2
 
   return {
     line,
     atStart: edge === 0 && samePoint(coordinates, points[0]),
-    atEnd: edge === points.length - 2 && samePoint(coordinates, points[points.length - 1]),
+    atEnd: edge === lastEdge && samePoint(coordinates, points[lastEdge + 1]),
   }
 }
 
 function precedes(left: RouteLocation, right: RouteLocation) {
-  return left.line < right.line || (left.line === right.line && left.edge < right.edge)
+  if (left.line === right.line) {
+    return left.edge < right.edge
+  }
+
+  return left.line < right.line
 }
 
 function collectMotionLegs(lines: RouteLines, start: RouteLocation, end: RouteLocation) {
@@ -70,19 +76,33 @@ function collectMotionLegs(lines: RouteLines, start: RouteLocation, end: RouteLo
 
   for (let line = start.line; line <= end.line; line += 1) {
     const points = lines[line]
-    const firstEdge = line === start.line ? start.edge : 0
-    const lastEdge = line === end.line ? end.edge : points.length - 2
+    const isStartLine = line === start.line
+    const isEndLine = line === end.line
+    const firstEdge = isStartLine ? start.edge : 0
+    const lastEdge = isEndLine ? end.edge : points.length - 2
 
     for (let edge = firstEdge; edge <= lastEdge; edge += 1) {
-      const origin = line === start.line && edge === start.edge ? start.coordinates : points[edge]
-      const destination =
-        line === end.line && edge === end.edge ? end.coordinates : points[edge + 1]
-      const longitudeDelta = wrappedLongitude(destination[0] - origin[0])
-      const latitudeDelta = destination[1] - origin[1]
+      let origin = points[edge]
+      if (isStartLine && edge === firstEdge) {
+        origin = start.coordinates
+      }
+
+      let destination = points[edge + 1]
+      if (isEndLine && edge === lastEdge) {
+        destination = end.coordinates
+      }
+
+      const [startLongitude, startLatitude] = origin
+      const [endLongitude, endLatitude] = destination
+      const longitudeDelta = wrappedLongitude(endLongitude - startLongitude)
+      const latitudeDelta = endLatitude - startLatitude
+
       // Latitude adjusts animation time only. Route distances in metres stay server-owned.
-      const meanLatitudeRadians = ((origin[1] + destination[1]) * Math.PI) / 360
-      const endWeight =
-        weight + Math.hypot(longitudeDelta * Math.cos(meanLatitudeRadians), latitudeDelta)
+      const meanLatitude = (startLatitude + endLatitude) / 2
+      const meanLatitudeRadians = (meanLatitude * Math.PI) / 180
+      const scaledLongitude = longitudeDelta * Math.cos(meanLatitudeRadians)
+      const legWeight = Math.hypot(scaledLongitude, latitudeDelta)
+      const endWeight = weight + legWeight
 
       if (endWeight > weight) {
         legs.push({
@@ -94,6 +114,7 @@ function collectMotionLegs(lines: RouteLines, start: RouteLocation, end: RouteLo
           startWeight: weight,
           endWeight,
         })
+
         weight = endWeight
       }
     }
@@ -121,23 +142,28 @@ function legAtWeight(legs: MotionLeg[], weight: number) {
 }
 
 function interpolate(leg: MotionLeg, weight: number): RouteLocation {
-  const fraction = (weight - leg.startWeight) / (leg.endWeight - leg.startWeight)
+  const legWeight = leg.endWeight - leg.startWeight
+  const fraction = (weight - leg.startWeight) / legWeight
+
+  const [originLongitude, originLatitude] = leg.origin
+  const longitude = originLongitude + leg.longitudeDelta * fraction
+  const latitude = originLatitude + leg.latitudeDelta * fraction
 
   return {
     line: leg.line,
     edge: leg.edge,
-    coordinates: [
-      leg.origin[0] + leg.longitudeDelta * fraction,
-      leg.origin[1] + leg.latitudeDelta * fraction,
-    ],
+    coordinates: [longitude, latitude],
   }
 }
 
 function samePoint(left: RoutePoint, right: RoutePoint) {
-  return (
-    Math.abs(wrappedLongitude(left[0] - right[0])) < ENDPOINT_TOLERANCE_DEGREES &&
-    Math.abs(left[1] - right[1]) < ENDPOINT_TOLERANCE_DEGREES
-  )
+  const [leftLongitude, leftLatitude] = left
+  const [rightLongitude, rightLatitude] = right
+
+  const longitudeGap = Math.abs(wrappedLongitude(leftLongitude - rightLongitude))
+  const latitudeGap = Math.abs(leftLatitude - rightLatitude)
+
+  return longitudeGap < ENDPOINT_TOLERANCE_DEGREES && latitudeGap < ENDPOINT_TOLERANCE_DEGREES
 }
 
 function wrappedLongitude(delta: number) {

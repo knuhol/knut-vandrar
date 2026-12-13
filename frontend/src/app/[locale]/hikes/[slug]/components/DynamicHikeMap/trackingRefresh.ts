@@ -48,9 +48,14 @@ export async function refreshLive(request: LiveRequest, publish: PublishTracking
 
   const staysRequest = getOvernights(hikeId, signal, locale).catch(() => undefined)
   const sessionRequest = operational ? readSession(request) : undefined
-  const result = await client['/api/hikes/{hike_id}/tracking-progress'].get(options)
-  const status = await sessionRequest
-  const session = status?.ok ? ((await status.json()) as ReplayState) : undefined
+
+  const progressResponse = await client['/api/hikes/{hike_id}/tracking-progress'].get(options)
+  const sessionResponse = await sessionRequest
+  let session: ReplayState | undefined
+  if (sessionResponse?.ok) {
+    session = (await sessionResponse.json()) as ReplayState
+  }
+
   const stays = await staysRequest
   signal.throwIfAborted()
 
@@ -60,26 +65,29 @@ export async function refreshLive(request: LiveRequest, publish: PublishTracking
 
   if (session) {
     publish({ session, effectiveTime: Date.parse(session.time) })
-  } else if (status?.status === 404) {
+  } else if (sessionResponse?.status === 404) {
     publish({ session: undefined })
   }
 
-  if (result.status === 404) {
+  if (progressResponse.status === 404) {
     // An active operational replay may recover missing geometry on its next poll.
-    if (!session) {
-      const route = await readPlannedMap(request, 'final')
-      signal.throwIfAborted()
-      publish({ route, progress: undefined, trackingEnded: true })
+    if (session) {
+      return
     }
 
+    const route = await readPlannedMap(request, 'final')
+    signal.throwIfAborted()
+
+    publish({ route, progress: undefined, trackingEnded: true })
     return
   }
 
-  if (!result.ok) {
+  if (!progressResponse.ok) {
     throw new Error('Tracking request failed')
   }
 
-  await publishProgress(request, await result.json(), publish)
+  const progress = await progressResponse.json()
+  await publishProgress(request, progress, publish)
 }
 
 export async function refreshHistorical(
@@ -99,12 +107,13 @@ export async function refreshHistorical(
     throw new Error('Tracking request failed')
   }
 
-  const result = (await response.json()) as TrackingReplay
+  const replay = (await response.json()) as TrackingReplay
   signal.throwIfAborted()
+
   const historicalEnded = timeMs === endMs
   publish({
-    progress: result.progress,
-    replayStays: result.overnight_stays,
+    progress: replay.progress,
+    replayStays: replay.overnight_stays,
     effectiveTime: timeMs,
     historicalEnded,
   })
@@ -158,7 +167,8 @@ async function readPlannedMap(request: LiveRequest, purpose: 'replacement' | 'fi
     return response.json()
   }
 
-  if (response.status === 204 || (response.status === 404 && purpose === 'final')) {
+  const missingFinalMap = purpose === 'final' && response.status === 404
+  if (response.status === 204 || missingFinalMap) {
     return undefined
   }
 

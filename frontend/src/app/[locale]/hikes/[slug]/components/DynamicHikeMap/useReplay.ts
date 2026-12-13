@@ -58,9 +58,22 @@ export function useHistoricalReplay(
 
     const now = performance.now()
     const at = replayTime(anchor.current, endMs, now)
-    const nextPaused = action === 'pause' || (action !== 'resume' && paused)
-    const nextSpeed =
-      action === 'slower' || action === 'faster' ? replaySpeed(speed, action) : speed
+
+    let nextPaused = paused
+    let nextSpeed = speed
+
+    switch (action) {
+      case 'pause':
+        nextPaused = true
+        break
+      case 'resume':
+        nextPaused = false
+        break
+      case 'slower':
+      case 'faster':
+        nextSpeed = replaySpeed(speed, action)
+        break
+    }
 
     anchor.current = { at, speed: nextSpeed, anchored: nextPaused ? null : now }
     setSpeed(nextSpeed)

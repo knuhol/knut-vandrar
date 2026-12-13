@@ -172,7 +172,8 @@ function followPosition(
   controls: HTMLElement | null,
   mapRef: RefObject<MapInstance | null>,
 ) {
-  let previousTarget: { width: number; height: number; offset: Point } | undefined
+  let previousTarget: { width: number; height: number; x: number; y: number } | undefined
+
   function center(animate = true) {
     if (mapRef.current !== map) {
       return
@@ -182,20 +183,24 @@ function followPosition(
     if (!width || !height) {
       return
     }
+
     const offset = positionOffset(
       viewport,
       summary?.getBoundingClientRect(),
       controls?.getBoundingClientRect(),
     )
-    if (
-      previousTarget?.width === width &&
-      previousTarget.height === height &&
-      previousTarget.offset[0] === offset[0] &&
-      previousTarget.offset[1] === offset[1]
-    ) {
-      return
+    const [x, y] = offset
+
+    if (previousTarget) {
+      const sameSize = previousTarget.width === width && previousTarget.height === height
+      const sameOffset = previousTarget.x === x && previousTarget.y === y
+
+      if (sameSize && sameOffset) {
+        return
+      }
     }
-    previousTarget = { width, height, offset }
+
+    previousTarget = { width, height, x, y }
     map.panTo(coordinates, {
       offset,
       animate,
@@ -269,23 +274,21 @@ function fitTrail(
     const [x, y] = positionOffset(viewport, summary, controls)
     // Shift the center of the fit rectangle while preserving edge clearance and
     // reserving enough space to fit the entire route.
-    const horizontalRoom = Math.max(
-      0,
-      viewport.width - padding.left - padding.right - ROUTE_PADDING_PX,
-    )
-    const verticalRoom = Math.max(
-      0,
-      viewport.height - padding.top - padding.bottom - ROUTE_PADDING_PX,
-    )
-    const horizontal = Math.max(-horizontalRoom, Math.min(horizontalRoom, 2 * x))
-    const vertical = Math.max(
-      -verticalRoom,
-      Math.min(verticalRoom, 2 * y + padding.bottom - padding.top),
-    )
+    const clearWidth = viewport.width - padding.left - padding.right
+    const clearHeight = viewport.height - padding.top - padding.bottom
+    const horizontalRoom = Math.max(0, clearWidth - ROUTE_PADDING_PX)
+    const verticalRoom = Math.max(0, clearHeight - ROUTE_PADDING_PX)
+
+    const desiredHorizontal = 2 * x
+    const desiredVertical = 2 * y + padding.bottom - padding.top
+    const horizontal = Math.max(-horizontalRoom, Math.min(horizontalRoom, desiredHorizontal))
+    const vertical = Math.max(-verticalRoom, Math.min(verticalRoom, desiredVertical))
+
     padding.left += Math.max(0, horizontal)
     padding.right += Math.max(0, -horizontal)
     padding.top += Math.max(0, vertical)
     padding.bottom += Math.max(0, -vertical)
   }
+
   map.fitBounds(bounds, { padding, maxZoom: MAXIMUM_OVERVIEW_ZOOM, duration, linear: true })
 }

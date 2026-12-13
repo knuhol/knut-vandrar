@@ -5,6 +5,12 @@ import { displayPoint, ROUTE_SOURCE, type routeFeatures } from './routeFeatures'
 import { addRouteLayer } from './routeLayerOrder'
 import type { PlannedMap } from '@/api/tracking'
 
+interface RemainingLayer {
+  id: 'remaining' | 'remaining-outline'
+  color: string
+  width: number
+}
+
 export function addLayers(
   map: MapInstance,
   route: PlannedMap,
@@ -32,13 +38,14 @@ function addTrailLines(map: MapInstance, route: PlannedMap, aborted: boolean) {
     filter: ['in', ['get', 'kind'], ['literal', solidKinds]],
     paint: { 'line-color': outline, 'line-width': overlay.outlineWidth },
   })
-  const remainingLayers: ['remaining' | 'remaining-outline', string, number][] = aborted
-    ? [
-        ['remaining-outline', outline, overlay.outlineWidth],
-        ['remaining', endpoint, overlay.routeWidth],
-      ]
-    : [['remaining', endpoint, overlay.routeWidth]]
-  for (const [id, color, width] of remainingLayers) {
+
+  const remainingLayers: RemainingLayer[] = []
+  if (aborted) {
+    remainingLayers.push({ id: 'remaining-outline', color: outline, width: overlay.outlineWidth })
+  }
+  remainingLayers.push({ id: 'remaining', color: endpoint, width: overlay.routeWidth })
+
+  for (const { id, color, width } of remainingLayers) {
     addRouteLayer(map, {
       id,
       source: ROUTE_SOURCE,
@@ -122,23 +129,25 @@ export function addEndpointLabels(
   aborted: boolean,
   plannedFinish: (name: string) => string,
 ) {
-  const finish = route.labels.finish
+  const { start, finish } = route.labels
+  const loopLabel = route.circular ? finish : undefined
   const endpoints = [
     {
       point: route.start,
-      name: route.labels.start || (route.circular ? route.labels.finish : undefined),
+      name: start || loopLabel,
       color: route.tokens[route.overlay.startColorToken],
     },
-    ...(!route.circular
-      ? [
-          {
-            point: route.finish,
-            name: aborted && finish ? plannedFinish(finish) : finish,
-            color: finishColor(route, aborted),
-          },
-        ]
-      : []),
   ]
+
+  if (!route.circular) {
+    let name = finish
+    if (aborted && finish) {
+      name = plannedFinish(finish)
+    }
+
+    endpoints.push({ point: route.finish, name, color: finishColor(route, aborted) })
+  }
+
   const markers = endpoints.flatMap(({ point, name, color }) => {
     if (!name) {
       return []
@@ -160,8 +169,10 @@ export function addEndpointLabels(
     for (const { coordinates, label } of markers) {
       const { x } = map.project(coordinates)
       const placeLeft = x > width / 2
+      const room = placeLeft ? x : width - x
+      const available = Math.max(0, Math.min(width, room))
+
       label.classList.toggle(styles.endpointLabelLeft, placeLeft)
-      const available = Math.max(0, Math.min(width, placeLeft ? x : width - x))
       label.style.setProperty('--endpoint-label-space', `${String(available)}px`)
     }
   }

@@ -13,8 +13,7 @@ type Paint = (location: RouteLocation | undefined, finished: boolean) => Promise
 /** A stage change becomes visible only after MapLibre paints its matching trail. */
 export function useTrailPosition(trail: Trail | undefined, progress?: TrackingProgress) {
   const [painted, setPainted] = useState<{ trailId: symbol; cursor?: StageCursor }>()
-  const longitude = progress?.position?.coordinates[0]
-  const latitude = progress?.position?.coordinates[1]
+  const [longitude, latitude] = progress?.position?.coordinates ?? [undefined, undefined]
   const line = progress?.position?.line
   const edge = progress?.position?.edge
   const finished = progress?.remaining === 0
@@ -24,17 +23,26 @@ export function useTrailPosition(trail: Trail | undefined, progress?: TrackingPr
       return
     }
 
-    const target =
-      longitude !== undefined && latitude !== undefined && line !== undefined && edge !== undefined
-        ? { line, edge, coordinates: [longitude, latitude] }
-        : undefined
+    let target: RouteLocation | undefined
+    if (
+      longitude !== undefined &&
+      latitude !== undefined &&
+      line !== undefined &&
+      edge !== undefined
+    ) {
+      target = { line, edge, coordinates: [longitude, latitude] }
+    }
 
     return trail.track(target, finished, (cursor) => {
       setPainted({ trailId: trail.id, cursor })
     })
   }, [trail, finished, longitude, latitude, line, edge])
 
-  return painted && painted.trailId === trail?.id ? painted.cursor : undefined
+  if (!painted || painted.trailId !== trail?.id) {
+    return undefined
+  }
+
+  return painted.cursor
 }
 
 /** One renderer per map. A replacement fix starts from the last submitted frame. */
@@ -94,8 +102,11 @@ export function createTrail(
 
     map.on('render', publishCursor)
     const durationMs = target ? motionDuration(map.getContainer(), '--duration-map-position') : 0
-    const sample =
-      marker && target && durationMs ? positionMotion(route.lines, marker, target) : undefined
+    let sample: ReturnType<typeof positionMotion>
+    if (marker && target && durationMs) {
+      sample = positionMotion(route.lines, marker, target)
+    }
+
     let cancel: (() => void) | undefined
 
     if (sample) {
@@ -143,9 +154,12 @@ function animatePosition(
       return
     }
 
-    const progress = Math.min((now - startedAt) / durationMs, 1)
+    const elapsedMs = now - startedAt
+    const progress = Math.min(elapsedMs / durationMs, 1)
     const eased = 1 - (1 - progress) ** 3
-    const rendered = paint(sample(eased), progress === 1 && finished)
+
+    const location = sample(eased)
+    const rendered = paint(location, progress === 1 && finished)
 
     if (progress === 1) {
       return
