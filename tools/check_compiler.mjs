@@ -24,24 +24,54 @@ function readsCache(node) {
   return ts.forEachChild(node, readsCache)
 }
 
-// React's runtime defines the same symbol with the compiler off. Only inspect the
-// function exported by the app in Turbopack's [exportName, kind, value] list.
-export function transformedProvider(code) {
+// The pinned Turbopack build registers this module as [id, factory] in its chunk.
+// The factory exports the provider using its own context's .s([name, kind, value]).
+function exportsCachedProvider(factory) {
+  if (!factory || !ts.isArrowFunction(factory) || !ts.isBlock(factory.body)) return false
+  const context = factory.parameters[0]?.name.getText()
+
+  return factory.body.statements.some((statement) => {
+    if (!ts.isExpressionStatement(statement)) return false
+    const call = statement.expression
+    if (!ts.isCallExpression(call) || call.expression.getText() !== `${context}.s`) return false
+    // A second argument registers a different module from a merged factory.
+    if (call.arguments.length !== 1) return false
+    const entries = call.arguments[0]
+    if (!entries || !ts.isArrayLiteralExpression(entries)) return false
+
+    const index = entries.elements.findIndex((entry) => entry.text === PROVIDER)
+    if (index < 0 || entries.elements[index + 1]?.getText() !== '0') return false
+    const value = entries.elements[index + 2]
+
+    return value && ts.isFunctionExpression(value) && readsCache(value.body)
+  })
+}
+
+// React's runtime defines the same symbol even when compilation is disabled.
+export function transformedProvider(code, moduleId) {
   if (!code.includes(PROVIDER)) return false
   const source = ts.createSourceFile('chunk.js', code, ts.ScriptTarget.Latest, true)
-  function findExport(node) {
-    if (ts.isArrayLiteralExpression(node)) {
-      const index = node.elements.findIndex((entry) => entry.text === PROVIDER)
-      const value = node.elements[index + 2]
-      if (index >= 0 && value && ts.isFunctionExpression(value) && readsCache(value.body)) {
-        return true
-      }
+  if (source.parseDiagnostics.length) return false
+
+  return source.statements.some((statement) => {
+    if (!ts.isExpressionStatement(statement)) return false
+    const call = statement.expression
+    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return false
+    const target = call.expression
+    const receiver = target.expression.getText()
+    if (target.name.text !== 'push' || !/^\(?globalThis\.TURBOPACK\b/.test(receiver)) {
+      return false
     }
+    const chunk = call.arguments[0]
+    if (!chunk || !ts.isArrayLiteralExpression(chunk)) return false
 
-    return ts.forEachChild(node, findExport)
-  }
-
-  return Boolean(findExport(source))
+    return chunk.elements.some(
+      (entry, index) =>
+        ts.isNumericLiteral(entry) &&
+        entry.text === String(moduleId) &&
+        exportsCachedProvider(chunk.elements[index + 1]),
+    )
+  })
 }
 
 export function checkCompiler(build) {
@@ -50,16 +80,17 @@ export function checkCompiler(build) {
   const assignment = text.match(/__RSC_MANIFEST\["\/\[locale\]\/page"\]\s*=\s*(\{.*\});?\s*$/s)
   assert(assignment, 'Expected the Next home page client manifest. Check the pinned build format.')
   const { clientModules } = JSON.parse(assignment[1])
-  const provider = Object.keys(clientModules).find((key) =>
+  const providers = Object.keys(clientModules).filter((key) =>
     key.endsWith('/src/components/ReadingNavigation.tsx'),
   )
-  assert(provider, 'Home page no longer loads ReadingNavigation. Review the compiler check target.')
+  assert.equal(providers.length, 1, 'Expected exactly one ReadingNavigation module on the home page.')
+  const provider = clientModules[providers[0]]
 
-  const transformed = clientModules[provider].chunks.some((url) => {
+  const transformed = provider.chunks.some((url) => {
     assert.match(url, /^\/_next\/static\/chunks\/[\w.-]+\.js$/)
     const chunk = join(build, 'static/chunks', url.split('/').at(-1))
 
-    return transformedProvider(readFileSync(chunk, 'utf8'))
+    return transformedProvider(readFileSync(chunk, 'utf8'), provider.id)
   })
   assert(
     transformed,
