@@ -55,6 +55,7 @@ def require_location(db: Session, location_id: UUID, *, for_update: bool = False
     entity = db.get(HikingLocation, location_id, with_for_update=for_update)
     if entity is None:
         raise HTTPException(404, "Location not found")
+
     return entity
 
 
@@ -62,6 +63,7 @@ def lock_logo_owner(db: Session, location_id: UUID, draft_only: bool) -> HikingL
     entity = require_location(db, location_id, for_update=True)
     if draft_only and entity.published:
         raise HTTPException(412, {"code": "context_changed"})
+
     return entity
 
 
@@ -81,18 +83,26 @@ def save_location(
         fields.pop("discovery_bounds", None)
     if payload.kind != "area":
         fields["discovery_bounds"] = None
-    fields["official_url"] = str(payload.official_url) if payload.official_url else None
+
+    if payload.official_url:
+        fields["official_url"] = str(payload.official_url)
+    else:
+        fields["official_url"] = None
+
     for key, value in fields.items():
         setattr(entity, key, value)
+
     entity.hiking_months_known = payload.hiking_months is not None
     db.add(entity)
     db.flush()
     if validate_tags or len(set(payload.tag_ids)) != len(payload.tag_ids):
         write_assignments(db, entity, payload.tag_ids)
+
     for key, (model, column) in COLLECTIONS.items():
         db.execute(delete(model).where(model.location_id == entity.id))
         for value in getattr(payload, key) or []:
             db.add(model(location_id=entity.id, **{column: value}))
+
     rating = db.get(LocationRating, entity.id)
     if payload.ratings is None:
         if rating:
@@ -101,8 +111,10 @@ def save_location(
         if rating is None:
             rating = LocationRating(location_id=entity.id)
             db.add(rating)
+
         for key, value in payload.ratings.model_dump().items():
             setattr(rating, key, value)
+
     set_source(db, "location", entity, payload.english.model_dump(), confirmed)
 
 
@@ -119,6 +131,7 @@ def list_locations(
         .offset(offset)
     ).all()
     locations = read_locations(db, entities, request, [locale])
+
     return Page(
         items=[locations[entity.id, locale] for entity in entities],
         total=db.scalar(select(func.count()).select_from(HikingLocation).where(visible)) or 0,
@@ -135,6 +148,7 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     result = read_location(db, entity, request, "en")
     result.section_translations = finish_translations() or None
     db.commit()
+
     return result
 
 
@@ -144,6 +158,7 @@ def get_location(
 ) -> LocationRead:
     if db.scalar(select(missing_for_location(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
+
     return read_location(db, require_location(db, location_id), request, locale)
 
 
@@ -154,10 +169,16 @@ def patch_location(
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
+
     current = editable_fields(
         LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
     )
-    context = {"published": entity.published} if patch.context else None
+
+    if patch.context:
+        context = {"published": entity.published}
+    else:
+        context = None
+
     updated = patch.validate_values(LocationWrite, patch.apply(current, context=context))
     finish_translations = patch.prepare_translations(db, location_id, "location")
     save_location(
@@ -169,6 +190,7 @@ def patch_location(
     result = read_location(db, entity, request, "en")
     result.section_translations = finish_translations() or None
     db.commit()
+
     return result
 
 
@@ -179,8 +201,10 @@ def update_location(
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
+
     save_location(db, entity, payload)
     db.commit()
+
     return read_location(db, entity, request, "en")
 
 
@@ -208,12 +232,15 @@ def set_location_publication(
         raise HTTPException(
             422, [{"loc": ["country_codes"], "msg": "Select at least one country."}]
         )
+
     entity.published = payload.published
     db.flush()
     if entity.published:
         normalize_discoveries(db, location_id=entity.id)
+
     result = read_location(db, entity, request, "en")
     db.commit()
+
     return result
 
 
@@ -234,9 +261,11 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
         raise HTTPException(
             409, "Delete or replace linked route templates before deleting this location."
         )
+
     retire_units(db, "location", [location_id])
     db.delete(entity)
     db.commit()
+
     return Response(status_code=204)
 
 
@@ -262,12 +291,18 @@ def upload_location_logo(
 ) -> LocationRead:
     entity = lock_logo_owner(db, location_id, draft_only)
     current = db.get(LocationLogo, location_id)
-    check_image_revision(expected, current.sha256 if current else None)
+    revision = None
+    if current:
+        revision = current.sha256
+
+    check_image_revision(expected, revision)
+
     if content.lstrip().startswith((b"<", b"\x00<", b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
         try:
             content = sanitize_svg_logo(content)
         except InvalidSVG as error:
             raise HTTPException(415, str(error)) from error
+
         mime = "image/svg+xml"
     else:
         try:
@@ -276,7 +311,9 @@ def upload_location_logo(
             )
         except ImageEncodingError as error:
             raise image_upload_error(error) from error
+
         content, mime = variants["logo"], "image/webp"
+
     logo = db.get(LocationLogo, location_id) or LocationLogo(location_id=location_id)
     logo.content, logo.content_type, logo.sha256 = (
         content,
@@ -285,6 +322,7 @@ def upload_location_logo(
     )
     db.add(logo)
     db.commit()
+
     return read_location(db, entity, request, "en")
 
 
@@ -298,6 +336,7 @@ def get_location_logo(location_id: UUID, request: Request, db: DatabaseSession) 
     logo = db.get(LocationLogo, location_id)
     if logo is None:
         raise HTTPException(404, "Logo not found")
+
     return image_response(logo.content, logo.content_type, logo.sha256, request)
 
 
@@ -307,8 +346,15 @@ def delete_location_logo(
 ) -> Response:
     lock_logo_owner(db, location_id, draft_only)
     logo = db.get(LocationLogo, location_id)
-    check_image_revision(expected, logo.sha256 if logo else None)
+    revision = None
+    if logo:
+        revision = logo.sha256
+
+    check_image_revision(expected, revision)
+
     if logo:
         db.delete(logo)
+
     db.commit()
+
     return Response(status_code=204)

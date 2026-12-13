@@ -45,6 +45,7 @@ def tags_for_owners(
 ) -> dict[tuple[UUID, str], list[PublishedTag]]:
     if not owners:
         return {}
+
     model, owner_key = assignment_store(owners[0])
     links = db.execute(
         select(owner_key, Tag.id, Tag.icon)
@@ -55,6 +56,7 @@ def tags_for_owners(
     ).all()
     if not links:
         return {}
+
     rows = db.scalars(
         select(TagTranslation).where(
             TagTranslation.tag_id.in_({tag_id for _, tag_id, _ in links}),
@@ -68,11 +70,13 @@ def tags_for_owners(
         source = translations.get((tag_id, SOURCE))
         if source is None:
             continue
+
         for locale in locales:
             target = translations.get((tag_id, locale))
             name = project_row("tag", source, target, locale, rules).name
             if name:
                 result[owner_id, locale].append(PublishedTag(id=tag_id, name=name, icon=icon))
+
     return result
 
 
@@ -89,8 +93,14 @@ def usage_summaries(
 ) -> dict[UUID, list[TagUsageSummary]]:
     if not tag_ids:
         return {}
+
     usage = usage_query()
-    key = literal(tag_ids[0], type_=Tag.id.type) if group else usage.c.tag_id
+
+    if group:
+        key = literal(tag_ids[0], type_=Tag.id.type)
+    else:
+        key = usage.c.tag_id
+
     partition = (key, usage.c.entity)
     ranked = (
         select(
@@ -111,6 +121,7 @@ def usage_summaries(
         summaries[row.owner].append(
             TagUsageSummary(entity=row.entity, count=row.total, first=usage_row(row))
         )
+
     return summaries
 
 
@@ -130,6 +141,7 @@ def affected_usage(db: Session, query: Any) -> dict[UUID, list[TagUsage]]:
         select(ranked).where(ranked.c.position <= 10).order_by(ranked.c.position)
     ):
         previews[row.tag_id].append(usage_row(row))
+
     return previews
 
 
@@ -139,6 +151,7 @@ def membership_options(db: Session, selection: MembershipPreview) -> list[Member
     candidates = select(usage).where(usage.c.tag_id.not_in(selection.members))
     if selection.candidates is not None:
         candidates = candidates.where(usage.c.tag_id.in_(selection.candidates))
+
     blocked = {}
     if selection.applies_to is not None:
         outside = candidates.where(usage.c.entity.not_in(selection.applies_to))
@@ -149,12 +162,14 @@ def membership_options(db: Session, selection: MembershipPreview) -> list[Member
             }
         else:
             scope = affected_usage(db, outside)
+
         blocked.update(
             {
                 tag_id: MembershipAvailability(tag_id=tag_id, reason="scope", affected=affected)
                 for tag_id, affected in scope.items()
             }
         )
+
     conflicts = (
         candidates.join(other, and_(other.c.id == usage.c.id, other.c.entity == usage.c.entity))
         .join(
@@ -168,7 +183,12 @@ def membership_options(db: Session, selection: MembershipPreview) -> list[Member
         .distinct()
         .order_by(usage.c.tag_id, TagTranslation.name)
     )
-    affected = affected_usage(db, conflicts) if selection.candidates is not None else {}
+
+    if selection.candidates is not None:
+        affected = affected_usage(db, conflicts)
+    else:
+        affected = {}
+
     for tag_id, name in names:
         blocked.setdefault(
             tag_id,
@@ -179,13 +199,19 @@ def membership_options(db: Session, selection: MembershipPreview) -> list[Member
                 affected=affected.get(tag_id, []),
             ),
         )
+
     return list(blocked.values())
 
 
 def ordered(items: list[Tag | TagGroup]) -> list[RegistryItem]:
-    return [
-        RegistryItem(kind="tag" if isinstance(item, Tag) else "group", id=item.id) for item in items
-    ]
+    registry = []
+    for item in items:
+        if isinstance(item, Tag):
+            registry.append(RegistryItem(kind="tag", id=item.id))
+        else:
+            registry.append(RegistryItem(kind="group", id=item.id))
+
+    return registry
 
 
 def tag_summary_query() -> Select[*tuple[Any, ...]]:
@@ -214,12 +240,14 @@ def tag_summaries(db: Session, tag_ids: list[UUID] | None = None) -> list[TagSum
     query = tag_summary_query()
     if tag_ids is not None:
         query = query.where(Tag.id.in_(tag_ids))
+
     return [TagSummary.model_validate(row) for row in db.execute(query).mappings()]
 
 
 def usage_counts(db: Session, tag_ids: list[UUID]) -> dict[UUID, int]:
     if not tag_ids:
         return {}
+
     counts = union_all(
         select(HikeTag.tag_id, func.count().label("total"))
         .where(HikeTag.tag_id.in_(tag_ids))
@@ -228,6 +256,7 @@ def usage_counts(db: Session, tag_ids: list[UUID]) -> dict[UUID, int]:
         .where(LocationTag.tag_id.in_(tag_ids))
         .group_by(LocationTag.tag_id),
     ).subquery()
+
     return {
         tag_id: total
         for tag_id, total in db.execute(
@@ -239,6 +268,7 @@ def usage_counts(db: Session, tag_ids: list[UUID]) -> dict[UUID, int]:
 def tag_definitions(db: Session, tag_ids: list[UUID]) -> list[TagDefinition]:
     tags = tag_summaries(db, tag_ids)
     counts = usage_counts(db, tag_ids)
+
     return [TagDefinition(**tag.model_dump(), usage_count=counts.get(tag.id, 0)) for tag in tags]
 
 
@@ -257,6 +287,7 @@ def validate_editor_name(db: Session, tag: Tag, name: str, acknowledged: str | N
         matches = [item.model_dump(mode="json") for item in tag_definitions(db, error.matches)]
         if error.signature is None:
             raise problem(str(error), "name", code="duplicate_tag", matches=matches) from error
+
         raise problem(
             str(error), "name", code="similar_tags", matches=matches, signature=error.signature
         ) from error

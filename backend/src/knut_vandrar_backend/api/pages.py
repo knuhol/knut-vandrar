@@ -49,6 +49,7 @@ def discover(db: DatabaseSession) -> list[PageSummary]:
     locales: dict[str, list[str]] = {}
     for row in rows:
         locales.setdefault(row.page_key, []).append(row.locale)
+
     return [
         PageSummary.model_validate(
             dict(
@@ -75,6 +76,7 @@ def get_page(page_key: PageKey, locale: PageLocaleCode, db: DatabaseSession) -> 
     )
     if row is None:
         raise HTTPException(404, "Page not found")
+
     locales = list(
         db.scalars(
             select(PageLocale.locale)
@@ -82,6 +84,7 @@ def get_page(page_key: PageKey, locale: PageLocaleCode, db: DatabaseSession) -> 
             .order_by(PageLocale.locale)
         )
     )
+
     return PublicPage.model_validate(
         dict(
             page_key=page_key,
@@ -115,6 +118,7 @@ def require(db: Session, entity_id: UUID) -> PageLocale:
     row = db.get(PageLocale, entity_id)
     if row is None:
         raise HTTPException(404, "Page locale not found")
+
     return row
 
 
@@ -124,8 +128,10 @@ def save(db: Session, row: PageLocale, payload: PageWrite | PageDraftWrite) -> P
         raise HTTPException(
             422, [{"loc": ["content", "type"], "msg": "Content must match the page template"}]
         )
+
     for key, value in payload.model_dump(mode="json").items():
         setattr(row, key, value)
+
     db.add(row)
     try:
         db.commit()
@@ -137,9 +143,11 @@ def save(db: Session, row: PageLocale, payload: PageWrite | PageDraftWrite) -> P
             and "page_locales.page_key, page_locales.locale" not in str(error.orig)
         ):
             raise
+
         raise HTTPException(
             409, [{"loc": ["locale"], "msg": "This page already has content for that locale"}]
         ) from error
+
     return read(row)
 
 
@@ -157,6 +165,7 @@ def locked_page(db: Session, entity_id: UUID) -> PageLocale:
     row = db.get(PageLocale, entity_id, with_for_update=True)
     if row is None:
         raise HTTPException(404, "Page locale not found")
+
     return row
 
 
@@ -169,11 +178,13 @@ def patch_page(entity_id: UUID, patch: SectionPatch, db: DatabaseSession) -> Pag
         context={"published": row.published, "locale": row.locale, "page_key": row.page_key},
     )
     values = {**merged, "published": row.published}
-    payload = (
-        patch.validate_values(PageWrite, values)
-        if row.published
-        else patch.validate_values(PageDraftWrite, values)
-    )
+
+    payload: PageWrite | PageDraftWrite
+    if row.published:
+        payload = patch.validate_values(PageWrite, values)
+    else:
+        payload = patch.validate_values(PageDraftWrite, values)
+
     return save(db, row, payload)
 
 
@@ -182,14 +193,17 @@ def change_publication(entity_id: UUID, expected: PageRead, db: DatabaseSession)
     row = locked_page(db, entity_id)
     if read(row) != expected:
         raise HTTPException(412, {"code": "context_changed"})
+
     values = expected.model_dump(exclude={"id"})
     values["published"] = not row.published
     if row.published:
         return save(db, row, PageDraftWrite.model_validate(values))
+
     try:
         payload = PageWrite.model_validate(values)
     except ValidationError as error:
         raise validation_response(error, ["content"]) from error
+
     return save(db, row, payload)
 
 
@@ -208,6 +222,8 @@ def delete(entity_id: UUID, expected: PageRead, db: DatabaseSession) -> Response
     row = locked_page(db, entity_id)
     if read(row) != expected:
         raise HTTPException(412, {"code": "context_changed"})
+
     db.delete(row)
     db.commit()
+
     return Response(status_code=204)

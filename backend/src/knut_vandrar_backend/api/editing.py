@@ -59,8 +59,10 @@ class SectionPatch(BaseModel):
         context: dict[str, Any] | None = None,
         private_fields: tuple[str, ...] = (),
     ) -> dict[str, Any]:
+        """Check conflicts against the same snapshot. Never echo a private field's current value."""
         if self.context != (context or {}):
             raise HTTPException(412, {"code": "context_changed"})
+
         result = deepcopy(current)
         conflicts = []
         paths: set[tuple[str, ...]] = set()
@@ -68,27 +70,33 @@ class SectionPatch(BaseModel):
             path = tuple(change.path)
             if any(path[: len(other)] == other or other[: len(path)] == path for other in paths):
                 raise HTTPException(422, "Each editable field can appear only once")
+
             paths.add(path)
             target = result
             for key in path[:-1]:
                 child = target.get(key)
                 if not isinstance(child, dict):
                     raise HTTPException(412, {"code": "structure_changed"})
+
                 target = child
+
             key = path[-1]
             if key not in target:
                 raise HTTPException(422, [{"loc": path, "msg": "Unknown editable field"}])
             if target[key] != change.before and target[key] != change.value:
-                conflicts.append(
-                    {
-                        "loc": path,
-                        "msg": "Changed since you opened this record",
-                        **({} if key in private_fields else {"current": target[key]}),
-                    }
-                )
+                conflict: dict[str, object] = {
+                    "loc": path,
+                    "msg": "Changed since you opened this record",
+                }
+                if key not in private_fields:
+                    conflict["current"] = target[key]
+
+                conflicts.append(conflict)
+
             target[key] = change.value
         if conflicts:
             raise HTTPException(412, conflicts)
+
         return result
 
     def validate_values[M: BaseModel](
@@ -102,9 +110,13 @@ class SectionPatch(BaseModel):
         try:
             return model.model_validate(values, extra="forbid")
         except ValidationError as error:
+            first_path = None
+            if self.changes:
+                first_path = self.changes[0].path
+
             raise validation_response(
                 error,
-                self.changes[0].path if self.changes else None,
+                first_path,
                 map_path=map_path,
                 path_prefix=path_prefix,
             ) from error
@@ -119,6 +131,7 @@ class SectionTranslations(BaseModel):
         from knut_vandrar_backend.api.translations import field_read
 
         units = translation_edits.acknowledge_creation(db, owner_id, self.translation_changes, kind)
+
         return [field_read(db, unit) for unit in units]
 
     def prepare_translations(
@@ -132,6 +145,7 @@ class SectionTranslations(BaseModel):
             from knut_vandrar_backend.api.translations import field_read
 
             units = translation_edits.apply_translations(db, owner_id, prepared)
+
             return [field_read(db, unit) for unit in units]
 
         return finish
@@ -158,6 +172,7 @@ def validation_response(
             location = [*path_prefix, *location]
         if map_path:
             location = map_path(location)
+
         issues.append(
             {
                 "loc": location or fallback,
@@ -170,6 +185,7 @@ def validation_response(
                 },
             }
         )
+
     return HTTPException(422, issues)
 
 
@@ -179,10 +195,16 @@ def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str,
     if "english" in model.model_fields:
         english = model.model_fields["english"].annotation
         assert isinstance(english, type) and issubclass(english, BaseModel)
-        fields = detail["translation"] if "english_title" in detail else detail
+
+        if "english_title" in detail:
+            fields = detail["translation"]
+        else:
+            fields = detail
+
         source["english"] = {key: fields.get(key) for key in english.model_fields}
     if "location_id" in model.model_fields:
         source["location_id"] = (detail.get("location") or {}).get("id")
     if "tag_ids" in model.model_fields:
         source["tag_ids"] = sorted(tag["id"] for tag in detail["tags"])
+
     return {key: source.get(key) for key in model.model_fields}

@@ -44,30 +44,44 @@ class ConflictingTagName(ValueError):
 def lock_registry(db: Session, *, shared: bool = False) -> None:
     # Serializes assignment and definition validation across stores and workers.
     if db.get_bind().dialect.name == "postgresql":
-        lock = func.pg_advisory_xact_lock_shared if shared else func.pg_advisory_xact_lock
+        if shared:
+            lock = func.pg_advisory_xact_lock_shared
+        else:
+            lock = func.pg_advisory_xact_lock
+
         db.execute(select(lock(492604900)))
 
 
 def location_type(kind: LocationKind) -> TagEntity:
-    return TagEntity.TRAIL if kind == LocationKind.TRAIL else TagEntity.HIKING_AREA
+    if kind == LocationKind.TRAIL:
+        return TagEntity.TRAIL
+
+    return TagEntity.HIKING_AREA
 
 
 def assignments(db: Session, owner: Hike | HikingLocation) -> list[UUID]:
     model, key = assignment_store(owner)
+
     return list(db.scalars(select(model.tag_id).where(key == owner.id).order_by(model.tag_id)))
 
 
 def assignment_store(owner: Hike | HikingLocation) -> tuple[Any, Any]:
     if isinstance(owner, Hike):
         return HikeTag, HikeTag.hike_id
+
     return LocationTag, LocationTag.location_id
 
 
 def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]) -> None:
     lock_registry(db)
-    entity = TagEntity.HIKE if isinstance(owner, Hike) else location_type(owner.kind)
+
+    if isinstance(owner, Hike):
+        entity = TagEntity.HIKE
+    else:
+        entity = location_type(owner.kind)
     if len(set(ids)) != len(ids):
         raise TagViolation("Choose each tag only once.", "tag_ids")
+
     rows = db.execute(
         select(Tag, TagGroup, TagTranslation.name)
         .outerjoin(TagGroup, Tag.group_id == TagGroup.id)
@@ -81,9 +95,13 @@ def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]
         raise TagViolation(
             "A selected tag was deleted. Remove it and choose a saved tag.", "tag_ids"
         )
+
     selected: dict[UUID, str] = {}
     for tag, group, name in rows:
-        applicable = group.applies_to if group else tag.applies_to
+        if group:
+            applicable = group.applies_to
+        else:
+            applicable = tag.applies_to
         if applicable is not None and entity not in applicable:
             raise TagViolation(
                 f"“{name}” is unavailable for this type. Remove it to save.", "tag_ids"
@@ -94,11 +112,14 @@ def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]
                     f"“{name}” and “{other}” belong to {group.name}. Remove one to save.",
                     "tag_ids",
                 )
+
             selected[group.id] = name
+
     model, key = assignment_store(owner)
     current = set(assignments(db, owner))
     if removed := current.difference(ids):
         db.execute(delete(model).where(key == owner.id, model.tag_id.in_(removed)))
+
     db.add_all(
         model(**{key.key: owner.id, "tag_id": tag_id}) for tag_id in ids if tag_id not in current
     )
@@ -138,7 +159,12 @@ def validate_usage(db: Session, tags: list[Tag], group: TagGroup | None) -> None
     ids = [tag.id for tag in tags]
     if not ids:
         return
-    applies = group.applies_to if group else tags[0].applies_to
+
+    if group:
+        applies = group.applies_to
+    else:
+        applies = tags[0].applies_to
+
     relevant = select(usage).where(usage.c.tag_id.in_(ids))
     if applies is not None:
         bad_scope = db.execute(relevant.where(usage.c.entity.not_in(applies)).limit(10)).all()
@@ -175,6 +201,7 @@ def validate_usage(db: Session, tags: list[Tag], group: TagGroup | None) -> None
             names: dict[tuple[str, UUID], list[str]] = defaultdict(list)
             for row in bad_group:
                 names[row.entity, row.id].append(row.tag_name)
+
             raise TagViolation(
                 f"Some linked entities would have more than one tag from {group.name}. "
                 "Remove the extra tag from each entity before saving.",
@@ -220,6 +247,7 @@ def similar_name(left: str, right: str) -> bool:
 
     first, second = words(left), words(right)
     a, b = " ".join(first), " ".join(second)
+
     return bool(
         a
         and b
@@ -245,6 +273,7 @@ def check_name(db: Session, tag: Tag, name: str, acknowledged: str | None) -> No
     key = name_key(name)
     if key == tag.name_key:
         return
+
     others = db.execute(select(Tag.id, Tag.name_key).where(Tag.id != tag.id).order_by(Tag.id)).all()
     exact = [id_ for id_, other in others if key == other]
     if exact:
@@ -252,6 +281,7 @@ def check_name(db: Session, tag: Tag, name: str, acknowledged: str | None) -> No
             "This tag already exists. Choose a different name or use the existing tag.",
             exact,
         )
+
     matches = [(str(id_), other) for id_, other in others if similar_name(key, other)]
     signature = consequence_signature([key, matches])
     if matches and signature != acknowledged:
@@ -260,4 +290,5 @@ def check_name(db: Session, tag: Tag, name: str, acknowledged: str | None) -> No
             [UUID(id_) for id_, _ in matches],
             signature=signature,
         )
+
     tag.name_key = key
