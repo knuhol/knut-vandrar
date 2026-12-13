@@ -105,7 +105,7 @@ function mountRoute(
   const { map, showFacilities } = createMap(library, scene, host, unavailable)
   const trail = createTrail(map, route, lines, points, completed)
   const surface = { map, route, trail, showFacilities }
-  const labels = new AbortController()
+  const layerLifetime = new AbortController()
   let stopMarker: PositionMarker | undefined
   let credits: ReturnType<typeof observeCredits> | undefined
   let removeLayers: (() => void) | undefined
@@ -113,7 +113,7 @@ function mountRoute(
   function dispose() {
     trail.dispose()
     credits?.disconnect()
-    labels.abort()
+    layerLifetime.abort()
     removeLayers?.()
     stopMarker?.remove()
     map.remove()
@@ -130,7 +130,7 @@ function mountRoute(
         scene,
         library.Marker,
         host.positionSample,
-        labels.signal,
+        layerLifetime.signal,
       )
       credits?.measure()
       host.onReady(surface)
@@ -218,7 +218,7 @@ function attachLayers(
   const { map, route, trail } = surface
   const { t, areaName, aborted } = scene
   addLayers(map, route, trail.data(), aborted)
-  addPositionLayer(map, ROUTE_SOURCE, route.tokens, positionSample)
+  addPositionLayer(map, ROUTE_SOURCE, route.tokens, positionSample, signal)
   const removeFacilities = addOutdoorFacilities(map, route)
   addDetailLabelLayer(map, route, signal, areaName)
   const removeLabels = addEndpointLabels(map, Marker, route, aborted, (place) =>

@@ -45,6 +45,7 @@ export function addPositionLayer(
   source: string,
   tokens: Record<string, string>,
   indicator: () => HTMLElement | null,
+  signal: AbortSignal,
 ) {
   const outdated = sprite()
   outdated.draw(() => {
@@ -58,7 +59,8 @@ export function addPositionLayer(
   }
   let lastFrame: string | undefined
   current.image.onAdd = () => {
-    reducedMotion.addEventListener('change', repaint)
+    // Disposing the map can skip the individual sprite's removal callback.
+    reducedMotion.addEventListener('change', repaint, { signal })
   }
   current.image.onRemove = () => {
     reducedMotion.removeEventListener('change', repaint)
