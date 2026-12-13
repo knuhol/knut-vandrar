@@ -11,7 +11,10 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
 def image_upload_error(error: ImageEncodingError) -> HTTPException:
-    return HTTPException(413 if isinstance(error, ImageTooLarge) else 415, str(error))
+    if isinstance(error, ImageTooLarge):
+        return HTTPException(413, str(error))
+
+    return HTTPException(415, str(error))
 
 
 async def read_image_body(request: Request, max_bytes: int = MAX_IMAGE_BYTES) -> bytes:
@@ -26,6 +29,7 @@ async def read_image_body(request: Request, max_bytes: int = MAX_IMAGE_BYTES) ->
             raise HTTPException(
                 status_code=413, detail=f"Image must be {max_bytes} bytes or smaller"
             )
+
     chunks: list[bytes] = []
     size = 0
     async for chunk in request.stream():
@@ -34,7 +38,9 @@ async def read_image_body(request: Request, max_bytes: int = MAX_IMAGE_BYTES) ->
             raise HTTPException(
                 status_code=413, detail=f"Image must be {max_bytes} bytes or smaller"
             )
+
         chunks.append(chunk)
+
     return b"".join(chunks)
 
 
@@ -76,13 +82,13 @@ def image_response(
 ) -> Response:
     """Serve an image with cache headers and protections for SVG documents."""
     etag = f'"{sha256}"'
+    cache_control = "public, max-age=0, must-revalidate"
+    if immutable:
+        cache_control = "public, max-age=31536000, immutable"
+
     headers = {
         "ETag": etag,
-        "Cache-Control": (
-            "public, max-age=31536000, immutable"
-            if immutable
-            else "public, max-age=0, must-revalidate"
-        ),
+        "Cache-Control": cache_control,
         "X-Content-Type-Options": "nosniff",
     }
     if content_type == "image/svg+xml":
@@ -91,8 +97,12 @@ def image_response(
         )
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+
+    if callable(content):
+        content = content()
+
     return Response(
-        content=content() if callable(content) else content,
+        content=content,
         media_type=content_type,
         headers=headers,
     )
