@@ -26,9 +26,14 @@ def _check(latitude: float, longitude: float, window: int) -> LocationStatus:
     index = _water_index(window)
     if index is None:
         return "unverified"
+
     try:
         template, zoom = index
-        return "water" if is_water(template, zoom, latitude, longitude) else "land"
+
+        if is_water(template, zoom, latitude, longitude):
+            return "water"
+
+        return "land"
     except (OSError, ValueError, IndexError, KeyError, TypeError):
         return "unverified"
 
@@ -81,10 +86,12 @@ def project_to_land(
             and metres > first_distance + TRAIL_PREFERENCE_METRES + SHORE_STEP_METRES
         ):
             break
+
         for index in sorted(remaining):
             angle = bearings[index]
             if status(position(angle, metres)) != "land":
                 continue
+
             lower, upper = float(metres - SHORE_STEP_METRES), float(metres)
             for _ in range(5):
                 midpoint = (lower + upper) / 2
@@ -92,19 +99,27 @@ def project_to_land(
                     upper = midpoint
                 else:
                     lower = midpoint
+
             padded = position(angle, upper + SHORE_PADDING_METRES)
             if (
                 status(position(angle, upper + SHORE_PADDING_METRES / 2)) != "land"
                 or status(padded) != "land"
             ):
                 continue
+
             remaining.remove(index)
-            first_distance = upper if first_distance is None else min(first_distance, upper)
+
+            if first_distance is None:
+                first_distance = upper
+            else:
+                first_distance = min(first_distance, upper)
+
             choices.append((upper, min(index, SHORE_BEARINGS - index), padded))
     if first_distance is None:
         return None
     if trail_point is None:
         return min(choices)[2]
+
     return min(
         (choice for choice in choices if choice[0] <= first_distance + TRAIL_PREFERENCE_METRES),
         key=lambda choice: (choice[1], choice[0]),
@@ -114,7 +129,11 @@ def project_to_land(
 def project_toward_route(
     point: list[float], now: datetime, route: Route | None
 ) -> list[float] | None:
-    trail_point = _nearest_trail_point(route, point, now) if route is not None else None
+    if route is not None:
+        trail_point = _nearest_trail_point(route, point, now)
+    else:
+        trail_point = None
+
     return project_to_land(point, now, trail_point=trail_point)
 
 
@@ -125,4 +144,8 @@ def _nearest_trail_point(route: Route, point: list[float], now: datetime) -> lis
         key=lambda candidate: candidate.offset,
         default=None,
     )
-    return nearest.coordinates if nearest and nearest.offset > 1 else None
+
+    if nearest and nearest.offset > 1:
+        return nearest.coordinates
+
+    return None

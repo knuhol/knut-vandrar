@@ -26,6 +26,7 @@ def main() -> None:
 
     if settings.deployment_environment not in {"local", "dev"}:
         parser.error("Historical reconstruction requires a development environment")
+
     try:
         fixes = read_kml(args.export)
     except (OSError, ValueError, ParseError) as exc:
@@ -36,6 +37,7 @@ def main() -> None:
         hike = db.get(Hike, args.hike_id, with_for_update=not args.dry_run)
         if hike is None or hike.status not in (HikeStatus.COMPLETED, HikeStatus.ABORTED):
             parser.error("Select a completed or aborted hike")
+
         start, end = tracking_window(hike)
         fixes = [
             fix
@@ -45,16 +47,23 @@ def main() -> None:
         ]
         if not any(fix.data["valid"] for fix in fixes):
             parser.error("The Garmin export has no valid fixes on the hike's dates")
+
         try:
             route = compiled_route(db, hike)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         if not route.stages:
             parser.error("The hike has no staged route collection")
+
         count = len(project_crossings(route, fixes))
         if not args.dry_run:
             reconcile(db, hike, route, source_fixes(db, hike, "recorded"), fixes, "mapshare")
-    action = "Would reconstruct" if args.dry_run else "Reconstructed"
+
+    if args.dry_run:
+        action = "Would reconstruct"
+    else:
+        action = "Reconstructed"
+
     print(f"{action} {count} of {len(route.stages)} stage completions.")
 
 

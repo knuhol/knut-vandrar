@@ -34,10 +34,19 @@ def seed(root: Path, *, single: bool = False) -> UUID:
         db.flush()
         hike.track_collection_id = collection.id
         hike.route_direction = RouteDirection.FORWARD
-        boundaries = [15, 15.024] if single else [15.0, 15.006, 15.012, 15.024]
+
+        if single:
+            boundaries = [15, 15.024]
+        else:
+            boundaries = [15.0, 15.006, 15.012, 15.024]
+
         for index, (start, end) in enumerate(zip(boundaries, boundaries[1:], strict=False)):
             # The middle stage file runs opposite to the other stages.
-            a, b = (end, start) if index == 1 else (start, end)
+            if index == 1:
+                a, b = (end, start)
+            else:
+                a, b = (start, end)
+
             data = f"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
             <trkseg><trkpt lat="59" lon="{a}"><ele>100</ele></trkpt>
             <trkpt lat="59" lon="{(a + b) / 2}"><ele>130</ele></trkpt>
@@ -56,6 +65,7 @@ def seed(root: Path, *, single: bool = False) -> UUID:
                     },
                 )
             )
+
         return UUID(str(hike.id))
 
 
@@ -161,6 +171,7 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
         hike.status = HikeStatus.COMPLETED
         for row in legacy:
             db.add(StageCompletion(**row, completion_documented=True))
+
     assert legacy[1] == explicit_override
     initial = editor_client.get(path).json()
     assert initial[0]["automatic_at"] is None
@@ -174,6 +185,7 @@ def test_archived_stage_protection_survives_recalculation_until_reenabled(
         assert hike is not None
         route = routes.compiled_route(db, hike)
         reconcile(db, hike, route, [_fix(0, 15), _fix(15, 15.014)], [], "live")
+
     recalculated = editor_client.get(path).json()
     assert [stage["override"] for stage in recalculated] == [stage["override"] for stage in initial]
     assert datetime.fromisoformat(recalculated[0]["completion_at"]) == historical_time
@@ -237,6 +249,7 @@ def test_replay_crosses_multiple_stages_and_ignores_missing_fixes(
         assert all(
             "override" not in item and "automatic_date" not in item for item in by_id.values()
         )
+
         return [
             (by_id[stage["track_id"]]["completion_date"], by_id[stage["track_id"]]["completion_at"])
             for stage in stages
@@ -286,6 +299,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
                     data=fix.data,
                 )
             )
+
     updated = editor_client.get(view).json()["ongoing"]["stages"]
     assert updated["completed"] == 1 and updated["total"] == 3
     assert updated["current"]["number"] == second["number"]
@@ -297,6 +311,7 @@ def test_field_stage_summary_follows_canonical_results_and_recorded_distance(
         assert hike and hike.track_collection_id
         hike.route_direction = RouteDirection.BACKWARD
         hike.start_stage, hike.end_stage = UUID(third["track_id"]), UUID(first["track_id"])
+
     reversed_view = editor_client.get(view).json()["ongoing"]["stages"]
     assert reversed_view["current"]["number"] == "3"
     assert (reversed_view["current"]["start"], reversed_view["current"]["end"]) == (
@@ -343,6 +358,7 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
             for minute in minutes:
                 point = _fix(minute, 15.014)
                 fixes.append(replace(point, retrieved_at=datetime(2026, 9, 21, tzinfo=UTC)))
+
             reconcile(db, hike, route, [], fixes, "live")
 
     apply_fixes(1500)
@@ -370,6 +386,7 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
         hike.published = False
         # Shared lifecycle reconciliation also resolves protected Pending without media.
         reconcile_hike(db, hike, START, resolve_place=False)
+
     completed = editor_client.get(f"{prefix}/stages").json()
     assert all(stage["status"] == "completed" for stage in completed)
     assert all("stage_status" not in stage["automation"] for stage in completed)
@@ -419,6 +436,7 @@ def test_delayed_data_and_recalculation_preserve_manual_corrections(
     assert saved["automation"]["stage_completion"]["enabled"] is False
     with app.state.testing_session_local.begin() as db:
         db.get_one(Hike, hike_id).status = HikeStatus.ABORTED
+
     restored = editor_client.put(second_path, json={"status": None}).json()
     assert restored["automation"]["stage_status"]["enabled"] is True
     assert restored["completion_at"] == timestamp
@@ -490,10 +508,12 @@ def test_public_stage_boundaries_match_oriented_route(
                 "start": f"Point {index}",
                 "end": f"Point {index + 1}",
             }
+
         hike.route_direction = direction
         if bounds is not None:
             hike.start_stage = tracks[bounds[0]].id
             hike.end_stage = tracks[bounds[1]].id
+
     prefix = f"/api/hikes/{hike_id}"
     detail = reader_client.get(prefix)
     assert detail.is_success, detail.text
@@ -513,16 +533,17 @@ def test_public_stage_boundaries_match_oriented_route(
             tuple(stage["number"] or None for stage in (route["stages"][0], route["stages"][-1]))
             == expected
         )
-        backwards = direction == RouteDirection.BACKWARD
-        assert route["start"][:2] == (
-            [15.024, 59] if backwards else [15 if bounds is None else 15.006, 59]
-        )
-        assert route["finish"][:2] == (
-            [15 if bounds is None else 15.006, 59] if backwards else [15.024, 59]
-        )
-        start_label = "Point 0" if bounds is None else "Point 1"
-        assert route["labels"] == (
-            {"start": "Point 3", "finish": start_label}
-            if backwards
-            else {"start": start_label, "finish": "Point 3"}
-        )
+        if bounds is None:
+            start, start_label = [15.0, 59], "Point 0"
+        else:
+            start, start_label = [15.006, 59], "Point 1"
+
+        finish, finish_label = [15.024, 59], "Point 3"
+
+        if direction == RouteDirection.BACKWARD:
+            start, finish = finish, start
+            start_label, finish_label = finish_label, start_label
+
+        assert route["start"][:2] == start
+        assert route["finish"][:2] == finish
+        assert route["labels"] == {"start": start_label, "finish": finish_label}
