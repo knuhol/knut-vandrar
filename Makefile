@@ -13,9 +13,14 @@ BASE_ARG := $(if $(BASE),--base "$$BASE")
 help: ## Show commands, prerequisites and effects.
 	@awk '/^##@ / {print "\n" substr($$0,5)} /^[a-z][a-z-]*:.* ## / {split($$0,a,":"); sub(/^.* ## /,""); printf "  %-24s %s\n",a[1],$$0}' $(MAKEFILE_LIST)
 
-setup: ## Check pinned Node/Python and Docker Compose, then prepare this checkout's local stores.
-	@python3 scripts/check_runtimes.py --docker
+setup: setup-prerequisites ## Check prerequisites and prepare this checkout's local stores.
 	@python3 scripts/local_storage.py setup
+
+setup-new: setup-prerequisites ## Create separate empty stores or resume this checkout's fresh binding.
+	@python3 scripts/local_storage.py setup --new
+
+setup-prerequisites:
+	@python3 scripts/check_runtimes.py --docker
 
 host-tools: ## Install locked host tools and generate Next.js types for the editor.
 	@python3 scripts/check_runtimes.py
@@ -143,4 +148,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: review-preflight help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: review-preflight help setup setup-new setup-prerequisites host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate

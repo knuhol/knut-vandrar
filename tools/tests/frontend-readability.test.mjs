@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
+import { getFileInfo } from 'prettier'
 
 const frontend = fileURLToPath(new URL('../../frontend/', import.meta.url))
 const lint = new ESLint({ cwd: frontend })
@@ -79,4 +80,28 @@ test('literal JSX copy stays visible through assertions, fragments and static te
   }
   const code = '<p title={messages.title as string} data-id="test">{false}{0}{messages.text}</p>'
   assert.deepEqual(await reports(code, rule), [])
+})
+
+test('formatting exceptions stay scoped to the generated outputs', async () => {
+  const ignorePath = frontend + '.prettierignore'
+  const maintained = [
+    'src/new/Parts.generated.ts',
+    'src/progress.min.scss',
+    'src/generated/Extra.tsx',
+    'src/app/build/page.tsx',
+    'src/maps/locator/options.json',
+    'eslint.config.mjs',
+  ]
+  const generated = [
+    'src/generated/openapi.ts',
+    'src/icons/outlineAssets.generated.ts',
+    'src/maps/locator/countries.json',
+    'src/maps/locator/regions.json',
+    '.next/types/routes.d.ts',
+  ]
+
+  for (const path of [...maintained, ...generated]) {
+    const { ignored } = await getFileInfo(frontend + path, { ignorePath })
+    assert.equal(ignored, generated.includes(path), path)
+  }
 })

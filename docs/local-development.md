@@ -2,6 +2,11 @@
 
 Start with the [checkout instructions](../README.md#running-it-locally). Choose a fresh local target for experiments. Existing databases, tracks, media and authentication stores form a matched set. [Configuration](configuration.md) explains the storage guard and [backup and recovery](database-backups.md) describes the evidence needed for a restore.
 
+Use `make setup-new` for separate empty stores in an unbound checkout when
+another local installation exists. Choose empty tracks and preview paths.
+The command resumes an interrupted fresh binding or verifies a ready one.
+It refuses established storage and never resets an existing binding.
+
 ## Start and diagnose the stack
 
 `make build` builds images. `make up` starts the stack and builds missing images. `make dev` keeps the stack in the foreground. Use `make restart` for existing services and `make rebuild` to recreate them after an image change. After setup, `docker compose up --build` also uses the checkout binding. The npm aliases `dev`, `build`, `start` and `stop` delegate to Make.

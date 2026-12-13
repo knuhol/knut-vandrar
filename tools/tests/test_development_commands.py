@@ -22,6 +22,19 @@ class DevelopmentCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as working:
             return subprocess.run(args, cwd=working, env=env, text=True, capture_output=True)
 
+    def test_setup_targets_share_checks_and_pass_only_the_selected_mode(self):
+        for target, command in (
+            ("setup", "python3 scripts/local_storage.py setup"),
+            ("setup-new", "python3 scripts/local_storage.py setup --new"),
+        ):
+            with self.subTest(target=target):
+                result = self.invoke("make", "-n", "-C", ROOT, target, "FLAGS=--unexpected")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = [
+                    line for line in result.stdout.splitlines() if line.startswith("python3")
+                ]
+                self.assertEqual(commands, ["python3 scripts/check_runtimes.py --docker", command])
+
     def test_host_tools_generate_editor_types_with_test_settings(self):
         result = self.invoke("make", "-n", "-C", ROOT, "host-tools")
         self.assertEqual(result.returncode, 0, result.stderr)

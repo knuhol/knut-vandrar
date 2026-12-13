@@ -228,11 +228,17 @@ def load(root, target, parent, *, binary=None):
         isinstance(values, dict) and all(isinstance(v, str) for v in values.values()),
         "Invalid configuration values.",
     )
-    require(
-        values.keys() <= CONFIG | {public_key},
-        "Unexpected configuration names: "
-        + ", ".join(sorted(values.keys() - CONFIG - {public_key})),
-    )
+    unexpected = values.keys() - CONFIG - {public_key}
+    if unexpected:
+        message = "Unexpected configuration names: " + ", ".join(sorted(unexpected))
+        if target == "local" and "MAPS_OPENFREEMAP_PERMISSION_CONFIRMED" in unexpected:
+            message += (
+                ". Remove MAPS_OPENFREEMAP_PERMISSION_CONFIRMED from the ignored root .env. "
+                "There is no replacement. Preserve other settings and retry the same command."
+            )
+
+        raise ValueError(message)
+
     values.pop(public_key, None)
     if target == "local":
         values.update(select(parent, PORTS))
