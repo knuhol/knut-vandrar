@@ -67,6 +67,7 @@ export function useHikeAutomationEdits(
         throw new Error(messages.persistence.changed)
       }
     }
+
     return {
       expected: text(source.publication_revision),
       choices: Object.fromEntries(
@@ -131,6 +132,7 @@ export function useHikeAutomationEdits(
       setPreviewing('')
     }
   }
+
   return {
     acknowledge,
     command,

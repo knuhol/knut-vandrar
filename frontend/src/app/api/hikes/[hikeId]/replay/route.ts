@@ -25,6 +25,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ hik
     query: { at, locale },
     signal: request.signal,
   })
+
   return new Response(response.body, {
     status: response.status,
     headers: {

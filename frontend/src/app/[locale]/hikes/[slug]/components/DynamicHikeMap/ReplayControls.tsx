@@ -37,6 +37,7 @@ export function ReplayControls({
       </button>
     )
   }
+
   return (
     <div
       data-developer
@@ -69,6 +70,7 @@ export function ReplayControls({
             (action === 'resume' && status === 'exhausted') ||
             (action === 'slower' && speed === replaySpeeds.at(0)) ||
             (action === 'faster' && speed === replaySpeeds.at(-1))
+
           return (
             <button
               key={action}

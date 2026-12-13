@@ -24,6 +24,7 @@ export const getHikeCollection = cache(async (locale: Locale) => {
   if (!response.ok) {
     throw new Error('Could not load hikes')
   }
+
   return response.json()
 })
 
@@ -36,6 +37,7 @@ export async function getDraftHikeCollection(locale: Locale) {
   if (!response.ok) {
     throw new Error('Could not load draft hikes')
   }
+
   return response.json()
 }
 
@@ -70,6 +72,7 @@ export async function getHikeDiscovery(offset = 0, limit = 100) {
   if (!response.ok) {
     throw new Error('Could not load hike URLs')
   }
+
   return response.json()
 }
 
@@ -98,6 +101,7 @@ export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
   if (!response.ok) {
     throw new Error('Could not load gallery')
   }
+
   return response.json()
 }
 
@@ -110,6 +114,7 @@ export const getHikeGallery = cache(
       return undefined
     }
     const { items, total } = page
+
     return {
       total,
       items: items.map(
@@ -146,5 +151,6 @@ export const getHikeNeighbors = cache(async (hikeId: string, locale: Locale) => 
   if (!response.ok) {
     throw new Error('Could not load adjacent hikes')
   }
+
   return response.json()
 })

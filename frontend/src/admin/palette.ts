@@ -1,6 +1,6 @@
 import { amber, blue, green, orange, red, yellow } from '@mui/material/colors'
 
-const mapShareRed = '#C94F3D'
+const MAP_SHARE_RED = '#C94F3D'
 
 // createTheme emits these as CSS variables on the admin root, including portal content.
 export const adminColors = {
@@ -20,14 +20,14 @@ export const adminColors = {
     tag: '#C9DA73',
     trackCollection: '#FFB74D',
     page: '#CE93D8',
-    garmin: mapShareRed,
+    garmin: MAP_SHARE_RED,
   },
   lifecycle: { planned: '#64B5F6', ongoing: '#FFB74D', completed: '#81C784', aborted: '#EF5350' },
   publication: {
     draft: 'var(--mui-palette-text-secondary)',
     published: 'var(--mui-palette-common-white)',
   },
-  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: mapShareRed },
+  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: MAP_SHARE_RED },
   readiness: {
     ready: green[300],
     incomplete: orange[400],
@@ -72,4 +72,4 @@ export function adminColor<Family extends keyof typeof adminColors>(
   return `var(--mui-admin-${family}-${role})`
 }
 
-export const unsavedSurface = 'var(--admin-unsaved-surface)'
+export const UNSAVED_SURFACE = 'var(--admin-unsaved-surface)'

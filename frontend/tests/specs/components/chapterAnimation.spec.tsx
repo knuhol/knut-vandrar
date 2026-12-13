@@ -30,6 +30,7 @@ const animate = jest.fn<ReturnType<HTMLElement['animate']>, Parameters<HTMLEleme
       play: jest.fn(),
     }
     animations.push(animation)
+
     return animation as unknown as Animation
   },
 )

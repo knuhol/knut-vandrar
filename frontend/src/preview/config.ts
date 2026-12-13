@@ -27,6 +27,7 @@ export function previewDestination(value: string | null) {
     return '/'
   }
   const url = new URL(value, previewConfig.origin)
+
   return url.origin === previewConfig.origin && url.pathname !== '/preview'
     ? `${url.pathname}${url.search}`
     : '/'

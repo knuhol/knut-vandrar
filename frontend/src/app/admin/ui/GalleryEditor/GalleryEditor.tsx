@@ -45,7 +45,7 @@ import { confirmAdmin } from '@/admin/confirm'
 import { acknowledgedFields } from '@/admin/persistence'
 import { hikeCountState } from '@/admin/hikeWorkflow'
 
-import { photoAccept, uploadLimits } from '@/admin/uploads'
+import { PHOTO_ACCEPT, uploadLimits } from '@/admin/uploads'
 import { api, ApiError, imageValidationError } from '@/admin/client'
 import { saveFields } from '@/admin/saveFields'
 import messages from '@/admin/messages/en.json'
@@ -55,7 +55,7 @@ import type { getPhotos } from '@/api/hikes'
 
 type PhotoPage = Awaited<ReturnType<typeof getPhotos>>
 type Photo = PhotoPage['items'][number]
-const featuredLimit = 3
+const FEATURED_LIMIT = 3
 
 function uploadError({ file, error }: { file: File; error?: string }) {
   return error || (file.size > uploadLimits.photo ? messages.galleryFileTooLarge : undefined)
@@ -75,6 +75,7 @@ async function fetchPage(hikeId: string, offset: number, limit: number, signal?:
   if (!Array.isArray(record(value).items)) {
     throw new TypeError(messages.loadFailed)
   }
+
   return value as unknown as PhotoPage
 }
 
@@ -224,6 +225,7 @@ export function GalleryEditor({
       if (current) {
         setCoverId(typeof current.current === 'string' ? current.current : null)
         onCoverSaved?.()
+
         return true
       }
     }
@@ -238,7 +240,7 @@ export function GalleryEditor({
   const dirty = collectionDirty || items.some((photo) => changed(photo) || hasTargetEdits(photo.id))
 
   function toggleFeatured(id: string) {
-    if (!featured.includes(id) && featured.length >= featuredLimit) {
+    if (!featured.includes(id) && featured.length >= FEATURED_LIMIT) {
       return
     }
     const ids = featured.includes(id) ? featured.filter((value) => value !== id) : [...featured, id]
@@ -272,6 +274,7 @@ export function GalleryEditor({
       }
     }
     void load()
+
     return () => {
       controller.abort()
     }
@@ -315,6 +318,7 @@ export function GalleryEditor({
                   setField(key)
                   setPicked(photo.id)
                 }
+
                 return [photo.id, key]
               },
               photo.id,
@@ -334,6 +338,7 @@ export function GalleryEditor({
           if (!photoTextChanged(local, canonical)) {
             delete next[photo.id]
           }
+
           return next
         })
         setItems((current) => current.map((item) => (item.id === photo.id ? acknowledged : item)))
@@ -578,6 +583,7 @@ export function GalleryEditor({
           }
           const before = current.before.filter((photoId) => photoId !== id)
           const value = current.value.filter((photoId) => photoId !== id)
+
           return value.every((photoId, index) => photoId === before[index])
             ? null
             : { before, value }
@@ -594,17 +600,30 @@ export function GalleryEditor({
   }
 
   const countState = hikeCountState('photos', total)
+
+  let galleryProgress
+  if (translationMissing) {
+    galleryProgress = 'missing' as const
+  } else if (countKnown && (total === 0 || optionalTranslationsMissing !== undefined)) {
+    galleryProgress = countState.progress
+  } else {
+    galleryProgress = 'unknown' as const
+  }
+
+  let operationLabel
+  if (generatingCover) {
+    operationLabel = messages.galleryCover.generating
+  } else if (uploadIndex && pending.includes('collection')) {
+    operationLabel = messages.persistence.files
+      .replace('{current}', String(uploadIndex))
+      .replace('{total}', String(uploadTotal))
+  }
+
   return (
     <EditorSection
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
-      progress={
-        translationMissing
-          ? 'missing'
-          : countKnown && (total === 0 || optionalTranslationsMissing !== undefined)
-            ? countState.progress
-            : 'unknown'
-      }
+      progress={galleryProgress}
       optionalTranslationsMissing={total > 0 && optionalTranslationsMissing === true}
       summary={countKnown ? countState.summary : undefined}
       nestedDirty={dirty}
@@ -624,7 +643,7 @@ export function GalleryEditor({
                 <Typography variant="caption" color="text.secondary" role="status">
                   {messages.galleryFeatured.count
                     .replace('{count}', String(featured.length))
-                    .replace('{limit}', String(featuredLimit))}
+                    .replace('{limit}', String(FEATURED_LIMIT))}
                 </Typography>
               )
             }
@@ -633,7 +652,7 @@ export function GalleryEditor({
               label={messages.galleryUpload}
               multiple
               disabled={busy}
-              accept={photoAccept}
+              accept={PHOTO_ACCEPT}
               onFiles={(files) => {
                 setUploads((previous) => [
                   ...previous,
@@ -664,20 +683,22 @@ export function GalleryEditor({
                 const modified = changed(photo) || hasTargetEdits(photo.id)
                 const active = photo.id === selectedPhoto
                 const state = coverState(photo.id)
-                const emphasis =
-                  state === 'saved'
-                    ? {
-                        outline: adminColor('presentation', 'cover'),
-                        tint: adminColor('presentation', 'coverTint'),
-                        selectedTint: adminColor('presentation', 'coverSelectedTint'),
-                      }
-                    : state === 'pending'
-                      ? {
-                          outline: adminColor('persistence', 'unsaved'),
-                          tint: adminColor('presentation', 'pendingTint'),
-                          selectedTint: adminColor('presentation', 'pendingSelectedTint'),
-                        }
-                      : undefined
+
+                let emphasis
+                if (state === 'saved') {
+                  emphasis = {
+                    outline: adminColor('presentation', 'cover'),
+                    tint: adminColor('presentation', 'coverTint'),
+                    selectedTint: adminColor('presentation', 'coverSelectedTint'),
+                  }
+                } else if (state === 'pending') {
+                  emphasis = {
+                    outline: adminColor('persistence', 'unsaved'),
+                    tint: adminColor('presentation', 'pendingTint'),
+                    selectedTint: adminColor('presentation', 'pendingSelectedTint'),
+                  }
+                }
+
                 return (
                   <RecordEntry
                     selected={active}
@@ -747,11 +768,26 @@ export function GalleryEditor({
             {ordered.map((photo) => {
               const modified = changed(photo) || hasTargetEdits(photo.id)
               const isFeatured = featured.includes(photo.id)
-              const atFeaturedLimit = !isFeatured && featured.length >= featuredLimit
+              const atFeaturedLimit = !isFeatured && featured.length >= FEATURED_LIMIT
               // Keep outstanding saves mounted when selecting another thumbnail.
               if (photo.id !== selectedPhoto && !modified && !pending.includes(photo.id)) {
                 return null
               }
+
+              let reorderHint
+              if (busy) {
+                reorderHint = messages.persistence.waitOperation
+              } else if (total !== items.length) {
+                reorderHint = messages.persistence.loadAll
+              } else {
+                reorderHint = [
+                  selectedIndex === 0 && messages.persistence.firstPhoto,
+                  selectedIndex === items.length - 1 && messages.persistence.lastPhoto,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              }
+
               return (
                 <Box
                   key={photo.id}
@@ -776,6 +812,7 @@ export function GalleryEditor({
                         const saved = photoText(photo, 'en')
                         const draft = drafts[photo.id] || saved
                         const label = messages[galleryTextFields[textKey].label]
+
                         return (
                           <Box key={textKey} hidden={textKey !== field}>
                             <ManagedTranslationField
@@ -817,6 +854,7 @@ export function GalleryEditor({
                                     ) {
                                       delete result[photo.id]
                                     }
+
                                     return result
                                   })
                                 },
@@ -887,19 +925,7 @@ export function GalleryEditor({
                           selectedIndex === 0 ||
                           selectedIndex === items.length - 1 ||
                           total !== items.length) && (
-                          <Typography variant="caption">
-                            {busy
-                              ? messages.persistence.waitOperation
-                              : total !== items.length
-                                ? messages.persistence.loadAll
-                                : [
-                                    selectedIndex === 0 && messages.persistence.firstPhoto,
-                                    selectedIndex === items.length - 1 &&
-                                      messages.persistence.lastPhoto,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' ')}
-                          </Typography>
+                          <Typography variant="caption">{reorderHint}</Typography>
                         )}
                         <EditorActionRow>
                           <Button
@@ -1014,15 +1040,7 @@ export function GalleryEditor({
             (!collectionCanSave && invalidUpload ? messages.persistence.invalid : undefined)
           }
           action={messages.persistence.savePhotos}
-          operation={
-            generatingCover
-              ? messages.galleryCover.generating
-              : uploadIndex && pending.includes('collection')
-                ? messages.persistence.files
-                    .replace('{current}', String(uploadIndex))
-                    .replace('{total}', String(uploadTotal))
-                : undefined
-          }
+          operation={operationLabel}
           inlineActions={
             ((coverDirty && coverEdit.photoId !== null) ||
               (featuredDirty && failures.collection)) && (

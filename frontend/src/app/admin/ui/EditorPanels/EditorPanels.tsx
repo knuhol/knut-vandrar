@@ -27,7 +27,7 @@ import { UnsavedBadge } from '../UnsavedBadge/UnsavedBadge'
 import styles from './EditorPanels.module.scss'
 import { entityHeadingColor, entityTint, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
-import { adminColor, adminRaisedSurface, unsavedSurface } from '@/admin/palette'
+import { adminColor, adminRaisedSurface, UNSAVED_SURFACE } from '@/admin/palette'
 
 function formPanelWidth(width: Exclude<FormWidth, 'full'>, minContentWidth = 0) {
   return (
@@ -39,12 +39,12 @@ export function PanelStack({ children }: { children: ReactNode }) {
   return <Stack className={styles.stack}>{children}</Stack>
 }
 
-const panelPairMinWidth = '48rem'
+const PANEL_PAIR_MIN_WIDTH = '48rem'
 
 export function Panels({
   children,
   columns = 'minmax(0, 1fr) minmax(0, 1fr)',
-  minWidth = panelPairMinWidth,
+  minWidth = PANEL_PAIR_MIN_WIDTH,
   formWidths,
   minContentWidths,
   weights = [1, 1],
@@ -69,6 +69,7 @@ export function Panels({
         .map((width, index) => `minmax(${pixels(width)}, ${String(weights[index])}fr)`)
         .join(' ')
     : columns
+
   return (
     <Box className={styles.container}>
       <Box
@@ -137,19 +138,24 @@ export function Panel({
   ) : (
     children
   )
-  const surface = elevated
-    ? adminRaisedSurface
-    : inset && !dirty
-      ? 'var(--mui-palette-background-default)'
-      : entity && retainEntitySurface
-        ? entityTint(entity)
-        : dirty && !parentDirty
-          ? unsavedSurface
-          : parentDirty
-            ? 'transparent'
-            : entity
-              ? entityTint(entity)
-              : 'var(--mui-palette-background-paper)'
+
+  let surface
+  if (elevated) {
+    surface = adminRaisedSurface
+  } else if (inset && !dirty) {
+    surface = 'var(--mui-palette-background-default)'
+  } else if (entity && retainEntitySurface) {
+    surface = entityTint(entity)
+  } else if (dirty && !parentDirty) {
+    surface = UNSAVED_SURFACE
+  } else if (parentDirty) {
+    surface = 'transparent'
+  } else if (entity) {
+    surface = entityTint(entity)
+  } else {
+    surface = 'var(--mui-palette-background-paper)'
+  }
+
   const reason = disabled ? unavailableReason : undefined
   const reasonId = useId()
   const hasExplanation = unavailableReason !== undefined
@@ -228,6 +234,7 @@ export function Panel({
   if (!hasExplanation) {
     return panel
   }
+
   return (
     <Box
       {...semantics}
@@ -255,6 +262,7 @@ export function MasterDetail({
 }) {
   const listWidth = 256
   const details = detailWidth ? formPanelWidth(detailWidth) : 448
+
   return (
     <Panels
       minWidth={pixels(Math.max(768, listWidth + details + editorPanels.gap))}
@@ -325,6 +333,14 @@ export function RecordEntry({
   emphasis?: { outline: string; tint: string; selectedTint: string }
 }) {
   const parentDirty = useContext(DirtyPanel)
+
+  let selectionOutline
+  if (dirty) {
+    selectionOutline = adminColor('persistence', 'unsaved')
+  } else if (selected) {
+    selectionOutline = 'var(--mui-palette-primary-main)'
+  }
+
   return (
     <ListItemButton
       {...props}
@@ -337,13 +353,7 @@ export function RecordEntry({
       data-unsaved={(!emphasis && dirty && !parentDirty) || undefined}
       style={{
         ...props.style,
-        '--admin-entry-outline':
-          emphasis?.outline ??
-          (dirty
-            ? adminColor('persistence', 'unsaved')
-            : selected
-              ? 'var(--mui-palette-primary-main)'
-              : undefined),
+        '--admin-entry-outline': emphasis?.outline ?? selectionOutline,
         '--admin-entry-tint': emphasis?.tint,
         '--admin-entry-selected-tint': emphasis?.selectedTint,
       }}

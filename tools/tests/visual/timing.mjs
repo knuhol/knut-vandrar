@@ -10,7 +10,7 @@ const journey = {
   detail: '/en/hikes/juniper',
   back: '/en/hikes',
 }
-const repeats = 5
+const REPEATS = 5
 
 // Installed before parsing. Element Timing provides the browser's paint timestamp. If
 // Chromium omits it, report the next frame after the element became visible, explicitly labelled.
@@ -248,7 +248,7 @@ export async function measureNavigation(browser, origin, api) {
       const samples = Object.fromEntries(Object.keys(journey).map((route) => [route, []]))
       // Cold contexts bypass the HTTP cache for every leg. One priming journey fills
       // the warm context; no request routing or interception disables Chromium's cache.
-      const contexts = cache === 'cold' ? repeats : 1
+      const contexts = cache === 'cold' ? REPEATS : 1
       for (let index = 0; index < contexts; index++) {
         const context = await browser.newContext({
           viewport,
@@ -269,7 +269,7 @@ export async function measureNavigation(browser, origin, api) {
           await transfers.session.send('Network.setCacheDisabled', {
             cacheDisabled: cache === 'cold',
           })
-          for (let n = cache === 'warm' ? 0 : 1; n <= (cache === 'warm' ? repeats : 1); n++) {
+          for (let n = cache === 'warm' ? 0 : 1; n <= (cache === 'warm' ? REPEATS : 1); n++) {
             for (const route of Object.keys(journey)) {
               const sample = await visit(page, route, origin, transfers)
               if (n > 0) samples[route].push(sample)
@@ -298,7 +298,7 @@ export async function measureNavigation(browser, origin, api) {
     browser: browser.version(),
     locale: 'en',
     profiles,
-    repeats,
+    repeats: REPEATS,
     deviceScaleFactor: 1,
     throttling: 'native CPU and loopback network',
     cachePolicy: {

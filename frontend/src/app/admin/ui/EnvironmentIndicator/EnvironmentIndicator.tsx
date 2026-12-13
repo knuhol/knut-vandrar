@@ -8,7 +8,7 @@ import type { adminColors } from '@/admin/palette'
 import messages from '@/admin/messages/en.json'
 
 export type DeploymentEnvironment = keyof typeof adminColors.environment
-const positionKey = 'admin.environmentIndicator.position'
+const POSITION_KEY = 'admin.environmentIndicator.position'
 type Point = { x: number; y: number }
 
 function fraction(value: number) {
@@ -17,7 +17,7 @@ function fraction(value: number) {
 
 export function resetEnvironmentPosition() {
   try {
-    sessionStorage.removeItem(positionKey)
+    sessionStorage.removeItem(POSITION_KEY)
   } catch {
     // The marker still works when browser storage is disabled.
   }
@@ -57,7 +57,7 @@ export function EnvironmentIndicator({ environment }: { environment: DeploymentE
       layer.showPopover()
     }
     try {
-      const saved = JSON.parse(sessionStorage.getItem(positionKey) || 'null') as Point | null
+      const saved = JSON.parse(sessionStorage.getItem(POSITION_KEY) || 'null') as Point | null
       if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
         place({ x: fraction(saved.x), y: fraction(saved.y) })
       }
@@ -101,7 +101,7 @@ export function EnvironmentIndicator({ environment }: { environment: DeploymentE
     grip.current = null
     delete event.currentTarget.dataset.dragging
     try {
-      sessionStorage.setItem(positionKey, JSON.stringify(position.current))
+      sessionStorage.setItem(POSITION_KEY, JSON.stringify(position.current))
     } catch {
       // Keep the in-memory position for the lifetime of this layout.
     }

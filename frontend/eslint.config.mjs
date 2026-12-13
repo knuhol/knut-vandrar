@@ -1,5 +1,6 @@
 import { fixupConfigRules, fixupPluginRules } from '@eslint/compat'
 import eslint from '@eslint/js'
+import stylistic from '@stylistic/eslint-plugin'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import globals from 'globals'
@@ -13,12 +14,51 @@ import unicornPlugin from 'eslint-plugin-unicorn'
 import promisePlugin from 'eslint-plugin-promise'
 import importPlugin from 'eslint-plugin-import'
 import nextPlugin from '@next/eslint-plugin-next'
+import { proceduralChoices } from './scripts/expressions.mjs'
 
 // Preserve rules from plugins that still use APIs removed in ESLint 10.
 const reactPlugin = fixupPluginRules(reactPluginLegacy)
 const jsxA11yPlugin = fixupPluginRules(jsxA11yPluginLegacy)
 
 const configDirectory = dirname(fileURLToPath(import.meta.url))
+
+const typeNames = [
+  'error',
+  {
+    selector: 'typeLike',
+    format: ['PascalCase'],
+  },
+]
+const restrictedSyntax = [
+  'error',
+  {
+    selector: 'ImportExpression[source.value=/^lucide-react(?:$|\\x2f)/]',
+    message: 'Use the approved Tabler icons and shared semantic definitions.',
+  },
+  {
+    selector: 'ForStatement[init=null][test=null][update=null]',
+    message:
+      'Avoid unbounded for (;;) loops. Prefer forEach for arrays or a loop with an explicit stopping condition.',
+  },
+  {
+    selector: 'JSXAttribute[name.name=/role/][value.value=/presentation/]',
+    message:
+      'Avoid using role="presentation". It\'s bad for accessibility. If you\'re using this to be able to add a click handler, then please try to use a semantic element that that is made for clicks instead, like a button or a button role.',
+  },
+  {
+    selector: 'ExportNamedDeclaration > ExportSpecifier',
+    message: 'Prefer inline exports instead.',
+  },
+]
+const visibleCopy = [
+  'JSXText[value=/[a-zA-Z]/]',
+  ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > Literal[value=/[a-zA-Z]/]',
+  'JSXAttribute[name.name=/^(aria-label|aria-description|aria-valuetext|alt|placeholder|title|helperText)$/] > Literal[value=/[a-zA-Z]/]',
+  'JSXAttribute[name.name=/^(aria-label|aria-description|aria-valuetext|alt|placeholder|title|helperText)$/] > JSXExpressionContainer > Literal[value=/[a-zA-Z]/]',
+].map((selector) => ({
+  selector,
+  message: 'Resolve user-facing text through the appropriate messages.',
+}))
 
 export default typescriptEslint.config(
   {
@@ -204,27 +244,7 @@ export default typescriptEslint.config(
           ],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'ImportExpression[source.value=/^lucide-react(?:$|\\x2f)/]',
-          message: 'Use the approved Tabler icons and shared semantic definitions.',
-        },
-        {
-          selector: 'ForStatement[init=null][test=null][update=null]',
-          message:
-            'Avoid unbounded for (;;) loops. Prefer forEach for arrays or a loop with an explicit stopping condition.',
-        },
-        {
-          selector: 'JSXAttribute[name.name=/role/][value.value=/presentation/]',
-          message:
-            'Avoid using role="presentation". It\'s bad for accessibility. If you\'re using this to be able to add a click handler, then please try to use a semantic element that that is made for clicks instead, like a button or a button role.',
-        },
-        {
-          selector: 'ExportNamedDeclaration > ExportSpecifier',
-          message: 'Prefer inline exports instead.',
-        },
-      ],
+      'no-restricted-syntax': restrictedSyntax,
     },
   },
   {
@@ -252,13 +272,7 @@ export default typescriptEslint.config(
       '@typescript-eslint/adjacent-overload-signatures': ['error'],
       '@typescript-eslint/await-thenable': ['error'],
       '@typescript-eslint/ban-ts-comment': ['error'],
-      '@typescript-eslint/naming-convention': [
-        'error',
-        {
-          selector: 'typeLike',
-          format: ['PascalCase'],
-        },
-      ],
+      '@typescript-eslint/naming-convention': typeNames,
       '@typescript-eslint/no-restricted-types': ['error'],
       '@typescript-eslint/no-empty-object-type': ['error'],
       '@typescript-eslint/no-unsafe-function-type': ['error'],
@@ -613,5 +627,56 @@ export default typescriptEslint.config(
   {
     files: ['src/app/**/{not-found,global-not-found}.tsx'],
     rules: { 'unicorn/filename-case': 'off' },
+  },
+
+  {
+    files: ['{src,tests}/**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}'],
+    plugins: {
+      '@stylistic': stylistic,
+      project: { rules: { 'procedural-choices': proceduralChoices } },
+    },
+    rules: {
+      'project/procedural-choices': 'error',
+      '@stylistic/padding-line-between-statements': [
+        'error',
+        {
+          blankLine: 'always',
+          prev: '*',
+          next: {
+            selector:
+              ':matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type="FunctionDeclaration"]',
+          },
+        },
+        {
+          blankLine: 'always',
+          prev: '*',
+          next: { selector: 'BlockStatement[body.length>=3] > ReturnStatement' },
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx,tsx}'],
+    rules: {
+      'no-restricted-syntax': [...restrictedSyntax, ...visibleCopy],
+      'react/jsx-pascal-case': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
+    // Ambient declarations mirror third-party spelling, including Tabler's __iconNode.
+    ignores: ['**/*.d.{ts,mts,cts}'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        ...typeNames,
+        { selector: 'variable', modifiers: ['destructured'], format: null },
+        {
+          selector: 'variable',
+          format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
+          leadingUnderscore: 'allow',
+        },
+        { selector: 'function', format: ['camelCase', 'PascalCase'] },
+      ],
+    },
   },
 )

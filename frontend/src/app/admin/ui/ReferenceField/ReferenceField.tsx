@@ -19,7 +19,7 @@ import { adminFieldLabel, record, text, title, type Json } from '@/admin/resourc
 
 type ReferenceOption = { id: string; label: string; entity?: Identity; draft?: boolean }
 
-const pageSize = 20
+const PAGE_SIZE = 20
 const filterOptions = createFilterOptions<ReferenceOption>()
 const getOptionLabel = (option: ReferenceOption) => option.label
 
@@ -78,7 +78,7 @@ export function ReferenceField({
     try {
       const params = new URLSearchParams(filterParams)
       params.set('locale', 'en')
-      params.set('limit', text(pageSize))
+      params.set('limit', text(PAGE_SIZE))
       params.set('offset', text(options.length))
       const page = record(await api(`${resource}?${params}`))
       const entries = Array.isArray(page.items) ? page.items : []
@@ -101,7 +101,7 @@ export function ReferenceField({
   }, [disabled, filterParams, hasMore, optionLabel, options.length, resource])
 
   const matches = filterOptions(options, { inputValue: query, getOptionLabel })
-  const shouldSearchNextPage = query.trim().length > 0 && matches.length < pageSize
+  const shouldSearchNextPage = query.trim().length > 0 && matches.length < PAGE_SIZE
 
   useEffect(() => {
     if (!open || !shouldSearchNextPage || !hasMore || busy || error) {
@@ -110,6 +110,7 @@ export function ReferenceField({
 
     // A client-side filter can leave too few matches to scroll to the next page.
     const timer = setTimeout(() => void load(), 250)
+
     return () => {
       clearTimeout(timer)
     }
@@ -130,6 +131,7 @@ export function ReferenceField({
           signal,
         )
         const name = referenceName(item, optionLabel)
+
         return name
           ? {
               id: selectedId,
@@ -176,6 +178,7 @@ export function ReferenceField({
           entity: resourceIdentity(resource),
         }
       : null)
+
   return (
     <Stack spacing={1}>
       {nameError && <ReadError message={nameError} retry={refresh} />}

@@ -58,6 +58,7 @@ export function AdminApp({
     }
     window.addEventListener('admin-session-expired', expire)
     window.addEventListener('admin-session-restored', restored)
+
     return () => {
       window.removeEventListener('admin-session-expired', expire)
       window.removeEventListener('admin-session-restored', restored)

@@ -57,7 +57,7 @@ test('methods retain separate counts even when a sibling is larger', () => {
 
 test('web policy distinguishes comments and directives from examples in strings', () => {
   const check = (code) => violations('test.ts', code)
-  assert.deepEqual(check("const guide = '// @ts-ignore'"), [])
+  assert.deepEqual(check("const GUIDE = '// @ts-ignore'"), [])
   assert.deepEqual(check('// ESLint locates method diagnostics on the key'), [])
   for (const code of [
     '// @ts-ignore',
@@ -91,4 +91,75 @@ test('type signatures cannot conceal new parameter findings', () => {
   assert.equal(file.values.parameters, undefined)
   assert.equal(run.values.parameters, 7)
   assert.equal(save.values.parameters, 6)
+})
+
+test('module constants cover signed and asserted literal bindings without affecting locals', () => {
+  const path = 'frontend/src/domain.ts'
+  for (const code of [
+    'const tickMs = 60_000',
+    'export const offset = (-4 as const) satisfies number',
+    'const first = 2n, OTHER = 0',
+    'const enabled: boolean = true',
+    'const title = "example" as string',
+    'const title = `example`',
+    'const offset = -(4 as number)',
+    'const _PRIVATE = 1',
+    'const TWO__PARTS = false',
+    'const lower = <number>4',
+  ]) {
+    assert.match(violations(path, code)[0], /domain\.ts:1: Use UPPER_SNAKE_CASE/, code)
+  }
+
+  for (const code of [
+    'const IDLE_MS = 60_000',
+    'function run() { const elapsedMs = 0; return elapsedMs }',
+    'let count = 0',
+    'const { id } = data',
+    'const [left, right] = values',
+    'const client = createClient()',
+    'const defaults = { size: 2 } as const',
+    'const display = `count ${size}`',
+    'const offset = seconds * 1000',
+    'class Example { static readonly key = "test" }',
+    'declare const name: string',
+  ]) {
+    assert.deepEqual(violations(path, code), [], code)
+  }
+  assert.ok(violations('tools/helper.mjs', 'const offset = 4').length)
+  assert.ok(violations('frontend/src/mock.generated.ts', 'const offset = 4').length)
+})
+
+test('only actual Next entry points reserve configuration and component filenames', () => {
+  const setting = "export const runtime = 'nodejs'"
+  for (const path of [
+    'frontend/src/app/api/route.ts',
+    'frontend/src/app/layout.tsx',
+    'frontend/src/app/[locale]/page.tsx',
+  ]) {
+    assert.deepEqual(violations(path, setting), [])
+    assert.match(violations(path, "const runtime = 'nodejs'")[0], /UPPER_SNAKE_CASE/)
+    assert.match(violations(path, 'export const duration = 1')[0], /UPPER_SNAKE_CASE/)
+  }
+  for (const path of ['frontend/src/app/utility.ts', 'frontend/src/route.ts', 'tools/route.ts']) {
+    assert.match(violations(path, setting)[0], /UPPER_SNAKE_CASE/)
+  }
+  for (const name of [
+    'app/index',
+    'components/page',
+    'app/[locale]/smallCard',
+    'components/card',
+  ]) {
+    assert.match(
+      violations(`frontend/src/${name}.tsx`, 'export function Card() {}')[0],
+      /PascalCase/,
+    )
+  }
+  for (const name of [
+    'app/layout',
+    'app/global-not-found',
+    'app/field/loading',
+    'components/HikeCard',
+  ]) {
+    assert.deepEqual(violations(`frontend/src/${name}.tsx`, 'export function Card() {}'), [])
+  }
 })

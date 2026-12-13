@@ -145,14 +145,17 @@ export function OvernightStaysEditor({
       return
     }
     onWriteChange?.(true)
+
     return () => onWriteChange?.(false)
   }, [busy, onWriteChange])
   const [error, setError] = useState('')
   const [poiRequest, setPoiRequest] = useState<{ id: string }>()
   const [pois, setPois] = useState<OvernightPoi[]>()
   const [candidateIndex, setCandidateIndex] = useState<number>()
-  const candidate =
-    pois?.length === 1 ? pois[0] : candidateIndex === undefined ? undefined : pois?.[candidateIndex]
+
+  const selectedPoi = pois?.length === 1 ? 0 : candidateIndex
+  const candidate = selectedPoi === undefined ? undefined : pois?.[selectedPoi]
+
   const hasResults = Boolean(pois && pois.length > 0)
   const snappedSearch = useRef<{ results: OvernightPoi[]; selectedIndex?: number }>(null)
   const [poiError, setPoiError] = useState(false)
@@ -226,6 +229,7 @@ export function OvernightStaysEditor({
     if (unavailable) {
       setInitialError('')
       onSnapshotSettled?.('stays', snapshot)
+
       return
     }
     let active = true
@@ -253,6 +257,7 @@ export function OvernightStaysEditor({
       }
     }
     void load()
+
     return () => {
       active = false
     }
@@ -277,6 +282,7 @@ export function OvernightStaysEditor({
       }
     }
     void load()
+
     return () => {
       active = false
     }
@@ -380,6 +386,7 @@ export function OvernightStaysEditor({
     const dates = Array.from({ length: Number(nights) }, (_, offset) => {
       const day = new Date(first)
       day.setUTCDate(first.getUTCDate() + offset)
+
       return day.toISOString().slice(0, 10)
     })
     const payload: OvernightStayWrite = {
@@ -434,6 +441,7 @@ export function OvernightStaysEditor({
         },
         [...fields.values()],
       )
+
       return
     }
     ++writeGeneration.current
@@ -521,14 +529,19 @@ export function OvernightStaysEditor({
     setMutation('preview')
     setError('')
     try {
-      const expected_revision = pendingAutomation?.expected_revision ?? revision
-      const expected_stays = pendingAutomation?.expected_stays ?? stays
+      const expectedRevision = pendingAutomation?.expected_revision ?? revision
+      const expectedStays = pendingAutomation?.expected_stays ?? stays
       const preview = (await api(path + '/automation/preview', 'POST', {
         ...scope,
-        expected_revision,
-        expected_stays: expected_stays as unknown as Json,
+        expected_revision: expectedRevision,
+        expected_stays: expectedStays as unknown as Json,
       })) as unknown as AutomationRead
-      setPendingAutomation({ scope, expected_revision, expected_stays, preview })
+      setPendingAutomation({
+        scope,
+        expected_revision: expectedRevision,
+        expected_stays: expectedStays,
+        preview,
+      })
       const stay = preview.stays.find((row) => row.id === selection?.id)
       if (stay) {
         setDraft((current) => acknowledgedFields(draft, current, draftFor(stay)))
@@ -947,6 +960,16 @@ export function OvernightStaysEditor({
                             field === 'latitude'
                               ? messages.overnightLatitude
                               : messages.overnightLongitude
+
+                          let coordinateValue
+                          if (draft[field] === '') {
+                            coordinateValue = null
+                          } else if (draft[field] === 'invalid') {
+                            coordinateValue = 'invalid'
+                          } else {
+                            coordinateValue = Number(draft[field])
+                          }
+
                           return (
                             <div
                               key={field}
@@ -957,13 +980,7 @@ export function OvernightStaysEditor({
                                 <NumberField
                                   error={validation.issues[field]}
                                   label={label}
-                                  value={
-                                    draft[field] === ''
-                                      ? null
-                                      : draft[field] === 'invalid'
-                                        ? 'invalid'
-                                        : Number(draft[field])
-                                  }
+                                  value={coordinateValue}
                                   required
                                   integer={false}
                                   min={overnightEditor.bounds[field].min}

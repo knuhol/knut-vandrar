@@ -13,7 +13,7 @@ export type TranslationUnit = FromSchema<TranslationSchema['FieldTranslationRead
 export type TranslationBlocker = FromSchema<TranslationSchema['TranslationBlocker']>
 export type TranslationAction = FromSchema<TranslationSchema['FieldTranslationWrite']>['action']
 export const translationMessages = messages.managedTranslations
-export const translationChanged = 'admin-managed-translation-changed'
+export const TRANSLATION_CHANGED = 'admin-managed-translation-changed'
 
 export type NormalizationInput = FromSchema<TranslationSchema['NormalizeTranslation']>
 export type NormalizedText = FromSchema<TranslationSchema['NormalizedTranslation']>
@@ -41,6 +41,7 @@ export function captureSectionTranslations(fields: Iterable<CaptureTargetEdits>)
         edits.push(...(await plan.prepare(normalized.slice(offset, offset + plan.inputs.length))))
         offset += plan.inputs.length
       }
+
       return edits
     },
     accept(response: unknown) {
@@ -99,6 +100,7 @@ export async function readTranslation(field: string, owner: string, signal?: Abo
   if (!Array.isArray(data)) {
     throw new TypeError(messages.loadFailed)
   }
+
   return data as unknown as TranslationUnit[]
 }
 
@@ -128,7 +130,7 @@ function translationWrite(
 
 function announceTranslationWrite(item: TranslationContext) {
   window.dispatchEvent(
-    new CustomEvent(translationChanged, {
+    new CustomEvent(TRANSLATION_CHANGED, {
       detail: { owner: item.owner_id, field: item.field_type },
     }),
   )
@@ -151,6 +153,7 @@ export async function writeTranslation(
     },
   )) as unknown as TranslationUnit
   announceTranslationWrite(item)
+
   return result
 }
 
@@ -169,6 +172,7 @@ export async function writeEditorialTranslations(
     },
   )) as unknown as TranslationUnit[]
   announceTranslationWrite(item)
+
   return result
 }
 
@@ -203,8 +207,9 @@ export async function patchWithTranslationConfirmation(
         })
       ) {
         const owner = path.split('?')[0].split('/').at(-1)
-        window.dispatchEvent(new CustomEvent(translationChanged, { detail: { owner } }))
+        window.dispatchEvent(new CustomEvent(TRANSLATION_CHANGED, { detail: { owner } }))
       }
+
       return result
     } catch (error) {
       const details = error instanceof ApiError ? record(error.detail) : {}
@@ -226,9 +231,11 @@ export async function patchWithTranslationConfirmation(
         throw new Error(translationMessages.removalCancelled, { cause: error })
       }
       protectedRemovals[field] = targets
+
       return submit()
     }
   }
+
   return submit()
 }
 
@@ -252,6 +259,7 @@ export function translationActions(item: TranslationUnit): TranslationAction[] {
       options.push('request_retranslation')
     }
   }
+
   return options
 }
 
@@ -276,5 +284,6 @@ export function hikeTranslationBlockerSection(field: string) {
   if (owner === 'achievement') {
     return 'achievements'
   }
+
   return 'geography'
 }

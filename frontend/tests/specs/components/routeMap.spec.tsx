@@ -51,6 +51,7 @@ function mapDouble(container: HTMLElement) {
       const handlers = events.get(event) ?? new Set<Listener>()
       events.set(event, handlers)
       handlers.add(callback)
+
       return { unsubscribe: () => handlers.delete(callback) }
     },
     off: (event: string, callback: Listener) => events.get(event)?.delete(callback),
@@ -126,6 +127,7 @@ async function startMap() {
   act(() => {
     map.emit('style.load')
   })
+
   return { view, map }
 }
 

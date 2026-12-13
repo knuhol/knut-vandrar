@@ -32,6 +32,7 @@ export function HikeOverview({ map, children }: { map?: ReactNode; children: Rea
     observer.observe(contents)
     element.addEventListener('scroll', update, { passive: true })
     update()
+
     return () => {
       observer.disconnect()
       element.removeEventListener('scroll', update)

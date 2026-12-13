@@ -29,22 +29,46 @@ export function chooserPlacement(
     if (w < maxWidth * 0.6 || h < Math.min(maxHeight, gap * 5)) {
       return []
     }
-    const left =
-      side === 'right'
-        ? cluster.right + gap
-        : side === 'left'
-          ? cluster.left - gap - w
-          : clamp(x - w / 2, view.left, view.right - w)
-    const top =
-      side === 'above'
-        ? cluster.top - gap - h
-        : side === 'below'
-          ? cluster.bottom + gap
-          : clamp(y - h / 2, view.top, view.bottom - h)
+
+    let left
+    if (side === 'right') {
+      left = cluster.right + gap
+    } else if (side === 'left') {
+      left = cluster.left - gap - w
+    } else {
+      left = clamp(x - w / 2, view.left, view.right - w)
+    }
+
+    let top
+    if (side === 'above') {
+      top = cluster.top - gap - h
+    } else if (side === 'below') {
+      top = cluster.bottom + gap
+    } else {
+      top = clamp(y - h / 2, view.top, view.bottom - h)
+    }
+
     const cornerX = Math.min(gap, w / 2)
     const cornerY = Math.min(gap, h / 2)
-    const tipX = side === 'left' ? w : side === 'right' ? 0 : clamp(x - left, cornerX, w - cornerX)
-    const tipY = side === 'above' ? h : side === 'below' ? 0 : clamp(y - top, cornerY, h - cornerY)
+
+    let tipX
+    if (side === 'left') {
+      tipX = w
+    } else if (side === 'right') {
+      tipX = 0
+    } else {
+      tipX = clamp(x - left, cornerX, w - cornerX)
+    }
+
+    let tipY
+    if (side === 'above') {
+      tipY = h
+    } else if (side === 'below') {
+      tipY = 0
+    } else {
+      tipY = clamp(y - top, cornerY, h - cornerY)
+    }
+
     return [
       {
         side,
@@ -59,5 +83,6 @@ export function chooserPlacement(
       },
     ]
   })
+
   return placements.sort((a, b) => b.area - a.area).at(0)
 }

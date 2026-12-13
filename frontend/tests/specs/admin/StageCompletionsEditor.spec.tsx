@@ -54,6 +54,7 @@ test('upgrades a date-only completion to a full timestamp', async () => {
   const section = await waitFor(() => {
     const button = screen.getByRole('button', { name: 'Stage completion' })
     expect(button).toBeEnabled()
+
     return button
   })
   fireEvent.click(section)
@@ -109,6 +110,7 @@ test('draft autosave can complete a stage without documenting a date', async () 
   const section = await waitFor(() => {
     const button = screen.getByRole('button', { name: 'Stage completion' })
     expect(button).toBeEnabled()
+
     return button
   })
   fireEvent.click(section)
@@ -163,6 +165,7 @@ test('protecting an undated automatic completion retains its result', async () =
   const section = await waitFor(() => {
     const button = screen.getByRole('button', { name: 'Stage completion' })
     expect(button).toBeEnabled()
+
     return button
   })
   fireEvent.click(section)
@@ -214,6 +217,7 @@ test.each([
     const section = await waitFor(() => {
       const button = screen.getByRole('button', { name: 'Stage completion' })
       expect(button).toBeEnabled()
+
       return button
     })
     fireEvent.click(section)
@@ -290,6 +294,7 @@ test.each([true, false])(
     const section = await waitFor(() => {
       const button = screen.getByRole('button', { name: 'Stage completion' })
       expect(button).toBeEnabled()
+
       return button
     })
     fireEvent.click(section)
@@ -360,6 +365,7 @@ test.each([
   const section = await waitFor(() => {
     const heading = screen.getByRole('button', { name: 'Stage completion' })
     expect(heading).toBeEnabled()
+
     return heading
   })
   fireEvent.click(section)
@@ -408,6 +414,7 @@ test('clears an attempted-save warning when the repeated hour is resolved', asyn
   const section = await waitFor(() => {
     const button = screen.getByRole('button', { name: 'Stage completion' })
     expect(button).toBeEnabled()
+
     return button
   })
   fireEvent.click(section)

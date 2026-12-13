@@ -4,7 +4,7 @@ import { createContext, useContext } from 'react'
 
 import type { TrackingProgress } from '@/api/tracking'
 
-export const liveRefreshMs = 30_000
+export const LIVE_REFRESH_MS = 30_000
 export const freshFixWindowMs = 30 * 60 * 1000
 
 export type HikeActivity = {
@@ -22,6 +22,7 @@ export function isSendingLive(progress: TrackingProgress | undefined, now: numbe
   const recorded = progress?.latest_recorded_at
   const replay = progress?.operational_replay
   const effectiveTime = replay ? Date.parse(replay.time) : now
+
   return (
     progress?.status === 'active' &&
     (!replay || replay.status === 'running') &&

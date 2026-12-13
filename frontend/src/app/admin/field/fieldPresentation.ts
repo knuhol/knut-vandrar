@@ -32,6 +32,7 @@ export function fieldDuration(minutes: number) {
       ? fill(labels.hoursMinutes, { hours, minutes: remainder })
       : fill(labels.hours, { hours })
   }
+
   return fill(labels.minutes, { minutes })
 }
 
@@ -51,6 +52,7 @@ export function relativeNightDate(arrival: string, now: number, timeZone: string
   // Date-only ISO strings are UTC midnights, so local calendar days stay uniform across DST.
   const days = (Date.parse(arrivalDay) - Date.parse(today)) / 86_400_000
   const label = relativeDate.format(days, 'day')
+
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 

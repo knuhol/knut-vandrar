@@ -90,6 +90,7 @@ export function TrackCollections({
       </EditorRecord>
     )
   }
+
   return creating ? (
     <CreateTemplate onDirtyChange={onDirtyChange} />
   ) : (
@@ -336,6 +337,7 @@ function TrackEditor({
         submission.acknowledge(editable(updated))
         setIssues({})
       }
+
       return updated
     } catch (error) {
       if (feedback === 'stage' || feedback === 'stage-order') {
@@ -371,6 +373,7 @@ function TrackEditor({
       if (saving) {
         setFailedSave(true)
       }
+
       return false
     } finally {
       submission.finish()
@@ -408,6 +411,7 @@ function TrackEditor({
     if (saved && commonDraft) {
       setCommonInput(undefined)
     }
+
     return saved
   }
 

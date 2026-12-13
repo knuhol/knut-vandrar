@@ -101,6 +101,7 @@ export function MediaControl({
       />
     </button>
   )
+
   return caption ? (
     <span className={styles.labelled}>
       {button}

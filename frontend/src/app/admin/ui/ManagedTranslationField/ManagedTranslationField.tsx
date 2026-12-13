@@ -75,24 +75,25 @@ export const ManagedTranslationScope = createContext<{
   register?: (field: string, save: CaptureTargetEdits | null, id: string) => void
 } | null>(null)
 
-const sourcePreference = 'admin-translations-show-source'
+const SOURCE_PREFERENCE = 'admin-translations-show-source'
 
-const sourcePreferenceChanged = 'admin-translation-source-visibility'
+const SOURCE_PREFERENCE_CHANGED = 'admin-translation-source-visibility'
 let inMemorySourcePreference = true
 
 function sourceVisible() {
   try {
-    return window.localStorage.getItem(sourcePreference) !== 'false'
+    return window.localStorage.getItem(SOURCE_PREFERENCE) !== 'false'
   } catch {
     return inMemorySourcePreference
   }
 }
 
 function subscribeToSourceVisibility(update: () => void) {
-  window.addEventListener(sourcePreferenceChanged, update)
+  window.addEventListener(SOURCE_PREFERENCE_CHANGED, update)
   window.addEventListener('storage', update)
+
   return () => {
-    window.removeEventListener(sourcePreferenceChanged, update)
+    window.removeEventListener(SOURCE_PREFERENCE_CHANGED, update)
     window.removeEventListener('storage', update)
   }
 }
@@ -102,12 +103,13 @@ export function useTranslationSourceVisibility() {
   function toggle() {
     inMemorySourcePreference = !visible
     try {
-      window.localStorage.setItem(sourcePreference, String(!visible))
+      window.localStorage.setItem(SOURCE_PREFERENCE, String(!visible))
     } catch {
       // Keep the current preference available when storage is disabled.
     }
-    window.dispatchEvent(new Event(sourcePreferenceChanged))
+    window.dispatchEvent(new Event(SOURCE_PREFERENCE_CHANGED))
   }
+
   return [visible, toggle] as const
 }
 
@@ -184,6 +186,7 @@ export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.availability === 'available' && !item.approved) {
     return { label: m.review, color: 'var(--mui-palette-info-main)' }
   }
+
   return undefined
 }
 
@@ -257,6 +260,7 @@ export function TranslationFlag({
       }, 500),
     }
   }
+
   return (
     <Tooltip
       title={popupId ? '' : label}
@@ -410,11 +414,14 @@ function ManagedFieldContent({
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
   const missingUnits = sourcePresent ? units.filter((unit) => missingTranslationUnit(unit)) : []
-  const missingTranslation = missingUnits.some((unit) => isTranslationRequired(unit))
-    ? 'required'
-    : missingUnits.length > 0
-      ? 'optional'
-      : undefined
+
+  let missingTranslation: 'required' | 'optional' | undefined
+  if (missingUnits.some((unit) => isTranslationRequired(unit))) {
+    missingTranslation = 'required'
+  } else if (missingUnits.length > 0) {
+    missingTranslation = 'optional'
+  }
+
   const onMissing = scope?.onMissing
   useEffect(() => {
     onMissing?.(field, missingTranslation)
@@ -441,6 +448,7 @@ function ManagedFieldContent({
           if (draft && draft.baseline?.target_revision === item.target_revision) {
             return { ...old, [locale]: { ...draft, baseline: result } }
           }
+
           return old
         })
         onSaved?.()
@@ -499,6 +507,7 @@ function ManagedFieldContent({
             confirm_protected_removal: Boolean(confirmed),
           })
         }
+
         return changes
       },
       accept(saved) {
@@ -522,6 +531,7 @@ function ManagedFieldContent({
               next[locale] = { ...next[locale], baseline }
             }
           }
+
           return next
         })
         setConflict(undefined)
@@ -535,6 +545,7 @@ function ManagedFieldContent({
       return
     }
     register(field, capture, id)
+
     return () => {
       register(field, null, id)
     }
@@ -546,16 +557,23 @@ function ManagedFieldContent({
     const issue = scope?.publicationIssue?.(id, field, locale)
     const missing =
       !issue?.invalid && (Boolean(issue) || (sourcePresent && unit && missingTranslationUnit(unit)))
+
+    let translationHint
+    if (missing) {
+      if (isTranslationRequired(unit)) {
+        translationHint = m.requiredMissing
+      } else {
+        translationHint = m.missing
+      }
+    }
+
     return (
       <EditingTextField
         key={locale}
         {...fieldChange(draft?.text ?? unit?.target ?? '', unit?.target ?? '')}
         data-admin-field-missing={missing || undefined}
         error={issue?.invalid}
-        helperText={
-          issue?.message ||
-          (missing ? (isTranslationRequired(unit) ? m.requiredMissing : m.missing) : undefined)
-        }
+        helperText={issue?.message || translationHint}
         fullWidth
         languageFlag={languageFlag}
         multiline={long}
@@ -582,6 +600,7 @@ function ManagedFieldContent({
             } else {
               next[locale] = { text: value, baseline: context }
             }
+
             return next
           })
         }}
@@ -605,6 +624,7 @@ function ManagedFieldContent({
       } else if (draft) {
         next[conflict] = { ...draft, baseline: latest }
       }
+
       return next
     })
     setConflict(undefined)
@@ -799,6 +819,7 @@ function ManagedFieldContent({
 function sameManagedField(previous: ManagedFieldProps, next: ManagedFieldProps) {
   const { editor: oldEditor, ...oldField } = previous
   const { editor, ...field } = next
+
   return (
     Object.keys(field).every(
       (key) => oldField[key as keyof typeof field] === field[key as keyof typeof field],

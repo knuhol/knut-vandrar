@@ -27,6 +27,7 @@ const seasonIcons = {
 function HikeCover({ hike }: { hike: CollectionHike }) {
   const cover = hikeCoverSources(hike)
   const sources = cover && coverSourceSet(cover, [cover.thumbnail, cover.card])
+
   return (
     <div className={styles.media}>
       {cover ? (
@@ -64,12 +65,19 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
   const countries = hike.country_codes
   const displayedCountries = countries.length > 2 ? countries.slice(0, 1) : countries
   const elapsed = hike.duration_minutes
-  const duration =
-    elapsed == null
-      ? undefined
-      : elapsed >= 1440 && hike.category !== 'day'
-        ? t('days', { count: Math.ceil(elapsed / 1440) })
-        : collection('compactDuration', { hours: Math.floor(elapsed / 60), minutes: elapsed % 60 })
+
+  let duration
+  if (elapsed == null) {
+    duration = undefined
+  } else if (elapsed >= 1440 && hike.category !== 'day') {
+    duration = t('days', { count: Math.ceil(elapsed / 1440) })
+  } else {
+    duration = collection('compactDuration', {
+      hours: Math.floor(elapsed / 60),
+      minutes: elapsed % 60,
+    })
+  }
+
   const distance =
     hike.distance_km == null
       ? undefined

@@ -12,5 +12,6 @@ export async function GET(
   }
   const { filename } = await params
   const document = await sitemapDocument(filename)
+
   return document ? xmlResponse(document) : new Response(null, { status: 404 })
 }

@@ -140,6 +140,7 @@ function PhotoViewer({
     if (text) {
       observer.observe(text)
     }
+
     return () => {
       observer.disconnect()
     }
@@ -381,6 +382,7 @@ export function HikeGallery({
         page: { ...latest, items: [...page.items, ...additional] },
         batchSizes: [...batchSizes, additional.length],
       })
+
       return count
     } catch {
       setError(true)

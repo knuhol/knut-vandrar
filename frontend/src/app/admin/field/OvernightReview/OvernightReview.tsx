@@ -16,7 +16,7 @@ import { fill } from '../fieldPresentation'
 import styles from './OvernightReview.module.scss'
 import { ApiError, api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { fieldPath, type FieldNight, type FieldNightReview, type FieldPoi } from '@/admin/field'
+import { FIELD_PATH, type FieldNight, type FieldNightReview, type FieldPoi } from '@/admin/field'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.field
@@ -60,7 +60,7 @@ export function OvernightReview({
   const [failure, setFailure] = useState('')
   const review = useRef<HTMLDivElement>(null)
   const validation = useExplicitFieldErrors(undefined, review)
-  const path = `${fieldPath}/${hikeId}/nights/${night.id}`
+  const path = `${FIELD_PATH}/${hikeId}/nights/${night.id}`
   const hasOrigin = night.has_detection_location
 
   useEffect(() => {
@@ -87,6 +87,7 @@ export function OvernightReview({
       }
     }
     void load()
+
     return () => {
       controller.abort()
     }
@@ -151,6 +152,7 @@ export function OvernightReview({
           setLookupError('')
           setRetry((current) => current + 1)
           setFailure(labels.snapUnavailable)
+
           return
         }
       }

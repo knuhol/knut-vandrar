@@ -39,6 +39,7 @@ function UsagePageLinks({
         limit: String(page.limit),
       })
       const result = await tagApi<UsagePage>(`${path}/usage?${params}`, 'GET', undefined, signal)
+
       return { ...result, items: result.items.map((item) => usageLink(item)) }
     },
     [entity, path],
@@ -115,5 +116,6 @@ export function TagUsageLinks({
   if (error) {
     return <ReadError message={error} retry={refresh} />
   }
+
   return <TagRelationships path={path} name={name} summaries={data ?? []} />
 }

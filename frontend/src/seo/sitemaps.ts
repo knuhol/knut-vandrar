@@ -14,8 +14,8 @@ import {
 } from '@/seo/urls'
 import { routing } from '@/i18n/routing'
 
-const hikesPerSitemap = 1000
-const discoveryPageSize = 100
+const HIKES_PER_SITEMAP = 1000
+const DISCOVERY_PAGE_SIZE = 100
 
 type SitemapSource = {
   count: () => Promise<number>
@@ -36,6 +36,7 @@ const sources: Record<string, SitemapSource> = {
         )
         languages.set(page.page_key, alternatives)
       }
+
       return [
         ...routing.locales.map((locale) => ({
           url: absoluteUrl(homePath(locale)),
@@ -55,22 +56,26 @@ const sources: Record<string, SitemapSource> = {
     },
   },
   hikes: {
-    count: async () => Math.ceil((await getHikeDiscovery(0, 1)).total / hikesPerSitemap),
+    count: async () => Math.ceil((await getHikeDiscovery(0, 1)).total / HIKES_PER_SITEMAP),
     entries: async (page) => {
       const entries: MetadataRoute.Sitemap = []
-      const start = page * hikesPerSitemap
-      for (let offset = start; offset < start + hikesPerSitemap; offset += discoveryPageSize) {
-        const batch = await getHikeDiscovery(offset, discoveryPageSize)
+      const start = page * HIKES_PER_SITEMAP
+      for (let offset = start; offset < start + HIKES_PER_SITEMAP; offset += DISCOVERY_PAGE_SIZE) {
+        const batch = await getHikeDiscovery(offset, DISCOVERY_PAGE_SIZE)
         for (const hike of batch.items) {
           const languages = hikeLanguages(hike.translations)
           for (const url of Object.values(languages)) {
             entries.push({ url, alternates: { languages } })
           }
         }
-        if (offset + batch.items.length >= batch.total || batch.items.length < discoveryPageSize) {
+        if (
+          offset + batch.items.length >= batch.total ||
+          batch.items.length < DISCOVERY_PAGE_SIZE
+        ) {
           break
         }
       }
+
       return entries
     },
   },
@@ -121,6 +126,7 @@ export async function sitemapDocument(filename: string) {
       return `<url><loc>${escapeXml(entry.url)}</loc>${alternates}</url>`
     })
     .join('')
+
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`
 }
 

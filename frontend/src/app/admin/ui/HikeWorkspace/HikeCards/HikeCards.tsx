@@ -73,9 +73,11 @@ export function HikeCards({
       }
     }
     root?.addEventListener('admin-reveal-error', reveal)
+
     return () => root?.removeEventListener('admin-reveal-error', reveal)
   }, [])
   const addition = arrayItemSchema(schema, cards)
+
   return (
     <div ref={container} data-field="cards">
       <MasterDetail>
@@ -100,6 +102,7 @@ export function HikeCards({
                 path.startsWith('cards.' + String(index) + '.'),
               )
               const Icon = icons[kind] ?? IconLink
+
               return (
                 <RecordEntry
                   key={index}

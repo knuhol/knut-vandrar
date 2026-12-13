@@ -21,13 +21,13 @@ import type { PlannedMap, RouteStage, StageStatuses } from '@/api/tracking'
 import { openMapDetails } from '@/maps/mapDetailsPopup'
 import { motionDuration } from '@/navigation/motion'
 
-const source = 'hike-stages'
-const hit = 'hike-stage-hit'
-const hover = 'hike-stage-hover'
-const highlight = 'hike-stage-highlight'
-const boundaries = 'hike-stage-boundaries'
-const endpoints = 'hike-stage-endpoints'
-const layers = [hit, hover, highlight, boundaries, endpoints]
+const SOURCE = 'hike-stages'
+const HIT = 'hike-stage-hit'
+const HOVER = 'hike-stage-hover'
+const HIGHLIGHT = 'hike-stage-highlight'
+const BOUNDARIES = 'hike-stage-boundaries'
+const ENDPOINTS = 'hike-stage-endpoints'
+const layers = [HIT, HOVER, HIGHLIGHT, BOUNDARIES, ENDPOINTS]
 
 type Coordinate = [number, number]
 type UpdateStagePaint = (
@@ -39,7 +39,7 @@ type UpdateStagePaint = (
 
 function nearestStage(map: MapInstance, point: Coordinate) {
   const [clickX, clickY] = point
-  const hits = map.queryRenderedFeatures(point, { layers: [hit] })
+  const hits = map.queryRenderedFeatures(point, { layers: [HIT] })
   let nearest: string | undefined
   let bestDistanceSquared = Number.POSITIVE_INFINITY
 
@@ -218,18 +218,18 @@ export function useStageLayer({
       ['==', ['get', 'stage'], id],
     ]
     const layout = { 'line-cap': 'round', 'line-join': 'round' } as const
-    instance.addSource(source, { type: 'geojson', data })
+    instance.addSource(SOURCE, { type: 'geojson', data })
     addRouteLayer(instance, {
-      id: hit,
-      source,
+      id: HIT,
+      source: SOURCE,
       type: 'line',
       filter: ['==', ['geometry-type'], 'LineString'],
       layout,
       paint: { 'line-width': 36, 'line-opacity': 0 },
     })
     addRouteLayer(instance, {
-      id: hover,
-      source,
+      id: HOVER,
+      source: SOURCE,
       type: 'line',
       layout,
       filter: stageLine(''),
@@ -240,8 +240,8 @@ export function useStageLayer({
       },
     })
     addRouteLayer(instance, {
-      id: highlight,
-      source,
+      id: HIGHLIGHT,
+      source: SOURCE,
       type: 'line',
       layout,
       filter: stageLine(''),
@@ -251,7 +251,7 @@ export function useStageLayer({
       },
     })
     addRouteLayer(instance, {
-      id: boundaries,
+      id: BOUNDARIES,
       source: pointSource,
       type: 'circle',
       filter: ['has', 'boundary'],
@@ -263,7 +263,7 @@ export function useStageLayer({
       },
     })
     addRouteLayer(instance, {
-      id: endpoints,
+      id: ENDPOINTS,
       source: pointSource,
       type: 'circle',
       filter: stageEndpoints(''),
@@ -303,8 +303,8 @@ export function useStageLayer({
 
       const unfinished: ExpressionSpecification = ['in', ['get', 'stage'], ['literal', incomplete]]
       const lineColor: ExpressionSpecification = ['case', unfinished, green, color]
-      instance.setPaintProperty(hover, 'line-color', lineColor)
-      instance.setPaintProperty(highlight, 'line-color', lineColor)
+      instance.setPaintProperty(HOVER, 'line-color', lineColor)
+      instance.setPaintProperty(HIGHLIGHT, 'line-color', lineColor)
 
       const recordedBoundaries = recordedCompletedStages.flatMap((id) => boundaryIds.get(id) ?? [])
       function pointColor(
@@ -327,12 +327,12 @@ export function useStageLayer({
         ]
       }
       instance.setPaintProperty(
-        boundaries,
+        BOUNDARIES,
         'circle-color',
         pointColor('boundary', recordedBoundaries),
       )
       instance.setPaintProperty(
-        endpoints,
+        ENDPOINTS,
         'circle-color',
         pointColor('stage', recordedCompletedStages),
       )
@@ -341,7 +341,7 @@ export function useStageLayer({
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     function setTransition() {
       const duration = motionDuration(canvas, '--duration-control-color')
-      instance.setPaintProperty(hover, 'line-opacity-transition', { duration })
+      instance.setPaintProperty(HOVER, 'line-opacity-transition', { duration })
     }
     setTransition()
     reducedMotion.addEventListener('change', setTransition)
@@ -357,15 +357,15 @@ export function useStageLayer({
       hovered = id
       canvas.style.cursor = id ? 'pointer' : ''
       if (id && id !== selected) {
-        instance.setFilter(hover, stageLine(id))
+        instance.setFilter(HOVER, stageLine(id))
       }
-      instance.setPaintProperty(hover, 'line-opacity', id && id !== selected ? 1 : 0)
+      instance.setPaintProperty(HOVER, 'line-opacity', id && id !== selected ? 1 : 0)
     }
     function select(id: string) {
       selected = id
       setHovered()
-      instance.setFilter(highlight, stageLine(id))
-      instance.setFilter(endpoints, stageEndpoints(id))
+      instance.setFilter(HIGHLIGHT, stageLine(id))
+      instance.setFilter(ENDPOINTS, stageEndpoints(id))
 
       const trailEnds = trailEndpoints.get(id)
       let radius = trailRadius
@@ -385,7 +385,7 @@ export function useStageLayer({
         instance.setPaintProperty(loopRing, 'circle-radius', ringRadius + extraRadius)
       }
 
-      instance.setFilter(boundaries, [
+      instance.setFilter(BOUNDARIES, [
         'all',
         ['has', 'boundary'],
         ['!', ['in', ['get', 'boundary'], ['literal', boundaryIds.get(id) ?? []]]],
@@ -399,6 +399,7 @@ export function useStageLayer({
       ) {
         return
       }
+
       return nearestStage(instance, point)
     }
     async function onClick(event: MapMouseEvent) {
@@ -464,6 +465,7 @@ export function useStageLayer({
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerleave', leave)
     canvas.addEventListener('pointerdown', leave)
+
     return () => {
       updatePaint.current = undefined
       request++
@@ -483,8 +485,8 @@ export function useStageLayer({
           instance.removeLayer(layer)
         }
       }
-      if (instance.getSource(source)) {
-        instance.removeSource(source)
+      if (instance.getSource(SOURCE)) {
+        instance.removeSource(SOURCE)
       }
     }
   }, [enabled, map, pointSource, route, stageData])

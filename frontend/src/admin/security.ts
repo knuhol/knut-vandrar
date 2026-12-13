@@ -38,6 +38,7 @@ export function allowLogin() {
       store.prepare('INSERT INTO attempts(at) VALUES (?)').run(Date.now())
     }
     store.exec('COMMIT')
+
     return allowed
   } catch (error) {
     store.exec('ROLLBACK')
@@ -51,6 +52,7 @@ export async function verifyPassword(password: string) {
     return false
   }
   const actual = (await derive(password, salt, 64)) as Buffer
+
   return timingSafeEqual(actual, Buffer.from(encoded, 'hex'))
 }
 
@@ -61,6 +63,7 @@ export function createSession() {
   sessionDatabase()
     .prepare('INSERT INTO sessions VALUES (?, ?, ?)')
     .run(digest(token), expires, digest(adminConfig.passwordHash))
+
   return token
 }
 
@@ -72,6 +75,7 @@ export async function hasSession() {
   const row = sessionDatabase()
     .prepare('SELECT expires, credential FROM sessions WHERE id = ?')
     .get(digest(token))
+
   return (
     row !== undefined &&
     typeof row.expires === 'number' &&

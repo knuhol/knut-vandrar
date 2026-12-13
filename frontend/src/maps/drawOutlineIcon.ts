@@ -1,4 +1,4 @@
-import { outlineStroke, outlineViewBoxSize, type OutlineShape } from '@/icons/OutdoorIcons'
+import { OUTLINE_STROKE, OUTLINE_VIEW_BOX_SIZE, type OutlineShape } from '@/icons/OutdoorIcons'
 
 export function drawOutlineIcon(
   context: CanvasRenderingContext2D,
@@ -9,10 +9,10 @@ export function drawOutlineIcon(
 ) {
   context.save()
   context.translate(center, center)
-  context.scale(size / outlineViewBoxSize, size / outlineViewBoxSize)
-  context.translate(-outlineViewBoxSize / 2, -outlineViewBoxSize / 2)
+  context.scale(size / OUTLINE_VIEW_BOX_SIZE, size / OUTLINE_VIEW_BOX_SIZE)
+  context.translate(-OUTLINE_VIEW_BOX_SIZE / 2, -OUTLINE_VIEW_BOX_SIZE / 2)
   context.lineCap = context.lineJoin = 'round'
-  context.lineWidth = outlineStroke
+  context.lineWidth = OUTLINE_STROKE
   context.strokeStyle = color
 
   for (const shape of shapes) {

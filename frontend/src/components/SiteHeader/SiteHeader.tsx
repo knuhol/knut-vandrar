@@ -83,6 +83,7 @@ export function SiteHeader({
       }
     }
     document.addEventListener('keydown', dismiss)
+
     return () => {
       document.removeEventListener('keydown', dismiss)
     }

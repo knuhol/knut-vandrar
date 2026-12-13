@@ -21,6 +21,7 @@ export function collectionBounds(points: Start[]): LngLatBoundsLike {
     }
   }
   const latitudes = points.map(([, latitude]) => latitude)
+
   return [west, Math.min(...latitudes), west + 360 - gap, Math.max(...latitudes)]
 }
 
@@ -66,6 +67,7 @@ function freeRegions(viewport: Bounds, obstacles: Bounds[]) {
         ),
     )
   }
+
   return regions
 }
 
@@ -83,7 +85,16 @@ function visibleAt(
     return false
   }
   const center = camera.center
-  const longitude = Array.isArray(center) ? center[0] : 'lng' in center ? center.lng : center.lon
+
+  let longitude
+  if (Array.isArray(center)) {
+    longitude = center[0]
+  } else if ('lng' in center) {
+    longitude = center.lng
+  } else {
+    longitude = center.lon
+  }
+
   const anchor = map.project(center)
   const scale = 2 ** (camera.zoom - map.getZoom())
   // The initial collection camera is flat and north-up. Project the candidate without
@@ -96,6 +107,7 @@ function visibleAt(
       item: index,
     }
   })
+
   return markerClusters(projected, size).every((cluster) => {
     const box = markerFootprint(cluster, size)
     return inside(viewport, box) && obstacles.every((obstacle) => !overlaps(box, obstacle))
@@ -150,6 +162,7 @@ export function fitCollection(
       if (right <= left || bottom <= top) {
         return
       }
+
       return map.cameraForBounds(bounds, {
         padding: { left, right: canvas.width - right, top, bottom: canvas.height - bottom },
         maxZoom: 12,
@@ -197,5 +210,6 @@ export function fitCollection(
   if (best) {
     map.jumpTo(best)
   }
+
   return best !== undefined
 }

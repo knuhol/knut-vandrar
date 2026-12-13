@@ -49,6 +49,7 @@ jest.mock('@/app/admin/ui/HikeWorkspace/HikeFields/HikeFields', () => {
   const actual = jest.requireActual<typeof HikeFieldsModule>(
     '@/app/admin/ui/HikeWorkspace/HikeFields/HikeFields',
   )
+
   return {
     HikeFields: function HikeFields({
       scope: fieldScope,
@@ -337,6 +338,7 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
           ]),
         )
       }
+
       return Promise.resolve(
         path === 'hikes/hike-id?locale=en'
           ? {
@@ -458,6 +460,7 @@ async function openGarminSection(title: string) {
   if (button.getAttribute('aria-expanded') === 'false') {
     fireEvent.click(button)
   }
+
   return within(await screen.findByRole('region', { name: new RegExp('^' + title) }))
 }
 
@@ -479,6 +482,7 @@ function openEditorSection(id: string, title: string) {
   if (!region) {
     throw new Error(`Missing editor section content: ${id}`)
   }
+
   return within(region)
 }
 
@@ -551,6 +555,7 @@ test('failed settings saves retain the input and keep the navigation warning unt
       return Promise.reject(new Error('Offline'))
     }
     settings = { ...settings, tracking_interval_minutes: 15 }
+
     return Promise.resolve(settings)
   })
   renderGarmin()
@@ -645,8 +650,10 @@ test('discovery requires saved input and confirmation for both transitions', asy
     if (path === 'settings/mapshare/discovery' && method === 'PUT') {
       const armed = (body as { armed: boolean }).armed
       snapshot.discovery = { ...snapshot.discovery, armed_at: armed ? armedAt : null }
+
       return Promise.resolve(snapshot.discovery)
     }
+
     return Promise.reject(new Error('Unexpected request'))
   })
   jest.useFakeTimers()
@@ -987,6 +994,7 @@ async function renderEditableGarmin(verification: MapShareOperations['verificati
     if (path === 'settings/mapshare/connection-test' && method === 'POST') {
       expect(body).toEqual({ configuration_revision: 'saved-config' })
       snapshot.verification = savedConnectionTest
+
       return Promise.resolve(savedConnectionTest)
     }
     if (path === 'settings/mapshare' && method === 'GET') {
@@ -1001,14 +1009,17 @@ async function renderEditableGarmin(verification: MapShareOperations['verificati
       } else {
         snapshot.tracking_interval_minutes = Number(edit.value)
       }
+
       return Promise.resolve({
         password: savedPassword,
         tracking_interval_minutes: snapshot.tracking_interval_minutes,
       })
     }
+
     return Promise.reject(new Error('Unexpected request'))
   })
   await act(() => Promise.resolve(renderGarmin()))
+
   return request
 }
 

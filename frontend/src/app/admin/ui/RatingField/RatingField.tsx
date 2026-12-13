@@ -7,11 +7,15 @@ import styles from './RatingField.module.scss'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.adminRating
-const notApplicable = -1
+const NOT_APPLICABLE = -1
 const unrated = null
 const choices = [
   { value: 0, label: labels.zeroStars },
-  { value: notApplicable, label: labels.notApplicable, accessibleLabel: labels.notApplicableLabel },
+  {
+    value: NOT_APPLICABLE,
+    label: labels.notApplicable,
+    accessibleLabel: labels.notApplicableLabel,
+  },
   { value: unrated, label: labels.unrated },
 ]
 
@@ -34,18 +38,24 @@ export function RatingField({
 }) {
   const id = useId()
   const starValue = value !== null && value >= 0 ? value / 2 : null
-  const state =
-    starValue !== null
-      ? labels.score.replace('{value}', String(starValue))
-      : value === notApplicable
-        ? labels.notApplicable
-        : labels.unrated
-  const emptyLabel =
-    value === 0
-      ? labels.zeroStars
-      : value === notApplicable
-        ? labels.notApplicableLabel
-        : labels.unrated
+
+  let state
+  if (starValue !== null) {
+    state = labels.score.replace('{value}', String(starValue))
+  } else if (value === NOT_APPLICABLE) {
+    state = labels.notApplicable
+  } else {
+    state = labels.unrated
+  }
+
+  let emptyLabel
+  if (value === 0) {
+    emptyLabel = labels.zeroStars
+  } else if (value === NOT_APPLICABLE) {
+    emptyLabel = labels.notApplicableLabel
+  } else {
+    emptyLabel = labels.unrated
+  }
 
   return (
     <FormControl data-editor-control data-editor-rating error={error} className={styles.field}>

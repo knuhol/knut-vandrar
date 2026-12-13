@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
-const hike = '/en/hikes/juniper'
-const cover = 'header[data-header-backdrop] picture img'
+const HIKE = '/en/hikes/juniper'
+const COVER = 'header[data-header-backdrop] picture img'
 
 function measure(image) {
   const { x, y, width, height } = image.getBoundingClientRect()
@@ -32,7 +32,7 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
       page.waitForRequest((request) => isCover(new URL(request.url()))),
     ])
     assert.equal(navigation?.status(), 200, 'hike navigation')
-    const image = page.locator(cover)
+    const image = page.locator(COVER)
     // With scripting disabled, Chromium does not run animation frame callbacks.
     if (animates) {
       await page.evaluate(async () => {
@@ -75,7 +75,7 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
       await page.waitForFunction((selector) => {
         const image = document.querySelector(selector)
         return image && getComputedStyle(image).opacity === '1'
-      }, cover)
+      }, COVER)
     }
     const after = await image.evaluate(measure)
     assert.ok(after.decodedWidth > 0, 'selected image must decode')
@@ -139,7 +139,7 @@ export async function checkImages(browser, origin, api) {
       const run = (navigate, initialScroll) =>
         trial(page, { navigate, expected, initialScroll, animates })
       const evidence = {
-        cold: await run(() => page.goto(new URL(hike, origin).href, navigation), 0),
+        cold: await run(() => page.goto(new URL(HIKE, origin).href, navigation), 0),
       }
       if (animates) {
         stage = 'reload from top'

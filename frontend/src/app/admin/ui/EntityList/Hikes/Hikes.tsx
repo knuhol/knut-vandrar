@@ -50,12 +50,14 @@ function dateRange(item: AdminListItem) {
   }
   const start = new Date(item.start_at)
   const end = item.end_at && new Date(item.end_at)
+
   return end && end >= start ? format.formatRange(start, end) : format.format(start)
 }
 
 export function HikeRelationships({ item }: { item: AdminListItem }) {
   const location = item.relations.find((link) => link.role === 'location')
   const tracks = item.relations.filter((link) => link.entity === 'trackCollection')
+
   return (
     <>
       {location && (
@@ -119,6 +121,7 @@ export function Hikes({ items }: { items: AdminListItem[] }) {
   const years = [...groups.keys()]
     .filter((k) => /^\d+$/.test(k))
     .sort((a, b) => Number(b) - Number(a))
+
   return (
     <>
       {[messages.hikeWorkflow.ongoing, labels.upcoming, ...years, labels.undated].map(

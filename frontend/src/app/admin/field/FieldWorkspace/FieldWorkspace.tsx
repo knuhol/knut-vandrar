@@ -23,19 +23,19 @@ import { api } from '@/admin/client'
 import { entityActionErrors } from '@/admin/entityActions'
 import { confirmAdmin, confirmAdminWithText } from '@/admin/confirm'
 import {
-  fieldPath,
+  FIELD_PATH,
   type FieldNight,
   type FieldWorkspaceRead,
   type OngoingFieldHike,
 } from '@/admin/field'
-import { mapsharePath } from '@/admin/mapshare'
+import { MAPSHARE_PATH } from '@/admin/mapshare'
 import messages from '@/admin/messages/en.json'
 import { adminHref } from '@/admin/routes'
 import { replayPath, type ReplayAction } from '@/hiking/replay'
 import { record, text } from '@/admin/resources'
 
 const labels = messages.field
-const actionMenu = 'field-hike-actions'
+const ACTION_MENU = 'field-hike-actions'
 
 type Finish = 'completed' | 'aborted'
 type HeldReview = { hike: OngoingFieldHike; night: FieldNight }
@@ -58,6 +58,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     }
     const timer = window.setInterval(update, 1000)
     document.addEventListener('visibilitychange', update)
+
     return () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', update)
@@ -86,8 +87,8 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     try {
       await run('test', () =>
         target
-          ? api(`${fieldPath}/${target}/replay-test`, 'POST')
-          : api(mapsharePath + '/connection-test', 'POST', {
+          ? api(`${FIELD_PATH}/${target}/replay-test`, 'POST')
+          : api(MAPSHARE_PATH + '/connection-test', 'POST', {
               configuration_revision: current.connection_revision,
             }),
       )
@@ -108,7 +109,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
       )
     ) {
       await action(() =>
-        api(fieldPath + '/discovery', 'PUT', {
+        api(FIELD_PATH + '/discovery', 'PUT', {
           armed: !armedAt,
           expected_armed_at: armedAt,
           configuration_revision: current.configuration_revision,
@@ -124,7 +125,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
         fill(simulated ? messages.developer.replayStart : labels.startDetail, { name }),
       )
     ) {
-      await action(() => api(`${fieldPath}/${id}/start`, 'POST'))
+      await action(() => api(`${FIELD_PATH}/${id}/start`, 'POST'))
     }
   }
 
@@ -144,7 +145,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
     setFinishWarning('')
     if (
       await action(async () => {
-        const saved = record(await api(`${fieldPath}/${hike.id}/finish`, 'POST', { status }))
+        const saved = record(await api(`${FIELD_PATH}/${hike.id}/finish`, 'POST', { status }))
         const failure = text(saved.final_mapshare_error)
         if (failure) {
           setFinishWarning(fill(labels.finalMapshareFailed, { reason: failure }))
@@ -158,7 +159,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
 
   async function reportNight(hikeId: string) {
     if (await confirmAdmin('reportNight', labels.reportNightDetail)) {
-      await action(() => api(`${fieldPath}/${hikeId}/nights/detect`, 'POST'))
+      await action(() => api(`${FIELD_PATH}/${hikeId}/nights/detect`, 'POST'))
     }
   }
 
@@ -222,7 +223,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
                   aria-label={labels.actions}
                   aria-haspopup="menu"
                   aria-expanded={Boolean(anchor)}
-                  aria-controls={anchor ? actionMenu : undefined}
+                  aria-controls={anchor ? ACTION_MENU : undefined}
                   onClick={(event) => {
                     setAnchor(event.currentTarget)
                   }}
@@ -231,7 +232,7 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
                   <IconDots aria-hidden />
                 </IconButton>
                 <Menu
-                  id={actionMenu}
+                  id={ACTION_MENU}
                   anchorEl={anchor}
                   open={Boolean(anchor)}
                   onClose={() => {
@@ -305,15 +306,16 @@ export function FieldWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: boole
               }}
               onSave={async (body) => {
                 const saved = await run('review', () =>
-                  api(`${fieldPath}/${hike.id}/nights/${attention.id}`, 'PUT', body),
+                  api(`${FIELD_PATH}/${hike.id}/nights/${attention.id}`, 'PUT', body),
                 )
                 setSavedReview(saved)
+
                 return saved
               }}
               onReject={(revision) =>
                 run('review', () =>
                   api(
-                    `${fieldPath}/${hike.id}/nights/${attention.id}?revision=${encodeURIComponent(revision)}`,
+                    `${FIELD_PATH}/${hike.id}/nights/${attention.id}?revision=${encodeURIComponent(revision)}`,
                     'DELETE',
                   ),
                 )

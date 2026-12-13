@@ -40,14 +40,19 @@ export function NumberField({
     }
   }, [value])
   function read(control: HTMLInputElement) {
-    const next = control.validity.badInput
-      ? 'invalid'
-      : control.value === ''
-        ? null
-        : control.valueAsNumber
+    let next: number | 'invalid' | null
+    if (control.validity.badInput) {
+      next = 'invalid'
+    } else if (control.value === '') {
+      next = null
+    } else {
+      next = control.valueAsNumber
+    }
+
     reported.current = next
     onChange(next)
   }
+
   return (
     <TextField
       type="number"

@@ -24,6 +24,7 @@ export function readPublicTokens(
     if (!match) {
       throw new Error(`Invalid or missing public design token: --${name}`)
     }
+
     return Number(match[1])
   }
   for (const name of ['tablet', 'content-columns', 'desktop', 'wide', 'ultra-wide']) {
@@ -37,5 +38,6 @@ export function readPublicTokens(
     home: `(min-width: ${breakpoints.desktop}) min(${page / 2}px, calc(50vw - ${gutter('wide-gutter-desktop')}px)), min(${page / 2}px, calc(50vw - ${gutter('wide-gutter-tablet')}px))`,
     collection: `calc(min(50vw, ${page / 2}px) - ${gutter('content-gutter-tablet') + gutter('hike-selection-side')}px)`,
   }
+
   return { values, breakpoints, containers, featuredCoverSizes }
 }

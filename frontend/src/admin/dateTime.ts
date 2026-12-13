@@ -31,6 +31,7 @@ function wallTime(date: Date, formatter: Intl.DateTimeFormat): string {
   const parts = formatter.formatToParts(date)
   const part = (key: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === key)?.value ?? ''
+
   return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}.${part('fractionalSecond')}`
 }
 
@@ -95,6 +96,7 @@ export function resolveLocalTime(
   if (preferred) {
     return { kind: 'resolved', instant: preferred.instant }
   }
+
   return { kind: 'ambiguous', occurrences: occurrences.sort((a, b) => b.offset - a.offset) }
 }
 
@@ -103,5 +105,6 @@ export function utcOffsetLabel(offset: number) {
   const part = (value: number) => String(Math.floor(value)).padStart(2, '0')
   const hours = part(seconds / 3600)
   const minutes = part((seconds / 60) % 60)
+
   return `UTC${offset < 0 ? '-' : '+'}${hours}:${minutes}${seconds % 60 ? ':' + part(seconds % 60) : ''}`
 }

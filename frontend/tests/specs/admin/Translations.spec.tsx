@@ -18,9 +18,9 @@ jest.mock('react-markdown', () => ({
 }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 const request = jest.mocked(api)
-const field = 'hike.title'
+const FIELD = 'hike.title'
 const base = {
-  field_type: field,
+  field_type: FIELD,
   owner_id: 'hike-1',
   label: 'Title',
   locale_enabled: true,
@@ -69,6 +69,7 @@ function SectionFixture({ children, source }: { children: ReactNode; source?: st
       }),
     )
   }
+
   return (
     <ManagedTranslationScope.Provider value={scope}>
       <Stack
@@ -108,7 +109,7 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
   render(
     <SectionFixture>
       <ManagedTranslationField
-        field={field}
+        field={FIELD}
         id="hike-1"
         label="Title"
         long={false}
@@ -135,15 +136,18 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     protected: true,
     freshness: 'current',
   }
-  request.mockImplementation((path, method, body) =>
-    Promise.resolve(
-      path === 'translations/normalize'
-        ? normalized(body)
-        : method === 'PATCH'
-          ? { section_translations: [saved] }
-          : [saved, { ...base, locale: 'cs' }],
-    ),
-  )
+  request.mockImplementation((path, method, body) => {
+    let result
+    if (path === 'translations/normalize') {
+      result = normalized(body)
+    } else if (method === 'PATCH') {
+      result = { section_translations: [saved] }
+    } else {
+      result = [saved, { ...base, locale: 'cs' }]
+    }
+
+    return Promise.resolve(result)
+  })
   fireEvent.keyDown(target, { key: 'Enter', ctrlKey: true })
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
@@ -181,12 +185,13 @@ it('retains the focused text and selection while a saved translation refreshes',
       writing = true
       return Promise.resolve({ section_translations: [saved] })
     }
+
     return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'cs' }])
   })
   render(
     <SectionFixture>
       <ManagedTranslationField
-        field={field}
+        field={FIELD}
         id="hike-1"
         label="Title"
         long={false}
@@ -278,14 +283,16 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
         action === 'revoke_approval'
           ? { ...initial, target_revision: 'reviewed', approved: false }
           : { ...initial, target: 'Ny vandring', target_revision: 'edited' }
+
       return Promise.resolve(swedish)
     }
+
     return Promise.resolve([swedish, { ...base, locale: 'cs' }])
   })
   render(
     <SectionFixture>
       <ManagedTranslationField
-        field={field}
+        field={FIELD}
         id="hike-1"
         label="Title"
         long={false}
@@ -346,7 +353,7 @@ it('anticipates staleness from unsaved English and restores the persistent state
 
   const renderField = (sourceValue: string) => (
     <ManagedTranslationField
-      field={field}
+      field={FIELD}
       id="hike-1"
       label="Title"
       long={false}
@@ -412,6 +419,7 @@ it('shows both saved and future states and submits both selected transitions tog
     if (path === 'translations/editorial-counts') {
       return Promise.resolve({ ai: 0, manual: saved ? 0 : 1, review: 0 })
     }
+
     return Promise.resolve(saved ? { ...focus, total: 0, item: null, other_target: null } : focus)
   })
   render(<TranslationRequest />)
@@ -543,11 +551,12 @@ it('ignores a stale normalization response and preserves new input through a fai
       firstSignal = signal
       return first.promise
     }
+
     return latest.promise
   })
   const fieldEditor = (value: string) => (
     <ManagedTranslationField
-      field={field}
+      field={FIELD}
       id="hike-1"
       label="Title"
       long={false}
@@ -582,7 +591,7 @@ function RapidTranslationEditor() {
   return (
     <SectionFixture source={source}>
       <ManagedTranslationField
-        field={field}
+        field={FIELD}
         id="hike-1"
         label="Title"
         long={false}

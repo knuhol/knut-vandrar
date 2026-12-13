@@ -88,13 +88,16 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
   return (
     <>
       <nav className={styles.links} aria-label={t('navigation')}>
-        {links.map(({ id, ...link }) => (
-          <NavigationLink
-            key={id}
-            ref={id === 'about' ? authorLink : id === 'hikes' ? hikesLink : undefined}
-            {...link}
-          />
-        ))}
+        {links.map(({ id, ...link }) => {
+          let linkRef
+          if (id === 'about') {
+            linkRef = authorLink
+          } else if (id === 'hikes') {
+            linkRef = hikesLink
+          }
+
+          return <NavigationLink key={id} ref={linkRef} {...link} />
+        })}
       </nav>
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger

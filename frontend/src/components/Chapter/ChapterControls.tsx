@@ -48,6 +48,7 @@ export function ChapterControls({ targetId }: { targetId: string }) {
     })
     container.addEventListener('toggle', update, true)
     update()
+
     return () => {
       observer.disconnect()
       container.removeEventListener('toggle', update, true)

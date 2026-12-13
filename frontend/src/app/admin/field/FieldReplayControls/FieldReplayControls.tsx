@@ -53,6 +53,7 @@ export function FieldReplayControls({
             (action === 'resume' && state.status === 'exhausted') ||
             (action === 'slower' && state.speed === replaySpeeds.at(0)) ||
             (action === 'faster' && state.speed === replaySpeeds.at(-1))
+
           return (
             <Button
               key={action}

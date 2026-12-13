@@ -45,6 +45,7 @@ export function useListOptions(resource: EntityListingResource) {
       }
     }
     window.addEventListener('pageshow', restore)
+
     return () => {
       window.removeEventListener('pageshow', restore)
     }
@@ -56,6 +57,7 @@ export function useListOptions(resource: EntityListingResource) {
   ]
     .filter(Boolean)
     .join(messages.separator)
+
   return {
     resource,
     sort,
@@ -119,6 +121,7 @@ export function ListOptions({ options, label }: { options: Options; label: strin
     options.resource === 'locations'
       ? messages.locationDirectory.listOptions
       : messages.directories.options
+
   return (
     <>
       <Tooltip title={title}>

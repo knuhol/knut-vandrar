@@ -46,20 +46,22 @@ jest.mock('@/i18n/navigation', () => ({
   }: Omit<ComponentProps<'a'>, 'href'> & {
     href:
       string | { pathname: string; hash: string } | { pathname: string; params: { slug: string } }
-  }) => (
-    <a
-      {...props}
-      href={
-        typeof href === 'string'
-          ? href
-          : 'params' in href
-            ? `/en/hikes/${href.params.slug}`
-            : `/en#${href.hash}`
-      }
-    >
-      {children}
-    </a>
-  ),
+  }) => {
+    let destination
+    if (typeof href === 'string') {
+      destination = href
+    } else if ('params' in href) {
+      destination = `/en/hikes/${href.params.slug}`
+    } else {
+      destination = `/en#${href.hash}`
+    }
+
+    return (
+      <a {...props} href={destination}>
+        {children}
+      </a>
+    )
+  },
 }))
 
 test('hovering About me preloads the responsive portrait', () => {

@@ -21,7 +21,7 @@ import {
   IconWand,
   IconWandOff,
 } from '@tabler/icons-react'
-import { fieldIndicatorGap } from '../adminFormLayout'
+import { FIELD_INDICATOR_GAP } from '../adminFormLayout'
 import { FieldHelp } from '../FieldHelp/FieldHelp'
 import styles from './WandSourcePopover.module.scss'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
@@ -65,6 +65,7 @@ function format(
   if (timeZone && /^\d{4}-\d{2}-\d{2}T/.test(short) && Number.isFinite(Date.parse(short))) {
     return adminDateTimeFormatter({ timeZone }).format(Date.parse(short))
   }
+
   return resolveLabel?.(short) ?? short
 }
 
@@ -81,10 +82,11 @@ function sourceSummary(
     const count = new Set(nights).size
     return count === 1 ? labels.oneNight : labels.nights.replace('{count}', String(count))
   }
+
   return format(value, timeZone, resolveLabel)
 }
 
-const viewportMargin = 16
+const VIEWPORT_MARGIN = 16
 
 function useWandPosition(trigger: HTMLElement | null) {
   const [content, setContent] = useState<HTMLDivElement | null>(null)
@@ -119,10 +121,10 @@ function useWandPosition(trigger: HTMLElement | null) {
 
     function measure() {
       const bounds = anchor.getBoundingClientRect()
-      const upperEdge = Math.floor(bounds.top) - fieldIndicatorGap
-      const lowerEdge = Math.ceil(bounds.bottom) + fieldIndicatorGap
-      const below = window.innerHeight - viewportMargin - lowerEdge
-      const above = upperEdge - viewportMargin
+      const upperEdge = Math.floor(bounds.top) - FIELD_INDICATOR_GAP
+      const lowerEdge = Math.ceil(bounds.bottom) + FIELD_INDICATOR_GAP
+      const below = window.innerHeight - VIEWPORT_MARGIN - lowerEdge
+      const above = upperEdge - VIEWPORT_MARGIN
       const placeAbove = below < (content?.offsetHeight ?? 0) && above > below
       const next = {
         anchor: currentTrigger,
@@ -150,6 +152,7 @@ function useWandPosition(trigger: HTMLElement | null) {
     measure()
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
+
     return () => {
       observer?.disconnect()
       window.removeEventListener('resize', measure)
@@ -203,13 +206,14 @@ export function WandSourcePopover({
     priority.some(
       (candidate) => Object.hasOwn(alternatives, candidate) && !(backed && source === candidate),
     )
+
   return (
     <Popover
       open={Boolean(anchor && position)}
       anchorReference="anchorPosition"
       anchorPosition={position}
       transformOrigin={{ vertical: position?.above ? 'bottom' : 'top', horizontal: 'left' }}
-      marginThreshold={viewportMargin}
+      marginThreshold={VIEWPORT_MARGIN}
       onClose={close}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       slotProps={{
@@ -272,6 +276,25 @@ export function WandSourcePopover({
             const [SourceIcon, color] = Object.hasOwn(sourceIcons, candidate)
               ? sourceIcons[candidate as keyof typeof sourceIcons]
               : [IconDatabase, 'currentColor']
+
+            let sourceColor
+            if (inUse) {
+              sourceColor = 'var(--mui-palette-primary-main)'
+            } else if (available) {
+              sourceColor = 'var(--mui-palette-text-primary)'
+            } else {
+              sourceColor = 'var(--mui-palette-text-disabled)'
+            }
+
+            let sourceLabel
+            if (inUse) {
+              sourceLabel = labels.inUse
+            } else if (available) {
+              sourceLabel = value
+            } else {
+              sourceLabel = labels.unavailable
+            }
+
             const cells = (
               <>
                 <Typography variant="caption" color="text.secondary">
@@ -289,14 +312,10 @@ export function WandSourcePopover({
                   data-wand-source-value
                   className={styles.value}
                   style={{
-                    '--admin-source-color': inUse
-                      ? 'var(--mui-palette-primary-main)'
-                      : available
-                        ? 'var(--mui-palette-text-primary)'
-                        : 'var(--mui-palette-text-disabled)',
+                    '--admin-source-color': sourceColor,
                   }}
                 >
-                  {inUse ? labels.inUse : available ? value : labels.unavailable}
+                  {sourceLabel}
                 </Typography>
                 {inUse ? (
                   <IconCheck size={16} color="var(--mui-palette-primary-main)" aria-hidden />
@@ -307,6 +326,7 @@ export function WandSourcePopover({
                 )}
               </>
             )
+
             return (
               <li key={candidate} aria-current={inUse || undefined}>
                 {available && !inUse ? (

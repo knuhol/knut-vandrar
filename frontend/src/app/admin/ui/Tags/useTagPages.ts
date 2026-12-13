@@ -22,6 +22,7 @@ export function useTagPages<T>(path: string, search: string, active: boolean, li
   const page = useEditorRead(active ? read : undefined)
   const results = [...items, ...(page.data?.items ?? [])]
   const total = page.data?.total ?? current?.total
+
   return {
     items: active ? results : [],
     total,

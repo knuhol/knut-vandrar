@@ -19,10 +19,11 @@ import {
 import { EditorActionRow } from '../EditorActions/EditorActions'
 import styles from './PersistenceControls.module.scss'
 import messages from '@/admin/messages/en.json'
-import { autosaveDelayMs } from '@/admin/persistence'
+import { AUTOSAVE_DELAY_MS } from '@/admin/persistence'
 import { adminColor } from '@/admin/palette'
 
 export const DraftOwner = createContext<string | null>(null)
+
 export function draftPath(path: string, owner: string | null) {
   return owner
     ? path + (path.includes('?') ? '&' : '?') + 'draft_owner=' + encodeURIComponent(owner)
@@ -127,20 +128,26 @@ export function PersistenceControls({
     if (!auto || !signature || attempted === signature || pending || blocked || waiting) {
       return
     }
-    const timer = window.setTimeout(background, autosaveDelayMs)
+    const timer = window.setTimeout(background, AUTOSAVE_DELAY_MS)
+
     return () => {
       window.clearTimeout(timer)
     }
   }, [auto, signature, attempted, pending, blocked, waiting])
-  const state = pending
-    ? 'saving'
-    : failure || failed
-      ? 'failed'
-      : signature && (persisted || !waiting)
-        ? 'unsaved'
-        : persisted
-          ? 'saved'
-          : 'unpersisted'
+
+  let state
+  if (pending) {
+    state = 'saving' as const
+  } else if (failure || failed) {
+    state = 'failed' as const
+  } else if (signature && (persisted || !waiting)) {
+    state = 'unsaved' as const
+  } else if (persisted) {
+    state = 'saved' as const
+  } else {
+    state = 'unpersisted' as const
+  }
+
   const eligibilityHint =
     (auto || !persisted) && !pending && !failure && !invalid ? waiting : undefined
   const detail =
@@ -148,6 +155,13 @@ export function PersistenceControls({
     reason ||
     (!persisted && eligibilityHint) ||
     (blocked === true && !pending && labels.waitOperation)
+
+  const saveLabel = mobile ? mobileAction : action
+  const actionLabel = auto ? messages.retry : saveLabel
+
+  const statusRole = failure && !pending ? 'alert' : 'status'
+  const feedbackRole = showMode ? undefined : statusRole
+
   return (
     <Box data-persistence={state} data-editor-section-footer className={styles.footer}>
       <EditorActionRow inline distribute>
@@ -166,7 +180,7 @@ export function PersistenceControls({
                       }
                 }
               >
-                {auto ? messages.retry : mobile ? mobileAction : action}
+                {actionLabel}
               </Button>
             ))}
           <Stack>
@@ -180,7 +194,7 @@ export function PersistenceControls({
             ) : (
               <Typography
                 variant="body2"
-                role={!showMode ? (failure && !pending ? 'alert' : 'status') : undefined}
+                role={feedbackRole}
                 className={styles.message}
                 style={{
                   '--admin-persistence-color':

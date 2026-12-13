@@ -27,6 +27,7 @@ export function AdminConfirmation() {
       setRequest(next)
     }
     window.addEventListener('admin-confirm', open)
+
     return () => {
       window.removeEventListener('admin-confirm', open)
       active.current?.resolve(false)
@@ -40,6 +41,7 @@ export function AdminConfirmation() {
   }
   const action = request && messages.confirmActions[request.action]
   const icon = action && 'icon' in action ? action.icon : undefined
+
   return (
     <ConfirmationDialog
       open={Boolean(request)}
@@ -111,6 +113,7 @@ function ConfirmationDialog({
   const id = useId()
   const cancel = useRef<HTMLButtonElement>(null)
   const canConfirm = !text || enteredText.trim() === text.expected.trim()
+
   return (
     <AdminDialog
       compact={compact}

@@ -23,6 +23,7 @@ function renderPicker() {
       onChange={onChange}
     />,
   )
+
   return { input: screen.getByRole('combobox', { name: /Location/ }), onChange }
 }
 

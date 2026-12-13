@@ -166,6 +166,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange, developer }:
     async (signal: AbortSignal) => {
       const atStart = lastWrite.current
       const saved = record(await api(`${name}/${id}?locale=en`, 'GET', undefined, signal))
+
       // A retry can overlap a write. Prefer the snapshot acknowledged since this read began.
       return atStart === lastWrite.current || !lastWrite.current ? saved : lastWrite.current
     },
@@ -189,6 +190,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange, developer }:
     )
   }
   const props = { resource, id, onDirtyChange, acknowledge, developer, read }
+
   return id ? (
     <EditorRecord key={adminHref(name, id)} read={read}>
       {(data, refresh, refreshing) => (
@@ -304,12 +306,14 @@ function Editor({
   const locationDetails = useEditorRead(
     locationId && locationId !== savedLocation.id ? readLocationKind : undefined,
   )
-  const locationKind =
-    locationId === savedLocation.id
-      ? savedLocation.kind
-      : locationDetails.data?.id === locationId
-        ? locationDetails.data.kind
-        : undefined
+
+  let locationKind
+  if (locationId === savedLocation.id) {
+    locationKind = savedLocation.kind
+  } else if (locationDetails.data?.id === locationId) {
+    locationKind = locationDetails.data.kind
+  }
+
   const trailLocation = locationKind === 'trail'
   const namedRouteDisabled = Boolean(locationId && (trailLocation || !locationKind))
 
@@ -348,6 +352,7 @@ function Editor({
       } else {
         delete next[field]
       }
+
       return next
     })
   }, [])
@@ -502,6 +507,7 @@ function Editor({
           return current
         }
         const sections = current.sections.filter((pending) => pending !== section)
+
         return { ...current, sections, errors: error ? [...current.errors, error] : current.errors }
       })
     },
@@ -565,6 +571,7 @@ function Editor({
             : issue.message,
       }
     }
+
     return { ...issue, path: parts }
   }
   async function save(
@@ -585,6 +592,7 @@ function Editor({
     if (id && scoped.length === 0 && !targetEdits.count && !hasDatasets && !hasWands) {
       edits.acceptEquivalent(changes(savedValue, rawSnapshot))
       report(scope, [])
+
       return savedValue
     }
     const submitted = id
@@ -669,6 +677,7 @@ function Editor({
       if (!id) {
         onDirtyChange(false)
         navigate(adminHref(resource.name, text(saved.id)), { replace: true, persisted: true })
+
         return
       }
       if (datasetEdits) {
@@ -710,6 +719,7 @@ function Editor({
         submission.acknowledge(persisted)
       }
       report(scope, [])
+
       return persisted
     } catch (error) {
       if (
@@ -760,20 +770,28 @@ function Editor({
     }
   }
   async function publish() {
-    const confirmation = pageIdentity
-      ? (published ? messages.entityEditor.unpublishLocale : messages.entityEditor.publishLocale)
-          .replace('{language}', pageIdentity.language)
-          .replace('{page}', pageIdentity.page)
-          .replace('{pathname}', pageIdentity.pathname)
-      : resource.manualLocales
-        ? published
-          ? messages.persistence.confirmUnpublish
-          : messages.persistence.confirmPublish
-        : published
-          ? messages.entityActions.confirmUnpublish.replace('{entity}', resource.kind)
-          : isLocation
-            ? messages.entityActions.confirmPublish.replace('{entity}', resource.kind)
-            : messages.hikeWorkflow.confirmPublish
+    let confirmation
+    if (pageIdentity) {
+      confirmation = (
+        published ? messages.entityEditor.unpublishLocale : messages.entityEditor.publishLocale
+      )
+        .replace('{language}', pageIdentity.language)
+        .replace('{page}', pageIdentity.page)
+        .replace('{pathname}', pageIdentity.pathname)
+    } else if (resource.manualLocales) {
+      if (published) {
+        confirmation = messages.persistence.confirmUnpublish
+      } else {
+        confirmation = messages.persistence.confirmPublish
+      }
+    } else if (published) {
+      confirmation = messages.entityActions.confirmUnpublish.replace('{entity}', resource.kind)
+    } else if (isLocation) {
+      confirmation = messages.entityActions.confirmPublish.replace('{entity}', resource.kind)
+    } else {
+      confirmation = messages.hikeWorkflow.confirmPublish
+    }
+
     if (!(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation)) || lock.current) {
       return
     }
@@ -824,6 +842,7 @@ function Editor({
             requestAnimationFrame(() => {
               revealIssues(actionable)
             })
+
             return
           }
           if (found.some((issue) => issue.path[0] === 'translation_blockers')) {
@@ -835,11 +854,13 @@ function Editor({
               if (owner === 'location') {
                 return [{ ...issue, path: ['location_id'] }]
               }
+
               return owner === 'hike' && field ? [{ ...issue, path: ['english', field] }] : []
             })
             requestAnimationFrame(() => {
               revealIssues(translated)
             })
+
             return
           }
         } else {
@@ -922,13 +943,17 @@ function Editor({
             source.alt ||
             id,
         )
-    const confirmation = (
-      isHike
-        ? messages.deleteHikeDetail
-        : isLocation
-          ? messages.entityEditor.deleteLocation
-          : messages.permanentlyDeleteThisRecordRelatedContent
-    )
+
+    let deletionMessage
+    if (isHike) {
+      deletionMessage = messages.deleteHikeDetail
+    } else if (isLocation) {
+      deletionMessage = messages.entityEditor.deleteLocation
+    } else {
+      deletionMessage = messages.permanentlyDeleteThisRecordRelatedContent
+    }
+
+    const confirmation = deletionMessage
       .replace('{kind}', resource.kind)
       .replace('{name}', () => name)
     const confirmed = isHike
@@ -960,6 +985,7 @@ function Editor({
       if (error instanceof ApiError && error.status === 412) {
         refresh?.()
         setActionErrors([messages.persistence.confirmAgain])
+
         return
       }
       setActionErrors(entityActionErrors(error, messages.deleteFailed))
@@ -1061,6 +1087,7 @@ function Editor({
       refresh?.()
     }
     window.addEventListener('admin-draft-owner-changed', staleOwner)
+
     return () => {
       window.removeEventListener('admin-draft-owner-changed', staleOwner)
     }
@@ -1086,6 +1113,7 @@ function Editor({
     if (locationErrors.length > 0) {
       errors.location_id = locationErrors.join(' ')
     }
+
     return errors
   }, [issues, locationId, publicationAttempted, translationBlockers])
   const hikeEditor = Boolean(id && resource.kind === 'hike')
@@ -1134,6 +1162,7 @@ function Editor({
             updated[scope] = remaining
           }
         }
+
         return updated
       })
       latestInput.current = prepareDraft(schema, working)
@@ -1206,18 +1235,31 @@ function Editor({
         ].includes(change.path[0]),
       ),
     )
+
+    let waitingReason
+    if (hasChanges && incomplete.length > 0) {
+      if (scope === 'cards') {
+        waitingReason = messages.persistence.waitCardUrl
+      } else {
+        waitingReason = messages.persistence.waitSectionInput
+      }
+    }
+
+    let saveFailure
+    if (routeBlocked) {
+      saveFailure = messages.persistence.stageGuard
+    } else if (pendingReads?.scope === scope && pendingReads.errors.length > 0) {
+      saveFailure = pendingReads.errors.join(' ')
+    } else if (hasChanges) {
+      saveFailure = failures[scope]
+    }
+
     return (
       <SectionSave
         supportingControls={supportingControls}
         reportedIssues={issues[scope]}
         incomplete={incomplete}
-        waiting={
-          hasChanges && incomplete.length > 0
-            ? scope === 'cards'
-              ? messages.persistence.waitCardUrl
-              : messages.persistence.waitSectionInput
-            : undefined
-        }
+        waiting={waitingReason}
         isLocked={() => lock.current}
         title={title}
         signature={
@@ -1227,15 +1269,7 @@ function Editor({
         pending={savingScope === scope}
         busy={busy || Boolean(savingScope)}
         blocked={overlap.length > 0 || routeBlocked}
-        failure={
-          routeBlocked
-            ? messages.persistence.stageGuard
-            : pendingReads?.scope === scope && pendingReads.errors.length > 0
-              ? pendingReads.errors.join(' ')
-              : hasChanges
-                ? failures[scope]
-                : undefined
-        }
+        failure={saveFailure}
         save={async (explicit) => {
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
             fieldMatches(field) ? [capture] : [],
@@ -1272,6 +1306,14 @@ function Editor({
             : section,
         )
       : fieldSections
+
+    let fieldCaptions
+    if (resource.manualLocales) {
+      fieldCaptions = messages.entityEditor.pageCaptions
+    } else if (isLocation) {
+      fieldCaptions = messages.entityEditor.locationCaptions
+    }
+
     const formFields = (
       <Fields
         schema={schema}
@@ -1305,13 +1347,7 @@ function Editor({
                 : undefined,
           })
         }
-        captions={
-          resource.manualLocales
-            ? messages.entityEditor.pageCaptions
-            : isLocation
-              ? messages.entityEditor.locationCaptions
-              : undefined
-        }
+        captions={fieldCaptions}
         sectionForm={
           id
             ? (section, children) => {
@@ -1332,6 +1368,7 @@ function Editor({
     if (id) {
       return formFields
     }
+
     return (
       <Stack
         component="form"
@@ -1439,6 +1476,7 @@ function Editor({
         onSave={saveImage}
       />
     )
+
     return (
       <Stack>
         <Panel
@@ -1475,17 +1513,20 @@ function Editor({
   ])
   function specialist(sectionId: string) {
     if (sectionId === 'supplementary') {
+      let supplementaryProgress: SectionInfo['progress']
+      if (datasets.hasDatasets || fieldScopeHasData(schema, value, scopes.supplementary)) {
+        supplementaryProgress = 'ready'
+      } else if (datasets.saved.data) {
+        supplementaryProgress = 'optional'
+      } else {
+        supplementaryProgress = 'unknown'
+      }
+
       return (
         <EditorSection
           sectionId="supplementary"
           title={messages.hikeEditor.sections.tracking}
-          progress={
-            datasets.hasDatasets || fieldScopeHasData(schema, value, scopes.supplementary)
-              ? 'ready'
-              : datasets.saved.data
-                ? 'optional'
-                : 'unknown'
-          }
+          progress={supplementaryProgress}
           nestedDirty={scopeDirty('supplementary') || importDirty}
           summary={
             datasets.saved.data
@@ -1776,11 +1817,16 @@ function Editor({
     const missing =
       blockerSections.has(sectionId) ||
       missingFields.some((path) => ownsField(owned, path.split('.')))
-    const progress = missing
-      ? 'missing'
-      : required || fieldScopeHasData(schema, value, owned)
-        ? 'ready'
-        : 'optional'
+
+    let progress
+    if (missing) {
+      progress = 'missing' as const
+    } else if (required || fieldScopeHasData(schema, value, owned)) {
+      progress = 'ready' as const
+    } else {
+      progress = 'optional' as const
+    }
+
     return {
       id: sectionId,
       title,
@@ -1792,11 +1838,14 @@ function Editor({
     }
   })
   const publication = isLocation || hikeEditor || resource.manualLocales ? { published } : undefined
-  const publicationRestriction = locationUnpublishBlocked
-    ? messages.entityEditor.locationUnpublishDependencies
-    : hikeEditor && published && hikeStatus === 'ongoing'
-      ? messages.hikeImport.unpublishOngoing
-      : undefined
+
+  let publicationRestriction: string | undefined
+  if (locationUnpublishBlocked) {
+    publicationRestriction = messages.entityEditor.locationUnpublishDependencies
+  } else if (hikeEditor && published && hikeStatus === 'ongoing') {
+    publicationRestriction = messages.hikeImport.unpublishOngoing
+  }
+
   const activeCommand =
     command || (pendingReads?.sections.length ? pendingReads.command : undefined)
   const actionWasPublished =
@@ -1877,19 +1926,23 @@ function Editor({
       }
     />
   )
+
+  let initialSection
+  if (hikeEditor) {
+    initialSection = (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
+  } else if (resource.manualLocales) {
+    initialSection = 'publication'
+  } else {
+    initialSection = groups[0]?.id
+  }
+
   const editor = (
     <EditorSections
       linked
       sequentialNavigation
       disableUnavailableLinks={hikeEditor}
       indicateDirty
-      initialSection={
-        hikeEditor
-          ? (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
-          : resource.manualLocales
-            ? 'publication'
-            : groups[0]?.id
-      }
+      initialSection={initialSection}
       aliases={hikeEditor ? hikeSectionAliases : undefined}
       structure={hikeEditor ? workspace : editorStructure(resource, groups)}
     >
@@ -1906,6 +1959,7 @@ function Editor({
                   return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>
                 }
                 const scope = sectionId as HikeFieldScope
+
                 return (
                   <EditorSection
                     key={scope}
@@ -1940,6 +1994,7 @@ function Editor({
       )}
     </EditorSections>
   )
+
   return (
     <DraftOwner.Provider value={owner}>
       <ManagedTranslationScope.Provider value={translationScope}>

@@ -207,6 +207,7 @@ test('a rejected snap refreshes nearby results and keeps the overnight draft', a
         return Promise.resolve(null)
       }
       stale = true
+
       return Promise.reject(
         new ApiError('Choose an accommodation from the current nearby results.', 422),
       )
@@ -251,6 +252,7 @@ test.each([
   async function openDialog() {
     fireEvent.click(await screen.findByRole('button', { name: labels.actions }))
     fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+
     return within(await screen.findByRole('dialog'))
   }
 
@@ -300,6 +302,7 @@ test('confirmation runs early detection and opens the standard overnight review'
       if (path.endsWith('/pois')) {
         return Promise.resolve([])
       }
+
       return Promise.resolve({
         ...snapshot,
         ongoing: {
@@ -356,6 +359,7 @@ test('rejecting a night requires confirmation and only then makes reporting avai
     if (path.endsWith('/pois')) {
       return Promise.resolve([])
     }
+
     return Promise.resolve({
       ...snapshot,
       ongoing: {
@@ -455,6 +459,7 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
     if (path.endsWith('/pois')) {
       return Promise.resolve([])
     }
+
     return Promise.resolve({
       ...snapshot,
       ongoing: { ...hike, attention: reviewed ? [] : [night] },
@@ -563,6 +568,7 @@ test('selecting the same POI again and polling preserve accommodation edits and 
       if (method === 'PUT') {
         return Promise.resolve(null)
       }
+
       return Promise.resolve({
         ...snapshot,
         ongoing: { ...hike, attention: [activeNight], last_night: activeNight },

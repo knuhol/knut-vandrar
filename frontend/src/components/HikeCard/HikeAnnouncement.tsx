@@ -12,7 +12,7 @@ import { Heading } from '@/components/Heading/Heading'
 import { responsiveMedia } from '@/config/breakpoints'
 
 // An inline fallback keeps the picture valid without requesting the desktop asset on mobile.
-const transparent = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+const TRANSPARENT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 export function HikeAnnouncement({
   slug,
@@ -52,7 +52,7 @@ export function HikeAnnouncement({
               }
             />
             <Image
-              src={transparent}
+              src={TRANSPARENT}
               alt=""
               fill
               loading="eager"

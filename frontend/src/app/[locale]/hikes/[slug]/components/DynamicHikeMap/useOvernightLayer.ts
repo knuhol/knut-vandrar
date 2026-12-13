@@ -14,19 +14,19 @@ import type { OvernightStay } from '@/api/tracking'
 import { accommodationType } from '@/hiking/presentation'
 import { accommodationIcons } from '@/icons/accommodation'
 import { drawOutlineIcon } from '@/maps/drawOutlineIcon'
-import { outdoorPoiLabelSize } from '@/maps/detailLabels'
+import { OUTDOOR_POI_LABEL_SIZE } from '@/maps/detailLabels'
 import { openMapDetails } from '@/maps/mapDetailsPopup'
 
-const source = 'overnight-stays'
-const cluster = 'overnight-clusters'
-const clusterCount = 'overnight-cluster-count'
-const markers = 'overnight-markers'
-const labels = 'overnight-labels'
-export const overnightInteractiveLayers = [markers, labels, cluster]
-const closeZoomStart = 15.5
-const closeZoomEnd = 19
-const labelOffsetPixels = 16
-const closeLabelOffsetPixels = 33
+const SOURCE = 'overnight-stays'
+const CLUSTER = 'overnight-clusters'
+const CLUSTER_COUNT = 'overnight-cluster-count'
+const MARKERS = 'overnight-markers'
+const LABELS = 'overnight-labels'
+export const overnightInteractiveLayers = [MARKERS, LABELS, CLUSTER]
+const CLOSE_ZOOM_START = 15.5
+const CLOSE_ZOOM_END = 19
+const LABEL_OFFSET_PIXELS = 16
+const CLOSE_LABEL_OFFSET_PIXELS = 33
 const markerZoomEase: ['cubic-bezier', number, number, number, number] = [
   'cubic-bezier',
   0.25,
@@ -64,7 +64,7 @@ function addIcons(map: Map, forest: string, paper: string, white: string, trailC
       const glyphSize = provisional ? 20 : 22
       drawOutlineIcon(context, shapes, size / 2, glyphSize, provisional ? trailColor : paper)
       map.addImage(
-        `${source}-${type}-${String(provisional)}`,
+        `${SOURCE}-${type}-${String(provisional)}`,
         context.getImageData(0, 0, canvas.width, canvas.height),
         { pixelRatio },
       )
@@ -82,7 +82,7 @@ function featureData(stays: OvernightStay[], texts: string[]): FeatureCollection
         key: stay.id ?? stay.arrival_at,
         label: texts[index],
         provisional: Boolean(stay.provisional_date),
-        icon: `${source}-${accommodationType(stay.accommodation_type)}-${String(Boolean(stay.provisional_date))}`,
+        icon: `${SOURCE}-${accommodationType(stay.accommodation_type)}-${String(Boolean(stay.provisional_date))}`,
       },
     })),
   }
@@ -221,6 +221,7 @@ export function useOvernightLayer({
     }
 
     target.replaceChildren(heading, place, timing, footer)
+
     return true
   })
 
@@ -240,15 +241,15 @@ export function useOvernightLayer({
     const { forest, paper, trail } = getColors()
     const white = getComputedStyle(element).getPropertyValue('--color-white').trim()
     addIcons(map, forest, paper, white, trail)
-    map.addSource(source, {
+    map.addSource(SOURCE, {
       type: 'geojson',
       data: featureData([], []),
       cluster: true,
       clusterRadius: 36,
     })
     addRouteLayer(map, {
-      id: cluster,
-      source,
+      id: CLUSTER,
+      source: SOURCE,
       type: 'circle',
       filter: ['has', 'point_count'],
       paint: {
@@ -259,8 +260,8 @@ export function useOvernightLayer({
       },
     })
     addRouteLayer(map, {
-      id: clusterCount,
-      source,
+      id: CLUSTER_COUNT,
+      source: SOURCE,
       type: 'symbol',
       filter: ['has', 'point_count'],
       layout: {
@@ -272,8 +273,8 @@ export function useOvernightLayer({
       paint: { 'text-color': paper },
     })
     addRouteLayer(map, {
-      id: markers,
-      source,
+      id: MARKERS,
+      source: SOURCE,
       type: 'symbol',
       filter: ['!', ['has', 'point_count']],
       layout: {
@@ -284,24 +285,24 @@ export function useOvernightLayer({
           'interpolate',
           markerZoomEase,
           ['zoom'],
-          closeZoomStart,
+          CLOSE_ZOOM_START,
           1,
-          closeZoomEnd,
+          CLOSE_ZOOM_END,
           1.9,
         ],
       },
     })
     addRouteLayer(map, {
-      id: labels,
-      source,
+      id: LABELS,
+      source: SOURCE,
       type: 'symbol',
       filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'label'], '']],
       layout: {
         'text-field': ['get', 'label'],
         'text-font': ['Noto Sans Bold'],
-        'text-size': outdoorPoiLabelSize,
+        'text-size': OUTDOOR_POI_LABEL_SIZE,
         'text-anchor': 'top',
-        'text-offset': [0, labelOffsetPixels / outdoorPoiLabelSize],
+        'text-offset': [0, LABEL_OFFSET_PIXELS / OUTDOOR_POI_LABEL_SIZE],
       },
       paint: {
         'text-color': ['case', ['==', ['get', 'provisional'], true], trail, forest],
@@ -312,10 +313,10 @@ export function useOvernightLayer({
           'interpolate',
           markerZoomEase,
           ['zoom'],
-          closeZoomStart,
+          CLOSE_ZOOM_START,
           ['literal', [0, 0]],
-          closeZoomEnd,
-          ['literal', [0, closeLabelOffsetPixels - labelOffsetPixels]],
+          CLOSE_ZOOM_END,
+          ['literal', [0, CLOSE_LABEL_OFFSET_PIXELS - LABEL_OFFSET_PIXELS]],
         ],
         'text-translate-anchor': 'viewport',
       },
@@ -370,7 +371,7 @@ export function useOvernightLayer({
       }
       const [longitude, latitude] = point.geometry.coordinates
       void map
-        ?.getSource<GeoJSONSource>(source)
+        ?.getSource<GeoJSONSource>(SOURCE)
         ?.getClusterExpansionZoom(Number(point.properties.cluster_id))
         .then((zoom) => active && instance.easeTo({ center: [longitude, latitude], zoom }))
         .catch(() => undefined)
@@ -382,19 +383,20 @@ export function useOvernightLayer({
     const leave = () => {
       canvas.style.cursor = ''
     }
-    map.on('click', markers, onMarker)
-    map.on('click', labels, onMarker)
-    map.on('click', cluster, onCluster)
+    map.on('click', MARKERS, onMarker)
+    map.on('click', LABELS, onMarker)
+    map.on('click', CLUSTER, onCluster)
     for (const layer of overnightInteractiveLayers) {
       map.on('mouseenter', layer, enter)
       map.on('mouseleave', layer, leave)
     }
+
     return () => {
       active = false
       popup?.remove()
-      map.off('click', markers, onMarker)
-      map.off('click', labels, onMarker)
-      map.off('click', cluster, onCluster)
+      map.off('click', MARKERS, onMarker)
+      map.off('click', LABELS, onMarker)
+      map.off('click', CLUSTER, onCluster)
       for (const layer of overnightInteractiveLayers) {
         map.off('mouseenter', layer, enter)
         map.off('mouseleave', layer, leave)
@@ -403,7 +405,7 @@ export function useOvernightLayer({
   }, [map])
 
   useEffect(() => {
-    const mapSource = map?.getSource<GeoJSONSource>(source)
+    const mapSource = map?.getSource<GeoJSONSource>(SOURCE)
     if (!mapSource) {
       return
     }

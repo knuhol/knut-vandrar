@@ -226,6 +226,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
           [...markers.querySelectorAll('img')].every((image) => image.complete),
         )
         revealed = ready
+
         return ready
       })
     }
@@ -233,6 +234,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     void initialize(inline).catch(() => {
       loading.unavailable()
     })
+
     return () => {
       loading.dispose()
       releaseMap()
@@ -262,6 +264,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     map.triggerRepaint()
     const movement = map.on('move', position)
     const resize = map.on('resize', position)
+
     return () => {
       movement.unsubscribe()
       resize.unsubscribe()
@@ -295,6 +298,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
   }, [])
 
   const baseReady = Boolean(loadedMap && loadedMap === running?.map)
+
   return {
     host,
     fullHost,

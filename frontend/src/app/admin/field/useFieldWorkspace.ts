@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 
 import { useAdminPolling } from '../ui/useAdminPolling'
 import { api } from '@/admin/client'
-import { fieldPath, type FieldWorkspaceRead } from '@/admin/field'
-import { replayRefreshMs } from '@/hiking/replay'
+import { FIELD_PATH, type FieldWorkspaceRead } from '@/admin/field'
+import { REPLAY_REFRESH_MS } from '@/hiking/replay'
 import messages from '@/admin/messages/en.json'
 
 export type FieldSnapshot = Omit<FieldWorkspaceRead, 'polling'> & {
@@ -22,7 +22,7 @@ export function useFieldWorkspace() {
     const request = ++latest.current
     try {
       const current = (await api(
-        fieldPath,
+        FIELD_PATH,
         'GET',
         undefined,
         AbortSignal.any([signal, AbortSignal.timeout(8000)]),
@@ -52,7 +52,7 @@ export function useFieldWorkspace() {
   const { signal: activeSignal } = useAdminPolling(
     refresh,
     retry,
-    snapshot?.ongoing?.replay ? replayRefreshMs : undefined,
+    snapshot?.ongoing?.replay ? REPLAY_REFRESH_MS : undefined,
   )
 
   async function run(kind: NonNullable<typeof pending>, write: () => Promise<unknown>) {

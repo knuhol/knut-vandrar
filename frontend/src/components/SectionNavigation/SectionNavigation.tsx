@@ -100,6 +100,7 @@ export function SectionNavigation({
             return element.contains(target)
           }
           const bounds = element.getBoundingClientRect()
+
           return bounds.top <= padding + 1 && bounds.bottom > padding
         }) ?? null
       setChapter((previous) =>
@@ -117,6 +118,7 @@ export function SectionNavigation({
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
     document.addEventListener('toggle', schedule, true)
+
     return () => {
       unsubscribe()
       cancelAnimationFrame(frame)

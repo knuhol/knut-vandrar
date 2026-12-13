@@ -8,7 +8,7 @@ import { HomeContent } from './components/HomeContent/HomeContent'
 import { Hero } from './components/Hero/Hero'
 import { LanguageNotice } from './components/LanguageNotice/LanguageNotice'
 
-import { languageNoticeParameter, missingHikeTranslation } from '@/i18n/languageNotice'
+import { LANGUAGE_NOTICE_PARAMETER, MISSING_HIKE_TRANSLATION } from '@/i18n/languageNotice'
 import { routing } from '@/i18n/routing'
 import { getHikeCollection, getOngoingHike } from '@/api/hikes'
 import { sortHikeCollection } from '@/hiking/collection'
@@ -27,7 +27,7 @@ import { homeLanguages, homePath, hikesPath, absoluteUrl } from '@/seo/urls'
 type Query = {
   offset?: string | string[]
   multiDayOffset?: string | string[]
-  [languageNoticeParameter]?: string | string[]
+  [LANGUAGE_NOTICE_PARAMETER]?: string | string[]
 }
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<Query> }
 
@@ -38,6 +38,7 @@ export async function generateMetadata({ params }: Props) {
   }
 
   const t = await getTranslations({ locale, namespace: 'Site' })
+
   return pageMetadata({
     locale,
     title: t('homeMetadataTitle'),
@@ -69,7 +70,7 @@ export default async function Home({ params, searchParams }: Props) {
 
   return (
     <>
-      {query[languageNoticeParameter] === missingHikeTranslation && <LanguageNotice />}
+      {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
       <Hero />
       <Container gutter="wide">
         <HomeContent

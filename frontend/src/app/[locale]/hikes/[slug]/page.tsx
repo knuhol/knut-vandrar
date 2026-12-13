@@ -154,6 +154,7 @@ async function getTrackingMap(hike: Hike, locale: Locale) {
   if (response.status === 204) {
     return { trackingUnavailable: true }
   }
+
   return response.status === 200 ? { route: await response.json() } : undefined
 }
 
@@ -307,6 +308,7 @@ async function DetailGallery({ hike, locale, hasArticle }: DetailProps & { hasAr
   if (gallery.items.length === 0) {
     return null
   }
+
   return (
     <div className={styles.gallery} data-after-article={hasArticle || undefined}>
       <HikeGallery
@@ -330,6 +332,7 @@ async function HikeMapContent({ hike, locale }: DetailProps) {
     ),
   ])
   const plannedMap = trackingMap?.route
+
   return plannedMap || trackingMap?.operational || hike.status === 'ongoing' ? (
     <DynamicHikeMap
       draft={!hike.published}
@@ -363,6 +366,7 @@ async function AdjacentHikes({ hike, locale }: DetailProps) {
       <div className={styles.pageEnd} data-has-location={Boolean(hike.location) || undefined} />
     )
   }
+
   return (
     <div className={styles.adjacent}>
       <Container>

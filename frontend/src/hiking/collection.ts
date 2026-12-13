@@ -6,7 +6,7 @@ export const experienceCategories = [
   'multi_day',
   'day',
 ] as const satisfies readonly NonNullable<CollectionHike['category']>[]
-export const draftHikesSectionId = 'draft-hikes'
+export const DRAFT_HIKES_SECTION_ID = 'draft-hikes'
 const seasons = ['winter', 'spring', 'summer', 'autumn'] as const
 const seasonMonths = [11, 2, 5, 8]
 
@@ -20,6 +20,7 @@ export function localYearMonth(value: string, timeZone?: string | null) {
     formatter = format(siteIdentity.timeZone)
   }
   const parts = formatter.formatToParts(new Date(value))
+
   return {
     year: Number(parts.find((part) => part.type === 'year')?.value),
     month: Number(parts.find((part) => part.type === 'month')?.value) - 1,
@@ -44,6 +45,7 @@ export function collectionDates(hike: CollectionHike) {
       included.add(seasons[season])
     }
   }
+
   return { seasons: [...included], year: (last ?? known).year }
 }
 
@@ -71,6 +73,7 @@ function chooserLifecycle(hike: CollectionHike) {
   if (hike.status === 'planned') {
     return 1
   }
+
   return 2
 }
 
@@ -83,6 +86,7 @@ export function orderMapChooser(hikes: CollectionHike[]) {
     }
 
     const lifecycle = chooserLifecycle(a)
+
     return (
       lifecycle - chooserLifecycle(b) ||
       (lifecycle === 2 ? newestEndFirst(a, b) : oldestFirst(a, b))
@@ -120,5 +124,6 @@ export function sortHikeCollection(published: CollectionHike[]) {
     const match = historical.find((hike) => hike.category === category)
     return match?.actual_end_at ? [match] : []
   })
+
   return { planned, plannedGroups, groups, upcoming: planned.slice(0, 3), selected }
 }

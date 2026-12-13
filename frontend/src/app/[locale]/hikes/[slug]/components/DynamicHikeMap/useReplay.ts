@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl'
 import type { PublishTracking } from './trackingRefresh'
 import type { TrackingReplay } from '@/api/tracking'
 import {
-  defaultReplaySpeed,
+  DEFAULT_REPLAY_SPEED,
   replayPath,
   replaySpeed,
   replayTime,
@@ -21,7 +21,7 @@ export function useHistoricalReplay(
   publish: PublishTracking,
 ) {
   const [enabled, setEnabled] = useState(initiallyEnabled)
-  const [speed, setSpeed] = useState<number>(defaultReplaySpeed)
+  const [speed, setSpeed] = useState<number>(DEFAULT_REPLAY_SPEED)
   const [paused, setPaused] = useState(false)
   const anchor = useRef<ClockAnchor | null>(null)
   const replay = enabled ? availableReplay : undefined
@@ -30,7 +30,7 @@ export function useHistoricalReplay(
 
   useEffect(() => {
     if (startMs !== undefined && anchor.current === null) {
-      anchor.current = { at: startMs, anchored: performance.now(), speed: defaultReplaySpeed }
+      anchor.current = { at: startMs, anchored: performance.now(), speed: DEFAULT_REPLAY_SPEED }
     }
   }, [startMs])
 
@@ -40,7 +40,7 @@ export function useHistoricalReplay(
     }
 
     anchor.current = null
-    setSpeed(defaultReplaySpeed)
+    setSpeed(DEFAULT_REPLAY_SPEED)
     setPaused(false)
     setEnabled(!enabled)
     publish({

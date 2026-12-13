@@ -116,6 +116,7 @@ export function EditorRelationships({
       ([entity, group]) => <RelationshipPanel padded key={entity} links={group} />,
     )
   }
+
   return (
     <Stack className={styles.relationships}>
       <Stack

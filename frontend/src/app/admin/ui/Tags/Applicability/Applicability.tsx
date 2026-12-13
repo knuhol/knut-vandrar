@@ -31,6 +31,8 @@ export function Applicability({
   error?: string
 }) {
   const errorId = useId()
+  const scopeHint = scope == null ? labels.customize : labels.selectAtLeastOne
+
   return (
     <FormControl
       component="fieldset"
@@ -89,10 +91,8 @@ export function Applicability({
               {labels.editGroupNamed.replace('{name}', inherited.name ?? '')}
             </Link>
           </>
-        ) : scope == null ? (
-          labels.customize
         ) : (
-          labels.selectAtLeastOne
+          scopeHint
         )}
       </Typography>
       {error && <FormHelperText id={errorId}>{error}</FormHelperText>}

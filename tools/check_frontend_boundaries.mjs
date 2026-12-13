@@ -11,11 +11,11 @@ const scriptExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
 const styleExtensions = ['.css', '.scss', '.sass']
 const isStyle = (name) => styleExtensions.includes(path.extname(name))
 const isAdmin = (name) => /^(?:app\/admin|admin)\//.test(name)
-const sharedStyle = 'styles/developerTokens.css'
+const SHARED_STYLE = 'styles/developerTokens.css'
 // Today's shared Flag owns just its neutral asset geometry. Its imports still undergo
 // the ownership check. No other module may import this stylesheet on the admin path.
-const flagOwner = 'components/Flag/Flag.tsx'
-const flagStyle = 'components/Flag/Flag.module.scss'
+const FLAG_OWNER = 'components/Flag/Flag.tsx'
+const FLAG_STYLE = 'components/Flag/Flag.module.scss'
 
 // Literal classes bypass module scoping. Keep them limited to the public interaction helpers.
 const publicClasses = new Set([
@@ -290,8 +290,8 @@ export function frontendBoundaries(directory = frontend) {
         files.has(name) &&
         isStyle(name) &&
         !isAdmin(name) &&
-        name !== sharedStyle &&
-        !(owner === flagOwner && name === flagStyle),
+        name !== SHARED_STYLE &&
+        !(owner === FLAG_OWNER && name === FLAG_STYLE),
       'Admin imports public styling',
     ),
     ...violations(

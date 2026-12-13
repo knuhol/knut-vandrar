@@ -51,5 +51,6 @@ export async function POST(request: Request) {
     path: '/',
     maxAge: previewConfig.sessionSeconds,
   })
+
   return response
 }

@@ -30,6 +30,7 @@ function Editor({
 }) {
   const schema = schemaFor(schemaName)
   const [value, setValue] = useState(initial)
+
   return (
     <EditorSections
       numbered={draft}

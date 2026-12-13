@@ -16,5 +16,6 @@ export default async function TranslationNotesPage({ params }: PageProps) {
   if (page.content.type !== 'standard') {
     notFound()
   }
+
   return <StaticPage content={page.content} />
 }

@@ -11,5 +11,6 @@ const components: Readonly<Record<string, unknown>> = tabler
 export function SupportedIcon({ icon, ...props }: IconProps & { icon: string }) {
   const name = Object.hasOwn(iconNames, icon) ? iconNames[icon] : undefined
   const Component = (name ? components[name] : tabler.IconTag) as TablerIcon
+
   return <Component aria-hidden="true" {...props} />
 }

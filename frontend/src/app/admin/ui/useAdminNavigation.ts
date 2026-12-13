@@ -57,6 +57,7 @@ export function useAdminNavigation(
         window.dispatchEvent(
           new HashChangeEvent('hashchange', { oldURL: previous.href, newURL: next.href }),
         )
+
         return
       }
       async function proceed() {
@@ -119,12 +120,14 @@ export function useAdminNavigation(
       const target = new URL(window.location.href)
       const entry = stateEntry(event.state as HistoryState | null)
       const index = navigationIndex()
-      const delta =
-        index !== undefined && current.index !== undefined
-          ? index - current.index
-          : entry?.session === current.entry.session
-            ? entry.index - current.entry.index
-            : undefined
+
+      let delta
+      if (index !== undefined && current.index !== undefined) {
+        delta = index - current.index
+      } else if (entry?.session === current.entry.session) {
+        delta = entry.index - current.entry.index
+      }
+
       if (traversal && delta === 0) {
         event.stopImmediatePropagation()
         if (!traversal.restored) {
@@ -143,12 +146,14 @@ export function useAdminNavigation(
           }
           void resume()
         }
+
         return
       }
       if (delta && (traversal || (isDirty() && !sameEditor(current.url, target)))) {
         event.stopImmediatePropagation()
         traversal ??= { delta, restored: false }
         history.go(-delta)
+
         return
       }
       current = { entry: entry ?? current.entry, index, url: target }
@@ -201,6 +206,7 @@ export function useAdminNavigation(
     window.addEventListener('popstate', onHistory, true)
     window.addEventListener('hashchange', onHash, true)
     window.addEventListener('beforeunload', beforeUnload)
+
     return () => {
       mounted = false
       if (history.pushState === pushState) {

@@ -79,6 +79,7 @@ export async function refreshLive(request: LiveRequest, publish: PublishTracking
     signal.throwIfAborted()
 
     publish({ route, progress: undefined, trackingEnded: true })
+
     return
   }
 

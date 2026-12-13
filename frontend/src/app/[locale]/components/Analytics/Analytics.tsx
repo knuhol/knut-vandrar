@@ -16,6 +16,7 @@ export function Analytics({ config }: { config: AnalyticsConfig | null }) {
       return
     }
     initializeAnalytics(config.websiteId)
+
     return () => {
       stopAnalytics()
     }

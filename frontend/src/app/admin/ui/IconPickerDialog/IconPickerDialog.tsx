@@ -9,7 +9,7 @@ import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
 
-const pageSize = 48
+const PAGE_SIZE = 48
 const supportedIcons = Object.keys(registry)
 
 export function IconPickerDialog({
@@ -25,20 +25,32 @@ export function IconPickerDialog({
 }) {
   const [selected, setSelected] = useState(value)
   const [search, setSearch] = useState('')
-  const [limit, setLimit] = useState(pageSize)
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const input = useRef<HTMLInputElement>(null)
   const matches = useMemo(() => {
     const term = search.toLowerCase().trim()
     const words = term.split(/\s+/)
     const matching = supportedIcons.filter((id) => words.every((word) => id.includes(word)))
     const prefix = words.join('-')
+
     return term
       ? matching.toSorted((left, right) => {
-          const rank = (id: string) => (id === prefix ? 0 : id.startsWith(prefix) ? 1 : 2)
+          const rank = (id: string) => {
+            if (id === prefix) {
+              return 0
+            }
+
+            if (id.startsWith(prefix)) {
+              return 1
+            }
+
+            return 2
+          }
           return rank(left) - rank(right)
         })
       : matching
   }, [search])
+
   return (
     <AdminDialog
       open
@@ -79,7 +91,7 @@ export function IconPickerDialog({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value)
-            setLimit(pageSize)
+            setLimit(PAGE_SIZE)
           }}
         />
         <Box className={styles.scroll}>
@@ -112,7 +124,7 @@ export function IconPickerDialog({
             <Button
               className={styles.more}
               onClick={() => {
-                setLimit((count) => count + pageSize)
+                setLimit((count) => count + PAGE_SIZE)
               }}
             >
               {labels.more}

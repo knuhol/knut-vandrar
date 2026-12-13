@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript-eslint'
+import { unwrap } from '../frontend/scripts/expressions.mjs'
 
 const COMMENT =
   /^\s*(?:[*/]+\s*)?(?:eslint(?:-|\s+(?=[\w'"@/.-]+\s*:))|stylelint-disable|prettier-ignore|@ts-(?:expect-error|ignore|nocheck)|@react-compiler-disable)/im
@@ -26,6 +27,63 @@ const NEGATIVE_TESTS = new Map([
   ],
 ])
 
+const NEXT_ROUTE_OPTIONS = new Set([
+  'dynamic',
+  'dynamicParams',
+  'revalidate',
+  'fetchCache',
+  'runtime',
+  'preferredRegion',
+  'maxDuration',
+])
+const NEXT_ENTRY = /^frontend\/src\/app\/(?:.*\/)?(?:layout|page|route)\.[jt]sx?$/
+const NEXT_COMPONENT =
+  /^frontend\/src\/app\/(?:.*\/)?(?:layout|page|default|loading|not-found|global-not-found|error|global-error|template|forbidden|unauthorized|opengraph-image|twitter-image|icon|apple-icon)\.[jt]sx?$/
+const CONSTANT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/
+
+function isScalarLiteral(initializer) {
+  const value = unwrap(initializer)
+  if (value.type === 'TemplateLiteral') return value.expressions.length === 0
+  if (value.type === 'UnaryExpression' && ['+', '-'].includes(value.operator)) {
+    const operand = unwrap(value.argument)
+
+    return operand.type === 'Literal' && ['number', 'bigint'].includes(typeof operand.value)
+  }
+
+  return (
+    value.type === 'Literal' &&
+    ['number', 'bigint', 'boolean', 'string'].includes(typeof value.value)
+  )
+}
+
+function declarationErrors(path, statements) {
+  const errors = []
+  if (/^frontend\/src\/.*\.[jt]sx$/.test(path) && !NEXT_COMPONENT.test(path)) {
+    const filename = path.split('/').at(-1)
+    if (!/^[A-Z][A-Za-z0-9]*\.[jt]sx$/.test(filename)) {
+      errors.push(`${path}:1: Use a PascalCase filename for a component.`)
+    }
+  }
+
+  for (const statement of statements) {
+    const exported = statement.type === 'ExportNamedDeclaration'
+    const declaration = exported ? statement.declaration : statement
+    if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') continue
+
+    for (const { id, init } of declaration.declarations) {
+      if (id.type !== 'Identifier' || !init || CONSTANT.test(id.name)) continue
+      if (exported && NEXT_ENTRY.test(path) && NEXT_ROUTE_OPTIONS.has(id.name)) continue
+      if (isScalarLiteral(init)) {
+        errors.push(
+          `${path}:${id.loc.start.line}: Use UPPER_SNAKE_CASE for module constant ${id.name}.`,
+        )
+      }
+    }
+  }
+
+  return errors
+}
+
 export function violations(path, code) {
   const { ast, visitorKeys } = ts.parser.parseForESLint(code, {
     filePath: path,
@@ -34,7 +92,7 @@ export function violations(path, code) {
     loc: true,
     range: true,
   })
-  const errors = []
+  const errors = declarationErrors(path, ast.body)
   const lines = code.split(/\r?\n/)
   let expected = NEGATIVE_TESTS.get(path)
 

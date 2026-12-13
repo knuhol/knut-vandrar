@@ -33,7 +33,15 @@ export function illustrationPaint(base, tokens) {
       if (source === 'water') {
         paint['fill-color'] = water
       } else if (source === 'landcover' || source === 'park') {
-        const shade = id.includes('wood') ? 0.73 : id.includes('ice') ? 0.96 : 0.86
+        let shade
+        if (id.includes('wood')) {
+          shade = 0.73
+        } else if (id.includes('ice')) {
+          shade = 0.96
+        } else {
+          shade = 0.86
+        }
+
         paint['fill-color'] = mix(tokens.sage, tokens.cream, shade)
         paint['fill-opacity'] = 1
       } else if (source === 'landuse') {
@@ -112,5 +120,6 @@ export function illustrationPaint(base, tokens) {
       paint,
     },
   )
+
   return style
 }

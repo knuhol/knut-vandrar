@@ -29,15 +29,15 @@ import { TagRelationships } from '../Tags/TagUsage/TagUsage'
 import styles from './SearchWorkspace.module.scss'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
-import { entityHref, searchInputId } from '@/admin/routes'
+import { entityHref, SEARCH_INPUT_ID } from '@/admin/routes'
 import { routing } from '@/i18n/routing'
 import type { openapi } from '@/generated/openapi'
 
 type Hit = FromSchema<NormalizeOAS<typeof openapi>['components']['schemas']['SearchHit']>
 const labels = messages.globalSearch
-const limit = 8
+const LIMIT = 8
 
-const storageKey = 'knut-vandrar.admin.search.query'
+const STORAGE_KEY = 'knut-vandrar.admin.search.query'
 
 export function SearchWorkspace() {
   const [helpOpen, setHelpOpen] = useState(false)
@@ -103,7 +103,7 @@ export function SearchWorkspace() {
       return
     }
     try {
-      setQuery(localStorage.getItem(storageKey)?.slice(0, 120) ?? '')
+      setQuery(localStorage.getItem(STORAGE_KEY)?.slice(0, 120) ?? '')
     } catch {
       // Storage may be unavailable in private browsing.
     }
@@ -121,7 +121,7 @@ export function SearchWorkspace() {
     async function read() {
       try {
         const value = await api(
-          'admin-search?' + new URLSearchParams({ q: term, limit: String(limit) }).toString(),
+          'admin-search?' + new URLSearchParams({ q: term, limit: String(LIMIT) }).toString(),
           'GET',
           undefined,
           controller.signal,
@@ -138,6 +138,7 @@ export function SearchWorkspace() {
     const timer = window.setTimeout(() => {
       void read()
     }, 180)
+
     return () => {
       window.clearTimeout(timer)
       controller.abort()
@@ -148,11 +149,13 @@ export function SearchWorkspace() {
 
   let status = term ? messages.loading : ''
   if (current) {
-    status = current.error
-      ? labels.error
-      : current.hits.length > 0
-        ? labels.count.replace('{count}', String(current.hits.length))
-        : labels.noResults
+    if (current.error) {
+      status = labels.error
+    } else if (current.hits.length > 0) {
+      status = labels.count.replace('{count}', String(current.hits.length))
+    } else {
+      status = labels.noResults
+    }
   }
 
   function changeQuery(value: string) {
@@ -162,9 +165,9 @@ export function SearchWorkspace() {
     setQuery(value)
     try {
       if (value) {
-        localStorage.setItem(storageKey, value)
+        localStorage.setItem(STORAGE_KEY, value)
       } else {
-        localStorage.removeItem(storageKey)
+        localStorage.removeItem(STORAGE_KEY)
       }
     } catch {
       // Search remains available when the browser disallows storage.
@@ -191,7 +194,7 @@ export function SearchWorkspace() {
         <EditorFormGroup width="full">
           <EditorFieldRow stacked>
             <TextField
-              id={searchInputId}
+              id={SEARCH_INPUT_ID}
               inputRef={restoreInput}
               label={labels.field}
               value={query}
@@ -292,9 +295,9 @@ export function SearchWorkspace() {
           </DirectoryGroup>
         ))}
       </EntityDirectoryPresentation>
-      {[...groups.values()].some((group) => group.length === limit) && (
+      {[...groups.values()].some((group) => group.length === LIMIT) && (
         <Typography variant="listingMetadata">
-          {labels.limit.replace('{limit}', String(limit))}
+          {labels.limit.replace('{limit}', String(LIMIT))}
         </Typography>
       )}
       <AdminDialog

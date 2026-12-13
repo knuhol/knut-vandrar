@@ -1,6 +1,6 @@
 import { record, valuesEqual, type Json } from './resources'
 
-export const autosaveDelayMs = 800
+export const AUTOSAVE_DELAY_MS = 800
 
 export type Change = {
   path: string[]
@@ -21,6 +21,7 @@ export function changes(before: Json, value: Json, path: string[] = []): Change[
       changes(before[key] ?? null, value[key] ?? null, [...path, key]),
     )
   }
+
   return [{ path, before, value }]
 }
 
@@ -104,5 +105,6 @@ export function reconcile(state: EditState, saved: Json, sent: Change[] = []): E
     }
   }
   merge(expected, state.value, saved, [])
+
   return { baseline: saved, value, conflicts }
 }

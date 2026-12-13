@@ -32,6 +32,7 @@ export function PublicHikeStatus({
 }) {
   const t = useTranslations('Site')
   const Icon = status === 'live' ? undefined : icons[status]
+
   return (
     <span className={styles.badge} data-status={status} data-appearance={appearance}>
       {Icon ? <Icon className={styles.icon} aria-hidden="true" /> : <LiveIndicator />}

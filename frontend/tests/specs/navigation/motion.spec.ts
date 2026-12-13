@@ -19,6 +19,7 @@ function elementAt(position: number) {
   jest
     .spyOn(element, 'getBoundingClientRect')
     .mockImplementation(() => new DOMRect(0, position - window.scrollY))
+
   return element
 }
 
@@ -49,6 +50,7 @@ beforeEach(() => {
     style.scrollPaddingTop = '100px'
     style.scrollMarginTop = targetMargin
     style.setProperty('--duration-motion', durationToken)
+
     return style
   })
   jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {

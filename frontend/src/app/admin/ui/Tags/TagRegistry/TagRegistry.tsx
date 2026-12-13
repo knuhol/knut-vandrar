@@ -34,7 +34,7 @@ import { entityActionLabel } from '@/admin/entityActions'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
-const pageSize = 50
+const PAGE_SIZE = 50
 const emptyRegistry: Registry = { order: [], tags: [], groups: [] }
 
 const applicabilityOptions = [
@@ -91,7 +91,7 @@ export function TagRegistry({
     '/listing',
     String(listingSearch),
     !reorder,
-    pageSize,
+    PAGE_SIZE,
   )
   useInitialAdminRead({ pending: listing.pending, error: listing.error, retry: listing.retry })
 
@@ -110,6 +110,7 @@ export function TagRegistry({
   function orderRow(item: RegistryItem) {
     const tag = tagById.get(item.id)
     const name = groupById.get(item.id)?.name ?? tag?.name ?? ''
+
     return (
       <Stack className={styles.identity} direction="row">
         {icon({ ...item, icon: tag?.icon })}
@@ -124,6 +125,7 @@ export function TagRegistry({
     const group = item.kind === 'group'
     const href = group ? adminHref('tags', 'groups', item.id) : adminHref('tags', item.id)
     const member = term && !nameSearch(item.name) ? item.matching_member : null
+
     return (
       <DirectoryRow key={item.id}>
         <Box className={styles.row}>

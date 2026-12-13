@@ -21,14 +21,15 @@ export default async function PreviewPage({
   }
   const t = messages.en.Site.previewAccess
   const query = await searchParams
-  const error =
-    (!localPreview && !previewConfig.passwordHash) || query.error === 'unavailable'
-      ? t.unavailable
-      : query.error === 'limited'
-        ? t.limited
-        : query.error
-          ? t.invalid
-          : undefined
+
+  let error
+  if ((!localPreview && !previewConfig.passwordHash) || query.error === 'unavailable') {
+    error = t.unavailable
+  } else if (query.error === 'limited') {
+    error = t.limited
+  } else if (query.error) {
+    error = t.invalid
+  }
 
   return (
     <main className={styles.page}>

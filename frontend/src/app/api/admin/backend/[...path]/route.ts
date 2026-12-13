@@ -40,14 +40,20 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   let body: Uint8Array | undefined
   if (request.body !== null && request.method !== 'GET') {
     try {
-      const limit =
-        segments[0] === 'hike-imports' || pathname === '/api/track-collections/reviews'
-          ? uploadLimits.import
-          : request.method === 'PATCH' && segments[0] === 'hikes' && segments.length === 2
-            ? uploadLimits.hikePatch
-            : request.method === 'POST' && /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
-              ? uploadLimits.photo
-              : uploadLimits.logo
+      let limit
+      if (segments[0] === 'hike-imports' || pathname === '/api/track-collections/reviews') {
+        limit = uploadLimits.import
+      } else if (request.method === 'PATCH' && segments[0] === 'hikes' && segments.length === 2) {
+        limit = uploadLimits.hikePatch
+      } else if (
+        request.method === 'POST' &&
+        /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
+      ) {
+        limit = uploadLimits.photo
+      } else {
+        limit = uploadLimits.logo
+      }
+
       body = await boundedBody(request, limit)
     } catch (error) {
       if (error instanceof BodySizeError) {
@@ -81,6 +87,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
         }) + '\n',
       )
     }
+
     return new Response(response.body, {
       status: response.status,
       headers: {

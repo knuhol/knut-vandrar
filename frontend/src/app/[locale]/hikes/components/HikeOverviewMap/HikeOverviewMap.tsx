@@ -62,6 +62,7 @@ function clusterPaint(hikes: MapHike[]) {
   )
   const colors =
     present.length > 0 ? present.map((category) => paints[category]) : ['var(--color-ink)']
+
   return `conic-gradient(${colors
     .map(
       (color, index) =>
@@ -185,6 +186,7 @@ export function HikeOverviewMap({
               const hike = cluster.items[0]
               const clustered = cluster.items.length > 1
               const { key } = cluster
+
               return (
                 <MarkerPosition
                   key={key}

@@ -119,6 +119,7 @@ export function ClusterChooser({
     visual?.addEventListener('resize', schedule)
     owner.addEventListener('pointerdown', dismissOutside)
     owner.addEventListener('keydown', dismissOnEscape, true)
+
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()

@@ -334,11 +334,13 @@ export function AdminTheme({ children }: { children: React.ReactNode }) {
     update()
     visual.addEventListener('resize', update)
     visual.addEventListener('scroll', update)
+
     return () => {
       visual.removeEventListener('resize', update)
       visual.removeEventListener('scroll', update)
     }
   }, [])
+
   return (
     <ThemeProvider theme={theme}>
       <ScopedCssBaseline

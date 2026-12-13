@@ -26,7 +26,7 @@ import { confirmAdmin } from '@/admin/confirm'
 import { adminDateTimeFormatter } from '@/admin/dateTime'
 import type { SectionInfo } from '@/admin/editorStructure'
 import {
-  mapsharePath,
+  MAPSHARE_PATH,
   pollingDetails,
   pollingInterval,
   pollingTime,
@@ -74,6 +74,7 @@ function Timestamp({ at, now }: { at?: string | null; now?: number }) {
     return <time dateTime={at}>{formatted}</time>
   }
   const age = relativeAge((now - Date.parse(at)) / 1000)
+
   return (
     <Box component="time" dateTime={at} title={formatted}>
       {age}
@@ -94,6 +95,7 @@ function TrackingReadings({ current }: { current: Snapshot }) {
     const clock = window.setInterval(() => {
       setNow(Date.now())
     }, 1000)
+
     return () => {
       window.clearInterval(clock)
     }
@@ -122,6 +124,7 @@ function TrackingReadings({ current }: { current: Snapshot }) {
     readingsNow !== undefined && lastPoint ? ageMinutes(lastPoint, readingsNow) : undefined,
     current.tracking_interval_minutes,
   )
+
   return (
     <EditorReadOnlyFields
       rows={[
@@ -190,7 +193,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
         signal.throwIfAborted()
         const readSignal = AbortSignal.any([signal, deadline])
         const next = (await api(
-          mapsharePath + '/operations',
+          MAPSHARE_PATH + '/operations',
           'GET',
           undefined,
           readSignal,
@@ -201,7 +204,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           savedConfig.current.interval !== next.tracking_interval_minutes
         ) {
           const { configuration_revision: revision, ...config } = (await api(
-            mapsharePath,
+            MAPSHARE_PATH,
             'GET',
             undefined,
             readSignal,
@@ -298,15 +301,18 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const armed = current.discovery.armed_at
   const toggleLabel = armed ? messages.disarmDiscovery : messages.armDiscovery
   const unavailable = !armed && !current.discovery.can_arm
-  const discoveryHint = armed
-    ? undefined
-    : current.discovery.ongoing
-      ? labels.ongoingPreventsArming
-      : dirty
-        ? labels.saveBeforeArming
-        : unavailable && current.mapshare_url
-          ? labels.passwordUnavailable
-          : undefined
+
+  let discoveryHint
+  if (armed) {
+    discoveryHint = undefined
+  } else if (current.discovery.ongoing) {
+    discoveryHint = labels.ongoingPreventsArming
+  } else if (dirty) {
+    discoveryHint = labels.saveBeforeArming
+  } else if (unavailable && current.mapshare_url) {
+    discoveryHint = labels.passwordUnavailable
+  }
+
   const health = current.polling_health
   const pollError = health === 'failed' || health === 'stale' || health === 'unavailable'
   const ongoing = current.ongoing_hike
@@ -316,7 +322,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
 
   async function testConnection(revision: string) {
     await run('test', async () => {
-      const result = (await api(mapsharePath + '/connection-test', 'POST', {
+      const result = (await api(MAPSHARE_PATH + '/connection-test', 'POST', {
         configuration_revision: revision,
       })) as MapShareConnection
       setCurrent((previous) => previous && { ...previous, verification: result })
@@ -327,7 +333,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
     const action = armed ? 'disarmDiscovery' : 'armDiscovery'
     if (await confirmAdmin(action, armed ? labels.disarmConfirmation : labels.armConfirmation)) {
       await run(armed ? 'disarm' : 'arm', async () => {
-        const discovery = (await api(mapsharePath + '/discovery', 'PUT', {
+        const discovery = (await api(MAPSHARE_PATH + '/discovery', 'PUT', {
           armed: !armed,
           expected_armed_at: armed,
           configuration_revision: snapshot.configuration_revision,
@@ -335,8 +341,15 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
         const readAt = Date.now()
         const active = Boolean(discovery.armed_at) || discovery.ongoing
         const health = active ? 'waiting' : 'idle'
-        setCurrent(
-          (previous) =>
+        setCurrent((previous) => {
+          let pollMode: 'armed' | 'ongoing' | 'idle' = 'idle'
+          if (discovery.armed_at) {
+            pollMode = 'armed'
+          } else if (discovery.ongoing) {
+            pollMode = 'ongoing'
+          }
+
+          return (
             previous && {
               ...previous,
               discovery,
@@ -345,7 +358,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               polling_health: health,
               polling: {
                 as_of: discovery.armed_at ?? previous.polling.as_of,
-                mode: discovery.armed_at ? 'armed' : discovery.ongoing ? 'ongoing' : 'idle',
+                mode: pollMode,
                 health,
                 interval_seconds: previous.polling_interval_seconds,
                 attempt_age_seconds: null,
@@ -357,8 +370,9 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
               last_poll_attempt: active ? null : previous.last_poll_attempt,
               last_successful_poll: active ? null : previous.last_successful_poll,
               poll_error: null,
-            },
-        )
+            }
+          )
+        })
       })
     }
   }
@@ -366,16 +380,21 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
   const mode = presentation[current.polling.mode]
   const TrackingIcon = pollError ? IconAlertCircle : mode.icon
 
+  let connectionProgress: 'ready' | 'missing' | 'incomplete'
+  if (connected(verification)) {
+    connectionProgress = 'ready'
+  } else if (!current.mapshare_url || !savedPassword) {
+    connectionProgress = 'missing'
+  } else {
+    connectionProgress = 'incomplete'
+  }
+
   const structure: SectionInfo[] = [
     { id: sectionIds[0], title: labels.status, progress: pollError ? 'incomplete' : 'action' },
     {
       id: sectionIds[1],
       title: labels.configuration,
-      progress: connected(verification)
-        ? 'ready'
-        : !current.mapshare_url || !savedPassword
-          ? 'missing'
-          : 'incomplete',
+      progress: connectionProgress,
     },
     { id: sectionIds[2], title: labels.trackingSettings, progress: 'ready' },
   ]

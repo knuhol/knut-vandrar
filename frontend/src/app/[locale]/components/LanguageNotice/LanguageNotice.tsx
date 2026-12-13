@@ -7,7 +7,7 @@ import styles from './LanguageNotice.module.scss'
 
 import { Button } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
-import { languageNoticeParameter } from '@/i18n/languageNotice'
+import { LANGUAGE_NOTICE_PARAMETER } from '@/i18n/languageNotice'
 
 export function LanguageNotice() {
   const t = useTranslations('Site.missingHikeTranslation')
@@ -28,7 +28,7 @@ export function LanguageNotice() {
       className={styles.dialog}
       onClose={() => {
         const url = new URL(window.location.href)
-        url.searchParams.delete(languageNoticeParameter)
+        url.searchParams.delete(LANGUAGE_NOTICE_PARAMETER)
         window.history.replaceState(null, '', url)
       }}
     >

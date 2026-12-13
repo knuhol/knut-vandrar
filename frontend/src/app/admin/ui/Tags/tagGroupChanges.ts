@@ -30,7 +30,16 @@ export function groupMemberChanges(
     const draft = drafts[id]
     const name = draft?.english.name.trim() || tag?.name || untitled
     if (!savedIds.has(id)) {
-      pending.push({ id, name, kind: !tag ? 'created' : tag.group_id ? 'moved' : 'added' })
+      let changeKind: 'created' | 'moved' | 'added'
+      if (!tag) {
+        changeKind = 'created'
+      } else if (tag.group_id) {
+        changeKind = 'moved'
+      } else {
+        changeKind = 'added'
+      }
+
+      pending.push({ id, name, kind: changeKind })
     }
     if (reordered.has(id)) {
       pending.push({ id, name, kind: 'reordered' })

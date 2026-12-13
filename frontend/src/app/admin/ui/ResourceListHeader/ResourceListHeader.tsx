@@ -24,6 +24,7 @@ export function ResourceListHeader({
 }) {
   const entity = resourceIdentity(resource)
   const icons = identities ?? (entity ? [entity] : [])
+
   return (
     <Stack direction="row" className={styles.header}>
       <Typography variant="h5" component="h1" className={styles.heading}>

@@ -57,10 +57,17 @@ export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
   const [mode, setMode] = useState<TemplateMode>('none')
   const [template, setTemplate] = useState<Json>(null)
   const [files, setFiles] = useState<Partial<Record<Role, File>>>({})
-  const preparation = useTemplatePreparation(
-    mode === 'custom' ? 'upload' : mode === 'recorded' ? 'uploadedRecording' : 'inactive',
-    files.recorded,
-  )
+
+  let preparationMode: 'upload' | 'uploadedRecording' | 'inactive'
+  if (mode === 'custom') {
+    preparationMode = 'upload'
+  } else if (mode === 'recorded') {
+    preparationMode = 'uploadedRecording'
+  } else {
+    preparationMode = 'inactive'
+  }
+
+  const preparation = useTemplatePreparation(preparationMode, files.recorded)
   const [scope, setScope] = useState(emptyRouteScope)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
@@ -98,13 +105,18 @@ export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
     (directionRequired && !scope.direction)
   const preparationUnassessed =
     (mode === 'existing' && !templateId && !choices.data) || previewPending
-  const preparationProgress = preparationMissing
-    ? 'missing'
-    : preparationUnassessed
-      ? 'unknown'
-      : mode !== 'none' || Object.values(files).some(Boolean)
-        ? 'ready'
-        : 'optional'
+
+  let preparationProgress
+  if (preparationMissing) {
+    preparationProgress = 'missing' as const
+  } else if (preparationUnassessed) {
+    preparationProgress = 'unknown' as const
+  } else if (mode !== 'none' || Object.values(files).some(Boolean)) {
+    preparationProgress = 'ready' as const
+  } else {
+    preparationProgress = 'optional' as const
+  }
+
   const readTemplate = useCallback(
     async (signal: AbortSignal) =>
       record(
@@ -150,16 +162,22 @@ export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
         workflow === 'past' && files.recorded ? await encodeRouteFile(files.recorded) : null
       const mapshare =
         workflow === 'past' && files.mapshare ? await encodeRouteFile(files.mapshare) : null
+
+      let routeScope
+      if (mode === 'existing') {
+        routeScope = scope
+      } else if (mode === 'custom') {
+        routeScope = uploadScopeSelection(scope)
+      } else {
+        routeScope = {}
+      }
+
       const selection =
         mode === 'none'
           ? null
           : {
               mode,
-              ...(mode === 'existing'
-                ? scope
-                : mode === 'custom'
-                  ? uploadScopeSelection(scope)
-                  : {}),
+              ...routeScope,
               template_id: mode === 'existing' ? templateId : null,
               ...(newTemplate && {
                 orientation: preparation.orientation,
@@ -194,6 +212,15 @@ export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
     } finally {
       setBusy(false)
     }
+  }
+
+  let templateHint
+  if (!locationId) {
+    templateHint = messages.hikeWorkflow.chooseLocationFirst
+  } else if (choices.data?.total === 0) {
+    templateHint = labels.noneAvailable
+  } else {
+    templateHint = choices.error || undefined
   }
 
   return (
@@ -305,14 +332,7 @@ export function HikeImport({ onSaved, onDirtyChange }: ImportProps) {
                   resolveSelected
                   disabled={!locationId || busy}
                   error={Boolean(issues.template)}
-                  helperText={
-                    issues.template ||
-                    (!locationId
-                      ? messages.hikeWorkflow.chooseLocationFirst
-                      : choices.data?.total === 0
-                        ? labels.noneAvailable
-                        : choices.error || undefined)
-                  }
+                  helperText={issues.template || templateHint}
                   onChange={(next) => {
                     request.current = null
                     setTemplate(next)
@@ -433,6 +453,7 @@ function PreparedTraversal({
     position: stage.position - 1,
   }))
   const recorded = preparation.preview?.preserve
+
   return (
     <Panel title={copy.traversal} entity="hike" formWidth="wide">
       {mode === 'recorded' ? (
@@ -479,11 +500,17 @@ export function HikeTemplateUpload({
   disabled: boolean
 }) {
   const [mode, setMode] = useState<'custom' | 'recorded' | ''>('')
-  const preparation = useTemplatePreparation(
-    mode === 'custom' ? 'upload' : mode === 'recorded' ? 'savedRecording' : 'inactive',
-    undefined,
-    id,
-  )
+
+  let preparationMode: 'upload' | 'savedRecording' | 'inactive'
+  if (mode === 'custom') {
+    preparationMode = 'upload'
+  } else if (mode === 'recorded') {
+    preparationMode = 'savedRecording'
+  } else {
+    preparationMode = 'inactive'
+  }
+
+  const preparation = useTemplatePreparation(preparationMode, undefined, id)
   const [scope, setScope] = useState(emptyRouteScope)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -525,6 +552,7 @@ export function HikeTemplateUpload({
           )
         }
       })
+
       return
     }
     const confirmed =

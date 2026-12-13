@@ -34,6 +34,7 @@ export function GalleryMosaic({
         {items.map((photo, index) => {
           const tile = layout.tiles[index]
           const alt = photo.alt || t('defaultAlt')
+
           return (
             <button
               ref={index === 0 ? firstPhotoButton : undefined}

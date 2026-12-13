@@ -55,6 +55,7 @@ function renderHikes(
     }
     const start = Number(url.searchParams.get('offset'))
     const end = start + Number(url.searchParams.get('limit'))
+
     return Promise.resolve({
       ok: true,
       status: 200,
@@ -71,6 +72,7 @@ function renderHikes(
       <EntityList resource="hikes" label="Hikes" />
     </Refine>,
   )
+
   return { ...view, calls }
 }
 

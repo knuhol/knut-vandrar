@@ -14,5 +14,6 @@ export default async function AdminPage({ params }: PageProps<'/admin/[[...segme
     notFound()
   }
   const authenticated = await hasSession()
+
   return authenticated ? null : <Login environment={environment} />
 }

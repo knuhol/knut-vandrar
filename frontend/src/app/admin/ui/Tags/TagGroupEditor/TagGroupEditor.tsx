@@ -92,6 +92,7 @@ function MemberFields({
     )
   }, [member.id, reportTargets, translations.dirty, translations.busy, translations.editors])
   const prefix = 'members.' + member.id
+
   return (
     <Stack className={styles.fields}>
       <TagName
@@ -196,6 +197,7 @@ export function TagGroupEditor({
           ),
         )
       }
+
       return { items: (await Promise.all(requests)).flat(), context: eligibilityContext }
     },
     [candidateIds, eligibilityContext, memberIds, scope],
@@ -257,6 +259,7 @@ export function TagGroupEditor({
         return current.toSpliced(next, 0, member)
       }
       const previous = current.findLastIndex((entry) => originalIndex.has(entry.id))
+
       return current.toSpliced(previous + 1, 0, member)
     })
     setRemoved((current) => current.filter(({ id }) => id !== member.id))
@@ -372,6 +375,7 @@ export function TagGroupEditor({
             : labels.membershipConflict.replace('{name}', blocked.conflicting_tag ?? ''),
       }
     }
+
     return { tag, action: tag.group_id ? 'move' : 'add' }
   })
 
@@ -419,7 +423,8 @@ export function TagGroupEditor({
           if (plan) {
             plans.set(member.id, plan)
           }
-          const translation_changes = plan ? await plan.prepare() : []
+          const translationChanges = plan ? await plan.prepare() : []
+
           return {
             id: member.tag?.id ?? null,
             ...(member.tag && { before_group: { group_id: member.tag.group_id } }),
@@ -434,7 +439,7 @@ export function TagGroupEditor({
               }),
               similarity_acknowledgment: draft.similarity_acknowledgment,
             }),
-            translation_changes,
+            translation_changes: translationChanges,
           }
         }),
       )
@@ -782,6 +787,7 @@ export function TagGroupEditor({
                     if (!draft) {
                       return []
                     }
+
                     return [
                       <Box key={member.id} hidden={editing !== member.id || choosing}>
                         <Panel

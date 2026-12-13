@@ -52,6 +52,7 @@ test('collections disclose linked entities with ownership and current selections
     if (!row) {
       throw new Error('Missing collection row')
     }
+
     return within(row)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))

@@ -7,7 +7,7 @@ import { translationMessages as m } from '@/admin/managedTranslations'
 
 type State = { status: string; flag: ReactNode }
 
-const arrowSize = 16
+const ARROW_SIZE = 16
 
 export function TranslationStatusTransition({
   saved,
@@ -19,7 +19,7 @@ export function TranslationStatusTransition({
   return (
     <Box className={styles.transition}>
       <TranslationState name={m.savedTranslationState} {...saved} />
-      <Box component={IconArrowRight} size={arrowSize} aria-hidden className={styles.arrow} />
+      <Box component={IconArrowRight} size={ARROW_SIZE} aria-hidden className={styles.arrow} />
       <TranslationState name={m.anticipatedTranslationState} {...anticipated} />
     </Box>
   )

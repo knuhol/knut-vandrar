@@ -56,10 +56,12 @@ export function CollectionRelationships({
           </DirectoryRelationship>
         )
       }
+
       return (
         <RelationshipPanel key={entity} padded={padded} links={entities} renderLink={renderLink} />
       )
     })
+
   return directoryOwner ? <>{panels}</> : <PanelStack>{panels}</PanelStack>
 }
 
@@ -72,6 +74,7 @@ export function CollectionDirectory({ items }: { items: AdminListItem[] }) {
         if (rows.length === 0) {
           return null
         }
+
         return (
           <DirectoryGroup key={category} title={labels.categories[category]}>
             {rows.map((item) => (

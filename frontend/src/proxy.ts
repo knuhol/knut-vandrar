@@ -11,6 +11,7 @@ export default function proxy(request: NextRequest) {
   if (deploymentEnvironment() !== 'prod') {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow')
   }
+
   return response
 }
 export const config = { matcher: ['/((?!admin(?:/|$)|preview(?:/|$)|api|_next|brand|.*\\..*).*)'] }

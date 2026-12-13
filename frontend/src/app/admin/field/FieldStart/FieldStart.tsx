@@ -40,12 +40,16 @@ export function FieldStart({
   const planned = snapshot.planned ?? []
   const duplicates = planned.filter((hike) => hike.replay_test)
   const [picked, setPicked] = useState<string>()
-  const target =
-    picked === undefined
-      ? (duplicates.at(0)?.id ?? '')
-      : duplicates.some((hike) => hike.id === picked)
-        ? picked
-        : ''
+
+  let target
+  if (picked === undefined) {
+    target = duplicates.at(0)?.id ?? ''
+  } else if (duplicates.some((hike) => hike.id === picked)) {
+    target = picked
+  } else {
+    target = ''
+  }
+
   const test = duplicates.find((hike) => hike.id === target)?.replay_test ?? snapshot.test
   const simulated = Boolean(target)
   const failureFor = (hikeId?: string) =>
@@ -65,12 +69,15 @@ export function FieldStart({
   const [manual, setManual] = useState<{ evidence: string; open: boolean }>()
   const open = manual?.evidence === evidence ? manual.open : !remaining
   const validity = remaining ? fill(labels.testRemaining, { minutes: remaining }) : undefined
-  const status =
-    validUntil && !remaining && !error
-      ? labels.testExpired
-      : simulated
-        ? messages.developer.testRequired
-        : labels.testRequired
+
+  let status
+  if (validUntil && !remaining && !error) {
+    status = labels.testExpired
+  } else if (simulated) {
+    status = messages.developer.testRequired
+  } else {
+    status = labels.testRequired
+  }
 
   return (
     <>

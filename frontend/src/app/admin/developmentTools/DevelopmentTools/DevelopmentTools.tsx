@@ -14,10 +14,10 @@ import messages from '@/admin/messages/en.json'
 import type { ReplaySource } from '@/hiking/replay'
 
 const labels = messages.developer
-const path = 'admin/replay/sources'
+const PATH = 'admin/replay/sources'
 
 async function readSources(signal: AbortSignal) {
-  return (await api(path, 'GET', undefined, signal)) as ReplaySource[]
+  return (await api(PATH, 'GET', undefined, signal)) as ReplaySource[]
 }
 
 export function DevelopmentTools() {
@@ -39,7 +39,7 @@ export function DevelopmentTools() {
     setPending(true)
     setSaveError('')
     try {
-      setCreated((await api(`${path}/${source.id}`, 'POST')) as ReplaySource)
+      setCreated((await api(`${PATH}/${source.id}`, 'POST')) as ReplaySource)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : messages.garmin.saveFailed)
     } finally {
