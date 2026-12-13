@@ -143,6 +143,7 @@ def require_hike(db: DatabaseSession, hike_id: UUID, expected: str | None = None
         raise HTTPException(404, "Hike not found.")
     if expected is not None and publication_revision(hike) != expected:
         raise HTTPException(412, {"code": "context_changed"})
+
     return hike
 
 
@@ -168,24 +169,29 @@ def determine_time_zone(
     parts: list[RecordingPart],
     fixes: list[Fix],
 ) -> str | None:
+    """Prefer a unique observed zone, then the route. Ambiguous evidence needs an editor choice."""
     from tzfpy import get_tzs
 
     def zones(coordinates: list[float]) -> set[str]:
         return {zone for zone in get_tzs(*coordinates[:2]) if not zone.startswith("Etc/")}
 
-    observed = next(
-        (point.coordinates for part in parts for line in part.segments for point in line), None
-    )
-    if not observed:
-        observed = next((fix.data["coordinates"] for fix in fixes if fix.data.get("valid")), None)
+    observed = _first_observed_coordinates(parts, fixes)
     route = selected_route(db, hike)
+    route_start = None
+    if route:
+        route_start = route.start
+
     ambiguous = False
-    for coordinates in (observed, route.start if route else None):
-        if coordinates:
-            choices = zones(coordinates)
-            if len(choices) == 1:
-                return choices.pop()
-            ambiguous |= len(choices) > 1
+    for coordinates in (observed, route_start):
+        if not coordinates:
+            continue
+
+        choices = zones(coordinates)
+        if len(choices) == 1:
+            return choices.pop()
+        if len(choices) > 1:
+            ambiguous = True
+
     route_zones = set()
     if route:
         for line in route.lines:
@@ -193,9 +199,28 @@ def determine_time_zone(
                 route_zones.update(zones(coordinates))
                 if len(route_zones) > 1:
                     return None
+
     if len(route_zones) == 1:
         return route_zones.pop()
-    return None if ambiguous else DEFAULT_HIKE_TIME_ZONE
+    if ambiguous:
+        return None
+
+    return DEFAULT_HIKE_TIME_ZONE
+
+
+def _first_observed_coordinates(parts: list[RecordingPart], fixes: list[Fix]) -> list[float] | None:
+    segments = (line for part in parts for line in part.segments)
+    first_line = next((line for line in segments if line), None)
+    if first_line and first_line[0].coordinates:
+        return first_line[0].coordinates
+
+    for fix in fixes:
+        if fix.data.get("valid"):
+            coordinates: list[float] = fix.data["coordinates"]
+
+            return coordinates
+
+    return None
 
 
 def derived_stages(parts: list[RecordingPart]) -> list[StageUpload]:
@@ -204,6 +229,7 @@ def derived_stages(parts: list[RecordingPart]) -> list[StageUpload]:
         lines = optimise_recording(part.data, None)
         if not lines:
             continue
+
         root = ET.Element(NS + "gpx", version="1.1", creator="Knut vandrar")
         track = ET.SubElement(root, NS + "trk")
         for line in lines:
@@ -212,9 +238,11 @@ def derived_stages(parts: list[RecordingPart]) -> list[StageUpload]:
                 point = ET.SubElement(segment, NS + "trkpt", lon=str(lon), lat=str(lat))
                 if elevation:
                     ET.SubElement(point, NS + "ele").text = str(elevation[0])
+
         stages.append(StageUpload(ET.tostring(root), filename=part.filename))
     if not stages:
         raise ValueError("The recording contains no usable route geometry.")
+
     return stages
 
 
@@ -223,7 +251,9 @@ def prepare_recorded_template(
 ) -> PreparedTemplate:
     if not recordings:
         raise ValueError("Upload an actual recording to derive a template.")
+
     ordered, overlaps = recording_order(recordings)
+
     return PreparedTemplate(
         filename or ordered[0].filename,
         template_title(ordered[0].name),
@@ -279,13 +309,15 @@ def preparation_preview(template: PreparedTemplate) -> PreparationPreview:
 def preview_template(body: PreparationInput) -> PreparationPreview:
     if body.file is None:
         raise HikeFieldError("file", "Choose a GPX or ZIP file.")
+
     try:
         file = body.file
-        prepared = (
-            prepare_recorded_template(recording_input(file).parts, file.filename)
-            if body.recording
-            else prepare_template(file.filename, file.decode(), file.metadata)
-        )
+
+        if body.recording:
+            prepared = prepare_recorded_template(recording_input(file).parts, file.filename)
+        else:
+            prepared = prepare_template(file.filename, file.decode(), file.metadata)
+
         return preparation_preview(prepared)
     except (ValueError, ET.ParseError) as error:
         raise HikeFieldError("file", str(error)) from error
@@ -300,6 +332,7 @@ def preview_recorded_template(hike_id: UUID, db: DatabaseSession) -> Preparation
     hike = db.get(Hike, hike_id)
     if hike is None or hike.status not in TERMINAL:
         raise HTTPException(404, "Recording unavailable.")
+
     try:
         return preparation_preview(
             prepare_recorded_template(stored_recordings(db, hike_id, settings.media_root))
@@ -329,6 +362,7 @@ def assign_template(
             or selection.end_position is not None
         ):
             raise ValueError("Choose an existing route template.")
+
         template = validate_selection(
             db, hike.id, hike.location_id, selection.template_id, lock=True
         )
@@ -341,6 +375,7 @@ def assign_template(
         if selection.mode == "custom":
             if not selection.planning:
                 raise RouteScopeError("planning", "Upload the new planning GPX or ZIP.")
+
             file = selection.planning
             prepared = prepare_template(file.filename, file.decode(), file.metadata)
             planning_title = prepared.authored_title
@@ -352,24 +387,33 @@ def assign_template(
                 or selection.end_position is not None
             ):
                 raise ValueError("The recorded traversal establishes hike direction.")
+
             prepared = prepare_recorded_template(recordings)
-            direction = (
-                RouteDirection.FORWARD
-                if selection.orientation == "preserve"
-                else RouteDirection.BACKWARD
-            )
-        name = selection.template_name if selection.template_name is not None else prepared.name
+
+            if selection.orientation == "preserve":
+                direction = RouteDirection.FORWARD
+            else:
+                direction = RouteDirection.BACKWARD
+
+        if selection.template_name is not None:
+            name = selection.template_name
+        else:
+            name = prepared.name
+
         uploads = prepared.oriented(selection.orientation)
         protect_transaction(db, settings.media_root)
         if hike.track_collection_id:
             require_template_replacement(hike, published=False, confirmed=confirmed)
             release_owned_template(db, hike)
+
         try:
             template = new_template(db, name[:300], uploads, settings.media_root, hike_id=hike.id)
         except TemplateNameError as error:
             raise RouteScopeError("template_name", str(error)) from error
+
         template.details = {"optimized_recording": selection.mode == "recorded"}
         db.flush()
+
     stages = stages_for(db, template.id)
     if selection.mode == "custom":
 
@@ -378,13 +422,16 @@ def assign_template(
                 return None
             if position > len(stages):
                 raise RouteScopeError(field, "Choose a stage from the prepared route template.")
+
             return stages[position - 1].id
 
         start_stage = stage_at("start_stage", selection.start_position)
         end_stage = stage_at("end_stage", selection.end_position)
+
     scope = select_itinerary(stages, start_stage, end_stage, direction)
     change_template(db, hike, template, confirmed=confirmed)
     apply_route_scope(db, hike, scope, start_stage, end_stage)
+
     return planning_title
 
 
@@ -413,7 +460,9 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
                 point_count=len(points),
                 overlapping_recordings=recording.overlapping_recordings,
             )
+
         dates = [point.recorded_at for point in points if point.recorded_at is not None]
+
         return Preview(
             title=parts[0].name,
             parts=recording.filenames,
@@ -422,9 +471,11 @@ def preview_source(role: Literal["planning", "recorded", "mapshare"], file: Rout
             last=max(dates, default=None),
             overlapping_recordings=recording.overlapping_recordings,
         )
+
     imported = kml_input(file)
     assert imported is not None
     fixes = [fix for fix in imported.fixes if fix.data.get("valid")]
+
     return Preview(
         point_count=len(fixes),
         first=min(fix.recorded_at for fix in fixes),
@@ -438,11 +489,13 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     lock_tracking(db)
     if prior := receipt(db, body.request_id, digest):
         return prior
+
     status = HikeStatus(body.status)
     if status == HikeStatus.PLANNED and (
         body.recorded or body.mapshare or (body.template and body.template.mode == "recorded")
     ):
         raise HikeFieldError("recorded", "Use the past hike form to import actual observations.")
+
     recordings = recording_input(body.recorded).parts
     inreach = kml_input(body.mapshare)
     lock_location(db, body.location_id)
@@ -457,23 +510,29 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     db.add(hike)
     db.flush()
     try:
-        planning_title = (
-            assign_template(db, hike, body.template, recordings) if body.template else None
-        )
+        planning_title = None
+        if body.template:
+            planning_title = assign_template(db, hike, body.template, recordings)
     except RouteScopeError as error:
         raise HikeFieldError(error.field, str(error)) from error
     except ValueError as error:
         raise HikeFieldError("template", str(error)) from error
-    hike.time_zone = determine_time_zone(db, hike, recordings, inreach.fixes if inreach else [])
+
+    fixes = None
+    if inreach:
+        fixes = inreach.fixes
+
+    hike.time_zone = determine_time_zone(db, hike, recordings, fixes or [])
     if recordings:
         replace_recording(db, hike, recordings, settings.media_root)
     if inreach:
         replace_mapshare(db, hike, inreach, settings.media_root)
+
     finish_operation(
         db,
         hike,
         initialize_stop=status == HikeStatus.ABORTED,
-        inputs=ImportedInputs(recorded=recordings, mapshare=inreach.fixes if inreach else None),
+        inputs=ImportedInputs(recorded=recordings, mapshare=fixes),
     )
     location_title = db.scalar(
         select(LocationTranslation.name).where(
@@ -481,15 +540,22 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
             LocationTranslation.locale_code == "en",
         )
     )
-    template = (
-        db.get(TrackCollection, hike.track_collection_id) if hike.track_collection_id else None
-    )
+
+    template = None
+    if hike.track_collection_id:
+        template = db.get(TrackCollection, hike.track_collection_id)
+
     title = planning_title or next((part.name for part in recordings if part.name.strip()), None)
     if not title:
-        title = (template.name if template else location_title) or "Hike"
+        fallback = location_title
+        if template:
+            fallback = template.name
+
+        title = fallback or "Hike"
         if hike.actual_start_at and (zone := hike_zone(hike)):
             day = hike.actual_start_at.astimezone(zone).date()
             title = f"{title} · {day.isoformat()}"
+
     title = title.strip()[:240]
     hike.translations.append(
         HikeTranslation(
@@ -499,6 +565,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
             summary_markdown="",
         )
     )
+
     return commit_operation(
         db, body.request_id, digest, ImportedHike(id=hike.id, template_id=hike.track_collection_id)
     )
@@ -516,6 +583,7 @@ def dataset_state(hike_id: UUID, db: DatabaseSession) -> DatasetState:
 
     recorded = bool(recorded_files(db, hike.id))
     mapshare = db.get(HikeMapShareFile, hike.id)
+
     return DatasetState(
         recorded=recorded or db.get(HikeNormalizedEvidence, (hike.id, "recorded")) is not None,
         mapshare=mapshare is not None
@@ -537,11 +605,14 @@ def change_dataset(
     lock_tracking(db)
     if prior := receipt(db, body.request_id, digest):
         return prior
+
     hike = require_hike(db, hike_id, body.expected)
     changes = apply_datasets(db, hike, {role: body.file}, settings.media_root)
     if changes.changed:
         finish_operation(db, hike, inputs=changes.inputs)
+
     outcome = dataset_outcome(db, hike, role, changes.applied[role], settings.media_root)
+
     return commit_operation(
         db,
         body.request_id,
@@ -561,25 +632,30 @@ def import_template(hike_id: UUID, body: TemplateImport, db: DatabaseSession) ->
     digest = fingerprint(body, f"{hike_id}:template")
     if prior := receipt(db, body.request_id, digest):
         return prior
+
     hike = require_hike(db, hike_id, body.expected)
     if body.selection.mode == "recorded" and hike.status not in TERMINAL:
         raise HikeFieldError("template", "A recording-derived template requires a finished hike.")
+
     previous_template_id = hike.track_collection_id
     if previous_template_id is not None:
         protect_transaction(db, settings.media_root)
-    recordings = (
-        stored_recordings(db, hike.id, settings.media_root)
-        if body.selection.mode == "recorded"
-        else []
-    )
+
+    if body.selection.mode == "recorded":
+        recordings = stored_recordings(db, hike.id, settings.media_root)
+    else:
+        recordings = []
+
     try:
         assign_template(db, hike, body.selection, recordings, confirmed=body.confirmed)
     except RouteScopeError as error:
         raise HikeFieldError(error.field, str(error)) from error
     except ValueError as error:
         raise HikeFieldError("template", str(error)) from error
+
     finish_operation(db, hike)
     retire_superseded_template(db, hike, previous_template_id)
+
     return commit_operation(
         db, body.request_id, digest, ImportedHike(id=hike.id, template_id=hike.track_collection_id)
     )
@@ -592,8 +668,10 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
     if not hike.published:
         if issues := publication_issues(db, hike):
             raise HTTPException(422, issues)
+
         hike.published, hike.provisional = True, False
         db.commit()
+
     return ImportedHike(id=hike.id, template_id=hike.track_collection_id)
 
 
@@ -606,6 +684,8 @@ def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -
     if hike.published:
         for translation in hike.translations:
             preserve_public_slug(db, translation)
+
         hike.published = False
         db.commit()
+
     return ImportedHike(id=hike.id, template_id=hike.track_collection_id)

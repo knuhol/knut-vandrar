@@ -30,12 +30,17 @@ def saved_operation(db: Session, request_id: UUID, digest: str) -> HikeImportOpe
         return None
     if saved.fingerprint != digest:
         raise HikeConflict("This operation ID was already used with different inputs.")
+
     return saved
 
 
 def receipt(db: Session, request_id: UUID, digest: str) -> ImportedHike | None:
     saved = saved_operation(db, request_id, digest)
-    return ImportedHike.model_validate(saved.outcome) if saved is not None else None
+
+    if saved is not None:
+        return ImportedHike.model_validate(saved.outcome)
+
+    return None
 
 
 def record_operation(db: Session, request_id: UUID, digest: str, result: ImportedHike) -> None:
@@ -54,4 +59,5 @@ def commit_operation(
 ) -> ImportedHike:
     record_operation(db, request_id, digest, result)
     db.commit()
+
     return result

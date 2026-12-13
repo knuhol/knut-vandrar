@@ -54,6 +54,7 @@ def test_hikes_are_ordered_by_start_date_before_pagination(
                 created_at=earlier + timedelta(days=index),
             )
         )
+
     db.commit()
     db.close()
 
@@ -135,6 +136,7 @@ def test_trail_logo_is_stored_and_served_from_backend(editor_client: TestClient)
     with Image.open(BytesIO(served.content)) as image:
         assert image.size == (512, 256)
         assert image.getpixel((0, 0)) == (20, 100, 180)
+
     assert served.headers["content-type"] == "image/webp"
     assert served.headers["x-content-type-options"] == "nosniff"
     cached = editor_client.get(
@@ -198,6 +200,7 @@ def test_svg_logo_persists_as_vector_and_supports_public_delivery_and_replacemen
             response.content,
             "image/svg+xml",
         )
+
     replaced = editor_client.put(
         path + "/logo", params={"expected": revision}, content=svg.replace(b"#12a447", b"#4331dd")
     )
@@ -276,6 +279,7 @@ def test_hike_endpoints_video_and_cover_image_round_trip(editor_client: TestClie
     with Image.open(BytesIO(served.content)) as image:
         assert image.size == (3840, 1920)
         assert image.format == "WEBP"
+
     assert served.headers["content-type"] == "image/webp"
     assert served.headers["cache-control"] == "private, no-store"
     versioned = editor_client.get(sources["full"])
@@ -294,11 +298,13 @@ def test_hike_endpoints_video_and_cover_image_round_trip(editor_client: TestClie
         assert cached.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(derivative.content)) as image:
             assert image.size == size
+
     wide = editor_client.get(sources["wide"])
     assert wide.headers["content-type"] == "image/avif"
     assert wide.headers["cache-control"] == "private, no-store"
     with Image.open(BytesIO(wide.content)) as image:
         assert image.size == (3840, 1920)
+
     assert editor_client.get(image_url, params={"variant": "original"}).status_code == 422
     photo_id = uploaded["cover_photo_id"]
     assert editor_client.get(f"/api/photos/{photo_id}/original").content == image_bytes
@@ -323,7 +329,12 @@ def test_cover_revalidation_does_not_load_image_bytes(
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     url = f"/api/hikes/{hike['id']}/cover-image"
     _select_uploaded_cover(editor_client, hike["id"], _png_image((40, 20)))
-    params = {"variant": variant} if variant else {}
+
+    if variant:
+        params = {"variant": variant}
+    else:
+        params = {}
+
     served = editor_client.get(url, params=params)
     statements: list[str] = []
     with _db_session(editor_client) as db:
@@ -339,6 +350,7 @@ def test_cover_revalidation_does_not_load_image_bytes(
         )
     finally:
         event.remove(engine, "before_cursor_execute", record_sql)
+
     assert response.status_code == 304
     assert response.content == b""
     assert statements
@@ -452,6 +464,7 @@ def test_location_draft_writes_stop_after_publication(editor_client: TestClient)
 
     def update(before: str | None, value: str, *, published: bool) -> Response:
         change = {"path": ["official_url"], "before": before, "value": value}
+
         return editor_client.patch(
             path, json={"changes": [change], "context": {"published": published}}
         )
@@ -493,6 +506,7 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(editor_client: T
             editor_client.post("/_test/published-hikes", json={**payload, **changes}).status_code
             == 422
         )
+
     achievement = editor_client.post(
         "/api/achievements",
         json={
@@ -610,16 +624,28 @@ def test_card_order_uses_hike_status_for_every_detail_response(
         video_type.sort_order_active = 20
         video_type.sort_order_finished = 5
 
+    actual_start = None
+    actual_end = None
+    if hike_status != "planned":
+        actual_start = "2026-05-01T09:00:00Z"
+    if hike_status in {"completed", "aborted"}:
+        actual_end = "2026-05-05T09:00:00Z"
+
     payload = _planned_payload(
         status=hike_status,
-        actual_start_at=None if hike_status == "planned" else "2026-05-01T09:00:00Z",
-        actual_end_at="2026-05-05T09:00:00Z" if hike_status in {"completed", "aborted"} else None,
+        actual_start_at=actual_start,
+        actual_end_at=actual_end,
         cards=[route, gpx, video],
     )
     created = editor_client.post("/_test/published-hikes", json=payload)
     assert created.status_code == 201, created.text
     hike = created.json()
-    expected = [gpx, route, video] if expected_types[0] == "gpx_collection" else [route, video, gpx]
+
+    if expected_types[0] == "gpx_collection":
+        expected = [gpx, route, video]
+    else:
+        expected = [route, video, gpx]
+
     assert hike["cards"] == expected
     assert editor_client.get(f"/api/hikes/{hike['id']}").json()["cards"] == expected
     assert (
@@ -630,7 +656,12 @@ def test_card_order_uses_hike_status_for_every_detail_response(
     # A terminal hike keeps the finished display order across either terminal lifecycle.
     if hike_status in {"completed", "aborted"}:
         assert editor_client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
-        payload["status"] = "aborted" if hike_status == "completed" else "completed"
+
+        if hike_status == "completed":
+            payload["status"] = "aborted"
+        else:
+            payload["status"] = "completed"
+
         saved = editor_client.put(f"/api/hikes/{hike['id']}", json=payload)
         assert saved.is_success, saved.text
         assert saved.json()["cards"] == expected
@@ -724,6 +755,7 @@ def test_hike_selects_only_its_own_or_current_location_template(editor_client: T
             },
         )
         assert response.status_code == 422, response.text
+
     path = f"/api/hikes/{custom['id']}"
     missing = editor_client.patch(
         path,
@@ -746,6 +778,7 @@ def test_collection_choices_are_scoped_paginated_and_private(editor_client: Test
         db.add(HikingLocation(id=trail))
         db.flush()
         db.add(LocationTranslation(location_id=trail, locale_code="en", name="Trail"))
+
     first = editor_client.post(
         "/_test/published-hikes", json=_planned_payload(location_id=str(trail))
     ).json()
@@ -773,6 +806,7 @@ def test_collection_choices_are_scoped_paginated_and_private(editor_client: Test
                 ),
             ]
         )
+
     query = {"location_id": str(trail), "hike_id": first["id"], "limit": 1}
     response = editor_client.get("/api/track-collections", params=query)
     assert response.status_code == 200, response.text
@@ -840,6 +874,7 @@ def test_stopping_point_round_trip_clear_and_validation(editor_client: TestClien
             },
         )
         assert response.status_code == 422, response.text
+
     cleared = editor_client.patch(
         path,
         json={
@@ -870,6 +905,7 @@ def test_named_route_details_round_trip(editor_client: TestClient) -> None:
             f"/api/hikes/{hike_id}", json={**payload, "named_route_url": invalid}
         )
         assert rejected.status_code == 422
+
     updated = editor_client.put(
         f"/api/hikes/{hike_id}",
         json={**payload, "named_route_name": "Another route", "named_route_url": None},
@@ -890,6 +926,7 @@ def test_trail_disables_named_route_writes_and_retains_existing_values(
             json={"kind": kind, "english": {"name": kind}, "country_codes": ["SE"]},
         )
         assert response.is_success, response.text
+
         return str(response.json()["id"])
 
     trail, area = location("trail"), location("area")
@@ -971,6 +1008,7 @@ def test_shelter_location_options_and_hike_overnights(editor_client: TestClient)
         )
         assert result.status_code == 201, result.text
         day += count
+
     saved = editor_client.get(path).json()
     assert sorted(saved["overnights"], key=lambda item: item["night_count"]) == overnights
     assert sorted(saved["location"]["overnight_options"]) == sorted(kinds)
@@ -991,6 +1029,7 @@ def test_achievement_listing_uses_hike_order_before_pagination(editor_client: Te
         )
         assert response.status_code == 201, response.text
         created.append(response.json())
+
     first = editor_client.get(
         "/api/achievements", params={"hike_id": hike["id"], "limit": 1}
     ).json()
@@ -1030,6 +1069,7 @@ def test_optional_achievement_translation_readiness_checks_all_records(
     assert editor_client.get(readiness).json() is True
     with app.state.testing_session_local.begin() as db:
         db.get_one(Language, "cs").enabled = False
+
     assert editor_client.get(readiness).json() is False
     units = editor_client.get(
         f"/api/translations/fields/achievement/description/{achievement}"
@@ -1037,6 +1077,7 @@ def test_optional_achievement_translation_readiness_checks_all_records(
     assert {unit["locale"]: unit["locale_enabled"] for unit in units} == {"cs": False, "sv": True}
     with app.state.testing_session_local.begin() as db:
         db.get_one(Language, "cs").enabled = True
+
     assert _save_translation(
         editor_client, "achievement", "description", achievement, "cs", "Dosažen vrchol"
     ).is_success
@@ -1110,6 +1151,7 @@ def test_hike_neighbors_follow_localized_listing_order_without_wrapping(
             for language in ["en", "sv"]:
                 if language == "sv" and index == 3:
                     continue
+
                 db.add(
                     HikeTranslation(
                         hike_id=hike.id,
@@ -1119,8 +1161,14 @@ def test_hike_neighbors_follow_localized_listing_order_without_wrapping(
                         slug=f"{language}-hike-{index}",
                     )
                 )
+
         db.commit()
-    ordered = [2, 3, 1, 4, 5, 6] if locale == "en" else [2, 1, 4, 5, 6]
+
+    if locale == "en":
+        ordered = [2, 3, 1, 4, 5, 6]
+    else:
+        ordered = [2, 1, 4, 5, 6]
+
     for position, index in enumerate(ordered):
         response = editor_client.get(f"/api/hikes/{UUID(int=index)}/neighbors/{locale}")
         assert response.status_code == 200
@@ -1136,6 +1184,7 @@ def test_hike_neighbors_follow_localized_listing_order_without_wrapping(
                 }
             else:
                 assert data[name] is None
+
     assert editor_client.get(f"/api/hikes/{UUID(int=999)}/neighbors/{locale}").status_code == 404
     if locale == "sv":
         assert editor_client.get(f"/api/hikes/{UUID(int=3)}/neighbors/sv").status_code == 404
@@ -1198,12 +1247,19 @@ def test_public_hike_omits_mapshare_credentials_and_live_card(
 ) -> None:
     fake_password = "synthetic-hike-privacy-value"
     assert editor_client.put("/api/settings/mapshare", json={"password": fake_password}).is_success
+    actual_start = None
+    actual_end = None
+    if status != "planned":
+        actual_start = "2026-09-17T08:00:00Z"
+    if status == "completed":
+        actual_end = "2026-09-18T08:00:00Z"
+
     created = editor_client.post(
         "/_test/published-hikes",
         json=_planned_payload(
             status=status,
-            actual_start_at="2026-09-17T08:00:00Z" if status != "planned" else None,
-            actual_end_at="2026-09-18T08:00:00Z" if status == "completed" else None,
+            actual_start_at=actual_start,
+            actual_end_at=actual_end,
         ),
     )
     assert created.status_code == 201, created.text
@@ -1243,3 +1299,34 @@ def test_ongoing_hike_link_requires_exactly_one_ongoing_hike(
     blocked = editor_client.post(f"/api/admin/field/{second}/start")
     assert blocked.status_code == 409, blocked.text
     assert editor_client.get(path).json()["id"] == first.json()["id"]
+
+
+def test_public_detail_preserves_empty_editor_fields_after_an_editor_read(
+    reader_client: TestClient, editor_client: TestClient
+) -> None:
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload())
+    assert created.is_success, created.text
+    hike = created.json()
+    path = f"/api/hikes/{hike['id']}"
+
+    editorial = editor_client.get(path).json()
+    assert editorial["initial_status"] is not None
+    assert editorial["automation"]
+
+    expected: dict[str, object] = {
+        "initial_status": None,
+        "automation": {},
+        "automation_conflicts": [],
+        "tracking_start_at": None,
+        "tracking_end_at": None,
+        "overnights_applicable": None,
+        "publication_blockers": [],
+    }
+    for url in (path, f"/api/hikes/en/{hike['translation']['slug']}?include_page_content=true"):
+        response = reader_client.get(url)
+        assert response.is_success, response.text
+        public = response.json()
+
+        assert {field: public[field] for field in expected} == expected
+        assert public["publication_revision"] == editorial["publication_revision"]
+        assert public["translation"] == editorial["translation"]
