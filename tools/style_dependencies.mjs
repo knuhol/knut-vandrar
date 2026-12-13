@@ -34,12 +34,16 @@ function* dependencies(statements, values) {
   }
 
   // Sass meta.load-css may be namespaced, aliased or imported with "as *".
-  const loadCss = /@include\s+(?:[\w-]+\.)?load[-_]css\s*\(\s*(?:[^;{}]*?\$url\s*:\s*)?"(\d+)"/g
+  const loadCss = /@include\s+(?:[\w-]+\.)?load[-_]css\s*\(([^;{}]*)/g
+  const literalUrl = /(?:^|\$url\s*:)\s*(?:\(\s*)*(?:"(\d+)"|([a-z_-][\w-]*))(?=\s*[,)])/i
+  for (const [, args] of statements.matchAll(loadCss)) {
+    const literal = literalUrl.exec(args)
+    if (literal) yield { reference: literal[2] ?? values[literal[1]] }
+  }
+
   const modules =
     /(?:\b(?:composes|compose-with)\s*:[^;{}]*?\bfrom\s*|@value\s+[^;{}]*?\bfrom\s*|:import\(\s*)"(\d+)"/gi
-  for (const pattern of [loadCss, modules]) {
-    for (const [, slot] of statements.matchAll(pattern)) yield { reference: values[slot] }
-  }
+  for (const [, slot] of statements.matchAll(modules)) yield { reference: values[slot] }
 }
 
 function findSheet(files, base, extensions, legacy) {
