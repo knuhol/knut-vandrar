@@ -135,17 +135,28 @@ test('only actual Next entry points reserve configuration and component filename
     'frontend/src/app/api/route.ts',
     'frontend/src/app/layout.tsx',
     'frontend/src/app/[locale]/page.tsx',
+    'frontend/src/app/%5Fvisible/page.tsx',
   ]) {
     assert.deepEqual(violations(path, setting), [])
     assert.match(violations(path, "const runtime = 'nodejs'")[0], /UPPER_SNAKE_CASE/)
     assert.match(violations(path, 'export const duration = 1')[0], /UPPER_SNAKE_CASE/)
   }
-  for (const path of ['frontend/src/app/utility.ts', 'frontend/src/route.ts', 'tools/route.ts']) {
+  for (const path of [
+    'frontend/src/app/utility.ts',
+    'frontend/src/app/_private/nested/route.ts',
+    'frontend/src/route.ts',
+    'tools/route.ts',
+  ]) {
     assert.match(violations(path, setting)[0], /UPPER_SNAKE_CASE/)
   }
   for (const name of [
     'app/index',
+    'app/_internal/page',
+    'app/[locale]/_internal/nested/layout',
+    'app/[locale]/global-error',
+    'app/[locale]/global-not-found',
     'components/page',
+    'components/Good.bad-name',
     'app/[locale]/smallCard',
     'components/card',
   ]) {
@@ -157,9 +168,18 @@ test('only actual Next entry points reserve configuration and component filename
   for (const name of [
     'app/layout',
     'app/global-not-found',
+    'app/global-error',
     'app/field/loading',
     'components/HikeCard',
   ]) {
     assert.deepEqual(violations(`frontend/src/${name}.tsx`, 'export function Card() {}'), [])
   }
+})
+
+test('JavaScript helpers can use ordinary filenames until they contain JSX', () => {
+  const path = 'frontend/src/app/path/card.js'
+  assert.deepEqual(violations(path, 'export function read() { return "<div/>" }'), [])
+  assert.match(violations(path, 'export function Card() { return <div/> }')[0], /PascalCase/)
+  assert.match(violations(path, 'export function Card() { return <>Hello</> }')[0], /PascalCase/)
+  assert.deepEqual(violations('frontend/src/app/path/page.js', 'export default () => <div/>'), [])
 })

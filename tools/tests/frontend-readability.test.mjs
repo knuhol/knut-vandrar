@@ -26,6 +26,7 @@ test('compound choices are rejected while ordinary JSX rendering stays readable'
       'a ? ((b ? 1 : 2) satisfies number) : 3',
       '((a ? b : false) satisfies boolean) ? 1 : 2',
       'a ? (b ? 1 : 2) as number : 3',
+      'a ? (b ? one : two)<number> : one<number>',
     ]) {
       const code = `function choose() { return ${expression} }`
       assert.ok((await reports(code, 'project/procedural-choices', file)).length, code)
@@ -51,16 +52,16 @@ test('nontrivial returns and exported functions need a paragraph', async () => {
 
 test('respect message ownership, components and local aliases of wire fields', async () => {
   const copy = 'function View() { return <span title="Outside">Visible</span> }'
-  for (const suffix of ['js', 'jsx', 'tsx']) {
+  for (const suffix of ['js', 'jsx', 'mjs', 'cjs', 'tsx']) {
     const file = 'src/components/Heading/Heading.' + suffix
-    assert.equal((await reports(copy, 'no-restricted-syntax', file)).length, 2, file)
+    assert.equal((await reports(copy, 'project/visible-copy', file)).length, 2, file)
+    assert.ok((await reports('const node = <Bad_name />', 'react/jsx-pascal-case', file)).length)
   }
-  assert.deepEqual(await reports(copy, 'no-restricted-syntax', TEST), [])
+  assert.deepEqual(await reports(copy, 'project/visible-copy', TEST), [])
   assert.deepEqual(
-    await reports('const node = <span title={labels.title}>{text}</span>', 'no-restricted-syntax'),
+    await reports('const node = <span title={labels.title}>{text}</span>', 'project/visible-copy'),
     [],
   )
-  assert.ok((await reports('const node = <Bad_name />', 'react/jsx-pascal-case')).length)
   const naming = '@typescript-eslint/naming-convention'
   assert.ok((await reports('const expected_revision = read()', naming)).length)
   assert.deepEqual(
@@ -68,4 +69,14 @@ test('respect message ownership, components and local aliases of wire fields', a
     [],
   )
   assert.deepEqual(await reports('const { expected_revision } = data', naming), [])
+})
+
+test('literal JSX copy stays visible through assertions, fragments and static templates', async () => {
+  const rule = 'project/visible-copy'
+  for (const expression of ["'Read more' as const", "'Read more' satisfies string", '`Read more`', "'Å'"]) {
+    const code = `const view = <><p title={${expression}} />{${expression}}</>`
+    assert.equal((await reports(code, rule)).length, 2, expression)
+  }
+  const code = '<p title={messages.title as string} data-id="test">{false}{0}{messages.text}</p>'
+  assert.deepEqual(await reports(code, rule), [])
 })

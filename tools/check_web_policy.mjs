@@ -36,9 +36,9 @@ const NEXT_ROUTE_OPTIONS = new Set([
   'preferredRegion',
   'maxDuration',
 ])
-const NEXT_ENTRY = /^frontend\/src\/app\/(?:.*\/)?(?:layout|page|route)\.[jt]sx?$/
+const NEXT_ENTRY = /^(?:.*\/)?(?:layout|page|route)\.[jt]sx?$/
 const NEXT_COMPONENT =
-  /^frontend\/src\/app\/(?:.*\/)?(?:layout|page|default|loading|not-found|global-not-found|error|global-error|template|forbidden|unauthorized|opengraph-image|twitter-image|icon|apple-icon)\.[jt]sx?$/
+  /^(?:global-not-found|global-error|(?:.*\/)?(?:layout|page|default|loading|not-found|error|template|forbidden|unauthorized|opengraph-image|twitter-image|icon|apple-icon))\.[jt]sx?$/
 const CONSTANT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/
 
 function isScalarLiteral(initializer) {
@@ -56,15 +56,20 @@ function isScalarLiteral(initializer) {
   )
 }
 
+function nextFile(path) {
+  const root = 'frontend/src/app/'
+  if (!path.startsWith(root)) return ''
+
+  // Next excludes private folders and their entire subtree from routing.
+  const relative = path.slice(root.length)
+  if (relative.split('/').some((part) => part.startsWith('_'))) return ''
+
+  return relative
+}
+
 function declarationErrors(path, statements) {
   const errors = []
-  if (/^frontend\/src\/.*\.[jt]sx$/.test(path) && !NEXT_COMPONENT.test(path)) {
-    const filename = path.split('/').at(-1)
-    if (!/^[A-Z][A-Za-z0-9]*\.[jt]sx$/.test(filename)) {
-      errors.push(`${path}:1: Use a PascalCase filename for a component.`)
-    }
-  }
-
+  const entry = NEXT_ENTRY.test(nextFile(path))
   for (const statement of statements) {
     const exported = statement.type === 'ExportNamedDeclaration'
     const declaration = exported ? statement.declaration : statement
@@ -72,7 +77,7 @@ function declarationErrors(path, statements) {
 
     for (const { id, init } of declaration.declarations) {
       if (id.type !== 'Identifier' || !init || CONSTANT.test(id.name)) continue
-      if (exported && NEXT_ENTRY.test(path) && NEXT_ROUTE_OPTIONS.has(id.name)) continue
+      if (exported && entry && NEXT_ROUTE_OPTIONS.has(id.name)) continue
       if (isScalarLiteral(init)) {
         errors.push(
           `${path}:${id.loc.start.line}: Use UPPER_SNAKE_CASE for module constant ${id.name}.`,
@@ -109,7 +114,9 @@ export function violations(path, code) {
 
   if (expected) errors.push(`${path}:1: Review the changed or unused negative test.`)
 
+  let hasMarkup = false
   function visit(node) {
+    if (node.type === 'JSXElement' || node.type === 'JSXFragment') hasMarkup = true
     if (
       node.type === 'ExpressionStatement' &&
       ['use no memo', 'use no forget'].includes(node.directive)
@@ -124,6 +131,14 @@ export function violations(path, code) {
     }
   }
   visit(ast)
+
+  const component = /\.[jt]sx$/.test(path) || (hasMarkup && /\.[cm]?js$/.test(path))
+  if (component && path.startsWith('frontend/src/') && !NEXT_COMPONENT.test(nextFile(path))) {
+    const filename = path.split('/').at(-1)
+    if (!/^[A-Z][A-Za-z0-9]*\.(?:[jt]sx|[cm]?js)$/.test(filename)) {
+      errors.push(`${path}:1: Use a PascalCase filename for a component.`)
+    }
+  }
 
   return errors
 }

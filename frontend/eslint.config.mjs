@@ -14,7 +14,7 @@ import unicornPlugin from 'eslint-plugin-unicorn'
 import promisePlugin from 'eslint-plugin-promise'
 import importPlugin from 'eslint-plugin-import'
 import nextPlugin from '@next/eslint-plugin-next'
-import { proceduralChoices } from './scripts/expressions.mjs'
+import { proceduralChoices, visibleCopy } from './scripts/expressions.mjs'
 
 // Preserve rules from plugins that still use APIs removed in ESLint 10.
 const reactPlugin = fixupPluginRules(reactPluginLegacy)
@@ -50,15 +50,6 @@ const restrictedSyntax = [
     message: 'Prefer inline exports instead.',
   },
 ]
-const visibleCopy = [
-  'JSXText[value=/[a-zA-Z]/]',
-  ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > Literal[value=/[a-zA-Z]/]',
-  'JSXAttribute[name.name=/^(aria-label|aria-description|aria-valuetext|alt|placeholder|title|helperText)$/] > Literal[value=/[a-zA-Z]/]',
-  'JSXAttribute[name.name=/^(aria-label|aria-description|aria-valuetext|alt|placeholder|title|helperText)$/] > JSXExpressionContainer > Literal[value=/[a-zA-Z]/]',
-].map((selector) => ({
-  selector,
-  message: 'Resolve user-facing text through the appropriate messages.',
-}))
 
 export default typescriptEslint.config(
   {
@@ -633,7 +624,7 @@ export default typescriptEslint.config(
     files: ['{src,tests}/**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}'],
     plugins: {
       '@stylistic': stylistic,
-      project: { rules: { 'procedural-choices': proceduralChoices } },
+      project: { rules: { 'procedural-choices': proceduralChoices, 'visible-copy': visibleCopy } },
     },
     rules: {
       'project/procedural-choices': 'error',
@@ -656,9 +647,10 @@ export default typescriptEslint.config(
     },
   },
   {
-    files: ['src/**/*.{js,jsx,tsx}'],
+    files: ['src/**/*.{js,jsx,mjs,cjs,tsx}'],
+    plugins: { react: reactPlugin },
     rules: {
-      'no-restricted-syntax': [...restrictedSyntax, ...visibleCopy],
+      'project/visible-copy': 'error',
       'react/jsx-pascal-case': 'error',
     },
   },
