@@ -219,8 +219,17 @@ def load(root, target, parent, *, binary=None):
     require(
         result.returncode == 0, f"dotenvx could not resolve the selected {target} file and key."
     )
+    values = decoded_settings(result.stdout, target, public_key)
+    if target == "local":
+        values.update(select(parent, PORTS))
+
+    return validate(values, target)
+
+
+def decoded_settings(output, target, public_key):
+    """Report unknown setting names without exposing the values returned by dotenvx."""
     try:
-        values = json.loads(result.stdout)
+        values = json.loads(output)
     except (UnicodeError, ValueError):
         raise ValueError("dotenvx returned invalid configuration.") from None
 
@@ -240,10 +249,8 @@ def load(root, target, parent, *, binary=None):
         raise ValueError(message)
 
     values.pop(public_key, None)
-    if target == "local":
-        values.update(select(parent, PORTS))
 
-    return validate(values, target)
+    return values
 
 
 def validate(values, target):

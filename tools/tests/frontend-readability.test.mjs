@@ -1,5 +1,6 @@
 /** Exercise the real scoped config on in-memory replacements of known project files. */
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
@@ -80,6 +81,27 @@ test('literal JSX copy stays visible through assertions, fragments and static te
   }
   const code = '<p title={messages.title as string} data-id="test">{false}{0}{messages.text}</p>'
   assert.deepEqual(await reports(code, rule), [])
+})
+
+test('switching module formats preserves the Hooks checks', async () => {
+  const conditional = 'function useValue(ready) { if (ready) { return useState(0) } }'
+  const stale = 'function useValue(value) { useEffect(() => { read(value) }, []) }'
+  for (const suffix of ['mjs', 'cjs', 'js']) {
+    const file = 'src/common/useValue.' + suffix
+    assert.ok((await reports(conditional, 'react-hooks/rules-of-hooks', file)).length, file)
+    assert.ok((await reports(stale, 'react-hooks/exhaustive-deps', file)).length, file)
+  }
+  for (const suffix of ['ts', 'tsx', 'mts', 'cts']) {
+    const { rules } = await lint.calculateConfigForFile('src/common/useValue.' + suffix)
+    assert.equal(rules['react-hooks/rules-of-hooks'][0], 2)
+    assert.equal(rules['react-hooks/exhaustive-deps'][0], 2)
+  }
+})
+
+test('the generated icon loader and assets match the pinned Tabler package', () => {
+  execFileSync(process.execPath, ['scripts/generate-icon-registry.mjs', '--check'], {
+    cwd: frontend,
+  })
 })
 
 test('formatting exceptions stay scoped to the generated outputs', async () => {

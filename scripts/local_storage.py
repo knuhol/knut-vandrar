@@ -58,7 +58,7 @@ def compose(root, *args, bound=True):
     return run("docker", "compose", "--project-directory", str(root), *files, *args)
 
 
-def binding_from(root, *, ready=True, refresh_runtimes=False):
+def binding_from(root, *, ready=True, refresh_runtimes=False, fresh_only=False):
     path = root / OVERRIDE
     require(
         path.is_file() and not path.is_symlink(), "Local storage has no binding. Run make setup."
@@ -68,6 +68,11 @@ def binding_from(root, *, ready=True, refresh_runtimes=False):
         binding = document[BINDING]
         require(
             binding["checkout"] == str(root), "Storage binding belongs to a different checkout."
+        )
+        # Reject the requested mode before replacing pins or preparing local services.
+        require(
+            not fresh_only or not binding["recovery_set"],
+            "This checkout is already bound to established storage.",
         )
         expected = override(binding, root)
         if refresh_runtimes and document != expected:
@@ -682,19 +687,23 @@ def local_docker_context():
     )
 
 
+def setup_binding(root, args):
+    if not (root / OVERRIDE).exists():
+        return None
+
+    binding = binding_from(root, ready=False, refresh_runtimes=True, fresh_only=args.new)
+    require(
+        not args.verified_recovery_set or args.verified_recovery_set == binding["recovery_set"],
+        "Existing binding has a different recovery identity.",
+    )
+
+    return binding
+
+
 def setup(root, args, configuration=None):
-    existing = (root / OVERRIDE).exists()
-    if existing:
-        binding = binding_from(root, ready=False, refresh_runtimes=True)
-        require(
-            not args.new or not binding["recovery_set"],
-            "This checkout is already bound to established storage.",
-        )
-        require(
-            not args.verified_recovery_set or args.verified_recovery_set == binding["recovery_set"],
-            "Existing binding has a different recovery identity.",
-        )
-    else:
+    binding = setup_binding(root, args)
+    existing = binding is not None
+    if not existing:
         config = json.loads(
             compose(root, "--profile", "*", "config", "--format", "json", bound=False)
         )
@@ -897,11 +906,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX)
             from config import prepare_local
 
-            if (root / OVERRIDE).exists():
-                binding = binding_from(root, ready=False, refresh_runtimes=True)
-            else:
-                binding = None
-
+            binding = setup_binding(root, args)
             configuration = prepare_local(root, os.environ, binding)
             setup(root, args, configuration)
     else:

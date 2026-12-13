@@ -166,6 +166,28 @@ def run(value):
             (root / "tools/reviewed-policy.sha256").write_text("")
             self.assertIn("Missing policy", next(check_policy.check(root)))
 
+    def test_frontend_styles_must_reach_the_application_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "--quiet"], check=True, cwd=root)
+            (root / "tools").mkdir()
+            source = root / "frontend/src/.environment/layout.scss"
+            source.parent.mkdir(parents=True)
+            source.touch()
+            digest = hashlib.sha256(b"").hexdigest()
+            (root / "tools/reviewed-policy.sha256").write_text(
+                f"{digest}  frontend/src/.environment/layout.scss\n"
+            )
+            self.assertFalse(list(check_policy.check(root)))
+
+            for name in ("public/theme.css", "scripts/_theme.scss", "src/layout.SCSS"):
+                with self.subTest(name=name):
+                    style = root / "frontend" / name
+                    style.parent.mkdir(parents=True, exist_ok=True)
+                    style.touch()
+                    self.assertIn("frontend/src", next(check_policy.check(root)))
+                    style.unlink()
+
     def test_stub_must_not_hide_a_checked_implementation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

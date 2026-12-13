@@ -149,6 +149,11 @@ Run `node tools/check_web_policy.mjs` at the root and use the installed
 ESLint, Prettier, TypeScript and Jest tools from `frontend` for focused checks.
 The repository commands and CI also check source ownership and imports.
 
+The Hooks rules cover both standard and module-specific file extensions.
+The repository tests verify the generated icon loader and its assets against
+the pinned Tabler package. Run `node frontend/scripts/generate-icon-registry.mjs --check`
+to diagnose a mismatch without replacing files.
+
 ### React Compiler
 
 The Next production build uses inference and preserves existing manual
@@ -168,6 +173,9 @@ disabled builds and update the check and controls together.
 
 From the repository root run `node tools/check_frontend_boundaries.mjs`
 for case-sensitive SCSS Module ownership and public versus admin imports.
+Keep application styles and their local dependencies inside `frontend/src`
+so the import graph and Stylelint inspect the same files. The check copy
+includes hidden source folders and rejects environment inputs.
 Shared layout entries, public map adapters and page styles have explicit
 owners. Keep associated controls inside a feature folder when it owns the
 whole operation. A matching import identifies the owner. Review additional

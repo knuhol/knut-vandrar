@@ -74,10 +74,14 @@ if (!check) {
   await mkdir(outlineDirectory, { recursive: true })
 }
 for (const file of await readdir(outlineDirectory)) {
-  if (/^outline-[a-f0-9]{20}\.json$/.test(file) && !files.has(file)) {
-    if (check) {
-      throw new Error(`Outdated icon geometry: ${file}`)
-    }
+  if (files.has(file)) {
+    continue
+  }
+  if (check && file.endsWith('.json')) {
+    throw new Error(`Outdated icon geometry: ${file}`)
+  }
+  // Regeneration may remove obsolete generated shards only.
+  if (!check && /^outline-[a-f0-9]{20}\.json$/.test(file)) {
     await unlink(new URL(file, outlineDirectory))
   }
 }

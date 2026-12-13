@@ -295,6 +295,37 @@ class StorageBindingTest(unittest.TestCase):
             volumes.assert_called_with(ready)
             preflight.assert_called_once_with(self.root)
 
+    def test_new_refuses_before_refreshing_an_established_checkout(self):
+        self.binding["recovery_set"] = "verified-fixture"
+        self.write_override()
+        override = self.root / storage.OVERRIDE
+        original = override.read_bytes()
+        services = self.root / runtime_config.LOCAL_SERVICES
+        services.write_bytes(b"existing service configuration")
+        script = self.root / "scripts/local_storage.py"
+        script.parent.mkdir()
+        script.touch()
+
+        for pin in ("node-fixture", "new-node-pin"):
+            (self.root / ".nvmrc").write_text(pin)
+            with (
+                self.subTest(pin=pin),
+                patch.object(storage, "__file__", str(script)),
+                patch.object(sys, "argv", [str(script), "setup", "--new"]),
+                patch.dict(sys.modules, {"config": runtime_config}),
+                patch.object(storage, "local_docker_context"),
+                patch.object(storage, "run") as docker,
+                patch.object(runtime_config, "prepare_local") as prepare,
+            ):
+                with self.assertRaisesRegex(ValueError, "already bound to established storage"):
+                    storage.main()
+
+                self.assertEqual(override.read_bytes(), original)
+                self.assertEqual(services.read_bytes(), b"existing service configuration")
+                self.assertFalse((self.root / ".env").exists())
+                prepare.assert_not_called()
+                docker.assert_not_called()
+
     def test_new_rejects_an_established_binding_before_claiming_storage(self):
         self.binding["recovery_set"] = "verified-fixture"
         self.write_override()

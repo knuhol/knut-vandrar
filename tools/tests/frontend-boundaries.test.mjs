@@ -20,6 +20,25 @@ test('the application respects client, server and style boundaries', () => {
   assert.deepEqual(frontendBoundaries(), [])
 })
 
+test('static dependencies cannot leave the checked application tree', (t) => {
+  for (const [file, code] of [
+    ['app/admin/page.tsx', "import '../../../public/theme.css'"],
+    ['app/admin/page.tsx', "import '@/../scripts/other'"],
+    ['styles/surface.scss', "@use '../../public/theme'"],
+    ['styles/surface.scss', "@import '../../public/reset.css'"],
+    ['app/admin/test.scss', "@use '../../public/theme'"],
+  ]) {
+    const errors = check(t, { [file]: code })
+    assert.match(errors.join('\n'), /outside frontend\/src/, code)
+  }
+
+  assert.deepEqual(check(t, {
+    'app/admin/page.tsx': "import '../../admin/theme.css'",
+    'app/admin/test.scss': "@use '../../admin/theme'",
+    'admin/theme.css': '.notice {}',
+  }), [])
+})
+
 test('both builds use native Sass without the retired plugins', () => {
   for (const path of ['../../', '../../frontend/']) {
     const root = new URL(path, import.meta.url)
