@@ -242,4 +242,4 @@ Unprefixed requests use the saved locale cookie, then browser language preferenc
 then Swedish. Explicit locale URLs take priority. No location permission or IP geolocation
 service is used. Missing hike translations are omitted from localized listings. Switching to a language without a translation opens that language’s homepage with a notice. Outdated translations stay visible.
 
-For admin routing, authentication, and environment settings, see the [Admin UI setup](../README.md#admin-ui).
+For admin routing, authentication, and environment settings, see the [Admin UI setup](local-development.md#editor-access).

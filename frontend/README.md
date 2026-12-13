@@ -1,6 +1,6 @@
 # Frontend
 
-Next.js 16 app using React 19, TypeScript and SCSS Modules. Run `./scripts/compose.sh up --build` from the repository root for development with hot reload. `FRONTEND_HOST` and `FRONTEND_INTERNAL_PORT` control the container bind address and listen port. `FRONTEND_PORT` controls its host-published port.
+Next.js 16 app using React 19, TypeScript and SCSS Modules. Use [local setup](../README.md#running-it-locally) from the repository root. Start the stack with `make up` for hot reload. Use `make rebuild` after image changes. `FRONTEND_HOST` and `FRONTEND_INTERNAL_PORT` control the container bind address and listen port. `FRONTEND_PORT` controls its host-published port.
 
 Use the Node runtime specified by the repository-root `.nvmrc` and the root Make targets for setup and verification. The configuration launcher supplies each process with its scoped environment. `src/config/public.ts` validates the browser-facing API URL and `src/config/server.ts` selects the server’s API address. Values prefixed with `NEXT_PUBLIC_` are public.
 
@@ -12,7 +12,7 @@ Public components own their visual variants. `Heading` takes the semantic level 
 
 `src/styles/tokens.css` is the ordinary CSS source for public design values. Next supplies its named breakpoints to Sass and to responsive pictures and prefetching. Use `@include viewport.from(tablet)` or `@include viewport.below(desktop)` inside an SCSS Module. The backend map and collage palette reader uses the same CSS file.
 
-Public pages, preview and the global 404 import `src/app/globals.css`. Its `base` layer resets native elements and supplies common focus and reading defaults. Keep the hidden attribute rule in this layer so the hike page can reveal completed server sections when scripting is disabled. Admin owns its separate stylesheet and MUI theme, including portal content.
+Public pages, preview and the global 404 import [globals](src/app/globals.css) and the [public layout](src/styles/publicLayout.scss). The `base` layer resets native elements and supplies common focus and reading defaults. Keep the hidden attribute rule in this layer so the hike page can reveal completed server sections when scripting is disabled. Admin owns its separate stylesheet and MUI theme, including portal content.
 
 `Button` and `ButtonLink` share their base styling. Their `variant` controls only colors (`primary` for orange, `secondary` for forest), while `size` controls dimensions and text size (`small`, `medium`, or `large`, defaulting to `medium`). For example, use `<Button variant="secondary" size="small">`. Pill-shaped controls use the separate `Pill` and `PillLink` components, including pagination.
 

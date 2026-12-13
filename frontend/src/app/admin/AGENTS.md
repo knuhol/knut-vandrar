@@ -1,5 +1,7 @@
 # Admin UI conventions
 
+Apply the [root](../../../../AGENTS.md) and [frontend](../../../AGENTS.md) instructions here. Include Field and shared admin code. Check the affected keyboard, validation, pending, failure and retry paths against the [quality guide](../../../../docs/quality.md).
+
 Read and follow [the admin UI guidelines](../../../../docs/admin-ui.md) before changing any admin interface. Keep the guidelines current and seek an explicit owner decision before changing a confirmed design principle.
 
 - Admin controls are English only. Keep their copy in `src/admin/messages/en.json`.

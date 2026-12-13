@@ -1,3 +1,9 @@
+# Frontend work
+
+Follow the [project instructions](../AGENTS.md) and [frontend conventions](README.md). Consult the [quality guide](../docs/quality.md) for the affected behavior and the [production comparison](../docs/browser-visual-baseline.md) for rendering changes. Keep public, preview and admin styles within their owners.
+
+For admin and Field work, including shared code, read the [scoped instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing. The design repository is read-only.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

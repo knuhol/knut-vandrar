@@ -1,5 +1,10 @@
 # Project instructions
 
+Read the [developer guide](docs/README.md), the [engineering standards](docs/engineering-checks.md) and any instructions scoped to the files you will touch. More specific repository instructions apply within their scope. Keep permissions, the read-only design boundary and the review gates in force throughout.
+
+- State the rule you are changing, its owner, the affected consumers and what could go wrong. Update the owning human guide with the change. Follow the [verification guide](docs/quality.md) and report the revision, checks, relevant evidence and untested paths.
+- Keep generated content reproducible. Seek owner approval before adding unapproved dependencies, changing an established product rule, design or engineering standard, or crossing an authority boundary. Review consequential changes under the [merge policy](docs/code-review.md).
+
 - Provide one-time operational instructions only in chat. Do not put them in repository documentation.
 
 - Non-scalable solutions are not acceptable. Assume the project will grow significantly when introducing any solution. Keep shared behavior extensible, centralize routing and configuration, and avoid page-specific special cases in generic components while keeping the architecture simple.
@@ -7,7 +12,7 @@
 - Pin every direct npm and Python dependency to an exact stable version. Never introduce caret, tilde, wildcard, or dependency version ranges. Update both npm lockfiles with manifest changes. Pin Python transitive dependencies in `backend/constraints.txt` and use it for all installs. Python runtime compatibility constraints are not dependency pins.
 - `.nvmrc` is the only source of the Node runtime version. `.python-version` is the only source of the Python runtime version. Docker and CI must read those files; do not duplicate runtime versions elsewhere.
 - Preserve ESLint rules and their severity/options whenever possible. Change only what is necessary for dependency compatibility, and explain any such change. Fix application violations instead of disabling checks.
-- Use the root `.env` for local configuration. Never overwrite existing values, print secrets, or commit environment files. Keep `.env.example` accurate with safe placeholders.
+- Use the ignored root `.env` for local configuration. Preserve existing values. Keep `.env.example` synthetic. Follow [configuration and key custody](docs/configuration.md) for the tracked deployment files. Only owner-authorized dotenvx ciphertext and approved public metadata belong there after provisioning. Never print secrets or commit plaintext secrets, local inputs or private keys.
 - Centralize backend and frontend configuration. Only intentionally public browser values may use `NEXT_PUBLIC_`. Distinguish browser URLs, host ports, and Docker-internal service addresses.
 - Keep FastAPI as the API schema source of truth. Regenerate the checked-in feTS schema when API contracts change and verify reproducibility.
 - Preserve persistent database data. Back up and migrate before PostgreSQL major upgrades; never remove volumes without explicit authorization.
@@ -94,7 +99,7 @@ The admin owns its stylesheet entry, MUI dark theme, Roboto typography, dimensio
 - Use `RevealImage` for intentional fades. Establish the initial opacity in CSS before any image pixels can paint and reveal once the image is ready. Keep reduced-motion and no-script visits immediately visible. Avoid document-wide load listeners that start a fade after an image has already appeared. Keep gallery slide motion independent of the image reveal.
 - Send the hike masthead before awaiting gallery, map, and adjacent-hike requests. Keep the displayed and prefetched responsive URLs identical. Prefer the stored mobile, desktop WebP, or wide AVIF variant for the viewport. Use content-versioned URLs for immutable browser caching. Keep background prefetch concurrency bounded and prioritize an explicitly selected hike.
 - Verify image changes with a cold direct browser visit, a deliberately delayed image, and reduced motion. Check the sequence of opacity and scroll positions instead of relying on a screenshot of the final state. Measure representative encoded files before changing quality or dimensions.
-- Apply the cover asset migration before generating new variants on an existing deployment. Backfill missing derivatives from stored originals with the media CLI and keep archives and destinations on matching Alembic revisions.
+- Check [database generation and revision](docs/database-backups.md#database-generations) before using media tools. Keep archives, code and destinations matched. Preserve original bytes. Use the [media guide](docs/media-transfers.md) for authorized backfills. Never stamp an existing database across generations.
 
 ## Linear development workflow
 
