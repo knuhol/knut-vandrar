@@ -131,8 +131,14 @@ def load(root, target, parent, *, binary=None):
             keys.is_file() and not keys.is_symlink() and (keys.stat().st_mode & 0o077) == 0,
             f"Missing or insecure key file for {target}.",
         )
+        # dotenvx records an explicit -fk filename on the recipient line only.
+        recipients = [
+            line.removeprefix(public_key + "=").rstrip().removesuffix(f" # -fk {keys.name}")
+            for line in text.splitlines()
+            if line.startswith(public_key + "=")
+        ]
         require(
-            re.search(rf"^{public_key}=[\"']?[0-9a-f]{{66}}[\"']?\s*$", text, re.MULTILINE),
+            len(recipients) == 1 and re.fullmatch(r"([\"']?)0[23][a-f0-9]{64}\1", recipients[0]),
             f"Missing {target} ciphertext recipient.",
         )
         key_names = [
@@ -144,6 +150,7 @@ def load(root, target, parent, *, binary=None):
             key_names == ["DOTENV_PRIVATE_KEY_" + target.upper()],
             f"Key file must contain only the selected {target} private key.",
         )
+        seen = set()
         for line in text.splitlines():
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -152,6 +159,10 @@ def load(root, target, parent, *, binary=None):
                 sep and name in (CONFIG | {public_key}),
                 f"Unexpected configuration entry in {target}.",
             )
+            require(name not in seen, f"Duplicate configuration entry in {target}.")
+            seen.add(name)
+            if name != public_key:
+                require(not re.search(r"#[ \t]*-fk\b", value), f"Unexpected key hint in {target}.")
             if name in SENSITIVE:
                 require(
                     value in ("", "''", '""') or value.lstrip("\"'").startswith("encrypted:"),
