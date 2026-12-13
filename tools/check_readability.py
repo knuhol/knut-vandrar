@@ -26,7 +26,6 @@ def python_paths(root: Path, *args: str) -> set[str]:
 CONSTANT_NAME = re.compile(r"_?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
 NUMBER = (int, float, complex)
 SCALAR = (*NUMBER, str, bytes, bool)
-SCOPE = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def scalar_literal(node):
@@ -46,6 +45,9 @@ def literal_arithmetic(node):
     if isinstance(node, ast.BinOp):
         return literal_arithmetic(node.left) and literal_arithmetic(node.right)
 
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub, ast.Invert)):
+        return literal_arithmetic(node.operand)
+
     return scalar_literal(node)
 
 
@@ -64,6 +66,19 @@ def final_annotations(tree):
     return names
 
 
+def final_marker(annotation):
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:
+            annotation = ast.parse(annotation.value, mode="eval").body
+        except (ValueError, SyntaxError):
+            return None
+
+    if isinstance(annotation, ast.Subscript):
+        annotation = annotation.value
+
+    return ast.unparse(annotation)
+
+
 def constant_candidates(tree):
     markers = final_annotations(tree)
     for statement in tree.body:
@@ -72,64 +87,87 @@ def constant_candidates(tree):
             if isinstance(target, ast.Name) and scalar_literal(statement.value):
                 yield target
         elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-            annotation = statement.annotation
-            if isinstance(annotation, ast.Subscript):
-                annotation = annotation.value
-
             if scalar_literal(statement.value) or (
-                ast.unparse(annotation) in markers and literal_arithmetic(statement.value)
+                final_marker(statement.annotation) in markers
+                and literal_arithmetic(statement.value)
             ):
                 yield statement.target
 
 
-def global_writes(scope):
-    declared = set()
-    changed = set()
-    for node in ast.walk(scope):
-        if isinstance(node, ast.Global):
-            declared.update(node.names)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            changed.add(node.id)
+class ScopeBindings(ast.NodeVisitor):
+    """Count local writes in one scope and report actual global writes to the module."""
 
-    return declared & changed
+    def __init__(self, module_counts):
+        self.module_counts = module_counts
+        self.local = Counter()
+        self.declared_global = set()
+
+    def visit_Global(self, node):
+        self.declared_global.update(node.names)
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, (ast.Store, ast.Del)):
+            self.local[node.id] += 1
+
+    def visit_alias(self, node):
+        self.local[node.asname or node.name.split(".")[0]] += 1
+
+    def visit_AnnAssign(self, node):
+        if node.value is not None:
+            self.generic_visit(node)
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self.local[node.name] += 1
+
+        self.generic_visit(node)
+
+    visit_MatchAs = visit_ExceptHandler
+    visit_MatchStar = visit_ExceptHandler
+
+    def visit_MatchMapping(self, node):
+        if node.rest:
+            self.local[node.rest] += 1
+
+        self.generic_visit(node)
+
+    def visit_comprehension(self, node):
+        # Assignment expressions can escape a comprehension, its target cannot.
+        self.visit(node.iter)
+        for condition in node.ifs:
+            self.visit(condition)
+
+    def visit_Lambda(self, node):
+        self.visit(node.args)
+
+    def visit_scope(self, node):
+        self.local[node.name] += 1
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+
+        if isinstance(node, ast.ClassDef):
+            for expression in [*node.bases, *node.keywords]:
+                self.visit(expression)
+        else:
+            self.visit(node.args)
+
+        child = ScopeBindings(self.module_counts)
+        for statement in node.body:
+            child.visit(statement)
+
+        self.module_counts.update(child.declared_global & child.local.keys())
+
+    visit_FunctionDef = visit_scope
+    visit_AsyncFunctionDef = visit_scope
+    visit_ClassDef = visit_scope
 
 
 def module_writes(tree):
-    """Include control flow and rebinding. Local loop variables and class attributes stay local."""
-    counts = Counter()
-    nested_scopes = []
+    global_writes = Counter()
+    bindings = ScopeBindings(global_writes)
+    bindings.visit(tree)
 
-    def visit(node):
-        if isinstance(node, SCOPE):
-            counts[node.name] += 1
-            nested_scopes.append(node)
-            return
-        if isinstance(node, ast.Lambda):
-            return
-        if isinstance(node, ast.AnnAssign) and node.value is None:
-            return
-
-        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            counts[node.id] += 1
-        elif isinstance(node, ast.alias):
-            counts[node.asname or node.name.split(".")[0]] += 1
-        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
-            counts[node.name] += 1
-        elif isinstance(node, ast.comprehension):
-            visit(node.iter)
-            for condition in node.ifs:
-                visit(condition)
-
-            return
-
-        for child in ast.iter_child_nodes(node):
-            visit(child)
-
-    visit(tree)
-    for scope in nested_scopes:
-        counts.update(global_writes(scope))
-
-    return counts
+    return bindings.local + global_writes
 
 
 def constant_errors(tree, path):

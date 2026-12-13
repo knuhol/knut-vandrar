@@ -178,6 +178,10 @@ class ConstantTests(unittest.TestCase):
             "from typing import Final as F\nsize: F[int] = 8 * 1024",
             "import typing as t\nsize: t.Final = (8 + 4) * 1024",
             "from typing import Final\nsize: Final = 2 ** 100_000_000",
+            "from typing import Final\nlimit: Final = -(4 * 3)",
+            "import typing\nsize: 'typing.Final[int]' = 2 ** 16",
+            "limit = 4\ndef read():\n    global limit\n    return [limit for limit in range(limit)]",
+            "limit = 4\nclass C:\n    def read(self):\n        global limit\n        return limit\n    def write(self):\n        limit = 2",
             "minute = 60\ndef show():\n    global minute\n    return minute",
             "limit = 4\nvalues = [limit for limit in inputs]",
         ):
@@ -195,6 +199,11 @@ class ConstantTests(unittest.TestCase):
             "cursor = 0\ncursor += 1",
             "cursor = 0\nif ready:\n    cursor = 1",
             "cursor = 0\ndel cursor",
+            "limit = 4\ndef replace():\n    global limit\n    import math as limit",
+            "limit = 4\nmatch {}:\n    case {**limit}: pass",
+            "cursor = 0\ndef run(value=(cursor := 2)):\n    pass",
+            "cursor = 0\ndef action():\n    def update():\n        global cursor\n        cursor += 2",
+            "cursor = 0\nclass C:\n    def change(self):\n        global cursor\n        del cursor",
             "cursor = 0\ndef advance():\n    global cursor\n    cursor += 1",
             "from typing import Final\nclient: Final = connect()",
         ):
