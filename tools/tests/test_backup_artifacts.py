@@ -11,11 +11,14 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 from unittest.mock import patch
 
 CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check-backup-artifacts.py"
+# Synthetic envelope for structural checks. The configuration suite uses real dotenvx encryption.
+ENCRYPTED = b"encrypted:" + base64.b64encode(b"\x04" + bytes(range(104)))
 MEDIA = {
     "version": 1,
     "schema": "056_unified_photo_storage",
@@ -42,6 +45,53 @@ def tarred(path: str, data: bytes, mode: Literal["w", "w:gz"] = "w") -> bytes:
         member.size = len(data)
         archive.addfile(member, io.BytesIO(data))
     return output.getvalue()
+
+
+def public_layout_with_synthetic_secrets(name: str) -> bytes:
+    """Keep the approved headings and values without copying deployed ciphertext to fixtures."""
+    lines = []
+    for line in (CHECK.parents[1] / name).read_bytes().split(b"\n"):
+        key, marker, _ = line.partition(b"=encrypted:")
+        if marker:
+            line = key + b"=" + ENCRYPTED
+        lines.append(line)
+    return b"\n".join(lines)
+
+
+def disallowed_edits(approved: bytes) -> Iterator[tuple[str, bytes]]:
+    for line in approved.splitlines():
+        if not line or line.startswith(b"#"):
+            continue
+        name, _, value = line.partition(b"=")
+        if name.startswith(b"DOTENV_PUBLIC_KEY_"):
+            key = value.split(b'"')[1]
+            yield "different recipient", approved.replace(key, b"02" + b"ab" * 32)
+            yield "wrong key hint", approved.replace(b" # -fk ", b" # -fk foreign-")
+            continue
+
+        changed = name + b"=synthetic-private"
+        yield name.decode(), approved.replace(line + b"\n", changed + b"\n", 1)
+
+    yield (
+        "other valid port",
+        approved.replace(b"BACKEND_PORT=8000", b"BACKEND_PORT=8001"),
+    )
+    yield "extra assignment", approved + b"UNEXPECTED=synthetic-private\n"
+    yield "duplicate assignment", approved + b"BACKEND_PORT=8000\n"
+    yield "private key", approved + b"DOTENV_PRIVATE_KEY_PRODUCTION=synthetic-private\n"
+    yield "extra comment", approved + b"# synthetic-private\n"
+    yield (
+        "altered heading",
+        approved.replace(b"# Application ports.", b"# synthetic-private"),
+    )
+    yield "malformed ciphertext", approved.replace(ENCRYPTED, b"encrypted:!!!", 1)
+    yield "truncated ciphertext", approved.replace(ENCRYPTED, b"encrypted:BAAA", 1)
+    yield "missing secret", approved.replace(ENCRYPTED, b"", 1)
+    yield "wrong envelope", approved.replace(ENCRYPTED, b"encrypted:" + b"A" * 144, 1)
+    yield (
+        "inline disclosure",
+        approved.replace(ENCRYPTED, ENCRYPTED + b" # synthetic-private", 1),
+    )
 
 
 class ApprovedReplayFixtures(unittest.TestCase):
@@ -86,9 +136,13 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.git("add", "--", path)
 
     def check(self, *args: str) -> subprocess.CompletedProcess[str]:
+        directory = self.root
+        if (self.root / "subdir").exists():
+            directory = self.root / "subdir"
+
         return subprocess.run(
             [sys.executable, CHECK, *args],
-            cwd=self.root / "subdir" if (self.root / "subdir").exists() else self.root,
+            cwd=directory,
             capture_output=True,
             text=True,
             check=False,
@@ -223,21 +277,32 @@ class CheckBackupArtifacts(unittest.TestCase):
 
     def test_only_selected_ciphertext_or_unprovisioned_target_is_accepted(self) -> None:
         recipient = b'DOTENV_PUBLIC_KEY_DEVELOPMENT="02' + b"ab" * 32 + b'"\n'
-        payload = b'ADMIN_PASSWORD_HASH="encrypted:' + base64.b64encode(bytes(range(96))) + b'"\n'
+        payload = b'ADMIN_PASSWORD_HASH="' + ENCRYPTED + b'"\n'
         self.put(".env.development", recipient + payload)
         self.put(".env.production", b"# Awaiting owner provisioning\n")
         self.assertEqual(self.check().returncode, 0)
-        for hint in (b" # -fk production.keys", b" # -fk development.keys extra", b" # note"):
+        for hint in (
+            b" # -fk production.keys",
+            b" # -fk development.keys extra",
+            b" # note",
+        ):
             with self.subTest(hint=hint):
-                self.put(".env.development", recipient.rstrip() + hint + b"\n" + payload)
+                self.put(
+                    ".env.development", recipient.rstrip() + hint + b"\n" + payload
+                )
                 self.assertEqual(self.check().returncode, 1)
-        self.put(".env.development", recipient + payload.rstrip() + b" # -fk development.keys\n")
+        self.put(
+            ".env.development",
+            recipient + payload.rstrip() + b" # -fk development.keys\n",
+        )
         self.assertEqual(self.check().returncode, 1)
         for extra in (
             b"UNEXPECTED=synthetic-plaintext\n",
             b"# private synthetic note\n",
             b"API_WRITE_TOKEN=encrypted:fake\n",
+            b"API_WRITE_TOKEN=encrypted:" + b"a" * 64 + b"\n",
             b"DOTENV_PRIVATE_KEY_DEVELOPMENT=unused\n",
+            b"DOTENV_PUBLIC_KEY_PRODUCTION=" + ENCRYPTED + b"\n",
         ):
             with self.subTest(extra=extra):
                 self.put(".env.development", recipient + payload + extra)
@@ -245,8 +310,54 @@ class CheckBackupArtifacts(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("'.env.development'", result.stderr)
                 self.assertNotIn(extra.decode().strip(), result.stderr)
-        self.put(".env.development", recipient.replace(b"DEVELOPMENT", b"PRODUCTION") + payload)
+        self.put(
+            ".env.development",
+            recipient.replace(b"DEVELOPMENT", b"PRODUCTION") + payload,
+        )
         self.assertEqual(self.check().returncode, 1)
+
+    def test_selective_encryption_pins_visible_text_but_allows_secret_rotation(
+        self,
+    ) -> None:
+        for name in (".env.development", ".env.production"):
+            self.put(name, public_layout_with_synthetic_secrets(name))
+        self.assertEqual(self.check().returncode, 0)
+
+        self.put(
+            ".env.production", public_layout_with_synthetic_secrets(".env.development")
+        )
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_selective_encryption_rejects_unreviewed_disclosures(self) -> None:
+        for name in (".env.development", ".env.production"):
+            approved = public_layout_with_synthetic_secrets(name)
+            for label, changed in disallowed_edits(approved):
+                with self.subTest(path=name, edit=label):
+                    self.assertTrue(changed != approved)
+                    self.put(name, changed)
+                    result = self.check()
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(name, result.stderr)
+                    self.assertNotIn("synthetic-private", result.stdout + result.stderr)
+
+    def test_selective_encryption_checks_removed_disclosures_in_history(self) -> None:
+        base = self.git("rev-parse", "HEAD").decode().strip()
+        name = ".env.development"
+        approved = public_layout_with_synthetic_secrets(name)
+        self.put(name, approved + b"# synthetic-private\n")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "Unapproved metadata",
+        )
+        self.put(name, approved)
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(self.check("--base", base).returncode, 1)
 
     def test_private_replay_media_and_environment_paths_are_rejected(self) -> None:
         for path in (
