@@ -26,4 +26,5 @@ def search_text_column(value: ColumnElement[str], dialect: str) -> ColumnElement
         return func.search_text(value, type_=String)
     folded = func.casefold(value.collate("pg_unicode_fast"))
     decomposed = func.normalize(folded, literal_column("NFD"))
+
     return func.regexp_replace(decomposed, _marks().pattern, "", "g", type_=String)

@@ -32,6 +32,7 @@ def _fixture_revision(root: Path, logical_root: Path, fixture: UUID) -> str:
             raise ValueError("Replay directory changed")
     if not any(valid.values()):
         raise ValueError("Missing or unusable replay fixture")
+
     return sha256(repr(tuple(versions)).encode()).hexdigest()
 
 

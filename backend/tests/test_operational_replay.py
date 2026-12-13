@@ -1,4 +1,4 @@
-"""Exercise the shared tracking pipeline with a checked-in Garmin recording."""
+"""Exercise the shared tracking pipeline with a synthetic Garmin recording."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -66,6 +66,7 @@ def replay_root(tmp_path: Path) -> Path:
     source = root / str(SOURCE)
     source.mkdir(parents=True)
     (source / "fixture.kml").write_bytes(synthetic_kml(points))
+
     return root
 
 
@@ -168,6 +169,8 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     fixture_hike_id, _, tag_id = publishable_plan(editor_client)
     with _db_session(editor_client) as db, db.begin():
         fixture_hike = db.get_one(Hike, UUID(fixture_hike_id))
+        start_longitude, start_latitude = fixes[0].data["coordinates"]
+        end_longitude, end_latitude = fixes[-1].data["coordinates"]
         source = Hike(
             id=SOURCE,
             status=HikeStatus.COMPLETED,
@@ -179,10 +182,10 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             location_id=fixture_hike.location_id,
             initial_status=HikeStatus.COMPLETED,
             tracking_end_at=recording.end,
-            start_longitude=fixes[0].data["coordinates"][0],
-            start_latitude=fixes[0].data["coordinates"][1],
-            end_longitude=fixes[-1].data["coordinates"][0],
-            end_latitude=fixes[-1].data["coordinates"][1],
+            start_longitude=start_longitude,
+            start_latitude=start_latitude,
+            end_longitude=end_longitude,
+            end_latitude=end_latitude,
         )
         source.translations.append(
             HikeTranslation(
@@ -207,11 +210,15 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         source.route_direction = RouteDirection.FORWARD
         db.add(HikeTag(hike_id=SOURCE, tag_id=UUID(tag_id)))
         source_id = original.id
-        for number, (a, b) in enumerate(((0, 3), (3, 10)), start=1):
-            points = "".join(
-                f'<trkpt lat="{fix.data["coordinates"][1]}" lon="{fix.data["coordinates"][0]}" />'
-                for fix in fixes[a : b + 1]
-            )
+
+        # Adjacent stages share the fix at their common boundary.
+        for number, (first_fix, last_fix) in enumerate(((0, 3), (3, 10)), start=1):
+            trackpoints = []
+            for fix in fixes[first_fix : last_fix + 1]:
+                longitude, latitude = fix.data["coordinates"]
+                trackpoints.append(f'<trkpt lat="{latitude}" lon="{longitude}" />')
+
+            points = "".join(trackpoints)
             digest = store(
                 tmp_path,
                 f'<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>{points}</trkseg></trk></gpx>'.encode(),
@@ -233,7 +240,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             db.flush()
             db.add(
                 StageCompletion(
-                    hike_id=SOURCE, track_id=route.id, automatic_at=fixes[b].recorded_at
+                    hike_id=SOURCE, track_id=route.id, automatic_at=fixes[last_fix].recorded_at
                 )
             )
         db.add(
@@ -364,6 +371,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     def command(action: str) -> replay.ReplayState:
         response = editor_client.post(controls, json={"action": action})
         assert response.is_success, response.text
+
         return replay.ReplayState.model_validate(response.json())
 
     # Races use the separate native test. Advance deterministic transactions here.
@@ -438,9 +446,10 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert len(accumulated) >= 3 and completed[-1]["id"] == night["id"]
 
     latest = expected_nights[-1]
+    longitude, latitude = latest.coordinates
     poi = NearbyPoi(
-        latest.coordinates[1] + 0.0001,
-        latest.coordinates[0],
+        latitude + 0.0001,
+        longitude,
         "Replay shelter",
         AccommodationType.SHELTER,
         11,
@@ -612,6 +621,7 @@ def test_operational_replay_native_recovery_and_serialization(
                     replay_api.control(hike_id, replay_api.ReplayControl(action="resume"), db)
                 except HTTPException as error:
                     return error.status_code
+
                 return 200
 
         with ThreadPoolExecutor(max_workers=2) as threads:

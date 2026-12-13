@@ -83,6 +83,7 @@ def test_read_only_model_inventory_can_retry_and_parse_shutdown_date(
         calls.append(request)
         if len(calls) == 1:
             raise HTTPError(request.full_url, 403, "Forbidden", Message(), None)
+
         return BytesIO(
             b'{"data":[{"id":"gpt-6-luna","shutdown_date":null},'
             b'{"id":"gpt-5","shutdown_date":"2026-12-11"}]}'

@@ -30,6 +30,7 @@ def promotion_length(pr: dict, repository: str, source: str, result: str) -> int
     )
     count = pr["commits"]
     require(type(count) is int and count > 0, "Expected a positive reviewed commit count.")
+
     return count
 
 
@@ -44,6 +45,7 @@ def feature_history(tip: str, count: int) -> list[str]:
         history.append(output("git", "show", "-s", "--format=%T%n%an <%ae>%n%B", revision))
         revision = parents[0]
     history.append(output("git", "rev-parse", f"{revision}^{{tree}}"))
+
     return history
 
 
@@ -55,6 +57,7 @@ def check_tips(remote: str, source: str, result: str) -> bool:
     print(f"Observed dev={dev or 'missing'} main={main or 'missing'}", flush=True)
     require(main == result, "main has moved from the reviewed result.")
     require(dev in {source, result}, "dev has advanced or diverged. Reconcile it by review.")
+
     return dev == result
 
 
@@ -82,6 +85,7 @@ def verify(remote: str, pr_number: int, source: str, result: str, count: int) ->
         synchronized = check_tips(remote, source, result)
     if synchronized:
         return "Already synchronized."
+
     return "Verified promotion. dev still identifies the reviewed source. Owner review required."
 
 

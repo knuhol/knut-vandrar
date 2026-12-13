@@ -46,6 +46,7 @@ def run(*args: str) -> str:
         raise ValueError(
             f"{args[0]} {args[1]} failed (exit {result.returncode}). Check the local Docker context and configuration."
         )
+
     return result.stdout.strip()
 
 
@@ -53,6 +54,7 @@ def compose(root, *args, bound=True):
     files = ["-f", str(root / "docker-compose.yml")]
     if bound:
         files += ["-f", str(root / OVERRIDE)]
+
     return run("docker", "compose", "--project-directory", str(root), *files, *args)
 
 
@@ -75,6 +77,7 @@ def binding_from(root, *, ready=True, refresh_runtimes=False):
                     **document["services"][name]["build"]["args"],
                     **expected["services"][name]["build"]["args"],
                 }
+
             document["services"]["storage-check"]["image"] = expected["services"]["storage-check"][
                 "image"
             ]
@@ -82,6 +85,7 @@ def binding_from(root, *, ready=True, refresh_runtimes=False):
                 document == expected, "Local storage override differs from its generated binding."
             )
             publish_override(root, expected)
+
         require(
             document == expected,
             "Local overrides or runtime pins have changed. Run make setup or review the existing file.",
@@ -94,6 +98,7 @@ def binding_from(root, *, ready=True, refresh_runtimes=False):
             not ready or binding["ready"],
             "Storage setup is incomplete. Resume make setup before starting.",
         )
+
         return binding
     except (KeyError, TypeError, json.JSONDecodeError) as exc:
         raise ValueError(
@@ -127,6 +132,7 @@ def override(binding, root):
 def generated_override(binding, python, node):
     root = Path(binding["checkout"])
     args = {"build": {"args": {"PYTHON_VERSION": python}}}
+
     return {
         BINDING: binding,
         "name": binding["project"],
@@ -172,6 +178,7 @@ def host_targets(config, root, *, established=False):
             Path(mount["source"]) == tracks == root / "backend/.media/tracks",
             "Fresh tracks must use this checkout's nonsymlinked backend/.media/tracks directory.",
         )
+
     require(
         tracks.name == "tracks" and tracks != root and not root.is_relative_to(tracks),
         "Tracks cannot overlap the checkout root or its ancestors.",
@@ -201,18 +208,20 @@ def host_targets(config, root, *, established=False):
             and env["DATABASE_SERVICE_HOST"] == "postgres",
             f"{service} must connect to the bound local PostgreSQL service and database.",
         )
+
     for service, protected in persistent_mounts(root, str(tracks), VOLUMES).items():
         definition = config["services"][service]
-        mounts = [
-            (
-                m["target"],
-                m["type"],
-                None if m.get("volume", {}).get("subpath") else m.get("source"),
-            )
-            for m in definition["volumes"]
-        ]
+        mounts = []
+        for mount in definition["volumes"]:
+            source = None
+            if not mount.get("volume", {}).get("subpath"):
+                source = mount.get("source")
+
+            mounts.append((mount["target"], mount["type"], source))
+
         mounts.extend((p.split(":", 1)[0], "tmpfs", None) for p in definition.get("tmpfs", []))
         check_mounts(root, service, mounts, protected)
+
     return str(tracks), database
 
 
@@ -243,6 +252,7 @@ def verify_stores(binding, roots, claim=False, *, bound_tracks=None):
             and control.stat().st_size == 8192,
             "Adoption requires the original PostgreSQL 18 cluster and control file at 18/docker.",
         )
+
     for role, directory in roots.items():
         marker = directory / MARKER
         require(directory.is_dir(), f"Missing {role} store.")
@@ -272,6 +282,7 @@ def verify_stores(binding, roots, claim=False, *, bound_tracks=None):
             roots["tracks"].samefile(bound_tracks),
             "Configured tracks directory differs from its bound physical source.",
         )
+
     for role, marker, staging in missing:
         staging.mkdir(exist_ok=True, mode=0o700)
         with tempfile.NamedTemporaryFile(mode="w", dir=staging) as out:
@@ -313,6 +324,7 @@ def mounted_check(claim):
             == binding.get("configuration", {}).get(name),
             "Local configuration is missing or stale. Run make setup before starting.",
         )
+
     requested = os.environ.get("REQUESTED_MEDIA_ROOT", "")
     if requested and not requested.startswith("encrypted:"):
         require(
@@ -320,6 +332,7 @@ def mounted_check(claim):
             == binding["tracks"],
             "Configured tracks directory differs from its bound physical source.",
         )
+
     verify_stores(
         binding,
         {role: Path("/stores") / role for role in ROLES},
@@ -333,11 +346,13 @@ def volume_details(name):
         "docker", "volume", "ls", "--filter", f"name=^{re.escape(name)}$", "--format", "{{.Name}}"
     ):
         return None
+
     info = json.loads(run("docker", "volume", "inspect", name))[0]
     require(
         info["Name"] == name and info["Driver"] == "local" and not info.get("Options"),
         f"Volume {name} has a nonlocal or aliased storage driver. Review its binding.",
     )
+
     return info
 
 
@@ -383,6 +398,7 @@ def check_volumes(binding, initialize=False):
             require(initialize and not adopted, f"Missing bound {role} volume.")
             missing.append((role, name))
             continue
+
         labels = info.get("Labels") or {}
         if adopted:
             require(
@@ -395,6 +411,7 @@ def check_volumes(binding, initialize=False):
                 labels.get(LABEL) == marker_value(binding, role).strip(),
                 f"Unexpected owner of {role} volume.",
             )
+
         volume_root = Path(info["Mountpoint"]).resolve()
         require(
             all(
@@ -406,6 +423,7 @@ def check_volumes(binding, initialize=False):
             ),
             f"Local host stores overlap the physical {role} volume.",
         )
+
     for role, name in missing:
         run(
             "docker",
@@ -420,7 +438,10 @@ def check_volumes(binding, initialize=False):
 
 
 def check_database_container(cid, service, database):
-    key = "POSTGRES_DB" if service == "postgres" else "POSTGRES_DATABASE"
+    if service == "postgres":
+        key = "POSTGRES_DB"
+    else:
+        key = "POSTGRES_DATABASE"
     # Output only the selected logical DB name. Never dump unfiltered service environments.
     template = (
         '{{range .Config.Env}}{{if eq (index (split . "=") 0) "'
@@ -482,6 +503,7 @@ def persistent_mounts(root, tracks, volumes):
         "preview": ("bind", str(root / "frontend/.preview")),
     }
     media = {"/media": stores["gallery"], "/media/tracks": stores["tracks"]}
+
     return {
         "postgres": {"/var/lib/postgresql": stores["postgres"]},
         "backend": media,
@@ -497,6 +519,7 @@ def check_mounts(root, service, mounts, expected, *, legacy_preview=False):
     if service == "frontend" and legacy_preview:
         required.discard("/app/.preview")
         required.add("/app")
+
     require(
         required <= {target for target, _, _ in mounts},
         f"{service} lacks a required persistent mount.",
@@ -512,6 +535,7 @@ def check_mounts(root, service, mounts, expected, *, legacy_preview=False):
                 f"{service} has an unexpected mount masking protected storage at {target}.",
             )
             continue
+
         require((kind, source) == intended, f"{service} uses a different {target} mount.")
 
 
@@ -519,6 +543,7 @@ def host_source(value):
     # Docker Desktop can expose native Darwin binds via its host filesystem prefix.
     if sys.platform == "darwin" and value.startswith("/host_mnt/"):
         return value.removeprefix("/host_mnt")
+
     return value
 
 
@@ -535,6 +560,7 @@ def container_mounts(cid):
     for entry in json.loads(options) or []:
         if (entry.get("VolumeOptions") or {}).get("Subpath"):
             result.append({"Destination": entry["Target"], "Type": "volume-subpath"})
+
     return result + [{"Destination": target, "Type": "tmpfs"} for target in json.loads(tmpfs) or {}]
 
 
@@ -558,10 +584,12 @@ def check_host_isolation(root, tracks, *, fresh):
             )
             if service not in expected:
                 continue
+
             for mount in container_mounts(cid):
                 source = mount.get("Source")
                 if not source:
                     continue
+
                 target = Path(mount["Destination"])
                 physical = Path(host_source(source)).resolve()
                 for location in map(Path, expected[service]):
@@ -569,6 +597,7 @@ def check_host_isolation(root, tracks, *, fresh):
                         protected.add(physical)
                     elif location.is_relative_to(target):
                         protected.add(physical / location.relative_to(target))
+
     require(
         not any(overlaps(path, previous) for path in hosts for previous in protected),
         "Local host stores overlap Docker volume storage or an established application store.",
@@ -590,14 +619,15 @@ def live_mounts(root, binding, *, adopting=False):
         )
         service = labels.get("com.docker.compose.service")
         if service in expected:
-            actual = [
-                (
-                    m["Destination"],
-                    m["Type"],
-                    m.get("Name") if m["Type"] == "volume" else host_source(m.get("Source", "")),
-                )
-                for m in container_mounts(cid)
-            ]
+            actual = []
+            for mount in container_mounts(cid):
+                if mount["Type"] == "volume":
+                    source = mount.get("Name")
+                else:
+                    source = host_source(mount.get("Source", ""))
+
+                actual.append((mount["Destination"], mount["Type"], source))
+
             check_mounts(
                 root,
                 service,
@@ -634,6 +664,7 @@ def checked_config(root, binding):
             volume["name"] == binding["volumes"][role] and volume.get("external"),
             f"Unexpected {role} volume binding.",
         )
+
     return config
 
 
@@ -644,6 +675,7 @@ def local_docker_context():
         endpoint = run(
             "docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}'
         )
+
     require(
         endpoint.startswith("unix://"),
         "Select a local Unix-socket Docker context for checkout storage.",
@@ -689,6 +721,7 @@ def setup(root, args, configuration=None):
                 raise ValueError(
                     "Established local volumes exist. Select --new for separate empty storage, or adopt after matched recovery verification."
                 )
+
             require(
                 not Path(tracks).exists() or next(Path(tracks).iterdir(), None) is None,
                 "Fresh setup requires an empty, unowned track directory.",
@@ -700,6 +733,7 @@ def setup(root, args, configuration=None):
             )
             project = "kv-local-" + uuid.uuid4().hex[:16]
             volumes = {role: f"{project}_{logical}" for role, logical in VOLUMES.items()}
+
         binding = {
             "checkout": str(root),
             "owner": uuid.uuid4().hex,
@@ -716,6 +750,7 @@ def setup(root, args, configuration=None):
         require(not (root / WITNESS).is_symlink(), "Cannot bind a symlinked checkout identity.")
         (root / WITNESS).mkdir(exist_ok=True)
         publish_override(root, override(binding, root), first=True)
+
     config = checked_config(root, binding)
     live_mounts(root, binding, adopting=bool(binding["recovery_set"]) and not binding["ready"])
     if configuration is not None and binding.get("configuration") != configuration:
@@ -725,6 +760,7 @@ def setup(root, args, configuration=None):
         check_volumes(binding)
         mounted_preflight(root)
         print(f"Local storage verified for {binding['project']}.")
+
         return
     if binding["recovery_set"]:
         for volume in binding["volumes"].values():
@@ -732,6 +768,7 @@ def setup(root, args, configuration=None):
                 not run("docker", "ps", "-q", "--filter", f"volume={volume}"),
                 "A writer still has an established volume mounted. Stop it before adoption.",
             )
+
         require(
             args.verified_recovery_set == binding["recovery_set"],
             "Resume adoption with the verified recovery set ID.",
@@ -748,6 +785,7 @@ def setup(root, args, configuration=None):
         )
     if existing:
         check_host_isolation(root, binding["tracks"], fresh=not binding["recovery_set"])
+
     check_volumes(binding, initialize=True)
     tracks = Path(binding["tracks"])
     preview = root / "frontend/.preview"
@@ -777,6 +815,7 @@ def setup(root, args, configuration=None):
     ]
     for role, name in binding["volumes"].items():
         cmd += ["--mount", f"type=volume,source={name},target=/stores/{role},volume-nocopy"]
+
     for source, target, mode in [
         (tracks, "/stores/tracks", ""),
         (tracks, "/bound-tracks", ",readonly"),
@@ -791,6 +830,7 @@ def setup(root, args, configuration=None):
         (root / WITNESS, "/bound-checkout", ",readonly"),
     ]:
         cmd += ["--mount", f"type=bind,source={source},target={target}{mode}"]
+
     cmd += [
         config["services"]["storage-check"]["image"],
         "python",
@@ -842,9 +882,11 @@ def main():
     )
     for name in ("check", "check-mounted", "claim-mounted"):
         sub.add_parser(name)
+
     args = parser.parse_args()
     if args.command.endswith("-mounted"):
         mounted_check(args.command == "claim-mounted")
+
         return
 
     # The mounted guard runs at /check.py, outside the host repository layout.
@@ -855,11 +897,11 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX)
             from config import prepare_local
 
-            binding = (
-                binding_from(root, ready=False, refresh_runtimes=True)
-                if (root / OVERRIDE).exists()
-                else None
-            )
+            if (root / OVERRIDE).exists():
+                binding = binding_from(root, ready=False, refresh_runtimes=True)
+            else:
+                binding = None
+
             configuration = prepare_local(root, os.environ, binding)
             setup(root, args, configuration)
     else:

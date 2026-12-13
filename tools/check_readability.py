@@ -1,13 +1,14 @@
-"""Enforce Python constant names and reject new conditional expressions."""
+"""Enforce Python constant names and reject conditional expressions and misplaced blank lines."""
 
 import argparse
 import ast
+import io
 import os
 import re
 import subprocess
 import sys
+import tokenize
 from collections import Counter
-from difflib import SequenceMatcher
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -183,102 +184,133 @@ def constant_errors(tree, path):
         yield f"{path}:{binding.lineno}: Use UPPER_SNAKE_CASE for module constant {name!r}."
 
 
-Context = tuple[str, ...]
-ExpressionKey = tuple[int, int, Context, str]
-
-
-def conditional_expressions(source: bytes, path: str) -> dict[ast.IfExp, Context]:
-    """Keep the enclosing scopes and distinguish with items from the body."""
-    expressions = {}
-
-    def visit(node: ast.AST, context: Context) -> None:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            context = (*context, f"{type(node).__name__} {node.name}")
-        elif isinstance(node, (ast.stmt, ast.withitem, ast.Lambda)):
-            context = (*context, type(node).__name__)
-        elif isinstance(node, ast.IfExp):
-            expressions[node] = context
-
-        for child in ast.iter_child_nodes(node):
-            visit(child, context)
-
-    visit(ast.parse(source, filename=path), ())
-    return expressions
-
-
-def unchanged_expressions(original: bytes, current: bytes, path: str) -> set[ExpressionKey]:
-    """Translate complete, unchanged expression spans to their current line numbers."""
-    previous = conditional_expressions(original, path)
-    lines = SequenceMatcher(None, original.splitlines(), current.splitlines(), autojunk=False)
-    unchanged = set()
-
-    for old_start, new_start, length in lines.get_matching_blocks():
-        for node, context in previous.items():
-            if old_start < node.lineno and node.end_lineno <= old_start + length:
-                new_line = node.lineno + new_start - old_start
-                unchanged.add((new_line, node.col_offset, context, ast.dump(node)))
-
-    return unchanged
-
-
-def violations(root: Path, base: str) -> list[str]:
-    """Only identical expressions already present in the same file may remain for cleanup."""
-    revision = git(root, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
-    commit = revision.decode().strip()
-
-    modified = python_paths(root, "diff", "--no-renames", "--diff-filter=MT", "--name-only", commit)
-    added = python_paths(root, "diff", "--no-renames", "--diff-filter=A", "--name-only", commit)
-    untracked = python_paths(root, "ls-files", "--others", "--exclude-standard")
-
-    changed = modified | added | untracked
-    errors = []
-    tracked = python_paths(root, "ls-files", "--cached")
-    for path in sorted(tracked | untracked):
-        file = root / path
-        if file.is_symlink():
-            errors.append(f"{path}:1: Cannot verify a Python symlink. Use a regular source file.")
-            continue
-
-        if not file.exists():
-            continue
-
-        source = file.read_bytes()
-        errors.extend(constant_errors(ast.parse(source, filename=path), path))
-        if path not in changed:
-            continue
-
-        expressions = conditional_expressions(source, path)
-        if not expressions:
-            continue
-
-        existing = set()
-        if path in modified:
-            original = git(root, "show", f"{commit}:{path}")
-            existing = unchanged_expressions(original, source, path)
-
-        for node, context in expressions.items():
-            if (node.lineno, node.col_offset, context, ast.dump(node)) in existing:
+def paragraph_errors(tree: ast.Module, path: str):
+    """Check statement suites independently, including branches and context managers."""
+    for node in ast.walk(tree):
+        for _, statements in ast.iter_fields(node):
+            if not isinstance(statements, list) or not statements:
                 continue
 
-            errors.append(
+            first = statements[0]
+            has_docstring = (
+                isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef, ast.ClassDef, ast.Module))
+                and isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            )
+            start = 2 + int(has_docstring)
+            for index in range(start, len(statements)):
+                result = statements[index]
+                previous = statements[index - 1]
+                if not isinstance(result, ast.Return) or not isinstance(previous, ast.stmt):
+                    continue
+                if previous.end_lineno is None or result.lineno > previous.end_lineno + 1:
+                    continue
+
+                yield f"{path}:{result.lineno}: Separate the return after several steps with a blank line."
+
+
+def linked_clause_errors(source: bytes, path: str):
+    """Only clause keywords at the start of a logical line can continue a statement."""
+    at_start = True
+    separated = False
+    for token in tokenize.tokenize(io.BytesIO(source).readline):
+        if token.type == tokenize.NEWLINE:
+            at_start = True
+            separated = False
+        elif token.type == tokenize.NL:
+            if at_start and not token.line.strip():
+                separated = True
+        elif token.type in (tokenize.ENCODING, tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT):
+            continue
+        else:
+            if (
+                at_start
+                and separated
+                and token.type == tokenize.NAME
+                and token.string in {"else", "elif", "except", "finally"}
+            ):
+                yield f"{path}:{token.start[0]}: Remove the blank line before {token.string}."
+            at_start = False
+
+
+def source_errors(source: bytes, path: str):
+    tree = ast.parse(source, filename=path)
+    yield from constant_errors(tree, path)
+    yield from paragraph_errors(tree, path)
+    yield from linked_clause_errors(source, path)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.IfExp):
+            yield (
                 f"{path}:{node.lineno}:{node.col_offset + 1}: "
                 "Replace the conditional expression with an explicit if/else or a guard clause."
             )
 
+
+def sources(root: Path):
+    paths = python_paths(root, "ls-files", "--cached", "--others", "--exclude-standard")
+    for path in sorted(paths):
+        file = root
+        for part in Path(path).parts:
+            file /= part
+            if file.is_symlink():
+                raise ValueError(
+                    f"{path}:1: Remove the symlink at {file.relative_to(root)} "
+                    "before checking or formatting Python."
+                )
+        if file.is_file():
+            yield path
+
+
+def violations(root: Path) -> list[str]:
+    errors = []
+    for path in sources(root):
+        errors.extend(source_errors((root / path).read_bytes(), path))
+
     return errors
+
+
+def run_ruff(root: Path, action: str) -> int:
+    """Pass the same explicit Git inventory to Ruff, including tracked files in ignored folders."""
+    options = {
+        "lint": ["check"],
+        "format-check": ["format", "--check"],
+        "fix": ["check", "--fix"],
+        "format": ["format"],
+    }
+    command = [
+        sys.executable,
+        "-I",
+        "-m",
+        "ruff",
+        *options[action],
+        "--config",
+        "pyproject.toml",
+        "--",
+    ]
+    paths = [str(root / name) for name in sources(root)]
+    result = 0
+    for start in range(0, len(paths), 100):
+        batch = paths[start : start + 100]
+        status = subprocess.run([*command, *batch], cwd=root / "backend").returncode
+        if status:
+            result = status
+
+    return result
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default="HEAD", help="Reviewed base revision (default HEAD)")
+    parser.add_argument("--ruff", choices=["lint", "format-check", "fix", "format"])
     args = parser.parse_args()
-
     try:
-        errors = violations(ROOT, args.base)
+        if args.ruff:
+            return run_ruff(ROOT, args.ruff)
+        errors = violations(ROOT)
     except SyntaxError as error:
         parser.exit(1, f"{error.filename}:{error.lineno}: {error.msg}\n")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"Could not verify Python readability against {args.base}: {error}\n")
+        parser.exit(1, f"Could not verify Python readability: {error}\n")
 
     for message in errors:
         print(message, file=sys.stderr)

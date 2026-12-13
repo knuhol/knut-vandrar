@@ -27,6 +27,7 @@ def selected_environment(command: str, event_name: str, event: dict) -> str:
         subprocess.run(["bash", "-euo", "pipefail", "-c", command], env=env, check=True)
         key, value = output_file.read_text().strip().split("=")
         assert key == "environment"
+
         return value
 
 
@@ -53,6 +54,7 @@ class CIEvents(unittest.TestCase):
             check=False,
         )
         self.assertIn(run.returncode, (0, 1))
+
         return run.returncode == 0
 
     def report_succeeds(self, preflight, deployment):
@@ -63,6 +65,7 @@ class CIEvents(unittest.TestCase):
             capture_output=True,
             check=False,
         )
+
         return run.returncode == 0
 
     def test_validation_jobs_are_available_without_deployment_authority(self):
@@ -112,14 +115,17 @@ class CIEvents(unittest.TestCase):
             self.assertEqual(jobs[job]["name"], display_name)
             self.assertNotIn("if", jobs[job])
             self.assertNotIn("needs", jobs[job])
+
         for job, settings in jobs.items():
             if job != "deploy":
                 with self.subTest(job=job):
                     self.assertNotIn("environment", settings)
                     if job != "release_event":
                         self.assertIn(settings.get("permissions"), (None, {}, {"contents": "read"}))
+
                     self.assertNotIn("secrets", settings)
                     self.assertNotRegex(str(settings).casefold(), r"\$\{\{[^}]*\bsecrets\b")
+
         self.assertNotRegex(str(self.workflow.get("env", {})).casefold(), r"\$\{\{[^}]*\bsecrets\b")
 
     def test_owner_protection_is_required_before_deployment(self):
@@ -147,13 +153,16 @@ printf '%s\\n' "$PROTECTION"
                 ),
             ):
                 with self.subTest(name=name):
-                    metadata = {"name": "production", "protection_rules": rules}
+                    protection = ""
+                    if rules is not None:
+                        protection = json.dumps({"name": "production", "protection_rules": rules})
+
                     env = os.environ | {
                         "PATH": f"{tmp}:{os.environ['PATH']}",
                         "GITHUB_REPOSITORY": REPOSITORY,
                         "TARGET": "production",
                         "GITHUB_REPOSITORY_OWNER_ID": "123",
-                        "PROTECTION": json.dumps(metadata) if rules is not None else "",
+                        "PROTECTION": protection,
                     }
                     run = subprocess.run(
                         ["bash", "-euo", "pipefail", "-c", guard],
@@ -174,6 +183,7 @@ printf '%s\\n' "$PROTECTION"
             with self.subTest(preflight=preflight, deploy=deploy):
                 self.assertTrue(self.reporter_runs("", preflight, "production"))
                 self.assertEqual(self.report_succeeds(preflight, deploy), passed)
+
         self.assertTrue(self.reporter_runs("", "failure", "none"))
 
     def test_same_revision_retargeted_to_main_requires_fresh_deployment(self):
@@ -199,12 +209,15 @@ printf '%s\\n' "$PROTECTION"
                     }
                     if action == "edited":
                         payload["changes"] = {"base": {"ref": {"from": old_base}}}
+
                     self.assertIn(action, trigger["types"])
                     self.assertIn(base, trigger["branches"])
                     environment = selected_environment(classify, "pull_request", payload)
-                    self.assertEqual(
-                        environment, expected_environment if base == "main" else "none"
-                    )
+                    if base == "main":
+                        self.assertEqual(environment, expected_environment)
+                    else:
+                        self.assertEqual(environment, "none")
+
                     self.assertEqual(
                         self.reporter_runs(base, "success", environment), base == "main"
                     )
@@ -249,10 +262,21 @@ printf '%s\\n' "$PROTECTION"
                 self.assertEqual(triggered, validate)
                 environment = selected_environment(command, event, payload)
                 self.assertEqual(environment, expected_environment)
-                base_ref = branch if event == "pull_request" else ""
+
+                if event == "pull_request":
+                    base_ref = branch
+                else:
+                    base_ref = ""
                 if self.reporter_runs(base_ref, "success", environment):
-                    deployment = "success" if environment != "none" else "skipped"
+                    if environment != "none":
+                        deployment = "success"
+                    else:
+                        deployment = "skipped"
+
                     passed = self.report_succeeds("success", deployment)
-                    self.assertEqual(required_status, "success" if passed else "failure")
+                    if passed:
+                        self.assertEqual(required_status, "success")
+                    else:
+                        self.assertEqual(required_status, "failure")
                 else:
                     self.assertEqual(required_status, "skipped")

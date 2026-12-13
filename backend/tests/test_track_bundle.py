@@ -36,6 +36,7 @@ def single_route_zip(metadata: object) -> bytes:
     with ZipFile(buffer, "w") as archive:
         archive.writestr(f"{ROUTE}.json", json.dumps(metadata, ensure_ascii=False))
         archive.writestr(normalize("NFD", FILENAME), GPX.replace(b"Trail 7A", ROUTE.encode()))
+
     return buffer.getvalue()
 
 
@@ -132,6 +133,7 @@ def export(directory: Path) -> tuple[Path, dict[str, Any]]:
     }
     manifest.write_text(json.dumps(data))
     (directory / "Trail 7A (1).gpx").write_bytes(GPX)
+
     return manifest, data
 
 
@@ -142,6 +144,7 @@ def bundle_zip(manifest: Path, data: dict[str, Any]) -> bytes:
         for route in data["routes"]:
             file = manifest.parent / route["filename"]
             archive.write(file, file.name)
+
     return output.getvalue()
 
 
@@ -265,6 +268,7 @@ def test_archive_reports_normalisation_collisions_and_invalid_members(
         with ZipFile(buffer, "w") as archive:
             for name, data in entries:
                 archive.writestr(name, data)
+
         return buffer.getvalue()
 
     name = "Žďár.gpx"

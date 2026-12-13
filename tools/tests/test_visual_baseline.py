@@ -9,8 +9,8 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from PIL import Image
-from visual.fixture_api import HIKE, isolated_api
-from visual.pixels import LIMIT, compare_png
+from tools.tests.visual.fixture_api import HIKE, isolated_api
+from tools.tests.visual.pixels import LIMIT, compare_png
 
 
 class VisualBudgetTests(unittest.TestCase):

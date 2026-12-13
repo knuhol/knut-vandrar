@@ -30,10 +30,14 @@ def public_colors(token_file: Path) -> dict[str, str]:
     if paper:
         base = tokens[paper.group(1)].removeprefix("#")
         fraction = float(paper.group(2)) / 100
-        tokens["paper"] = "#" + "".join(
-            f"{math.floor(int(base[i : i + 2], 16) * fraction + 255 * (1 - fraction) + 0.5):02x}"
-            for i in (0, 2, 4)
-        )
+        channels = []
+        for offset in (0, 2, 4):
+            channel = int(base[offset : offset + 2], 16)
+            mixed = channel * fraction + 255 * (1 - fraction)
+            rounded = math.floor(mixed + 0.5)
+            channels.append(f"{rounded:02x}")
+        tokens["paper"] = "#" + "".join(channels)
+
     return tokens
 
 
@@ -46,4 +50,5 @@ def load_config(root: Path = ROOT) -> tuple[dict[str, Any], dict[str, Any], dict
     for key, value in config["overlay"].items():
         if key.endswith("Token") and value not in tokens:
             raise ValueError(f"Map color token is unavailable: {value}")
+
     return config, style, tokens

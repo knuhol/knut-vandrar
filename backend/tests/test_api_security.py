@@ -69,7 +69,11 @@ PUBLIC_READS = {
 def test_write_auth_rejects_missing_or_invalid_credentials(
     reader_client: TestClient, authorization: str | None
 ) -> None:
-    headers = {"Authorization": authorization} if authorization is not None else {}
+    if authorization is not None:
+        headers = {"Authorization": authorization}
+    else:
+        headers = {}
+
     for method, path in [
         ("POST", "/api/hike-imports"),
         ("PUT", "/api/locations/00000000-0000-0000-0000-000000000001"),
@@ -91,6 +95,7 @@ def test_reads_and_cors_preflight_are_public(reader_client: TestClient) -> None:
         "/openapi.json",
     ]:
         assert reader_client.get(path).status_code == 200
+
     for path in [
         "/api/admin/tags",
         "/api/admin-search?q=fixture",
@@ -98,6 +103,7 @@ def test_reads_and_cors_preflight_are_public(reader_client: TestClient) -> None:
         "/api/hike-imports/00000000-0000-0000-0000-000000000001/recording-template-preview",
     ]:
         assert reader_client.get(path).status_code == 401
+
     response = reader_client.options(
         "/api/hikes",
         headers={
@@ -145,7 +151,12 @@ def documents_access(
     # Each entry in a security array is an alternative. An operation-level array
     # replaces the schema default, including an explicit empty array on a public read.
     effective = operation.get("security", schema.get("security", []))
-    expected = [ADMIN_BEARER] if private else []
+
+    if private:
+        expected = [ADMIN_BEARER]
+    else:
+        expected = []
+
     return effective == expected
 
 
@@ -173,17 +184,20 @@ def test_openapi_documents_the_runtime_and_intended_access_policy(
     for route in iter_route_contexts(app.routes):
         if not isinstance(route.route, APIRoute):
             continue
+
         pending = [route.dependant]
         guards = set()
         while pending:
             dependency = pending.pop()
             guards.add(dependency.call)
             pending.extend(dependency.dependencies)
+
         for method in route.methods or ():
             assert route.path_format
             write = method not in auth.READ_METHODS
             if write:
                 assert auth.require_write_auth in guards, (method, route.path_format)
+
             private = write or route.path_format not in PUBLIC_READS
             if not write:
                 assert (auth.require_admin_auth in guards) == private, route.path_format
@@ -202,10 +216,12 @@ def test_openapi_documents_the_runtime_and_intended_access_policy(
                     seed_published_hike,
                 ), "Production API routes require a reviewed schema declaration"
                 continue
+
             operation = schema["paths"][route.path_format][method.lower()]
             assert documents_access(schema, operation, private=private), (method, route.path_format)
             if private:
                 assert {"401", "503"} <= operation["responses"].keys()
+
     assert seen_public == PUBLIC_READS
     assert TEST_WRITE_TOKEN not in json.dumps(schema)
 
@@ -218,10 +234,12 @@ def test_token_configuration_validation_and_redaction(monkeypatch: pytest.Monkey
     for value in ["", "   "]:
         monkeypatch.setenv("API_WRITE_TOKEN", value)
         assert _write_token() is None
+
     for value in ["short", "a" * 129, "x " * 32]:
         monkeypatch.setenv("API_WRITE_TOKEN", value)
         with pytest.raises(RuntimeError, match="API_WRITE_TOKEN"):
             _write_token()
+
     monkeypatch.setenv("API_WRITE_TOKEN", TEST_WRITE_TOKEN)
     token = _write_token()
     assert token is not None and token.get_secret_value() == TEST_WRITE_TOKEN

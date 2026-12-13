@@ -145,6 +145,7 @@ def template(client: TestClient, place: str, orientation: str) -> TemplateRespon
         },
     )
     assert created.is_success, created.text
+
     return cast(TemplateResponse, created.json())
 
 

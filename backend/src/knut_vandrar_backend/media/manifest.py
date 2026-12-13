@@ -20,6 +20,7 @@ def unique_object(items: list[tuple[str, Any]]) -> dict[str, Any]:
     value = dict(items)
     if len(value) != len(items):
         raise ValueError("Duplicate fields in media manifest")
+
     return value
 
 
@@ -81,6 +82,7 @@ class Manifest:
             timestamp = datetime.fromisoformat(values["created_at"])
             if timestamp.utcoffset() is None:
                 raise ValueError("Media manifest timestamp requires a time zone")
+
             return cls(files, values["application"], values["schema"], values["created_at"])
         except (AttributeError, KeyError, TypeError) as error:
             raise ValueError("Invalid media manifest") from error

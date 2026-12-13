@@ -38,6 +38,7 @@ def test_encoder_failure_releases_both_images_and_allows_retry(
         encoded.append(image)
         if image.size == (8, 5):
             raise OSError("codec failed")
+
         return b"encoded"
 
     with monkeypatch.context() as patch:

@@ -37,19 +37,27 @@ def landscape():
     canvas.polygon([(320, 620), (545, 430), (580, 420), (478, 620)], fill="#d0bc93")
     stream = BytesIO()
     image.save(stream, format="PNG")
+
     return stream.getvalue()
 
 
 def map_tile(elevation=False):
     from PIL import Image, ImageDraw
 
-    image = Image.new("RGB", (256, 256), (128, 0, 0) if elevation else "#d2ddca")
+    if elevation:
+        colour = (128, 0, 0)
+    else:
+        colour = "#d2ddca"
+
+    image = Image.new("RGB", (256, 256), colour)
     if not elevation:
         draw = ImageDraw.Draw(image)
         draw.line([(0, 90), (80, 120), (180, 95), (256, 110)], fill="#9bbac6", width=6)
         draw.line([(40, 0), (95, 78), (120, 154), (175, 256)], fill="#aa9678", width=3)
+
     output = BytesIO()
     image.save(output, format="PNG")
+
     return output.getvalue()
 
 
@@ -69,6 +77,7 @@ def isolated_api(python, source, directory):
     directory.mkdir()
     for name, content in seed_images().items():
         (directory / name).write_bytes(content)
+
     parent, child = socket.socketpair()
     with (
         parent,
@@ -91,6 +100,7 @@ def isolated_api(python, source, directory):
                 port = ready.readline(8).strip()
             if not port.isdigit() or not 1 <= int(port) <= 65535:
                 raise RuntimeError("The synthetic API exited before reporting its listening port.")
+
             yield f"http://127.0.0.1:{int(port)}"
         finally:
             # Closing the parent's end also stops the worker if the coordinator itself exits.
@@ -140,6 +150,7 @@ def serve(directory, source):
 
     if not Path(main.__file__).resolve().is_relative_to(backend_source):
         raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
+
     app = main.app
     engine = create_database_engine(f"sqlite:///{directory / 'fixture.sqlite'}")
     Base.metadata.create_all(engine)
@@ -265,6 +276,7 @@ def serve(directory, source):
                     updated_at=fixed,
                 )
             )
+
         policy = TranslationConfiguration(
             id=UUID("d0000000-0000-4000-8000-000000000001"),
             name="Fixture content",
@@ -277,13 +289,18 @@ def serve(directory, source):
         db.add(policy)
         db.flush()
         for field in FIELDS.values():
+            configuration_id = None
+            if not field.manual_default:
+                configuration_id = policy.id
+
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,
-                    configuration_id=None if field.manual_default else policy.id,
+                    configuration_id=configuration_id,
                     missing=field.default_missing,
                 )
             )
+
     art = (directory / "landscape.png").read_bytes()
     tile = (directory / "tile.png").read_bytes()
     dem = (directory / "dem.png").read_bytes()
@@ -325,11 +342,15 @@ def serve(directory, source):
                 release.set()
             else:
                 return Response(status_code=400)
+
             return JSONResponse(observed)
         if held:
             read = reads.get(path)
             if path == "/api/hikes/en/juniper":
-                read = "combined" if "include_page_content" in request.query_params else "essential"
+                if "include_page_content" in request.query_params:
+                    read = "combined"
+                else:
+                    read = "essential"
             if read:
                 observed.append(read)
             if read and held == f"fail-{read}":
@@ -345,6 +366,7 @@ def serve(directory, source):
             return Response(dem, media_type="image/png")
         if request.url.path == "/visual-landscape.png":
             return Response(art, media_type="image/png")
+
         return await call_next(request)
 
     client = TestClient(app, base_url=origin, headers={"Authorization": f"Bearer {TOKEN}"})
@@ -368,7 +390,9 @@ def serve(directory, source):
         while not server.started:
             if not thread.is_alive() or time.monotonic() >= until:
                 raise RuntimeError("The synthetic API failed to start.")
+
             time.sleep(0.05)
+
         yield sock.getsockname()[1]
     finally:
         server.should_exit = True

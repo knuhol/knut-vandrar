@@ -17,9 +17,11 @@ def command(root, *args, expect_failure=False, input_text=None):
     if expect_failure:
         if result.returncode == 0:
             raise RuntimeError(f"Expected {args[:3]} to reject the mismatched binding")
+
         return result.stdout + result.stderr
     if result.returncode:
         raise RuntimeError(f"{args[:3]} failed in {root.name}: {result.stderr[-1000:]}")
+
     return result.stdout.strip()
 
 
@@ -33,13 +35,18 @@ def checkout(root):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
+
     template = (root / ".env.example").read_text()
-    lines = [
-        f"POSTGRES_PORT={port}" if line.startswith("POSTGRES_PORT=") else line
-        for line in template.splitlines()
-    ]
+    lines = []
+    for line in template.splitlines():
+        if line.startswith("POSTGRES_PORT="):
+            lines.append(f"POSTGRES_PORT={port}")
+        else:
+            lines.append(line)
+
     (root / ".env").write_text("\n".join(lines) + "\n")
     command(root, "make", "setup")
+
     return json.loads((root / OVERRIDE).read_text())["x-knut-local-storage"]
 
 
@@ -65,6 +72,7 @@ def source_for(root, binding, role):
         return binding["tracks"]
     if role == "preview":
         return str(root / "frontend/.preview")
+
     return binding["volumes"][role]
 
 
@@ -72,8 +80,13 @@ def file_sentinels(root, binding, contents=None):
     """Write once on a fresh synthetic store, or read the existing files as a matched set."""
     args = []
     for role in FILE_ROLES:
-        mode = "rw" if contents is not None else "ro"
+        if contents is not None:
+            mode = "rw"
+        else:
+            mode = "ro"
+
         args += ["--volume", f"{source_for(root, binding, role)}:/stores/{role}:{mode}"]
+
     image = json.loads(compose(root, "config", "--format", "json"))["services"]["storage-check"][
         "image"
     ]
@@ -91,6 +104,7 @@ for directory in Path('/stores').iterdir():
     observed[directory.name] = path.read_text()
 print(json.dumps(observed))
 """
+
     return json.loads(
         command(
             root,
@@ -115,9 +129,14 @@ def verify_borrowed_stores(first, binding, second):
     for role in ("postgres", *FILE_ROLES):
         source = source_for(first, binding, role)
         shared_volume = role in binding["volumes"]
+        if shared_volume:
+            kind, mount_source = "volume", "borrowed"
+        else:
+            kind, mount_source = "bind", source
+
         mount = {
-            "type": "volume" if shared_volume else "bind",
-            "source": "borrowed" if shared_volume else source,
+            "type": kind,
+            "source": mount_source,
             "target": f"/stores/{role}",
             "read_only": True,
         }
@@ -126,6 +145,7 @@ def verify_borrowed_stores(first, binding, second):
             override["volumes"] = {"borrowed": {"external": True, "name": source}}
         else:
             mount["bind"] = {"create_host_path": False}
+
         fixture = second / "ci-borrowed-store.json"
         fixture.write_text(json.dumps(override))
         output = compose(
@@ -238,7 +258,9 @@ def verify_stale_configuration(root):
             assert not compose(root, "ps", "--status", "running", "--quiet", "postgres")
         finally:
             path.write_bytes(original)
+
         start_postgres(root)
+
     compose(root, "stop", "postgres")
     projection = root / ".kv-local-services.json"
     held = root / "synthetic-held-services"
@@ -258,6 +280,7 @@ def verify_stale_configuration(root):
         assert ".kv-local-services.json" in output
     finally:
         held.rename(projection)
+
     assert not compose(root, "ps", "--status", "running", "--quiet", "postgres")
     start_postgres(root)
 
@@ -386,6 +409,7 @@ def verify_pair(first, second):
     shutil.copyfile(first / OVERRIDE, second / OVERRIDE)
     with (second / ".env").open("a") as env:
         env.write(f"\nMEDIA_ROOT={Path(first_binding['tracks']).parent}\n")
+
     compose(
         second, "up", "--detach", "--wait", "--wait-timeout", "30", "postgres", expect_failure=True
     )

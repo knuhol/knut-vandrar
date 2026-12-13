@@ -43,7 +43,7 @@ from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE
 if TYPE_CHECKING:
     from knut_vandrar_backend.models.location import HikingLocation
 
-JsonType = JSON().with_variant(JSONB(), "postgresql")
+json_type = JSON().with_variant(JSONB(), "postgresql")
 
 
 class _SQLiteHikeInstant(TypeDecorator[datetime]):
@@ -142,11 +142,11 @@ class Hike(Base):
 
     # Discovery and imported suggestions
     discovery_naming: Mapped[dict[str, Any]] = mapped_column(
-        JsonType, default=dict, server_default="{}"
+        json_type, default=dict, server_default="{}"
     )
-    automation: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, server_default="{}")
+    automation: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict, server_default="{}")
     imported_candidates: Mapped[dict[str, Any]] = mapped_column(
-        JsonType, default=dict, server_default="{}"
+        json_type, default=dict, server_default="{}"
     )
 
     # Location and route template
@@ -380,7 +380,7 @@ class HikeInfoCard(Base):
         String(50), ForeignKey("info_card_types.type", ondelete="RESTRICT"), nullable=False
     )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    data: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(json_type, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

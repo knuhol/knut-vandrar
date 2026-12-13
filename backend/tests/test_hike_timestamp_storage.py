@@ -15,6 +15,7 @@ from tests.test_kv55_domain import location, publishable_plan
 def patch_values(client: TestClient, hike_id: str, **values: str | float | None) -> Response:
     path = f"/api/hikes/{hike_id}"
     before = client.get(path).json()
+
     return client.patch(
         path,
         json={

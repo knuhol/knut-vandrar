@@ -23,11 +23,13 @@ ROOT = HERE.parents[2]
 def revision(value):
     if not re.fullmatch(r"[a-f0-9]{40}", value):
         raise argparse.ArgumentTypeError("pass a full immutable Git commit SHA")
+
     actual = subprocess.check_output(
         ["git", "rev-parse", "--verify", value + "^{commit}"], cwd=ROOT, text=True
     ).strip()
     if actual != value:
         raise argparse.ArgumentTypeError("a commit is required")
+
     return value
 
 
@@ -78,6 +80,7 @@ def build_frontend(workspace, api_origin):
     subprocess.run(
         ["npm", "--workspace", "frontend", "run", "build"], cwd=workspace, env=env, check=True
     )
+
     return sorted(
         hashlib.sha256(font.read_bytes()).hexdigest()
         for font in (workspace / "frontend/.next/static").rglob("*.woff*")
@@ -108,6 +111,7 @@ def capture_revision(rev, role_dir, area, widths, matrix, key, cert, ambient):
         fonts = build_frontend(workspace, api_origin)
         if not fonts:
             raise RuntimeError("The production build contains no local fonts.")
+
         env = {
             **ambient,
             "TZ": "UTC",
@@ -120,15 +124,27 @@ def capture_revision(rev, role_dir, area, widths, matrix, key, cert, ambient):
             "NEXT_TELEMETRY_DISABLED": "1",
         }
         capture = subprocess.run(
-            ["node", HERE / "capture.mjs", workspace, area, json.dumps(sorted(widths)), matrix, area.name],
+            [
+                "node",
+                HERE / "capture.mjs",
+                workspace,
+                area,
+                json.dumps(sorted(widths)),
+                matrix,
+                area.name,
+            ],
             cwd=workspace / "frontend",
             env=env,
             timeout=120 + 90 * len(widths),
         )
         manifest = area / "capture.json"
         if capture.returncode or not manifest.is_file():
-            detail = json.loads(manifest.read_text()).get("failure") if manifest.is_file() else None
+            detail = None
+            if manifest.is_file():
+                detail = json.loads(manifest.read_text()).get("failure")
+
             raise RuntimeError(f"Capture failed: {detail or capture.returncode}")
+
     return fonts
 
 
@@ -137,9 +153,11 @@ def breakpoint_changes(base, candidate):
         css = subprocess.check_output(
             ["git", "show", rev + ":frontend/src/styles/tokens.css"], cwd=ROOT, text=True
         )
+
         return dict(re.findall(r"--breakpoint-([a-z-]+):\s*(\d+)px", css))
 
     old, new = tokens(base), tokens(candidate)
+
     return {
         int(values[name])
         for name in old.keys() | new.keys()
@@ -162,6 +180,7 @@ def timing_review(before, after):
                     alerts.append(f"{profile} {cache} {route}: LCP {reference} → {current} ms")
                 if any(row["cls"] > 0.1 for row in data["samples"]):
                     alerts.append(f"{profile} {cache} {route}: CLS above 0.1")
+
     return alerts
 
 
@@ -183,9 +202,15 @@ def main():
     args = parser.parse_args()
     if any(not 300 <= p <= 3000 for p in args.breakpoint):
         parser.error("breakpoints must be between 300 and 3000 CSS pixels")
+
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    widths = {390, 1440} if args.matrix == "pr" else {390, 700, 1024, 1440}
+
+    if args.matrix == "pr":
+        widths = {390, 1440}
+    else:
+        widths = {390, 700, 1024, 1440}
+
     widths.update(
         width + side
         for width in breakpoint_changes(args.base, args.candidate) | set(args.breakpoint)
@@ -271,20 +296,24 @@ def main():
                     )
                 except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
                     raise RuntimeError(f"{role} {rev}: {error}") from error
+
         left, right = [
             json.loads((output / role / "capture.json").read_text())
             for role in ("base", "candidate")
         ]
         if left["browser"] != right["browser"] or left["states"].keys() != right["states"].keys():
             raise ValueError("Browser or captured states differ between revisions.")
+
         inputs["chromium"] = left["browser"]
         inputs["baseDetail"] = left["detail"]
         inputs["candidateDetail"] = right["detail"]
         if args.matrix == "full":
             inputs["timingReview"] = timing_review(left["detail"], right["detail"])
+
         failures = []
         if inputs["baseFonts"] != inputs["candidateFonts"]:
             failures.append("production font files changed")
+
         for key, before in left["states"].items():
             after = right["states"][key]
             # Union the two target boxes so movement or disappearance cannot reduce the reviewed area.
@@ -304,9 +333,11 @@ def main():
                 failures.append(key)
                 (output / "differences").mkdir(exist_ok=True)
                 diff.save(output / "differences" / (key + ".png"))
+
         inputs["reviewRequired"] = failures
         if failures:
             raise ValueError(f"{len(failures)} visual comparisons require review.")
+
         print(f"{len(left['states'])} visual states passed; see {report}")
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
         inputs["failure"] = str(error)

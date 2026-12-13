@@ -21,6 +21,7 @@ def supported_schema() -> str:
     head = ScriptDirectory.from_config(config).get_current_head()
     if head is None:
         raise ValueError("The application has no Alembic revision")
+
     return head
 
 
@@ -32,4 +33,5 @@ def require_current_schema(db: Connection) -> str:
             f"Incompatible database revision. Expected {expected}. "
             "Use the matching application or a separately verified offline transfer."
         )
+
     return expected

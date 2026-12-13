@@ -63,16 +63,23 @@ def digest(path):
 def install(root, tool="dotenvx"):
     arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
     target = f"{platform.system().lower()}-{arch}"
-    checksums = DOTENVX if tool == "dotenvx" else GITLEAKS
+
+    if tool == "dotenvx":
+        checksums = DOTENVX
+    else:
+        checksums = GITLEAKS
+
     version = VERSIONS[tool]
     if target not in checksums:
         raise ValueError(f"No approved {tool} distribution for {target}.")
+
     archive_digest, binary_digest = checksums[target]
     directory = root / ".tools" / tool / version / target
     executable = directory / tool
     if executable.is_file() and not executable.is_symlink() and digest(executable) == binary_digest:
         if not os.access(executable, os.X_OK):
             executable.chmod(0o755)
+
         return executable
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -83,6 +90,7 @@ def install(root, tool="dotenvx"):
         platform_name = target.replace("-", "_").replace("amd64", "x64")
         name = f"gitleaks_{version}_{platform_name}.tar.gz"
         member = "gitleaks"
+
     url = f"https://github.com/{tool}/{tool}/releases/download/v{version}/{name}"
     # A failed or interrupted download never becomes the executable used by other commands.
     with tempfile.TemporaryDirectory(dir=directory) as staging:
@@ -91,17 +99,21 @@ def install(root, tool="dotenvx"):
             shutil.copyfileobj(response, out)
         if digest(archive) != archive_digest:
             raise ValueError(f"Unexpected checksum for {name}.")
+
         candidate = Path(staging) / tool
         with tarfile.open(archive, "r:gz") as package:
             entry = package.getmember(member)
             if not entry.isfile():
                 raise ValueError(f"The {tool} executable is missing from the release.")
+
             with package.extractfile(entry) as src, candidate.open("xb") as out:
                 shutil.copyfileobj(src, out)
         if digest(candidate) != binary_digest:
             raise ValueError(f"The extracted {tool} binary failed verification.")
+
         candidate.chmod(0o755)
         os.replace(candidate, executable)
+
     return executable
 
 

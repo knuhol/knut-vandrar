@@ -22,7 +22,7 @@ host-tools: ## Install locked host tools and generate Next.js types for the edit
 	npm ci
 	@test -x backend/.venv/bin/python || python3 -m venv backend/.venv
 	@backend/.venv/bin/python scripts/check_runtimes.py
-	cd backend && .venv/bin/python -m pip install -c constraints.txt -e '.[dev]'
+	cd backend && .venv/bin/python -I -m pip install -c constraints.txt -e '.[dev]'
 	$(FRONTEND_TEST) npm --workspace frontend run typegen
 
 build: ## Build the local service images without starting services.
@@ -53,29 +53,30 @@ status: ## Show the local target, service state, health and published ports.
 ##@ Quality checks
 format: ## Apply Prettier formatting and Ruff formatting and fixes.
 	npm --workspace frontend run format:fix
-	cd backend && "$(PYTHON)" -m ruff check --fix . && "$(PYTHON)" -m ruff format .
+	"$(PYTHON)" -I tools/check_readability.py --ruff fix
+	"$(PYTHON)" -I tools/check_readability.py --ruff format
 
 format-fix: format
 
 format-check: ## Check formatting without modifying source.
 	npm --workspace frontend run format:check
-	cd backend && "$(PYTHON)" -m ruff format --check .
+	"$(PYTHON)" -I tools/check_readability.py --ruff format-check
 
 lint: ## Run ESLint and Ruff with the repository rules.
-	"$(PYTHON)" -I tools/check_readability.py $(BASE_ARG)
+	"$(PYTHON)" -I tools/check_readability.py
 	"$(PYTHON)" -I tools/check_policy.py
 	node tools/check_web_policy.mjs
 	$(FRONTEND_TEST) python3 scripts/frontend_check.py lint
-	cd backend && "$(PYTHON)" -m ruff check .
+	"$(PYTHON)" -I tools/check_readability.py --ruff lint
 
 typecheck: ## Generate Next route types, run TypeScript, and check strict mypy.
 	$(FRONTEND_TEST) python3 scripts/frontend_check.py typecheck
-	cd backend && "$(PYTHON)" -m mypy
+	cd backend && "$(PYTHON)" -I -m mypy
 
 test: ## Run isolated Jest, pytest and repository Node/Python tests. Native coverage is separate.
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci
-	cd backend && $(BACKEND_TEST) "$(PYTHON)" -m pytest --no-cov
-	"$(PYTHON)" -m unittest discover -s tools/tests
+	cd backend && $(BACKEND_TEST) "$(PYTHON)" -I -m pytest -c pyproject.toml --no-cov
+	"$(PYTHON)" -I -m unittest discover -s tools/tests -t .
 	node --test tools/tests/*.test.mjs
 
 test-postgres: ## Require a disposable loopback PostgreSQL cluster on local Docker for the native suite.
@@ -84,7 +85,7 @@ test-postgres: ## Require a disposable loopback PostgreSQL cluster on local Dock
 coverage: ## Record backend and frontend coverage under coverage/<current commit>.
 	@set -eu; git diff --quiet HEAD && test -z "$$(git ls-files --others --exclude-standard)" || { echo "Coverage evidence requires a clean checkout at the measured commit." >&2; exit 1; }; \
 	sha=$$(git rev-parse --verify HEAD); out="$(CURDIR)/coverage/$$sha"; mkdir -p "$$out"; \
-	(cd backend && $(BACKEND_TEST) "$(PYTHON)" -m pytest --cov-report="json:$$out/backend.json"); \
+	(cd backend && $(BACKEND_TEST) "$(PYTHON)" -I -m pytest -c pyproject.toml --cov-report="json:$$out/backend.json"); \
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci -- --coverage --coverageReporters=json-summary --coverageDirectory="$$out/frontend"
 
 check-backup-artifacts: ## Scan tracked paths for private backup artifacts.

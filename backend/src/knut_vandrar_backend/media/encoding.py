@@ -176,10 +176,8 @@ def _raster_operation(content: bytes, limits: _RasterLimits) -> Iterator[None]:
         with _raster_processing, warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             yield
-
     except (UnidentifiedImageError, OSError, ValueError, EOFError) as error:
         raise ImageEncodingError("Invalid or corrupt image") from error
-
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
         if limits.edge is None:
             message = "Image dimensions are too large"
@@ -197,18 +195,15 @@ def _check_webp_header(content: bytes, limits: _RasterLimits) -> None:
         # The extended header stores each dimension minus one.
         width = int.from_bytes(content[24:27], "little") + 1
         height = int.from_bytes(content[27:30], "little") + 1
-
     elif chunk == b"VP8 " and len(content) >= 30 and content[23:26] == b"\x9d\x01\x2a":
         # The top two bits of each lossy frame dimension describe scaling.
         width = int.from_bytes(content[26:28], "little") & 0x3FFF
         height = int.from_bytes(content[28:30], "little") & 0x3FFF
-
     elif chunk == b"VP8L" and len(content) >= 25 and content[20] == 0x2F:
         # Lossless dimensions share a word, with 14 bits each and a one-pixel bias.
         dimensions = int.from_bytes(content[21:25], "little")
         width = (dimensions & 0x3FFF) + 1
         height = ((dimensions >> 14) & 0x3FFF) + 1
-
     else:
         raise ImageEncodingError("Choose a valid, static WebP image.")
 

@@ -73,8 +73,11 @@ def main():
                 )
                 wrapper.chmod(0o700)
             env["PATH"] = directory + os.pathsep + env["PATH"]
+
             return subprocess.run(
-                [sys.executable, "-m", "pytest", "--no-cov"], cwd=ROOT / "backend", env=env
+                [sys.executable, "-I", "-m", "pytest", "-c", "pyproject.toml", "--no-cov"],
+                cwd=ROOT / "backend",
+                env=env,
             ).returncode
     finally:
         subprocess.run(

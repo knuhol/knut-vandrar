@@ -36,9 +36,10 @@ operation that coordinates a write responsibility for its transaction.
   its response. A comment repeating the function name adds little.
 
 Use [observable tests](quality.md) with a deterministic clock and synthetic
-inputs. Exercise boundaries and failures as well as a normal result. Fake
-the provider at the network boundary. A concurrency claim needs the native
-database. When simplifying tests, keep the same guarantees and time limits.
+inputs. Exercise boundaries and failures as well as a normal result. Choose
+cases that fail if a key decision is skipped or reversed. Fake the provider
+at the network boundary. A concurrency claim needs the native database.
+When simplifying tests, keep the same guarantees and time limits.
 
 Update the owning guide and verify its examples in the same change.
 Record consequential alternatives and their costs in [decisions](decisions.md).
@@ -124,19 +125,21 @@ properties automatically or reorganize readable styles to satisfy a metric.
 
 ### Python conditional expressions
 
-`make lint` and `make check` run an independent [AST check](../tools/check_readability.py).
-It rejects new or edited Python conditional expressions (`ast.IfExp`), including
-inside a `with` item. Comprehension filters and ordinary `if` statements are
-allowed. Ruff SIM108 is disabled because its fix can introduce the prohibited
-form. Inline suppressions and formatter or linter exclusions have no effect
-on this check.
+Use explicit branches or a guard. `make lint` and `make check` run the
+[Python source check](../tools/check_readability.py) on every tracked module
+and stub, plus new files visible to Git. The same inventory goes to Ruff,
+including scripts, tools, tests and migrations. An existing violation fails
+even without a diff. The AST check rejects `ast.IfExp` in every position.
+Ordinary `if` statements and comprehension filters are allowed. Ruff SIM108
+is off because it suggests conditional expressions. SIM110 can hide validation
+decisions in a generator, so explicit validation loops remain valid.
 
-The check compares Python source and stubs with the reviewed base. An
-existing expression can remain while its syntax and source lines are
-unchanged in the same file, named scope and enclosing statement context.
-Moving a branch into a resource acquisition, renaming its function or
-reformatting its lines can require writing it out. New files are checked in full.
-See [local and CI comparisons](quality.md#match-a-local-check-to-ci).
+Separate a return after two or more statements in its own block with a blank
+line. A docstring does not count. A comment immediately before the return
+already separates it. Keep `elif`, `else`, `except`, `except*` and `finally`
+attached to the preceding block. The check uses tokens so examples inside
+strings and comments cannot trigger it. Review other paragraph boundaries
+for changes in purpose.
 
 ## Architecture and dependency checks
 

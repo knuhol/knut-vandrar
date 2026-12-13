@@ -83,16 +83,20 @@ async def run_periodically(
             await asyncio.wait_for(stop.wait(), timeout=interval)
         if stop.is_set():
             break
+
         started = monotonic()
         try:
             await asyncio.to_thread(job)
         except Exception:
             # Exceptions may contain a request URL, provider content or private parameters.
             result = "failed"
+            level = logging.ERROR
         else:
             result = "completed"
+            level = logging.INFO
+
         job_log.log(
-            logging.ERROR if result == "failed" else logging.INFO,
+            level,
             "job=%s result=%s duration_ms=%d",
             name,
             result,
@@ -115,6 +119,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     local_replay = settings.deployment_environment == "local"
     if local_replay:
         await asyncio.to_thread(recover_replay)
+
     stop = asyncio.Event()
     workers = [
         asyncio.create_task(run_periodically(stop, "mapshare", poll, interval=POLL_TICK_SECONDS)),
@@ -129,6 +134,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         workers.append(
             asyncio.create_task(run_periodically(stop, "replay", tick_replay, interval=1))
         )
+
     try:
         yield
     finally:
@@ -154,6 +160,7 @@ class BackendAPI(FastAPI):
                     responses.setdefault(
                         "503", {"description": "API write access is not configured"}
                     )
+
         return schema
 
 
@@ -175,11 +182,17 @@ app.add_middleware(
 @app.exception_handler(HikeEditError)
 async def hike_edit_error(_: Request, exc: HikeEditError) -> JSONResponse:
     if isinstance(exc, HikeFieldError):
-        status = 413 if isinstance(exc, OversizedHikeFile) else 422
+        if isinstance(exc, OversizedHikeFile):
+            status = 413
+        else:
+            status = 422
+
         return JSONResponse(
             status_code=status, content={"detail": [{"loc": [exc.field], "msg": str(exc)}]}
         )
+
     status = {HikeMissing: 404, HikeConflict: 409, HikeContextChanged: 412}.get(type(exc), 422)
+
     return JSONResponse(status_code=status, content={"detail": exc.detail})
 
 
@@ -190,13 +203,18 @@ async def publication_error(_: Request, exc: PublicationError) -> JSONResponse:
 
 @app.exception_handler(ReplaySourceError)
 async def replay_source_error(_: Request, exc: ReplaySourceError) -> JSONResponse:
-    status = 404 if isinstance(exc, ReplayUnavailable) else 503
+    if isinstance(exc, ReplayUnavailable):
+        status = 404
+    else:
+        status = 503
+
     return JSONResponse(status_code=status, content={"detail": str(exc)})
 
 
 @app.exception_handler(TagViolation)
 async def tag_validation_error(_: Request, exc: TagViolation) -> JSONResponse:
     issue = {"loc": [exc.field], "msg": str(exc), **exc.context}
+
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder([issue])})
 
 
@@ -208,6 +226,7 @@ async def translation_error(_: Request, exc: TranslationError) -> JSONResponse:
         )
     if isinstance(exc, TranslationConflict):
         return JSONResponse(status_code=409, content={"detail": exc.reason})
+
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
@@ -217,6 +236,7 @@ async def validation_errors(_: Request, exc: RequestValidationError) -> JSONResp
     issues = [
         {key: value for key, value in issue.items() if key != "input"} for issue in exc.errors()
     ]
+
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(issues)})
 
 
@@ -236,6 +256,7 @@ async def indexing_headers(
     # Public image responses remain indexable; JSON endpoints are data, not pages.
     if response.headers.get("content-type", "").startswith("application/json"):
         response.headers["X-Robots-Tag"] = "noindex"
+
     return response
 
 

@@ -40,6 +40,7 @@ def python_pins(lines, source):
         name = canonicalize_name(req.name)
         require(name not in pins, f"{source}: duplicate {name}")
         pins[name] = req
+
     return pins
 
 
@@ -170,11 +171,14 @@ def npm_dependencies(root):
     pending = deque([("frontend", "")])
     seen = set()
     while pending:
-        left, right = pending.popleft()
-        if (left, right) in seen:
+        workspace_path, standalone_path = pending.popleft()
+        if (workspace_path, standalone_path) in seen:
             continue
-        seen.add((left, right))
-        a, b = workspace[left], standalone[right]
+        seen.add((workspace_path, standalone_path))
+
+        workspace_package = workspace[workspace_path]
+        standalone_package = standalone[standalone_path]
+        label = standalone_path or "frontend"
         fields = (
             "version",
             "resolved",
@@ -189,23 +193,31 @@ def npm_dependencies(root):
         )
         for field in fields:
             require(
-                a.get(field) == b.get(field), f"{right or 'frontend'}: lockfile {field} differs"
+                workspace_package.get(field) == standalone_package.get(field),
+                f"{label}: lockfile {field} differs",
             )
-        names = set().union(
-            *(b.get(g, {}) for g in ("dependencies", "optionalDependencies", "peerDependencies"))
-        )
-        if right == "":
-            names.update(b.get("devDependencies", {}))
+
+        names = set()
+        for group in ("dependencies", "optionalDependencies", "peerDependencies"):
+            names.update(standalone_package.get(group, {}))
+        if standalone_path == "":
+            names.update(standalone_package.get("devDependencies", {}))
+
         for name in sorted(names):
-            p = npm_resolution(workspace, left, name)
-            q = npm_resolution(standalone, right, name)
-            optional = name in b.get("optionalDependencies", {}) or b.get(
-                "peerDependenciesMeta", {}
-            ).get(name, {}).get("optional")
-            if optional and not p and not q:
+            workspace_child = npm_resolution(workspace, workspace_path, name)
+            standalone_child = npm_resolution(standalone, standalone_path, name)
+            peer = standalone_package.get("peerDependenciesMeta", {}).get(name, {})
+            optional = name in standalone_package.get("optionalDependencies", {}) or peer.get(
+                "optional"
+            )
+            if optional and not workspace_child and not standalone_child:
                 continue
-            require(p and q, f"{right or 'frontend'}: dependency {name} missing from a lockfile")
-            pending.append((p, q))
+
+            require(
+                workspace_child and standalone_child,
+                f"{label}: dependency {name} missing from a lockfile",
+            )
+            pending.append((workspace_child, standalone_child))
 
 
 if __name__ == "__main__":

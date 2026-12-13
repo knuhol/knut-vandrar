@@ -40,13 +40,13 @@ def pages(api_url: str, path: str) -> Iterator[dict[str, Any]]:
 
 
 def gallery_images(api_url: str) -> list[str]:
-    return sorted(
-        {
-            photo["image_url"]
-            for hike in pages(api_url, "/api/hikes")
-            for photo in pages(api_url, f"/api/hikes/{hike['id']}/photos")
-        }
-    )
+    urls: set[str] = set()
+    for hike in pages(api_url, "/api/hikes"):
+        gallery = f"/api/hikes/{hike['id']}/photos"
+        for photo in pages(api_url, gallery):
+            urls.add(photo["image_url"])
+
+    return sorted(urls)
 
 
 def cream_color() -> str:
@@ -64,6 +64,7 @@ def print_image(data: bytes, width: int, angle: float) -> Image.Image:
         )
     paper = Image.new("RGBA", (width, height), "#fffaf0")
     paper.paste(ImageOps.colorize(crop, "#332a21", "#f8eedc"), (border, border))
+
     return paper.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
 
 
@@ -108,7 +109,9 @@ def compose(
                 * rng.uniform(0.88, 1.12)
             )
             angle = rng.uniform(-options.rotation, options.rotation)
-            add_print(collage, print_image(fetch(api_url, photo), print_width, angle), center)
+            original = fetch(api_url, photo)
+            photo_print = print_image(original, print_width, angle)
+            add_print(collage, photo_print, center)
 
     # Give the prints behind the frosted header enough detail to show through.
     # Fade back to the configured tint before the main hero content.
@@ -122,6 +125,7 @@ def compose(
     tint_ramp = Image.new("L", (1, height))
     tint_ramp.putdata(tint_levels)
     mask = tint_ramp.resize(CANVAS, Image.Resampling.NEAREST)
+
     return Image.composite(collage, cream, mask).convert("RGB")
 
 

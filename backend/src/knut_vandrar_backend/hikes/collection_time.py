@@ -21,6 +21,7 @@ def crosses_confirmation(
     local_zone = named_zone(zone, names)
     if local_zone is None:
         return None
+
     return next_confirmation_boundary(start, local_zone)[1] <= end
 
 
@@ -54,6 +55,7 @@ def collection_zone_names(db: Session) -> frozenset[str]:
             connection.scalars(text("SELECT name FROM pg_catalog.pg_timezone_names"))
         )
         connection.info["collection_tzfile_names"] = names
+
     return names
 
 

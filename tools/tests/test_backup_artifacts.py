@@ -35,6 +35,7 @@ def zipped(entries: dict[str, bytes]) -> bytes:
     with zipfile.ZipFile(output, "w") as archive:
         for path, content in entries.items():
             archive.writestr(path, content)
+
     return output.getvalue()
 
 
@@ -44,6 +45,7 @@ def tarred(path: str, data: bytes, mode: Literal["w", "w:gz"] = "w") -> bytes:
         member = tarfile.TarInfo(path)
         member.size = len(data)
         archive.addfile(member, io.BytesIO(data))
+
     return output.getvalue()
 
 
@@ -53,8 +55,10 @@ def public_layout_with_synthetic_secrets(name: str) -> bytes:
     for line in (CHECK.parents[1] / name).read_bytes().split(b"\n"):
         key, marker, _ = line.partition(b"=encrypted:")
         if marker:
-            line = key + b"=" + ENCRYPTED
-        lines.append(line)
+            lines.append(key + b"=" + ENCRYPTED)
+        else:
+            lines.append(line)
+
     return b"\n".join(lines)
 
 
@@ -106,7 +110,9 @@ class ApprovedReplayFixtures(unittest.TestCase):
         with patch.dict(tracked.__globals__, candidate_files=lambda _: files):
             self.assertEqual(tracked(None), ({approved: public}, {}))
             files.append((b"100644", modified, path))
-            self.assertEqual(tracked("baseline"), ({approved: public}, {path: "private Garmin replay data"}))
+            self.assertEqual(
+                tracked("baseline"), ({approved: public}, {path: "private Garmin replay data"})
+            )
 
 
 class CheckBackupArtifacts(unittest.TestCase):
@@ -189,19 +195,13 @@ class CheckBackupArtifacts(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("database backup ZIP: 'custom/snapshot'", result.stderr)
-        self.assertIn(
-            "database companion manifest: 'history/matching-inventory'", result.stderr
-        )
+        self.assertIn("database companion manifest: 'history/matching-inventory'", result.stderr)
 
     def test_current_and_retired_operational_media_formats(self) -> None:
-        self.put(
-            "custom/snapshot", zipped({"manifest.json": json.dumps(MEDIA).encode()})
-        )
+        self.put("custom/snapshot", zipped({"manifest.json": json.dumps(MEDIA).encode()}))
         self.put(
             "other",
-            tarred(
-                "manifest.json", b'{"format":"knut-vandrar-media","version":7}', "w:gz"
-            ),
+            tarred("manifest.json", b'{"format":"knut-vandrar-media","version":7}', "w:gz"),
         )
         self.put("detached-inventory", json.dumps(MEDIA).encode())
         result = self.check()
@@ -213,9 +213,7 @@ class CheckBackupArtifacts(unittest.TestCase):
     def test_ordinary_fixtures_are_allowed(self) -> None:
         self.put(
             "fixtures/map.zip",
-            zipped(
-                {"manifest.json": b'{"version":1,"files":[]}', "route.gpx": b"<gpx/>"}
-            ),
+            zipped({"manifest.json": b'{"version":1,"files":[]}', "route.gpx": b"<gpx/>"}),
         )
         self.put("fixtures/schema.sql", b"CREATE TABLE sample (id int);")
         self.put("fixtures/sample.dump", b"test snapshot represented by plain text")
@@ -226,14 +224,19 @@ class CheckBackupArtifacts(unittest.TestCase):
     def test_scans_index_from_a_subdirectory(self) -> None:
         self.put("custom/root-file", DUMP)
         (self.root / "subdir").mkdir()
-        (self.root / "custom/root-file").write_bytes(
-            b"only the unstaged file was changed"
-        )
+        (self.root / "custom/root-file").write_bytes(b"only the unstaged file was changed")
         self.assertIn("PostgreSQL dump: 'custom/root-file'", self.check().stderr)
 
     def test_history_checks_file_paths_once_even_when_a_blob_was_already_public(self) -> None:
         self.put("public/sample.txt", b"synthetic harmless bytes")
-        commit = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm"]
+        commit = [
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+        ]
         self.git(*commit, "Public fixture")
         base = self.git("rev-parse", "HEAD").decode().strip()
         private = "backend/dev-data/fixture/copied.txt"
@@ -260,9 +263,7 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.git("rm", "--quiet", "custom/first")
         self.git(*commit, "--message=Remove simulated dump", "--quiet")
         self.assertEqual(self.check().returncode, 0)
-        self.assertIn(
-            "PostgreSQL dump: 'custom/first'", self.check("--base", base).stderr
-        )
+        self.assertIn("PostgreSQL dump: 'custom/first'", self.check("--base", base).stderr)
 
     def test_temporary_files_and_protections_are_caught_even_with_duplicate_bytes(
         self,
@@ -287,9 +288,7 @@ class CheckBackupArtifacts(unittest.TestCase):
             b" # note",
         ):
             with self.subTest(hint=hint):
-                self.put(
-                    ".env.development", recipient.rstrip() + hint + b"\n" + payload
-                )
+                self.put(".env.development", recipient.rstrip() + hint + b"\n" + payload)
                 self.assertEqual(self.check().returncode, 1)
         self.put(
             ".env.development",
@@ -323,9 +322,7 @@ class CheckBackupArtifacts(unittest.TestCase):
             self.put(name, public_layout_with_synthetic_secrets(name))
         self.assertEqual(self.check().returncode, 0)
 
-        self.put(
-            ".env.production", public_layout_with_synthetic_secrets(".env.development")
-        )
+        self.put(".env.production", public_layout_with_synthetic_secrets(".env.development"))
         self.assertEqual(self.check().returncode, 1)
 
     def test_selective_encryption_rejects_unreviewed_disclosures(self) -> None:
@@ -374,9 +371,7 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.count("private Garmin replay data:"), 2)
         self.assertEqual(result.stderr.count("private local application data:"), 2)
-        self.assertIn(
-            "private environment configuration: '.env.vps.production'", result.stderr
-        )
+        self.assertIn("private environment configuration: '.env.vps.production'", result.stderr)
         self.assertIn("'.env.vps.production.example'", result.stderr)
         self.assertNotIn("'.env.example'", result.stderr)
 

@@ -35,6 +35,7 @@ class OvernightStayWrite(OvernightDetails):
             )
         ):
             raise FieldProblem("overnight_dates", "Overnight dates must be unique and consecutive")
+
         return self
 
 

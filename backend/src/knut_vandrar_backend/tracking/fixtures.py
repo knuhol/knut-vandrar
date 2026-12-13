@@ -40,16 +40,22 @@ class Recording:
     def between(self, after: datetime, through: datetime) -> tuple[Fix, ...]:
         start = bisect_right(self.fixes, after, key=lambda fix: fix.recorded_at)
         end = bisect_right(self.fixes, through, key=lambda fix: fix.recorded_at)
+
         return self.fixes[start:end]
 
 
 @lru_cache(maxsize=4)
 def _recording(paths: tuple[tuple[Path, int, int], ...]) -> Recording:
-    by_id = {fix.source_id: fix for path, _, _ in paths for fix in read_kml(path)}
-    return Recording(
-        tuple(sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))),
-        sha256(repr(paths).encode()).hexdigest(),
-    )
+    # Later KML files replace repeated source IDs before chronological ordering.
+    by_id = {}
+    for path, _, _ in paths:
+        for fix in read_kml(path):
+            by_id[fix.source_id] = fix
+
+    timeline = sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
+    revision = sha256(repr(paths).encode()).hexdigest()
+
+    return Recording(tuple(timeline), revision)
 
 
 def load_recording(root: Path, source: UUID, *, operational: bool = False) -> Recording:
@@ -68,4 +74,5 @@ def load_recording(root: Path, source: UUID, *, operational: bool = False) -> Re
         operational and not any(fix.data.get("valid") for fix in recording.fixes)
     ):
         raise InvalidRecording("Historical replay contains no usable tracking data")
+
     return recording

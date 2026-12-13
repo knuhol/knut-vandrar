@@ -144,6 +144,7 @@ def prepare(plan: Plan) -> str:
         root.mkdir(mode=0o700)
         sync_directory(root.parent)
         _write(root, "review.json", record)
+
         return hashlib.sha256(record).hexdigest()
 
 
@@ -159,6 +160,7 @@ def _reviewed(plan: Plan) -> bytes:
         raise ValueError("Missing or changed review approval")
     if json.loads(data)["inputs"] != plan.inputs.model_dump(mode="json"):
         raise ValueError("Changed transfer inputs")
+
     return data
 
 
@@ -174,6 +176,7 @@ def lookup_profile(
     row = archived_profiles(db, dump, inputs.dump_sha256).get(str(profile_id))
     if row is None:
         raise ValueError("Profile not found in the matched archive")
+
     return row
 
 

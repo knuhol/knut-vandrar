@@ -16,8 +16,8 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-PROMOTION = runpy.run_path(str(ROOT / "scripts/verify-promotion.py"))
-RELEASE = runpy.run_path(str(ROOT / "scripts/check-deployment.py"))["release_target"]
+promotion_module = runpy.run_path(str(ROOT / "scripts/verify-promotion.py"))
+release_target = runpy.run_path(str(ROOT / "scripts/check-deployment.py"))["release_target"]
 REPO = "owner/project"
 
 
@@ -50,7 +50,7 @@ class EventIdentity(unittest.TestCase):
 
     def test_exact_merged_review(self):
         source, result = "a" * 40, "b" * 40
-        verify = PROMOTION["promotion_length"]
+        verify = promotion_module["promotion_length"]
         pr = promotion(source, result)
         self.assertEqual(verify(pr, REPO, source, result), 2)
         for count in (0, -1, True, None, "2"):
@@ -78,9 +78,11 @@ class EventIdentity(unittest.TestCase):
         push = event | {"ref": "refs/heads/main", "after": result, "deleted": False}
         request = event | {"pull_request": pr}
         self.assertEqual(
-            RELEASE("pull_request", request, REPO, responses.__getitem__), ("dev", source)
+            release_target("pull_request", request, REPO, responses.__getitem__), ("dev", source)
         )
-        self.assertEqual(RELEASE("push", push, REPO, responses.__getitem__), ("prod", result))
+        self.assertEqual(
+            release_target("push", push, REPO, responses.__getitem__), ("prod", result)
+        )
         for name, invalid in (
             ("workflow_dispatch", event),
             ("push", push | {"after": source}),
@@ -92,14 +94,14 @@ class EventIdentity(unittest.TestCase):
             ),
         ):
             with self.subTest(name=name, invalid=invalid), self.assertRaises(ValueError):
-                RELEASE(name, invalid, REPO, responses.__getitem__)
+                release_target(name, invalid, REPO, responses.__getitem__)
         for changed in (
             pr | {"state": "closed"},
             pr | {"head": pr["head"] | {"sha": result}},
             pr | {"head": pr["head"] | {"repo": {"full_name": "fork/project"}}},
         ):
             with self.subTest(current=changed), self.assertRaises(ValueError):
-                RELEASE(
+                release_target(
                     "pull_request", request, REPO, (responses | {"pulls/7": changed}).__getitem__
                 )
 
@@ -114,6 +116,7 @@ class SyntheticRefs(unittest.TestCase):
         (self.checkout / file).write_text(value)
         self.git("add", file)
         self.git("commit", "-m", message)
+
         return self.git("rev-parse", "HEAD")
 
     def setUp(self):
@@ -144,7 +147,7 @@ class SyntheticRefs(unittest.TestCase):
     def verify(self):
         self.observed = io.StringIO()
         with contextlib.redirect_stdout(self.observed):
-            return PROMOTION["verify"](self.remote, 7, self.source, self.result, 2)
+            return promotion_module["verify"](self.remote, 7, self.source, self.result, 2)
 
     def tip(self, branch):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
@@ -188,15 +191,16 @@ class SyntheticRefs(unittest.TestCase):
         self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
 
     def test_late_main_advance_cannot_change_dev(self):
-        original_check = PROMOTION["check_tips"]
+        original_check = promotion_module["check_tips"]
         advanced = self.commit("fix", "new", "concurrent hotfix")
 
         def advance_after_check(*args):
             decision = original_check(*args)
             self.git("push", self.remote, "main")
+
             return decision
 
-        with patch.dict(PROMOTION["verify"].__globals__, check_tips=advance_after_check):
+        with patch.dict(promotion_module["verify"].__globals__, check_tips=advance_after_check):
             self.verify()
         self.assertEqual(
             self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
@@ -217,16 +221,17 @@ class SyntheticRefs(unittest.TestCase):
 
     def test_main_change_during_history_walk_is_reported_as_drift(self):
         advanced = self.commit("fix", "new", "concurrent hotfix")
-        original_history = PROMOTION["feature_history"]
+        original_history = promotion_module["feature_history"]
 
         def walk(revision, count):
             history = original_history(revision, count)
             if revision == self.source:
                 self.git("push", self.remote, "main")
+
             return history
 
         with (
-            patch.dict(PROMOTION["verify"].__globals__, feature_history=walk),
+            patch.dict(promotion_module["verify"].__globals__, feature_history=walk),
             self.assertRaisesRegex(ValueError, "main has moved"),
         ):
             self.verify()
@@ -306,6 +311,7 @@ esac
                 "DEV_TREE": dev_tree,
                 "CALLS": str(calls),
             }
+
             return subprocess.run(
                 ["bash", "-euo", "pipefail", "-c", command],
                 env=env,

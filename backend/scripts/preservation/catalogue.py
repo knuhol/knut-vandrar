@@ -91,6 +91,7 @@ def native_definitions(db: Connection) -> tuple[list[str], dict[str, str], dict[
         WHERE c.relnamespace = current_schema()::regnamespace
     """)
     )
+
     return (
         sorted(restored.get(value, value) for value in indexes.scalars()),
         {key: restored.get(value, value) for key, value in constraints},
@@ -112,6 +113,7 @@ def _destination_tables() -> dict[str, Table]:
         if table.lineage:
             fields[table.lineage] = Field("character varying(16)", False, "KML provenance")
         result[table.destination] = replace(table, name=table.destination, fields=fields)
+
     return result
 
 

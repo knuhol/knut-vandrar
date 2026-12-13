@@ -10,8 +10,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-
-from tools.check_readability import ROOT, conditional_expressions, constant_errors, violations
+from tools.check_readability import ROOT, constant_errors, source_errors, sources, violations
 
 
 class PythonReadabilityTests(unittest.TestCase):
@@ -23,9 +22,9 @@ else:
     label = "hidden"
 
 selected = [row for row in rows if row.active]
-example = "a if b else c"
+EXAMPLE = "a if b else c"
 """
-        self.assertFalse(conditional_expressions(source, "example.py"))
+        self.assertFalse(list(source_errors(source, "example.py")))
 
     def test_conditional_expressions_are_detected_in_any_position(self):
         for source in (
@@ -36,9 +35,48 @@ example = "a if b else c"
             "f'{value if available else default}'",
         ):
             with self.subTest(source=source):
-                nodes = conditional_expressions(source.encode(), "sample.py")
-                self.assertEqual(len(nodes), 1)
-                self.assertEqual(next(iter(nodes)).lineno, 1)
+                errors = list(source_errors(source.encode(), "sample.py"))
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith("sample.py:1:"))
+
+    def test_return_paragraphs_respect_local_suites_and_comments(self):
+        for body in (
+            "    return 3",
+            "    total = sum(rows)\n    return total",
+            '    """Report a sum."""\n    total = sum(rows)\n    return total',
+            "    x = 1\n    y = 2\n\n    return x + y",
+            "    x = 1\n    y = 2\n    # Preserve the order.\n    return x, y",
+            "    for row in rows:\n        value = row.count\n        return value",
+        ):
+            with self.subTest(body=body):
+                code = f"def measure():\n{body}\n"
+                self.assertEqual(list(source_errors(code.encode(), "sample.py")), [])
+
+        for scope in ("if ready:", "with reader():", "for value in values:", "while ready:"):
+            code = f"def measure():\n    {scope}\n        a = 1\n        b = 2\n        return a+b"
+            with self.subTest(scope=scope):
+                errors = list(source_errors(code.encode(), "sample.py"))
+                self.assertIn("sample.py:5: Separate the return", errors[0])
+
+    def test_connected_clauses_and_multiline_literals(self):
+        for statement, clause in (
+            ("if ready", "elif pending"),
+            ("if ready", "else"),
+            ("try", "except ValueError"),
+            ("try", "except* ValueError"),
+            ("try", "finally"),
+        ):
+            with self.subTest(clause=clause):
+                code = f"{statement}:\n    pass\n\n{clause}:\n    pass"
+                errors = list(source_errors(code.encode(), "sample.py"))
+                self.assertIn("sample.py:4: Remove the blank line", errors[0])
+                commented = code.replace("\n\n", "\n\n# Fallback.\n")
+                self.assertEqual(len(list(source_errors(commented.encode(), "comment.py"))), 1)
+                attached = commented.replace("\n\n", "\n")
+                self.assertFalse(list(source_errors(attached.encode(), "comment.py")))
+                self.assertFalse(list(source_errors(code.replace("\n\n", "\n").encode(), "a.py")))
+        literals = b'TEXT = """first\n\nelse:\n\nfinally:\n"""\n# except:'
+        self.assertFalse(list(source_errors(literals, "text.py")))
 
     def git(self, root, *args):
         subprocess.run(
@@ -54,6 +92,7 @@ example = "a if b else c"
         path.write_text(source)
         self.git(root, "add", "existing.py")
         self.git(root, "commit", "-qm", "Base")
+
         return path
 
     def test_cli_and_make_fail_on_a_committed_violation(self):
@@ -65,20 +104,19 @@ example = "a if b else c"
         for name in ("Makefile", "tools/check_readability.py"):
             shutil.copyfile(ROOT / name, root / name)
 
-        cli = [sys.executable, "-I", "tools/check_readability.py", "--base"]
-        subprocess.run([*cli, "HEAD"], cwd=root, check=True)
+        cli = [sys.executable, "-I", "tools/check_readability.py"]
 
         path.write_text(legacy + legacy)
         self.git(root, "commit", "-qam", "Duplicate an existing conditional")
         make = ["make", "lint", f"BACKEND_PYTHON={sys.executable}", "BASE=HEAD^"]
-        for command in ([*cli, "HEAD^"], make):
+        for command in (cli, make):
             with self.subTest(command=command):
                 run = subprocess.run(command, cwd=root, capture_output=True, text=True)
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn("existing.py:2:10: Replace the conditional expression", run.stderr)
                 self.assertNotIn("scripts/config.py", run.stdout)
 
-    def test_reviewed_base_covers_committed_staged_and_untracked_code(self):
+    def test_unchanged_committed_staged_and_untracked_code(self):
         legacy = "choice = left if ready else right\n"
         path = self.baseline(legacy)
         root = path.parent
@@ -90,13 +128,13 @@ example = "a if b else c"
         self.git(root, "add", "new.py")
         (root / "stub.pyi").write_text("x = a if ok else b  # type: ignore\n")
 
-        errors = violations(root, "HEAD^")
-        self.assertEqual(len(errors), 3)
-        for position in ("existing.py:2:", "new.py:3:", "stub.pyi:1:"):
+        errors = violations(root)
+        self.assertEqual(len(errors), 4)
+        for position in ("existing.py:1:", "existing.py:2:", "new.py:3:", "stub.pyi:1:"):
             self.assertTrue(any(error.startswith(position) for error in errors), errors)
 
         path.write_text("choice = right if ready else left\n")
-        self.assertTrue(violations(root, "HEAD^")[0].startswith("existing.py:1:"))
+        self.assertTrue(violations(root)[0].startswith("existing.py:1:"))
 
     def test_unchanged_lines_cannot_move_into_a_resource_or_another_scope(self):
         choice = "    copy() if shared else image\n"
@@ -111,28 +149,63 @@ example = "a if b else c"
             with self.subTest(new=new):
                 path = self.baseline(old)
                 path.write_text("# Unrelated change\n" + old)
-                self.assertEqual(violations(path.parent, "HEAD"), [])
+                self.assertEqual(len(violations(path.parent)), 1)
 
                 path.write_text(new)
-                self.assertEqual(len(violations(path.parent, "HEAD")), 1)
+                self.assertEqual(len(violations(path.parent)), 1)
 
     def test_constant_errors_include_unchanged_files_and_new_stubs(self):
         path = self.baseline("minutes = 30\n")
         (path.parent / "incoming.pyi").write_text("padding: int = -1\n")
 
-        errors = violations(path.parent, "HEAD")
+        errors = violations(path.parent)
         self.assertEqual(len(errors), 2)
         self.assertTrue(errors[0].startswith("existing.py:1:"))
         self.assertTrue(errors[1].startswith("incoming.pyi:1:"))
 
-    def test_unknown_base_fails_closed(self):
-        run = subprocess.run(
-            [sys.executable, "-I", ROOT / "tools/check_readability.py", "--base", "missing^{}"],
-            capture_output=True,
-            text=True,
-        )
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("Could not verify Python readability", run.stderr)
+    def test_inventory_includes_tracked_files_even_under_an_ignored_directory(self):
+        path = self.baseline("MAX_COUNT = 8\n")
+        root = path.parent
+        (root / ".gitignore").write_text("generated/\n")
+        (root / "generated").mkdir()
+        (root / "generated/file.py").write_text("x = a if ok else b\n")
+        self.git(root, "add", "--force", "generated/file.py")
+        self.assertIn("generated/file.py", list(sources(root)))
+        self.assertEqual(len(violations(root)), 1)
+        (root / "link.pyi").symlink_to(path)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            violations(root)
+        (root / "link.pyi").unlink()
+        (root / "self.py").symlink_to("self.py")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            violations(root)
+
+    def test_formatter_does_not_follow_a_replaced_parent(self):
+        root = self.baseline("MAX_COUNT = 8\n").parent
+        folder = root / "samples"
+        folder.mkdir()
+        original = "values=[1, 2]\n"
+        (folder / "test.py").write_text(original)
+        self.git(root, "add", "samples")
+        (root / "tools").mkdir()
+        script = "tools/check_readability.py"
+        shutil.copyfile(ROOT / script, root / script)
+        (root / "backend").mkdir()
+        (root / "backend/pyproject.toml").write_text("[tool.ruff]\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "copy"
+            folder.rename(outside)
+            folder.symlink_to(outside, target_is_directory=True)
+            result = subprocess.run(
+                [sys.executable, "-I", script, "--ruff", "format"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("samples/test.py:1: Remove the symlink", result.stderr)
+            self.assertEqual((outside / "test.py").read_text(), original)
 
     def test_make_and_ci_require_the_independent_check(self):
         command = " -I tools/check_readability.py"
@@ -141,17 +214,17 @@ example = "a if b else c"
             cwd=ROOT,
             text=True,
         )
-        self.assertIn(f'"{sys.executable}"{command} --base "$BASE"', plan.splitlines())
+        self.assertIn(f'"{sys.executable}"{command}', plan.splitlines())
 
         workflow = yaml.load(
             (ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
         )
         backend = workflow["jobs"]["backend"]
         step = next(s for s in backend["steps"] if s["name"] == "Check Python readability")
-        self.assertEqual(step["run"], "python" + command + ' --base "$READABILITY_BASE"')
-        self.assertEqual(
-            step["env"]["READABILITY_BASE"],
-            "${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}",
+        self.assertEqual(step["run"], "python" + command)
+        self.assertNotIn("env", step)
+        self.assertIn(
+            "python" + command + " --ruff lint", [row.get("run") for row in backend["steps"]]
         )
         for block in (backend, step):
             self.assertNotIn("continue-on-error", block)

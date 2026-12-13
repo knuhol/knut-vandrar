@@ -4,15 +4,14 @@ from contextlib import ExitStack
 
 from sqlalchemy import Connection, engine_from_config, pool, text
 
-import knut_vandrar_backend.models  # noqa: F401 - register model metadata
 from alembic import context
-from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.models import metadata
 from knut_vandrar_backend.settings import settings
 
 config = context.config
 database_url = settings.database_url.render_as_string(hide_password=False)
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
-target_metadata = Base.metadata
+target_metadata = metadata
 
 
 def run_migrations_offline() -> None:
@@ -37,6 +36,7 @@ def check_target(connection: Connection) -> None:
             raise RuntimeError(
                 "Unsupported database revision. Use the matching application and offline transfer."
             )
+
         return
 
     populated = connection.scalar(

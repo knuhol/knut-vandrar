@@ -108,7 +108,10 @@ def load(root, target, parent, *, binary=None):
     )
     deployment = target in ("development", "production")
     if target != "test":
-        forbidden = (CONFIG - (PORTS if target == "local" else set())) & parent.keys()
+        forbidden = CONFIG & parent.keys()
+        if target == "local":
+            forbidden -= PORTS
+
         forbidden |= {
             k
             for k in parent
@@ -117,11 +120,13 @@ def load(root, target, parent, *, binary=None):
         require(
             not forbidden, "Conflicting inherited configuration: " + ", ".join(sorted(forbidden))
         )
+
     text = source.read_text()
     require("$(" not in text, "Shell command substitution is not supported in configuration.")
     keys = root / ".env.keys"
-    public_key = "DOTENV_PUBLIC_KEY" + ("_" + target.upper() if deployment else "")
+    public_key = "DOTENV_PUBLIC_KEY"
     if deployment:
+        public_key += "_" + target.upper()
         require(
             not text.startswith("# Awaiting owner provisioning"),
             f"{target} configuration awaits owner provisioning.",
@@ -154,6 +159,7 @@ def load(root, target, parent, *, binary=None):
         for line in text.splitlines():
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
+
             name, sep, value = line.partition("=")
             require(
                 sep and name in (CONFIG | {public_key}),
@@ -176,9 +182,17 @@ def load(root, target, parent, *, binary=None):
         ).strip()
     # A separate empty working directory contains no discovery files or adjacent private keys.
     with tempfile.TemporaryDirectory() as temporary:
-        key_file = keys if target != "test" and keys.is_file() else Path(temporary) / "empty.keys"
+        if target != "test" and keys.is_file():
+            key_file = keys
+        else:
+            key_file = Path(temporary) / "empty.keys"
         if not key_file.exists():
             key_file.touch(mode=0o600)
+
+        isolated = {"PATH": os.defpath, "HOME": temporary}
+        if target == "local":
+            isolated.update(select(parent, PORTS))
+
         result = subprocess.run(
             [
                 str(binary),
@@ -195,16 +209,13 @@ def load(root, target, parent, *, binary=None):
                 "--no-1password",
                 "--no-bitwarden",
             ],
-            env={
-                "PATH": os.defpath,
-                "HOME": temporary,
-                **(select(parent, PORTS) if target == "local" else {}),
-            },
+            env=isolated,
             cwd=temporary,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
         )
+
     require(
         result.returncode == 0, f"dotenvx could not resolve the selected {target} file and key."
     )
@@ -212,6 +223,7 @@ def load(root, target, parent, *, binary=None):
         values = json.loads(result.stdout)
     except (UnicodeError, ValueError):
         raise ValueError("dotenvx returned invalid configuration.") from None
+
     require(
         isinstance(values, dict) and all(isinstance(v, str) for v in values.values()),
         "Invalid configuration values.",
@@ -224,6 +236,7 @@ def load(root, target, parent, *, binary=None):
     values.pop(public_key, None)
     if target == "local":
         values.update(select(parent, PORTS))
+
     return validate(values, target)
 
 
@@ -246,6 +259,11 @@ def validate(values, target):
         env["DEPLOYMENT_ENVIRONMENT"] == expected,
         "DEPLOYMENT_ENVIRONMENT disagrees with the selected file.",
     )
+
+    docker_target = "production"
+    if expected == "local":
+        docker_target = "development"
+
     for key, value in {
         "API_PORT": "8000",
         "FRONTEND_INTERNAL_PORT": "3000",
@@ -256,27 +274,31 @@ def validate(values, target):
         "MEDIA_ROOT": "./backend/.media",
         "OPENAI_REQUEST_TIMEOUT_SECONDS": "600",
         "GARMIN_POLL_SECONDS": "120",
-        "DOCKER_TARGET": "development" if expected == "local" else "production",
+        "DOCKER_TARGET": docker_target,
     }.items():
         default(key, value)
+
     for key, peer in (
         ("FRONTEND_PORT", "FRONTEND_INTERNAL_PORT"),
         ("BACKEND_PORT", "API_PORT"),
         ("POSTGRES_PORT", "POSTGRES_INTERNAL_PORT"),
     ):
         default(key, env[peer])
+
     for key in PORTS | {"API_PORT", "FRONTEND_INTERNAL_PORT", "POSTGRES_INTERNAL_PORT"}:
         require(
             bool(re.fullmatch(r"[0-9]+", env[key])) and 1 <= int(env[key]) <= 65535,
             f"Invalid {key}.",
         )
+
     require(env["DATABASE_SERVICE_HOST"] == "postgres", "Compose database host must be postgres.")
     require(
-        env["DOCKER_TARGET"] == ("development" if expected == "local" else "production"),
+        env["DOCKER_TARGET"] == docker_target,
         "DOCKER_TARGET disagrees with the selected environment.",
     )
     for name in ("POSTGRES_DATABASE", "POSTGRES_USER", "POSTGRES_PASSWORD"):
         require(env.get(name), f"Missing {name}.")
+
     for name in ("API_HOST", "FRONTEND_HOST"):
         require(re.fullmatch(r"[a-zA-Z0-9.:-]+", env[name]), f"Invalid {name}.")
     if not env.get("DATABASE_URL"):
@@ -287,6 +309,7 @@ def validate(values, target):
         env["DATABASE_URL"] = (
             f"postgresql+psycopg2://{user}:{password}@localhost:{env['POSTGRES_PORT']}/{db}"
         )
+
     try:
         dburl = urlsplit(env["DATABASE_URL"])
         require(
@@ -298,6 +321,7 @@ def validate(values, target):
         )
     except ValueError:
         raise ValueError("Invalid DATABASE_URL.") from None
+
     for name in (
         "SITE_URL",
         "ADMIN_ORIGIN",
@@ -306,7 +330,11 @@ def validate(values, target):
         "CORS_ORIGINS",
     ):
         require(env.get(name), f"Missing {name}.")
-        for value in env[name].split(",") if name == "CORS_ORIGINS" else [env[name]]:
+        urls = [env[name]]
+        if name == "CORS_ORIGINS":
+            urls = env[name].split(",")
+
+        for value in urls:
             try:
                 url = urlsplit(value.strip())
                 require(
@@ -326,6 +354,7 @@ def validate(values, target):
                     )
             except ValueError:
                 raise ValueError(f"Invalid {name}.") from None
+
     for key, minimum in (("OPENAI_REQUEST_TIMEOUT_SECONDS", 1), ("GARMIN_POLL_SECONDS", 60)):
         require(env[key].isdecimal() and int(env[key]) >= minimum, f"Invalid {key}.")
     if env.get("API_WRITE_TOKEN"):
@@ -338,9 +367,14 @@ def validate(values, target):
             re.fullmatch(r"[A-Za-z0-9_-]{43}=", env["GARMIN_MAPSHARE_ENCRYPTION_KEY"]),
             "Invalid Garmin domain key.",
         )
+
     for name in ("ADMIN_PASSWORD_HASH", "DEV_GATE_PASSWORD_HASH"):
         if env.get(name):
-            salt = r"[a-f0-9]{64}" if name == "DEV_GATE_PASSWORD_HASH" else r"[^:\n]+"
+            if name == "DEV_GATE_PASSWORD_HASH":
+                salt = r"[a-f0-9]{64}"
+            else:
+                salt = r"[^:\n]+"
+
             require(re.fullmatch(rf"scrypt:{salt}:[a-f0-9]{{128}}", env[name]), f"Invalid {name}.")
     if expected == "dev":
         require(
@@ -374,6 +408,7 @@ def validate(values, target):
             "CORS_ORIGINS",
         ):
             env[name] = "http://127.0.0.1:1"
+
     return env
 
 
@@ -395,6 +430,7 @@ def local_services(root, values):
     )
     if revision.returncode == 0:
         frontend["NEXT_PUBLIC_SOURCE_REVISION"] = revision.stdout.strip()
+
     tracks = str((root / v["MEDIA_ROOT"] / "tracks").absolute())
 
     def tracks_mount(target, read_only=False):
@@ -461,6 +497,7 @@ def prepare_local(root, parent, binding=None):
             str(tracks) == binding["tracks"] and values["POSTGRES_DATABASE"] == binding["database"],
             "Track path or database selection changed since setup. Preserve the existing binding.",
         )
+
     payload = local_services(root, values)
     require(before == digest(source), "Local configuration changed during setup; retry.")
     path = root / LOCAL_SERVICES
@@ -474,6 +511,7 @@ def prepare_local(root, parent, binding=None):
             os.replace(tmp, path)
         finally:
             tmp.unlink(missing_ok=True)
+
     return {"source": before, "services": hashlib.sha256(payload).hexdigest()}
 
 
@@ -495,6 +533,7 @@ def run_scope(root, target, scope, command, parent):
             ),
             "Remove or relocate framework-local environment overrides before using the scoped frontend launcher.",
         )
+
     values = load(root, target, parent)
     env = select(parent, OS_INPUTS)
     if scope == "compose":
@@ -526,6 +565,7 @@ def run_scope(root, target, scope, command, parent):
                     loopback = ip_address(urlsplit(native).hostname or "").is_loopback
                 except ValueError:
                     loopback = False
+
                 require(
                     loopback,
                     "TEST_POSTGRES_URL must select a disposable loopback PostgreSQL instance.",
@@ -534,15 +574,14 @@ def run_scope(root, target, scope, command, parent):
             if parent.get("REQUIRE_NATIVE_POSTGRES_TESTS") == "1":
                 env["REQUIRE_NATIVE_POSTGRES_TESTS"] = "1"
     elif scope in ("frontend", "frontend-build"):
-        env.update(
-            select(
-                values,
-                PUBLIC
-                if scope == "frontend-build"
-                else WEB | ({"DEV_GATE_PASSWORD_HASH"} if target == "development" else set()),
-            )
-        )
-        if scope == "frontend":
+        if scope == "frontend-build":
+            env.update(select(values, PUBLIC))
+        else:
+            names = set(WEB)
+            if target == "development":
+                names.add("DEV_GATE_PASSWORD_HASH")
+
+            env.update(select(values, names))
             env["PORT"] = values["FRONTEND_INTERNAL_PORT"]
     elif scope == "operations":
         env.update(select(values, {"MEDIA_REMOTE_CHECKOUTS_DIR"}))
@@ -566,7 +605,9 @@ def run_scope(root, target, scope, command, parent):
             else:
                 env["ADMIN_SESSION_DATABASE"] = str(Path(work) / "sessions.sqlite")
                 env["DEV_GATE_DATABASE"] = str(Path(work) / "preview.sqlite")
+
             return subprocess.run(command, env=env, check=False).returncode
+
     os.execvpe(command[0], command, env)
 
 
@@ -584,6 +625,7 @@ def local_compose(args):
     while args[index : index + 1] == ["--profile"]:
         require(len(args) > index + 1, "A Compose profile name is required.")
         index += 2
+
     require(
         len(args) > index and not args[index].startswith("-"),
         "Use the checkout-bound Compose project and files.",
@@ -623,6 +665,7 @@ def local_compose(args):
             stdin=subprocess.DEVNULL,
             check=True,
         )
+
     os.chdir(ROOT)
     os.execvpe(
         "docker",
@@ -642,7 +685,9 @@ def local_compose(args):
 def main():
     if sys.argv[1:2] == ["local-compose"]:
         local_compose(sys.argv[2:])
+
         return
+
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     run = sub.add_parser("run")
@@ -650,9 +695,14 @@ def main():
     run.add_argument("scope", choices=SCOPES)
     run.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
-    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+
+    if args.command[:1] == ["--"]:
+        command = args.command[1:]
+    else:
+        command = args.command
     if not command:
         parser.error("Choose a command to run.")
+
     sys.exit(run_scope(ROOT, args.target, args.scope, command, os.environ))
 
 

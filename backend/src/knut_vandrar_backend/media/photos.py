@@ -32,6 +32,7 @@ def process_photo(content: bytes) -> tuple[dict[str, bytes], str, tuple[int, int
     derivatives, original_type = encode_gallery_images(content, GALLERY_VARIANTS)
     with Image.open(BytesIO(derivatives["fullscreen"])) as image:
         dimensions = image.size
+
     return derivatives, original_type, dimensions
 
 
@@ -39,7 +40,8 @@ def encode_gallery_images(
     content: bytes, profiles: dict[str, tuple[int, int]]
 ) -> tuple[dict[str, bytes], str]:
     # A partial backfill must render the same bytes as the original full gallery batch.
-    return optimize_images(content, profiles, intermediate_bound=GALLERY_VARIANTS["fullscreen"][0])
+    fullscreen_width, _ = GALLERY_VARIANTS["fullscreen"]
+    return optimize_images(content, profiles, intermediate_bound=fullscreen_width)
 
 
 def photo_derivatives(photo: Photo) -> dict[str, PhotoDerivative]:
@@ -53,5 +55,8 @@ def publish_derivatives(root: Path, derivatives: dict[str, bytes]) -> dict[str, 
     for kind, content in derivatives.items():
         with Image.open(BytesIO(content)) as image:
             width = image.width
-        rows[kind] = PhotoDerivative(kind=kind, sha256=publish_bytes(root, content), width=width)
+
+        digest = publish_bytes(root, content)
+        rows[kind] = PhotoDerivative(kind=kind, sha256=digest, width=width)
+
     return rows

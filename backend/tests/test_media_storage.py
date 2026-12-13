@@ -20,6 +20,7 @@ def inventory(root: Path, contents: list[bytes]) -> Manifest:
     for content in contents:
         digest = publish_bytes(root, content)
         items.append(MediaFile(file_key(digest), len(content), digest))
+
     return Manifest.create(items, "test-revision", "test_schema")
 
 

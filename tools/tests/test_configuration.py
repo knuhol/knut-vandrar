@@ -40,12 +40,14 @@ class Configuration(unittest.TestCase):
         self.assertEqual(v["CORS_ORIGINS"], "http://localhost:49351")
         with self.assertRaisesRegex(ValueError, "Conflicting inherited configuration"):
             self.get(parent={"OPENAI_API_KEY": "synthetic-foreign"})
+
         for key in ("COMPOSE_FILE", "DOTENV_PRIVATE_KEY_PRODUCTION"):
             with (
                 self.subTest(key=key),
                 self.assertRaisesRegex(ValueError, "Conflicting inherited configuration"),
             ):
                 self.get(parent={key: "synthetic"})
+
         self.assertEqual(v["OPENAI_API_KEY"], "")
         self.assertNotIn("change-this-local-only-password", v["DATABASE_URL"])
 
@@ -97,14 +99,18 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                         "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
                     },
                 )
-                env = (
-                    process.call_args.kwargs["env"] if process.called else execute.call_args.args[2]
-                )
+
+                if process.called:
+                    env = process.call_args.kwargs["env"]
+                else:
+                    env = execute.call_args.args[2]
+
                 self.assertNotIn("foreign", env.values())
                 self.assertEqual("TEST_POSTGRES_URL" in env, scope == "backend")
                 self.assertEqual("REQUIRE_NATIVE_POSTGRES_TESTS" in env, scope == "backend")
                 if scope == "frontend-build":
                     self.assertLessEqual(env.keys(), config.PUBLIC | config.OS_INPUTS)
+
         with (
             patch.object(config, "load", return_value=v),
             self.assertRaisesRegex(ValueError, "disposable loopback"),
@@ -148,7 +154,11 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         backend = self.root / "backend"
         backend.mkdir()
         for configured in (None, "", "./backend/.media", str(self.root / "absolute-media")):
-            declaration = "" if configured is None else f"MEDIA_ROOT={configured}\n"
+            if configured is None:
+                declaration = ""
+            else:
+                declaration = f"MEDIA_ROOT={configured}\n"
+
             (self.root / ".env").write_text(
                 source.replace("MEDIA_ROOT=./backend/.media\n", declaration)
             )
@@ -159,6 +169,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
             with patch.object(config, "load", return_value=values):
                 with patch.object(os, "execvpe") as execute:
                     config.run_scope(self.root, "local", "backend", ["probe"], {})
+
                 env = execute.call_args.args[2]
                 for cwd in (self.root, backend):
                     with self.subTest(media=configured, cwd=cwd):
@@ -182,9 +193,11 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         if environment == "development":
             with source.open("a") as stream:
                 stream.write(f"DEV_GATE_PASSWORD_HASH=scrypt:{'a' * 64}:{'b' * 128}\n")
+
         command = [str(self.binary), "encrypt", "-f", source.name]
         if named_key:
             command.extend(["-fk", key.name])
+
         subprocess.run(
             [*command, "--no-armor", "--no-native", "--no-1password", "--no-bitwarden"],
             cwd=self.root,
@@ -195,6 +208,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         if not named_key:
             (self.root / ".env.keys").replace(key)
             key.chmod(0o600)
+
         return source, key
 
     def test_named_keys_round_trip_isolated_environments_and_empty_values(self):
@@ -238,11 +252,13 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         dev_key.write_text(foreign)
         with self.assertRaisesRegex(ValueError, "only the selected development private key"):
             self.get("development", parent)
+
         dev_key.write_text(
             foreign.replace("DOTENV_PRIVATE_KEY_PRODUCTION", "DOTENV_PRIVATE_KEY_DEVELOPMENT")
         )
         with self.assertRaisesRegex(ValueError, "could not resolve"):
             self.get("development", parent)
+
         self.assertEqual(self.get("production", parent)["POSTGRES_PASSWORD"], "synthetic-prod")
 
     def test_recipient_hint_is_exact_and_never_relaxes_other_checks(self):
@@ -250,7 +266,9 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         source, key = self.encrypt("development", "synthetic-dev", named_key=True)
         text = source.read_text()
         hint = " # -fk development.keys"
-        recipient = next(line for line in text.splitlines() if line.startswith("DOTENV_PUBLIC_KEY_"))
+        recipient = next(
+            line for line in text.splitlines() if line.startswith("DOTENV_PUBLIC_KEY_")
+        )
         for invalid in (
             text.replace(hint, " # -fk production.keys"),
             text.replace(hint, " # -fk ../development.keys"),
@@ -263,13 +281,16 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
             source.write_text(invalid)
             with self.assertRaisesRegex(ValueError, "ciphertext recipient|must be encrypted"):
                 self.get("development", parent)
+
         password = next(line for line in text.splitlines() if line.startswith("POSTGRES_PASSWORD="))
         source.write_text(text.replace(password, password + hint))
         with self.assertRaisesRegex(ValueError, "Unexpected key hint"):
             self.get("development", parent)
+
         source.write_text(text + "\n" + password)
         with self.assertRaisesRegex(ValueError, "Duplicate configuration entry"):
             self.get("development", parent)
+
         source.write_text(text)
         key.chmod(0o644)
         with self.assertRaisesRegex(ValueError, "Missing or insecure"):
@@ -286,16 +307,20 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-original")
         for file in (target, key):
             shutil.copyfile(file, retained / file.name)
+
         target, key = self.encrypt("production", "synthetic-replacement")
         self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-replacement")
         shutil.copyfile(retained / key.name, key)
         with self.assertRaisesRegex(ValueError, "could not resolve"):
             load()
+
         key.unlink()
         with self.assertRaisesRegex(ValueError, "Missing or insecure"):
             load()
+
         for file in (target, key):
             shutil.copyfile(retained / file.name, file)
+
         key.chmod(0o600)
         self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-original")
         (self.root / ".env.development").write_bytes(target.read_bytes())
@@ -303,6 +328,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         (self.root / "development.keys").chmod(0o600)
         with self.assertRaisesRegex(ValueError, "Missing development ciphertext recipient"):
             self.get("development", {"DEPLOY_CONFIG_DIR": str(self.root)})
+
         target.write_text("# Awaiting owner provisioning\n")
         with self.assertRaisesRegex(ValueError, "awaits owner provisioning"):
             load()
@@ -312,6 +338,7 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         values = self.get()
         with patch.object(config, "load", return_value=values):
             first = config.prepare_local(self.root, {})
+
         path = self.root / config.LOCAL_SERVICES
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(first["services"], config.digest(path))
@@ -319,5 +346,6 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
         self.assertNotEqual(first["source"], config.digest(self.root / ".env"))
         with patch.object(config, "load", return_value=values):
             second = config.prepare_local(self.root, {})
+
         self.assertNotEqual(first["source"], second["source"])
         self.assertEqual(first["services"], second["services"])

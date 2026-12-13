@@ -12,6 +12,7 @@ from knut_vandrar_backend.maps.poi_tiles import read_poi_tile, tile_index, tile_
 from knut_vandrar_backend.models.enums import AccommodationType
 from knut_vandrar_backend.overnights.detect import STAY_RADIUS_METRES
 
+type NearbyFeature = tuple[list[float], dict[str, str], int | None, float]
 type AccommodationMatch = tuple[AccommodationType, str | None]
 
 DEFAULT = (AccommodationType.TENT, None)
@@ -37,6 +38,7 @@ def classify(tags: dict[str, str]) -> AccommodationType | None:
         if tags.get("shelter_type") in {"public_transport", "bicycle_shelter"}:
             return None
         kind = AccommodationType.SHELTER
+
     return kind
 
 
@@ -51,20 +53,7 @@ class NearbyPoi:
 
 
 def nearby_pois(latitude: float, longitude: float) -> list[NearbyPoi]:
-    template, zoom = tile_index(datetime.now(UTC).date().toordinal())
-    size = 1 << zoom
-    latitude_delta = STAY_RADIUS_METRES / 110_500
-    longitude_delta = latitude_delta / max(0.08, cos(radians(latitude)))
-    left, top = tile_position(latitude + latitude_delta, longitude - longitude_delta, zoom)
-    right, bottom = tile_position(latitude - latitude_delta, longitude + longitude_delta, zoom)
-    width = (right - left) % size + 1
-    nearby = [
-        (position, tags, identifier, metres)
-        for offset in range(width)
-        for y in range(top, bottom + 1)
-        for position, tags, identifier in read_poi_tile(template, zoom, (left + offset) % size, y)
-        if (metres := distance([longitude, latitude], position)) <= STAY_RADIUS_METRES
-    ]
+    nearby = _nearby_features(latitude, longitude)
     bus_stops = [
         position
         for position, tags, _, _ in nearby
@@ -87,7 +76,32 @@ def nearby_pois(latitude: float, longitude: float) -> list[NearbyPoi]:
         matches.add(
             NearbyPoi(lat, lon, name, kind, metres, identifier not in OVERNIGHT_POI_EXCLUSIONS)
         )
+
     return sorted(matches, key=lambda poi: (poi.distance_metres, poi.name or ""))
+
+
+def _nearby_features(latitude: float, longitude: float) -> list[NearbyFeature]:
+    """Collect all nearby features, including transit stops used to exclude bus shelters."""
+    template, zoom = tile_index(datetime.now(UTC).date().toordinal())
+    size = 1 << zoom
+    latitude_delta = STAY_RADIUS_METRES / 110_500
+    longitude_delta = latitude_delta / max(0.08, cos(radians(latitude)))
+    left, top = tile_position(latitude + latitude_delta, longitude - longitude_delta, zoom)
+    right, bottom = tile_position(latitude - latitude_delta, longitude + longitude_delta, zoom)
+    width = (right - left) % size + 1
+
+    origin = [longitude, latitude]
+    nearby = []
+    for offset in range(width):
+        wrapped_x = (left + offset) % size
+        for y in range(top, bottom + 1):
+            tile = read_poi_tile(template, zoom, wrapped_x, y)
+            for position, tags, identifier in tile:
+                metres = distance(origin, position)
+                if metres <= STAY_RADIUS_METRES:
+                    nearby.append((position, tags, identifier, metres))
+
+    return nearby
 
 
 def match_accommodation(latitude: float, longitude: float) -> AccommodationMatch:
@@ -96,6 +110,7 @@ def match_accommodation(latitude: float, longitude: float) -> AccommodationMatch
         return matches[0].accommodation_type, matches[0].name
     if matches and len({poi.accommodation_type for poi in matches}) == 1:
         return matches[0].accommodation_type, None
+
     return DEFAULT
 
 

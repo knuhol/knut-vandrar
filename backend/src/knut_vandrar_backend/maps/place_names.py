@@ -25,6 +25,7 @@ def _mapped_place(longitude: float, latitude: float, day: int) -> dict[str, str]
         return None
     if nearest is None or nearest[0] > MAX_PLACE_DISTANCE_METRES:
         return None
+
     return nearest[1]
 
 

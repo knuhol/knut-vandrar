@@ -26,6 +26,7 @@ def generated_schema() -> str:
         lambda match: match[1] + f"{int(match[2]):_}" + (match[3] or ""),
         serialized_schema,
     )
+
     return (
         "/* Generated from FastAPI by backend/scripts/export_openapi.py. */\n"
         f"export const openapi = {serialized_schema} as const\n"
@@ -41,11 +42,13 @@ def _normalize_numbers(value: object) -> object:
         # feTS understands singleton enums; OpenAPI 3.1 const is equivalent.
         if "const" in value:
             normalized["enum"] = [_normalize_numbers(value["const"])]
+
         return normalized
     if isinstance(value, list):
         return [_normalize_numbers(item) for item in value]
     if isinstance(value, float) and math.isfinite(value) and value.is_integer():
         return int(value)
+
     return value
 
 
@@ -74,6 +77,7 @@ def main() -> int:
         if args.check:
             parser.error("--stdout and --check cannot be used together")
         sys.stdout.write(content)
+
         return 0
 
     output_path = args.output.resolve()
@@ -82,6 +86,7 @@ def main() -> int:
             print(f"Generated OpenAPI client schema is stale: {output_path}", file=sys.stderr)
             return 1
         print(f"Generated OpenAPI client schema is up to date: {output_path}")
+
         return 0
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,6 +96,7 @@ def main() -> int:
 
     output_path.write_text(content, encoding="utf-8", newline="\n")
     print(f"Generated OpenAPI client schema: {output_path}")
+
     return 0
 
 

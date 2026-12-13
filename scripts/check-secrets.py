@@ -31,11 +31,14 @@ def snapshot_file(root, name, snapshot):
             for part in name.parts[:-1]:
                 directory = os.open(part, directory_flags, dir_fd=directory)
                 opened.callback(os.close, directory)
+
             fd = os.open(name.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         except OSError as error:
             if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR):
                 return
+
             raise
+
         opened.callback(os.close, fd)
         if stat.S_ISREG(os.fstat(fd).st_mode):
             output = snapshot / name
@@ -45,6 +48,13 @@ def snapshot_file(root, name, snapshot):
 
 
 def scan(binary, command, target, *options):
+    if command == "dir":
+        cwd = target
+        location = "."
+    else:
+        cwd = ROOT
+        location = str(target)
+
     args = [
         str(binary),
         command,
@@ -60,9 +70,9 @@ def scan(binary, command, target, *options):
         "--report-path",
         "-",
         *options,
-        "." if command == "dir" else str(target),
+        location,
     ]
-    completed = subprocess.run(args, cwd=target if command == "dir" else ROOT, capture_output=True)
+    completed = subprocess.run(args, cwd=cwd, capture_output=True)
     if completed.returncode not in (0, 1):
         raise ValueError(
             f"Gitleaks could not complete its {command} scan (exit {completed.returncode})."
@@ -73,6 +83,7 @@ def scan(binary, command, target, *options):
     reports = json.loads(completed.stdout)
     if not reports:
         raise ValueError("Gitleaks failed without providing a findings report.")
+
     return {(r["File"], r["StartLine"], r["RuleID"]) for r in reports}
 
 
@@ -96,9 +107,11 @@ def main():
             )
             base = git("merge-base", "HEAD", tip).decode().strip()
             log_range = f"{base}..HEAD"
+
         findings.update(
             scan(binary, "git", ROOT, "--log-opts", f"--diff-merges=first-parent {log_range}")
         )
+
     findings.update(scan(binary, "git", ROOT, "--pre-commit", "--staged"))
     # Include modified and new unignored files without reading the local .env, private stores
     # or untracked symlink destinations. Git can also have a staged and a different working version.
@@ -109,9 +122,12 @@ def main():
             snapshot_file(ROOT, Path(os.fsdecode(raw)), changed)
         if any(changed.iterdir()):
             findings.update(scan(binary, "dir", changed))
+
     for name, line, rule in sorted(findings):
         print(f"{name}:{line}: {rule}", file=sys.stderr)
+
     print(f"Gitleaks reported {len(findings)} finding(s).")
+
     return int(bool(findings))
 
 

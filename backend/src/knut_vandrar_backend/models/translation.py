@@ -21,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from knut_vandrar_backend.database.base import Base
 
-JsonType = JSON().with_variant(JSONB(), "postgresql")
+json_type = JSON().with_variant(JSONB(), "postgresql")
 
 
 class TranslationJob(Base):
@@ -65,7 +65,7 @@ class TranslationJob(Base):
     source_fingerprint: Mapped[str | None] = mapped_column(String(64))
     target_token: Mapped[UUID | None] = mapped_column()
     target_content_token: Mapped[UUID | None] = mapped_column()
-    configuration: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    configuration: Mapped[dict[str, Any] | None] = mapped_column(json_type)
     configuration_id: Mapped[UUID | None] = mapped_column()
     submission_id: Mapped[UUID | None] = mapped_column()
     model: Mapped[str | None] = mapped_column(String(120))
@@ -85,7 +85,7 @@ class TranslationJob(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     last_error: Mapped[str | None] = mapped_column(Text)
-    usage: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    usage: Mapped[dict[str, Any] | None] = mapped_column(json_type)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -143,7 +143,7 @@ class FieldTranslationHistory(Base):
     owner_id: Mapped[UUID] = mapped_column()
     target_locale: Mapped[str] = mapped_column(String(10))
     action: Mapped[str] = mapped_column(String(40))
-    snapshot: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(json_type)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -155,8 +155,8 @@ class TranslationConfiguration(Base):
     model: Mapped[str] = mapped_column(String(120))
     reasoning_effort: Mapped[str] = mapped_column(String(20))
     instructions: Mapped[str] = mapped_column(Text)
-    swedish: Mapped[dict[str, Any]] = mapped_column(JsonType)
-    czech: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    swedish: Mapped[dict[str, Any]] = mapped_column(json_type)
+    czech: Mapped[dict[str, Any]] = mapped_column(json_type)
 
 
 class TranslationFieldPolicy(Base):
