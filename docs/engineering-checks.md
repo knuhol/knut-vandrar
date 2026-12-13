@@ -149,6 +149,21 @@ Run `node tools/check_web_policy.mjs` at the root and use the installed
 ESLint, Prettier, TypeScript and Jest tools from `frontend` for focused checks.
 The repository commands and CI also check source ownership and imports.
 
+### React Compiler
+
+The Next production build uses inference and preserves existing manual
+memoization. Keep resource owners, cleanup and stable identities explicit.
+A compiler skip can be valid. Before removing a memo, trace its consumers
+and effect dependencies, compare changed and unchanged inputs and check
+the production build for extra requests, subscriptions or renders. Keep
+the existing memo if that comparison leaves an identity requirement open.
+
+The [production check](../tools/check_compiler.mjs) inspects the home page's
+navigation provider in its browser chunks. It verifies one known transform.
+A runtime symbol alone cannot prove that the compiler optimized a component.
+If a Next upgrade or routing change alters this output, compare enabled and
+disabled builds and update the check and controls together.
+
 ### Python conditional expressions
 
 Use explicit branches or a guard. `make lint` and `make check` run the

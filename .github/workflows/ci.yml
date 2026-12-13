@@ -49,6 +49,8 @@ jobs:
         env:
           OPENAI_API_KEY: KV47_PRIVATE_TEST_CANARY_dollar
         run: python scripts/config.py run test frontend-build -- npm --workspace frontend run build
+      - name: Verify the React Compiler transform in the production browser build
+        run: node tools/check_compiler.mjs frontend
       - name: Check production browser output for the synthetic private canary
         run: python tools/tests/config_artifacts.py bundle
       - name: Check production theme isolation and browser history

@@ -23,6 +23,10 @@ function sassMap(values) {
 }
 
 const nextConfig = {
+  reactCompiler: {
+    compilationMode: 'infer',
+    environment: { enablePreserveExistingMemoizationGuarantees: true },
+  },
   sassOptions: {
     loadPaths: [path.join(__dirname, 'src/styles')],
     additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassMap(breakpoints)}), $containers: (${sassMap(containers)}));`,
