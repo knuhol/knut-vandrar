@@ -30,6 +30,7 @@ def when(day: int, hour: int, minute: int = 0) -> datetime:
 
 def fix(day: int, hour: int, longitude: float = 15, minute: int = 0) -> Fix:
     at = when(day, hour, minute)
+
     return Fix(at.isoformat(), at, None, {"valid": True, "coordinates": [longitude, 59]})
 
 
@@ -53,11 +54,11 @@ def fix(day: int, hour: int, longitude: float = 15, minute: int = 0) -> Fix:
 def test_overnight_section_uses_the_local_confirmation_boundary(
     status: HikeStatus, start: datetime, end: datetime | None, applicable: bool | None
 ) -> None:
-    dates = (
-        {"planned_start_at": start, "planned_end_at": end}
-        if status == HikeStatus.PLANNED
-        else {"actual_start_at": start, "actual_end_at": end}
-    )
+    if status == HikeStatus.PLANNED:
+        dates = {"planned_start_at": start, "planned_end_at": end}
+    else:
+        dates = {"actual_start_at": start, "actual_end_at": end}
+
     hike = Hike(status=status, time_zone=STOCKHOLM.key, **dates)
     assert overnights_applicable(hike) is applicable
 
@@ -94,7 +95,11 @@ def test_provisional_delay_uses_local_arrival_across_time_windows() -> None:
 
 @pytest.mark.parametrize(("hour", "confirmed"), [(13, True), (18, True), (23, True), (2, False)])
 def test_early_and_late_arrival(hour: int, confirmed: bool) -> None:
-    arrival = fix(17 if hour >= 4 else 18, hour)
+    day = 17
+    if hour < 4:
+        day = 18
+
+    arrival = fix(day, hour)
     stays = group(candidates([arrival], when(18, 4), STOCKHOLM, live=True))
     assert any(stay.dates for stay in stays) is confirmed
     if confirmed:
@@ -139,18 +144,15 @@ def test_zero_days_day_excursions_and_return_after_a_night_elsewhere() -> None:
 
 def test_tracking_left_on_with_gps_drift() -> None:
     start = when(17, 22)
-    fixes = [
-        Fix(
-            str(i),
-            start + timedelta(minutes=10 * i),
-            None,
-            {
-                "valid": True,
-                "coordinates": [15.006 if i == 16 else 15 + (i % 3) * 0.0004, 59],
-            },
-        )
-        for i in range(50)
-    ]
+    fixes = []
+    for i in range(50):
+        longitude = 15 + (i % 3) * 0.0004
+        if i == 16:
+            longitude = 15.006
+
+        data = {"valid": True, "coordinates": [longitude, 59]}
+        fixes.append(Fix(str(i), start + timedelta(minutes=10 * i), None, data))
+
     stays = group(candidates(fixes, when(18, 6), STOCKHOLM, live=True))
     assert len(stays) == 1
     assert stays[0].arrival == start
@@ -200,6 +202,7 @@ def test_unavailable_tile_does_not_discard_other_accommodation_matches(
     def match(latitude: float, longitude: float) -> poi.AccommodationMatch:
         if longitude == 15.1:
             raise TimeoutError
+
         return shelter
 
     monkeypatch.setattr(osm, "match_accommodation", match)
@@ -230,6 +233,7 @@ def test_tile_redirects_stay_on_the_original_https_origin() -> None:
     assert same_origin is not None
     with pytest.raises(ValueError, match="Cross-origin"):
         handler.redirect_request(*args, "https://other.example/tile")
+
     with pytest.raises(ValueError, match="HTTPS"):
         handler.redirect_request(*args, "http://tiles.openfreemap.org/other")
 
@@ -301,6 +305,7 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(
     for _ in range(2):
         calculate(fixes, when(20, 10), live=False)
         assert editor_client.get(path).json() == [edited]
+
     assert editor_client.get(f"/api/hikes/{hike_id}").json()["overnights"] == [
         {"accommodation_type": "shelter", "night_count": 2}
     ]
@@ -313,6 +318,7 @@ def test_admin_corrections_and_deleted_dates_survive_reconstruction(
         hike = db.get(Hike, hike_id)
         assert hike
         hike.provisional = True
+
     completed = editor_client.patch(
         f"/api/hikes/{hike_id}",
         json={
@@ -334,7 +340,10 @@ def test_water_stays_are_withheld_until_a_land_location_is_saved(
     from knut_vandrar_backend.overnights import location
 
     def check(latitude: float, longitude: float, window: int) -> str:
-        return "land" if longitude in (15.0002, 14.9998) else "water"
+        if longitude in (15.0002, 14.9998):
+            return "land"
+
+        return "water"
 
     monkeypatch.setattr(location, "_check", check)
     monkeypatch.setattr(
@@ -389,9 +398,13 @@ def test_water_fix_can_be_replaced_by_observed_land_fix_in_same_cluster(
 ) -> None:
     from knut_vandrar_backend.overnights import location
 
-    monkeypatch.setattr(
-        location, "_check", lambda lat, lon, window: "water" if lon == 15 else "land"
-    )
+    def isolated_water(lat: float, lon: float, window: int) -> str:
+        if lon == 15:
+            return "water"
+
+        return "land"
+
+    monkeypatch.setattr(location, "_check", isolated_water)
     created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
     first, second = fix(17, 18), fix(17, 18, 15.0002, minute=10)
@@ -434,11 +447,13 @@ def test_shore_projection_prefers_trail_when_shores_are_close(
     from knut_vandrar_backend.overnights import location
 
     # The west bank is 15 m away. The trail is on the east bank, 23 m away.
-    monkeypatch.setattr(
-        location,
-        "_check",
-        lambda lat, lon, window: "water" if -15 / 111_195 < lon < 23 / 111_195 else "land",
-    )
+    def between_banks(lat: float, lon: float, window: int) -> str:
+        if -15 / 111_195 < lon < 23 / 111_195:
+            return "water"
+
+        return "land"
+
+    monkeypatch.setattr(location, "_check", between_banks)
     now = when(17, 18)
     origin = [0.0, 0.0]
     nearest = location.project_to_land(origin, now)
@@ -449,14 +464,19 @@ def test_shore_projection_prefers_trail_when_shores_are_close(
     assert distance(origin, preferred) == pytest.approx(31, abs=0.5)
 
 
+def _northern_shore(lat: float, lon: float, window: int) -> str:
+    if lat < 59.0002:
+        return "water"
+
+    return "land"
+
+
 def test_water_stay_publishes_projected_land_without_a_poi(
     editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.overnights import location
 
-    monkeypatch.setattr(
-        location, "_check", lambda lat, lon, window: "water" if lat < 59.0002 else "land"
-    )
+    monkeypatch.setattr(location, "_check", _northern_shore)
     created = editor_client.post("/_test/published-hikes", json=_planned_payload())
     hike_id = UUID(created.json()["id"])
     first = fix(17, 18)
@@ -475,12 +495,11 @@ def test_first_provisional_marker_uses_kind_from_projected_land(
 ) -> None:
     from knut_vandrar_backend.overnights import location, service
 
-    monkeypatch.setattr(
-        location, "_check", lambda lat, lon, window: "water" if lat < 59.0002 else "land"
-    )
+    monkeypatch.setattr(location, "_check", _northern_shore)
 
     def match(lat: float, lon: float, minute: int) -> poi.AccommodationMatch:
         assert lat > 59.0002
+
         return AccommodationType.SHELTER, "Shore shelter"
 
     monkeypatch.setattr(service, "resolve_accommodation", match)

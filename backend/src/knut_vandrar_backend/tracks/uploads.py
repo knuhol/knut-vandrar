@@ -46,6 +46,7 @@ class PreparedTemplate:
     def oriented(self, orientation: Orientation) -> list[StageUpload]:
         if orientation == "preserve":
             return self.stages
+
         return [
             replace(
                 stage, start=stage.end, end=stage.start, reverse_geometry=not stage.reverse_geometry
@@ -57,7 +58,11 @@ class PreparedTemplate:
 def _read_stage(filename: str, data: bytes) -> tuple[StageUpload, str | None]:
     root, _ = parse_gpx(data)
     name = root.findtext(f"{NS}metadata/{NS}name") or root.findtext(f"{NS}trk/{NS}name")
-    return StageUpload(data, filename=filename), template_title(name) if name else None
+    title = None
+    if name:
+        title = template_title(name)
+
+    return StageUpload(data, filename=filename), title
 
 
 def stage_from_gpx(filename: str, data: bytes) -> StageUpload:
@@ -73,16 +78,24 @@ def prepare_template(filename: str, data: bytes, metadata: str | None = None) ->
             title, stage = single_route_stage(filename, data, route)
         else:
             stage, title = _read_stage(filename, data)
+
         return PreparedTemplate(filename, title or "", [stage], title)
     if not filename.lower().endswith(".zip"):
         raise ValueError("Upload a GPX file or a ZIP of GPX stages.")
     if metadata:
         raise ValueError("For a ZIP, include Plotaroute metadata in the archive.")
+
     files = read_gpx_archive(data, allow_manifest=True)
     if any(name.lower().endswith(".json") for name in files):
         name, stages = prepare_bundle(files)
+
         return PreparedTemplate(filename, name, stages, name)
+
     parts = [_read_stage(name, raw) for name, raw in files.items()]
     stages = [stage for stage, _ in parts]
-    title = parts[0][1] if len(parts) == 1 else None
+
+    title = None
+    if len(parts) == 1:
+        title = parts[0][1]
+
     return PreparedTemplate(filename, title or "", stages, title)
