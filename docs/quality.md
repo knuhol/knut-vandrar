@@ -1,6 +1,8 @@
 # Choosing and debugging checks
 
-Run `make help` from the repository root for prerequisites and side effects. With the pinned Node and Python runtimes, `make host-tools` installs the locked workspace and backend development tools. Everyday checks use [synthetic settings](configuration.md) and run without Docker.
+Run `make help` from the repository root for prerequisites and side effects. With the pinned Node and Python runtimes, `make host-tools` installs the locked workspace and backend development tools and generates Next.js types for the editor. Everyday checks use [synthetic settings](configuration.md) and run without Docker.
+
+Open the repository root in PyCharm. Use `backend/.venv` as the Python interpreter and the workspace TypeScript package. Next.js generates `frontend/next-env.d.ts` and route declarations under `frontend/.next`. After adding or moving routes, refresh them without reinstalling dependencies with `python3 scripts/config.py run test frontend-build -- npm --workspace frontend run typegen`. The lint and type checks generate types in disposable copies, so they leave the editor's files alone.
 
 ## Match a local check to CI
 

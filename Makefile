@@ -17,12 +17,13 @@ setup: ## Check pinned Node/Python and Docker Compose, then prepare this checkou
 	@python3 scripts/check_runtimes.py --docker
 	@python3 scripts/local_storage.py setup
 
-host-tools: ## Install locked host test tools with the pinned runtimes. Required for host quality checks.
+host-tools: ## Install locked host tools and generate Next.js types for the editor.
 	@python3 scripts/check_runtimes.py
 	npm ci
 	@test -x backend/.venv/bin/python || python3 -m venv backend/.venv
 	@backend/.venv/bin/python scripts/check_runtimes.py
 	cd backend && .venv/bin/python -m pip install -c constraints.txt -e '.[dev]'
+	$(FRONTEND_TEST) npm --workspace frontend run typegen
 
 build: ## Build the local service images without starting services.
 	$(COMPOSE) build
