@@ -191,6 +191,8 @@ def run(value):
 
             package = implementation.with_suffix("")
             package.mkdir()
+            (package / "data.json").write_text("{}")
+            self.assertFalse(list(check_policy.check(root)))
             for filename in ("__init__.py", "__init__.pyi"):
                 with self.subTest(filename=filename):
                     initializer = package / filename
@@ -198,7 +200,40 @@ def run(value):
                     self.assertIn("hides backend/src/example.py", next(check_policy.check(root)))
                     initializer.unlink()
 
+            nested = package / "submodule"
+            nested.mkdir()
+            for filename in ("extra.py", "extra.pyi"):
+                with self.subTest(filename=filename):
+                    module = nested / filename
+                    module.touch()
+                    self.assertIn("hides backend/src/example.py", next(check_policy.check(root)))
+                    module.unlink()
+
             self.assertFalse(list(check_policy.check(root)))
+
+            (nested / "linked").symlink_to(root / "tools", target_is_directory=True)
+            self.assertIn("hides backend/src/example.py", next(check_policy.check(root)))
+
+    def test_policy_rejects_a_linked_parent_before_reading_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            subprocess.run(["git", "init", "--quiet"], check=True, cwd=root)
+            (root / "tools").mkdir()
+            source = root / "src"
+            source.mkdir()
+            (source / "checked.py").touch()
+            digest = hashlib.sha256(b"").hexdigest()
+            (root / "tools/reviewed-policy.sha256").write_text(f"{digest}  src/checked.py\n")
+            subprocess.run(["git", "add", "src"], check=True, cwd=root)
+            self.assertFalse(list(check_policy.check(root)))
+
+            outside = Path(tmp) / "other"
+            source.rename(outside)
+            source.symlink_to(outside, target_is_directory=True)
+            messages = list(check_policy.check(root))
+            self.assertTrue(any("Policy changed" in message for message in messages))
+            self.assertTrue(any("symlink" in message for message in messages))
 
     def test_ruff_preserves_explicit_choices_and_geographic_loop(self):
         source = """

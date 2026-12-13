@@ -175,6 +175,37 @@ EXAMPLE = "a if b else c"
         (root / "link.pyi").symlink_to(path)
         with self.assertRaisesRegex(ValueError, "symlink"):
             violations(root)
+        (root / "link.pyi").unlink()
+        (root / "self.py").symlink_to("self.py")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            violations(root)
+
+    def test_formatter_does_not_follow_a_replaced_parent(self):
+        root = self.baseline("MAX_COUNT = 8\n").parent
+        folder = root / "samples"
+        folder.mkdir()
+        original = "values=[1, 2]\n"
+        (folder / "test.py").write_text(original)
+        self.git(root, "add", "samples")
+        (root / "tools").mkdir()
+        script = "tools/check_readability.py"
+        shutil.copyfile(ROOT / script, root / script)
+        (root / "backend").mkdir()
+        (root / "backend/pyproject.toml").write_text("[tool.ruff]\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "copy"
+            folder.rename(outside)
+            folder.symlink_to(outside, target_is_directory=True)
+            result = subprocess.run(
+                [sys.executable, "-I", script, "--ruff", "format"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("samples/test.py:1: Remove the symlink", result.stderr)
+            self.assertEqual((outside / "test.py").read_text(), original)
 
     def test_make_and_ci_require_the_independent_check(self):
         command = " -I tools/check_readability.py"

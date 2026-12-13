@@ -250,12 +250,15 @@ def source_errors(source: bytes, path: str):
 def sources(root: Path):
     paths = python_paths(root, "ls-files", "--cached", "--others", "--exclude-standard")
     for path in sorted(paths):
-        file = root / path
-        if file.is_symlink():
-            raise ValueError(
-                f"{path}:1: Cannot verify a Python symlink. Use a regular source file."
-            )
-        if file.exists():
+        file = root
+        for part in Path(path).parts:
+            file /= part
+            if file.is_symlink():
+                raise ValueError(
+                    f"{path}:1: Remove the symlink at {file.relative_to(root)} "
+                    "before checking or formatting Python."
+                )
+        if file.is_file():
             yield path
 
 

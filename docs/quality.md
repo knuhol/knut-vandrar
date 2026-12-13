@@ -22,7 +22,10 @@ checker, lint configuration, Make and CI wiring. Exercise changed rules
 with passing and failing examples in `tools/tests/test_readability.py` and
 `tools/tests/test_structure.py`. Use the backend `pyproject.toml` for pytest
 and mypy. In strict type-checking roots, put annotations directly in the
-implementation. A same-named stub or package hides the module from mypy.
+implementation. A same-named stub or directory containing Python files can
+hide the module from mypy, even without `__init__.py`. Keep source and
+policy files and their parent directories free of symbolic links so that
+checks and formatting stay inside the checkout.
 
 ## Exercise the boundary that can fail
 
