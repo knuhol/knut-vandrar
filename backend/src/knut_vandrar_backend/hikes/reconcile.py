@@ -112,8 +112,6 @@ def reconcile_route_names(
             place_name = None
             if resolve_place:
                 place = nearby_place(pin[0], pin[1], now)
-
-                place_name = None
                 if place:
                     place_name = place.get("name")
             elif remembered.get("pin") == pin:

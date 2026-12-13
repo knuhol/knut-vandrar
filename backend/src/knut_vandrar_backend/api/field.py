@@ -338,10 +338,9 @@ def start_field_hike(hike_id: UUID, db: DatabaseSession) -> Response:
 
     if session:
         started = replay.activate(session, now)
+        hike.tracking_start_at = started
     else:
         started = now
-    if session:
-        hike.tracking_start_at = started
 
     try:
         transition_hike(db, hike, HikeStatus.ONGOING, started, replay=session is not None)
