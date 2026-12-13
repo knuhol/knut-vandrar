@@ -40,23 +40,31 @@ def route_stages(
         stage_id = metadata["track_id"]
         original = supplied[stage_id]
         measured = geometry_metrics(lines)
+
+        distance = original.distance
+        if distance is None:
+            start = 0.0
+            if first:
+                start = index.line_ends[first - 1]
+
+            distance = end - start
+
+        ascent, descent = original.ascent, original.descent
+        if measured.elevation.pairs:
+            if ascent is None:
+                ascent = measured.elevation.ascent
+            if descent is None:
+                descent = measured.elevation.descent
+
         stages.append(
             Stage(
                 track_id=stage_id,
                 number=str(metadata.get("stage") or "").strip(),
                 start=metadata.get("start"),
                 end=metadata.get("end"),
-                distance_metres=(
-                    original.distance
-                    if original.distance is not None
-                    else end - (index.line_ends[first - 1] if first else 0)
-                ),
-                ascent_metres=original.ascent
-                if original.ascent is not None
-                else (measured.elevation.ascent if measured.elevation.pairs else None),
-                descent_metres=original.descent
-                if original.descent is not None
-                else (measured.elevation.descent if measured.elevation.pairs else None),
+                distance_metres=distance,
+                ascent_metres=ascent,
+                descent_metres=descent,
                 first_line=first,
                 last_line=last,
                 endpoint_metres=end,
@@ -67,6 +75,7 @@ def route_stages(
             )
         )
         first = last + 1
+
     return tuple(stages)
 
 
@@ -78,7 +87,10 @@ def planned_metrics(
     descent: float | None = None
     missing_ascent = missing_descent = False
     for stage in stages:
-        stage_stop = stop if stop is not None and stop.stage_id == stage.track_id else None
+        stage_stop = None
+        if stop is not None and stop.stage_id == stage.track_id:
+            stage_stop = stop
+
         complete = stage_stop is None or (
             stage_stop.line == stage.last_line
             and stage_stop.edge == len(lines[stage.last_line]) - 2
@@ -96,7 +108,9 @@ def planned_metrics(
                     descent = (descent or 0) + clipped.elevation.descent
                 else:
                     missing_ascent = missing_descent = True
+
             break
+
         distance += stage.distance_metres
         if stage.complete_ascent and stage.ascent_metres is not None:
             ascent = (ascent or 0) + stage.ascent_metres
@@ -108,4 +122,10 @@ def planned_metrics(
             missing_descent = True
         if stage_stop is not None:
             break
-    return distance, None if missing_ascent else ascent, None if missing_descent else descent
+
+    if missing_ascent:
+        ascent = None
+    if missing_descent:
+        descent = None
+
+    return distance, ascent, descent

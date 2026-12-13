@@ -59,8 +59,16 @@ def _timestamp(
 ) -> datetime | None:
     if field in evidence:
         value = evidence[field]
-        return datetime.fromisoformat(value) if value else None
-    return utc(stored) if stored is not None else None
+
+        if value:
+            return datetime.fromisoformat(value)
+
+        return None
+
+    if stored is not None:
+        return utc(stored)
+
+    return None
 
 
 def _revision(row: OvernightStay, day: str, evidence: NightEvidence) -> str:
@@ -72,6 +80,7 @@ def _revision(row: OvernightStay, day: str, evidence: NightEvidence) -> str:
         row.latitude,
         _timestamp(evidence, "arrival", row.arrival_at),
     )
+
     return sha256(repr(values).encode()).hexdigest()
 
 
@@ -79,29 +88,41 @@ def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[Stored
     zone = hike_zone(hike)
     if zone is None:
         return []
-    start_day = (
-        utc(hike.actual_start_at).astimezone(zone).date()
-        if hike.actual_start_at is not None
-        else None
-    )
+
+    start_day = None
+    if hike.actual_start_at is not None:
+        start_day = utc(hike.actual_start_at).astimezone(zone).date()
+
     nights: list[StoredNight] = []
     for row in read_stays(db, hike.id, for_update=write):
         for day in sorted(source_dates(row)):
             night_date = date.fromisoformat(day)
             evidence = night_evidence(row, day)
             confirmed = day != row.provisional_date
-            arrival = row.stationary_since if not confirmed else row.arrival_at
-            departure = _timestamp(evidence, "departure", row.departure_at) if confirmed else None
+
+            if not confirmed:
+                arrival = row.stationary_since
+            else:
+                arrival = row.arrival_at
+
+            if confirmed:
+                departure = _timestamp(evidence, "departure", row.departure_at)
+            else:
+                departure = None
+
             ongoing = not confirmed or (departure is None and "departure" in evidence)
             automatic = not row.manual or day not in (row.manual_dates or [])
+
+            number = None
+            if start_day is not None and night_date >= start_day:
+                number = (night_date - start_day).days + 1
+
             nights.append(
                 (
                     FieldNight(
                         id=UUID(evidence["id"]),
                         revision=_revision(row, day, evidence),
-                        number=(night_date - start_day).days + 1
-                        if start_day is not None and night_date >= start_day
-                        else None,
+                        number=number,
                         date=night_date,
                         confirmed=confirmed,
                         attention=automatic and not evidence.get("reviewed_at"),
@@ -116,6 +137,7 @@ def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[Stored
                     evidence,
                 )
             )
+
     nights.sort(
         key=lambda entry: (
             entry[0].date,
@@ -123,6 +145,7 @@ def field_nights(db: Session, hike: Hike, *, write: bool = False) -> list[Stored
             entry[0].id,
         )
     )
+
     return nights
 
 
@@ -135,17 +158,20 @@ def _find_night(db: Session, hike: Hike, night_id: UUID, *, write: bool = False)
             409,
             "This overnight stay no longer needs field review. Check the standard editor for the saved record.",
         )
+
     return item
 
 
 def _nearby(evidence: NightEvidence) -> list[FieldPoi]:
     if not (origin := evidence.get("detected")):
         return []
+
     now = datetime.now(UTC)
     try:
         candidates = nearby_pois(origin[1], origin[0])
     except (OSError, ValueError, TypeError, IndexError, KeyError) as exc:
         raise HTTPException(503, "Nearby accommodation data is unavailable. Try again.") from exc
+
     return [
         FieldPoi(
             latitude=poi.latitude,
@@ -162,6 +188,7 @@ def _nearby(evidence: NightEvidence) -> list[FieldPoi]:
 
 def nearby_accommodation(db: Session, hike: Hike, night_id: UUID) -> list[FieldPoi]:
     _, _, evidence = _find_night(db, hike, night_id)
+
     return _nearby(evidence)
 
 
@@ -171,6 +198,7 @@ def _night_for_write(db: Session, hike: Hike, night_id: UUID, revision: str) -> 
         raise HTTPException(
             409, "The saved overnight details changed. Review the current values before retrying."
         )
+
     return night, row, evidence
 
 
@@ -179,6 +207,7 @@ def _split_night(db: Session, row: OvernightStay, day: str, remaining: set[str])
     if row.provisional_date == day:
         row.provisional_date = None
         row.stationary_since = None
+
     row.field_nights = {key: value for key, value in (row.field_nights or {}).items() if key != day}
     row.arrival_at = _timestamp(row.field_nights.get(min(remaining), {}), "arrival", row.arrival_at)
     row.departure_at = _timestamp(
@@ -195,6 +224,7 @@ def _split_night(db: Session, row: OvernightStay, day: str, remaining: set[str])
         name=row.name,
     )
     db.add(separated)
+
     return separated
 
 
@@ -204,6 +234,7 @@ def reject_night(db: Session, hike: Hike, night_id: UUID, revision: str) -> None
     remaining = source_dates(row) - {day}
     if remaining:
         row = _split_night(db, row, day, remaining)
+
     row.arrival_at, row.departure_at = night.arrival_at, night.departure_at
     row.overnight_dates = [day]
     row.provisional_date = None
@@ -217,7 +248,12 @@ def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview
     night, row, evidence = _night_for_write(db, hike, night_id, body.revision)
     now = datetime.now(UTC)
     day = night.date.isoformat()
-    name = (body.name.strip() or None) if body.name else None
+
+    if body.name:
+        name = body.name.strip() or None
+    else:
+        name = None
+
     poi = None
     if body.snap:
         poi = next(
@@ -232,6 +268,7 @@ def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview
             raise HTTPException(422, "Choose an accommodation from the current nearby results.")
         if poi.location_status == "water":
             raise HTTPException(422, "Select overnight coordinates on land.")
+
     reviewed: NightEvidence = {**evidence, "reviewed_at": now.isoformat()}
     changed = (row.name, row.accommodation_type) != (
         name,
@@ -240,6 +277,7 @@ def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview
     remaining = source_dates(row) - {day}
     if night.confirmed and not changed:
         row.field_nights = {**(row.field_nights or {}), day: reviewed}
+
         return
 
     if remaining:
@@ -250,6 +288,7 @@ def review_night(db: Session, hike: Hike, night_id: UUID, body: FieldNightReview
         row.location_checked_at, row.location_status = now, poi.location_status
     if night.arrival_at:
         reviewed.setdefault("arrival", night.arrival_at.isoformat())
+
     reviewed["follow_departure"] = True
     row.name = name
     row.accommodation_type = body.accommodation_type
