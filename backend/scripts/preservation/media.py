@@ -71,6 +71,7 @@ def _photos(db: Connection) -> Iterator[Evidence]:
                 ordinal=photo["sort_order"],
                 lineage="stored-gallery",
             )
+
     for row in db.execute(
         text("""
         SELECT p.hike_id, d.photo_id, p.sort_order, d.kind, d.sha256, d.width
@@ -79,6 +80,7 @@ def _photos(db: Connection) -> Iterator[Evidence]:
     ):
         if row.kind in standard.values():
             raise ValueError("Named photo derivative collides with a reserved gallery kind")
+
         owner = f"hike/{row.hike_id}/photo/{row.photo_id}"
         yield _reference(
             "image-variant",
@@ -89,6 +91,7 @@ def _photos(db: Connection) -> Iterator[Evidence]:
             width=row.width,
             lineage="stored-gallery",
         )
+
     for row in db.execute(
         text("""
         SELECT hike_id, photo_id, 'full' AS kind, sha256 FROM hike_covers
@@ -100,12 +103,16 @@ def _photos(db: Connection) -> Iterator[Evidence]:
         JOIN hike_covers c ON c.hike_id = d.hike_id
     """)
     ):
+        lineage = "stored-cover"
+        if row.kind == "thumbnail":
+            lineage = "selected-gallery-thumbnail"
+
         yield _reference(
             "image-variant",
             f"hike/{row.hike_id}/cover/photo/{row.photo_id}",
             f"cover/{row.kind}",
             row.sha256,
-            lineage="selected-gallery-thumbnail" if row.kind == "thumbnail" else "stored-cover",
+            lineage=lineage,
         )
 
 
@@ -118,7 +125,11 @@ def _tracking(
         FROM track_routes r JOIN track_collections c ON c.id = r.collection_id
     """)
     ):
-        parent = f"hike/{row.hike_id}" if row.hike_id else f"location/{row.location_id}"
+        if row.hike_id:
+            parent = f"hike/{row.hike_id}"
+        else:
+            parent = f"location/{row.location_id}"
+
         owner = f"{parent}/collection/{row.collection_id}/route/{row.route_id}"
         yield _reference(
             "route-gpx",
@@ -129,6 +140,7 @@ def _tracking(
             ordinal=row.position,
             lineage="stored-route",
         )
+
     for row in db.execute(text("SELECT hike_id, position, digest FROM hike_recorded_files")):
         yield _reference(
             "recorded-gpx",
@@ -139,6 +151,7 @@ def _tracking(
             ordinal=row.position,
             lineage="stored-recording",
         )
+
     matched = set()
     for row in db.execute(text("SELECT hike_id, digest FROM hike_mapshare_files")):
         key = (row.hike_id, row.digest)
@@ -149,6 +162,7 @@ def _tracking(
             or not origin.lineage.strip()
         ):
             raise ValueError("Missing or invalid matched KML provenance")
+
         matched.add(key)
         yield _reference(
             origin.kind,
@@ -160,6 +174,7 @@ def _tracking(
         )
     if matched != kml_origins.keys():
         raise ValueError("KML provenance does not match the stored source set")
+
     for row in db.execute(text("SELECT hike_id, source, digest FROM hike_legacy_evidence")):
         yield _reference(
             "normalized-evidence",
@@ -181,6 +196,7 @@ def _logos(db: Connection) -> Iterator[Evidence]:
     ):
         if row.actual != row.sha256:
             raise ValueError("Stored location logo disagrees with its declared checksum")
+
         yield Evidence(
             evidence_class="database-logo",
             namespace="database",
@@ -221,6 +237,7 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
         file_key(digest, kind="legacy-evidence")
         for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_legacy_evidence"))
     )
+
     return schema, keys
 
 
@@ -258,6 +275,9 @@ def capture_media(
             actual = widths[item.relative_name]
             if item.width is not None and item.width != actual:
                 raise ValueError("Stored photo derivative width disagrees with its encoded file")
-            item = replace(item, width=actual)
-        result.append(item)
+
+            result.append(replace(item, width=actual))
+        else:
+            result.append(item)
+
     return (*result, *_logos(db))

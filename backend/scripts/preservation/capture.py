@@ -61,13 +61,14 @@ class Inputs(StrictModel):
 
     @property
     def stores(self) -> dict[str, Path]:
-        return {
-            "media": self.media,
-            "sessions": self.sessions,
-            **({"preview": self.preview} if self.sessions != self.preview else {}),
-            "replay": self.replay,
-            "archives": self.archives,
-        }
+        stores = {"media": self.media, "sessions": self.sessions}
+        if self.sessions != self.preview:
+            stores["preview"] = self.preview
+
+        stores["replay"] = self.replay
+        stores["archives"] = self.archives
+
+        return stores
 
 
 @dataclass(frozen=True, repr=False)
@@ -117,12 +118,14 @@ def identity(db: Connection, name: str) -> dict[str, Any]:
     """)
     ):
         raise ValueError("Database is not offline")
+
     return dict(row)
 
 
 def _dump_data(stream: IO[bytes], table: str) -> bytes:
     # Extract only the two small historical tables. Never execute archive SQL.
     stream.seek(0)
+
     return subprocess.run(
         ["pg_restore", "--data-only", "--schema=public", "--table=" + table, "--file=-"],
         stdin=stream,
@@ -145,10 +148,13 @@ def archived_profiles(db: Connection, dump: Path, digest: str) -> dict[str, Row]
             raise ValueError("Archive digest mismatch")
         if dump_schema(_dump_data(archive, "alembic_version")) != REVISION:
             raise ValueError("Historical archive revision mismatch")
+
         data = _dump_data(archive, ARCHIVED).replace(b"\r\n", b"\n")
+
     header = b"COPY public.legacy_translation_configuration_snapshots (profile_id, profile, glossary) FROM stdin;\n"
     if data.count(header) != 1:
         raise ValueError("Missing or repeated historical profile section")
+
     body, separator, _ = data.split(header)[1].partition(b"\\.\n")
     rows = {r.identity[0]: r for r in source_rows(db, ARCHIVED)}
     # UUID and JSONB text never contain literal control characters. COPY doubles backslashes.
@@ -158,6 +164,7 @@ def archived_profiles(db: Connection, dump: Path, digest: str) -> dict[str, Row]
     ]
     if not separator or not rows or sorted(body.splitlines()) != sorted(expected):
         raise ValueError("Archived profiles or ordered glossaries differ")
+
     return rows
 
 
@@ -169,12 +176,15 @@ def row_inventory(db: Connection) -> dict[str, Any]:
         for row in source_rows(db, name):
             digest.update(encoded(row.values) + b"\n")
             count += 1
+
         tables[name] = {"count": count, "sha256": digest.hexdigest()}
+
     return tables
 
 
 def database_digest(db: Connection, tables: dict[str, Any]) -> str:
     """Bind all source rows and both sequence fields to an independently retained restore."""
+
     return hashlib.sha256(encoded([REVISION, sequence_state(db), tables])).hexdigest()
 
 
@@ -182,6 +192,7 @@ def inventory(db: Connection, inputs: Inputs) -> dict[str, tuple[Evidence, ...]]
     origins = {(o.hike, o.digest): KmlOrigin(o.kind, o.lineage) for o in inputs.origins}
     if len(origins) != len(inputs.origins):
         raise ValueError("Duplicate KML classification")
+
     files = {"media": capture_media(db, inputs.media, origins)}
     classes = {
         "sessions": "session-preview",
@@ -193,22 +204,29 @@ def inventory(db: Connection, inputs: Inputs) -> dict[str, tuple[Evidence, ...]]
         if name not in inputs.stores:
             continue
         # Include every observed file, even WAL sidecars and detached predecessor sets.
-        files[name] = tuple(
-            replace(
-                item,
-                evidence_class="db-recovery-set"
-                if name == "archives" and item.relative_name == "alpha.dump"
-                else kind,
-                role="frozen-copy",
-                lineage=inputs.alpha_commit,
+        captured = []
+        for item in capture_files(inputs.stores[name], name, ()):
+            evidence_class = kind
+            if name == "archives" and item.relative_name == "alpha.dump":
+                evidence_class = "db-recovery-set"
+
+            captured.append(
+                replace(
+                    item,
+                    evidence_class=evidence_class,
+                    role="frozen-copy",
+                    lineage=inputs.alpha_commit,
+                )
             )
-            for item in capture_files(inputs.stores[name], name, ())
-        )
+
+        files[name] = tuple(captured)
+
     if not any(
         item.relative_name == "alpha.dump" and item.sha256 == inputs.dump_sha256
         for item in files["archives"]
     ):
         raise ValueError("Archive digest mismatch")
+
     return files
 
 
@@ -223,6 +241,7 @@ def check_owners(db: Connection) -> None:
     """)
     ):
         raise ValueError("hike_import_operations/outcome")
+
     for relation, query in (
         ("field_translations", "SELECT field_type, owner_id FROM field_translations"),
         (
@@ -240,10 +259,12 @@ def check_owners(db: Connection) -> None:
         active = set(db.scalars(text(f"SELECT DISTINCT field_type FROM ({query}) current_fields")))
         if active - FIELDS.keys():
             raise ValueError(f"{relation}/field_type")
+
         for owner, store in STORES.items():
             fields = [key for key in active if FIELDS[key].owner == owner]
             if not fields:
                 continue
+
             table = store.owner.__tablename__
             if table not in TABLES:
                 raise ValueError(f"{relation}/field_type")
@@ -276,11 +297,13 @@ def capture(
     target_id = identity(target, inputs.target)
     if source_id["cluster"] != target_id["cluster"] or source_id["oid"] == target_id["oid"]:
         raise ValueError("Expected distinct databases on one isolated cluster")
+
     decrypt_password(db.scalar(text("SELECT password_ciphertext FROM garmin_settings WHERE id=1")))
     check_owners(db)
     tables = row_inventory(db)
     if database_digest(db, tables) != inputs.rows_sha256:
         raise ValueError("Restored database does not match the retained source fingerprint")
+
     files = inventory(db, inputs)
     check_replays(db, inputs.replay, inputs.replay_runtime_root)
     profiles = archived_profiles(db, inputs.archives / "alpha.dump", inputs.dump_sha256)

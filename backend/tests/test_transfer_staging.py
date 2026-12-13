@@ -22,6 +22,7 @@ def put(root: Path, name: str, data: bytes) -> Path:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
     return path
 
 
@@ -55,6 +56,7 @@ def test_one_physical_copy_preserves_every_owner_pin_and_unclaimed_file(tmp_path
     manifest = Manifest.create([pin], "synthetic", "065")
     for kind in ("incoming", "rollback", "backup"):
         pin_inventory(source, kind, manifest)
+
     draft = ".track-drafts/12345678-0000-0000-0000-000000000001/"
     put(source, draft + file_key(sha256(data).hexdigest(), kind="tracks"), data)
     put(source, f"images/{STAGING}/file-partial", b"interrupted")
@@ -79,11 +81,13 @@ def test_one_physical_copy_preserves_every_owner_pin_and_unclaimed_file(tmp_path
         assert content == before[path][0]
         assert inode != before[path][1]
         assert (target / path).stat().st_mode & 0o077 == 0
+
     assert target.stat().st_mode & 0o077 == 0
     member = target / pin.path
     member.unlink()
     with pytest.raises(ValueError, match="Missing evidence bytes"):
         verify_files(source, target, "media", expected)
+
     member.write_bytes(b"pinned")
     # Same inventory ID and same members, but the original pin metadata is irreplaceable.
     altered = replace(manifest, application="different")
@@ -103,6 +107,7 @@ def test_closed_snapshot_includes_uncheckpointed_sqlite_commits(tmp_path: Path) 
         db.commit()
         for suffix in ("", "-wal", "-shm"):
             put(source, "preview.sqlite" + suffix, Path(str(seed) + suffix).read_bytes())
+
     ref = Evidence(
         evidence_class="session-preview",
         namespace="preview",
@@ -117,8 +122,10 @@ def test_closed_snapshot_includes_uncheckpointed_sqlite_commits(tmp_path: Path) 
     # Open a third disposable restore so that SQLite cannot change either evidence set.
     for suffix in ("", "-wal"):
         put(tmp_path, "recovered" + suffix, (target / ("preview.sqlite" + suffix)).read_bytes())
+
     with closing(sqlite3.connect(tmp_path / "recovered")) as db:
         assert db.execute("SELECT name FROM example").fetchone() == ("committed",)
+
     verify_files(source, target, "preview", expected)
 
 
@@ -135,6 +142,7 @@ def test_interrupted_sync_leaves_source_and_incomplete_generation_intact(
     def interrupted(fd: int) -> None:
         if stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError("interrupted")
+
         sync(fd)
 
     def record_sync(fd: int) -> None:
@@ -144,10 +152,12 @@ def test_interrupted_sync_leaves_source_and_incomplete_generation_intact(
     monkeypatch.setattr(os, "fsync", interrupted)
     with pytest.raises(ValueError, match="safely stage"):
         stage_files(source, target, "archives", expected)
+
     partial = snapshot(target)
     monkeypatch.setattr(os, "fsync", record_sync)
     with pytest.raises(ValueError, match="absent"):
         stage_files(source, target, "archives", expected)
+
     assert snapshot(target) == partial
     fresh = tmp_path / "fresh"
     stage_files(source, fresh, "archives", expected)
@@ -166,13 +176,20 @@ def test_verify_reopens_both_stores_against_frozen_capture(
     put(source, "original", b"raw")
     expected = capture_files(source, "replay")
     stage_files(source, target, "replay", expected)
-    for root in (source, target) if side == "both" else (tmp_path / side,):
+    roots = [source, target]
+    if side != "both":
+        roots = [tmp_path / side]
+
+    for root in roots:
         if mutation == "extra":
             put(root, "unknown", b"raw")
         elif mutation == "removed":
             (root / "original").unlink()
+        elif mutation == "changed":
+            put(root, "original", b"bad")
         else:
-            put(root, "original", b"bad" if mutation == "changed" else b"ra")
+            put(root, "original", b"ra")
+
     with pytest.raises(ValueError):
         verify_files(source, target, "replay", expected)
 
@@ -191,17 +208,23 @@ def test_namespace_and_store_boundaries_are_checked_before_writing(tmp_path: Pat
     ):
         with pytest.raises(ValueError):
             stage_files(source, target, "archives", (wrong,))
+
         assert not target.exists()
+
     with pytest.raises(ValueError, match="disjoint"):
         stage_files(source, source / "nested", "archives", expected)
+
     with pytest.raises(ValueError, match="disjoint"):
         verify_files(source, source, "archives", expected)
+
     alias = tmp_path / "alias"
     alias.symlink_to(source)
     with pytest.raises(ValueError):
         stage_files(source, alias / "new", "archives", expected)
+
     with pytest.raises(ValueError):
         stage_files(alias, target, "archives", expected)
+
     assert not target.exists()
     assert sorted(p.name for p in source.iterdir()) == ["file"]
     assert snapshot(source) == before
@@ -223,8 +246,10 @@ def test_replaced_source_never_follows_links_or_special_files(tmp_path: Path, ki
         original.hardlink_to(outside)
     else:
         os.mkfifo(original)
+
     with pytest.raises(ValueError):
         stage_files(source, target, "archives", expected)
+
     assert not (target / "nested/file").exists()
     assert outside.read_bytes() == b"two"
 
@@ -247,6 +272,7 @@ def test_replaced_output_is_detected_before_success(
     monkeypatch.setattr(os, "fsync", substitute)
     with pytest.raises(ValueError, match="changed during copy"):
         stage_files(source, target, "archives", expected)
+
     assert outside.read_bytes() == b"private"
 
 
@@ -267,5 +293,6 @@ def test_unstable_source_is_rejected_even_if_the_written_bytes_match(
     monkeypatch.setattr(os, "fsync", change_source)
     with pytest.raises(ValueError, match="Evidence file changed"):
         stage_files(source, target, "archives", expected)
+
     assert (target / "file").read_bytes() == b"captured"
     assert original.read_bytes() == b"modified"

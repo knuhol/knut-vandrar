@@ -23,6 +23,7 @@ def databases(db: Connection, operation: RestoreOperation) -> dict[str, tuple[in
         """),
         {"target": operation.target, "staged": operation.staged, "previous": operation.previous},
     )
+
     return {name: (oid, comment) for name, oid, comment in rows}
 
 
@@ -54,6 +55,7 @@ class RestoreEvidence:
                 return cls(**json.loads(comment.removeprefix(MARKER)))
             except (TypeError, ValueError):
                 pass
+
         return None
 
 
@@ -76,7 +78,15 @@ def lock_cutover(db: Connection, operation: RestoreOperation) -> None:
         )
 
 
+def _database_oid(database: tuple[int, str | None] | None) -> int | None:
+    if database is None:
+        return None
+
+    return database[0]
+
+
 def reconcile(url: URL, operation: RestoreOperation) -> dict[str, Any]:
+    """Report only a cutover state that the stored marker and database identities support."""
     with maintenance(url) as db, db.begin():
         db.exec_driver_sql("SET TRANSACTION READ ONLY")
         settled = db.execute(
@@ -84,13 +94,16 @@ def reconcile(url: URL, operation: RestoreOperation) -> dict[str, Any]:
             {"namespace": RESTORE_LOCK, "target": operation.target},
         ).scalar_one()
         observed = databases(db, operation)
+
     active = observed.get(operation.target)
     staged = observed.get(operation.staged)
     previous = observed.get(operation.previous)
     status = "unknown"
     evidence = None
     for row in (active, staged):
-        marker = RestoreEvidence.read(row[1]) if row else None
+        marker = None
+        if row:
+            marker = RestoreEvidence.read(row[1])
         if marker and marker.operation == operation.id and marker.target == operation.target:
             evidence = marker
             break
@@ -114,11 +127,16 @@ def reconcile(url: URL, operation: RestoreOperation) -> dict[str, Any]:
             and not staged
         ):
             status = evidence.state
+
+    details = None
+    if evidence:
+        details = asdict(evidence)
+
     return {
         "status": status,
-        "active_oid": active[0] if active else None,
-        "staging_oid": staged[0] if staged else None,
-        "predecessor_oid": previous[0] if previous else None,
+        "active_oid": _database_oid(active),
+        "staging_oid": _database_oid(staged),
+        "predecessor_oid": _database_oid(previous),
         "cutover_in_progress": not settled,
-        "evidence": asdict(evidence) if evidence else None,
+        "evidence": details,
     }
