@@ -24,6 +24,7 @@ export default typescriptEslint.config(
   {
     ignores: ['**/node_modules/**', '**/.next/**', '**/eslint.config.*', 'next-env.d.ts'],
   },
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   eslint.configs.recommended,
   ...fixupConfigRules(importPlugin.flatConfigs.recommended),
   typescriptEslint.configs.recommendedTypeChecked,

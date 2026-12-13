@@ -1,5 +1,19 @@
 # Engineering standards
 
+## Project boundaries
+
+Keep the Docker-first Next.js, React, TypeScript and FastAPI, SQLAlchemy,
+Alembic architecture simple as it grows. Centralize configuration and routing.
+Keep page-specific behavior out of generic components. Preserve Compose build,
+hot reload and health checks. Follow [configuration](configuration.md) for
+public browser values, host ports and internal addresses. FastAPI owns the
+API contract. Regenerate the feTS schema and verify it after a contract change.
+
+- Pin every direct npm and Python dependency to an exact stable version. Never introduce caret, tilde, wildcard, or dependency version ranges. Update both npm lockfiles with manifest changes. Pin Python transitive dependencies in `backend/constraints.txt` and use it for all installs. Python runtime compatibility constraints are not dependency pins.
+- `.nvmrc` is the only source of the Node runtime version. `.python-version` is the only source of the Python runtime version. Docker and CI must read those files; do not duplicate runtime versions elsewhere.
+- Preserve ESLint rules and their severity/options whenever possible. Change only what is necessary for dependency compatibility, and explain any such change. Fix application violations instead of disabling checks.
+- Use Tabler as the sole general-purpose icon library. Reuse shared semantic icon definitions and prefer native variants. Follow the design conventions for size, colour and stroke weight. Obtain explicit owner approval before adding a competing dependency for functionality already covered.
+
 ## Write a change someone can follow
 
 Start with the business rule, its owner and the behavior a user can observe.
@@ -57,6 +71,49 @@ case and a boundary or failure. Explain where the data comes from, which
 step changes it and who releases resources. When a structural measure grows
 or crosses a review threshold, record why to keep it, revise it or correct
 the measurement. Length and complexity alone never require splitting code.
+
+### Organization and names
+
+Prefer the public operation before its private support. Put the module
+description, imports, constants and domain types first when definitions permit.
+Keep a transaction, traversal or resource lifetime understandable in one place.
+Use names that identify the operation, predicate, collection or unit. Preserve
+wire keys and framework exports.
+
+Use snake_case for Python functions and variables, camelCase for ordinary
+TypeScript bindings, PascalCase for types, classes and React components.
+A leading underscore marks Python private declarations. Use UPPER_SNAKE_CASE
+for genuine constants. A single module binding to a scalar literal qualifies,
+including a signed number. Local values, clients, runtime objects and hooks
+keep ordinary names. Review computed values and fixed collections by meaning.
+
+Prefer accurate domain types, named compound results and substantial component
+props declared separately. Reuse models and generated API types. A small tuple
+with obvious parts needs no wrapper. Keep strict mypy and TypeScript checks.
+Document a consequential contract that a caller cannot infer, including units,
+ownership, side effects, cancellation and recovery. Use Google-style Python
+docstrings or JSDoc. Add sections or tags only when they convey more than the
+signature. Ordinary helpers and straightforward JSX need no boilerplate.
+
+### Paragraphs, rendering and styles
+
+Keep linked branches together, including exception handlers. Give the return
+its own paragraph after several steps. A trivial operation may stay together.
+Leave a blank line before an exported function when another statement precedes it.
+
+Compose React components around what is rendered. A typical reading order is
+context, state and hooks, derived values, effects, handlers, then rendering.
+Respect hook and dependency order. Use effects to synchronize external systems.
+Keep simple inline callbacks. Name substantial decisions. Keep manual memoization
+where a consumer relies on identity or measurements support it. Avoid speculative
+providers, barrel files and generic hooks. Use the [public interface guide](../frontend/README.md#public-interface)
+and [admin UI guide](admin-ui.md) for the applicable surface.
+
+Use descriptive camelCase SCSS Module classes. Group related declarations
+with whitespace. Preserve cascade, shorthand order and shared mixins. Prefer
+shallow selectors and at most three nesting levels. Explain necessary global
+selectors and important declarations. Prettier owns formatting. Do not sort
+properties automatically or reorganize readable styles to satisfy a metric.
 
 ### Python conditional expressions
 
