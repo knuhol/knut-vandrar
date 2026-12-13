@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
 """Reject operational backups and private local data in candidate Git content."""
 
 import argparse
 import base64
 import binascii
 import gzip
+import hashlib
 import json
 import re
 import subprocess
@@ -37,6 +37,31 @@ DEPLOYMENT_FILES = {
     ".env.production": "DOTENV_PUBLIC_KEY_PRODUCTION",
 }
 
+# The owner reviews both the public names and the exact visible text in each file.
+# See docs/configuration.md before changing this disclosure policy.
+PUBLIC_SETTINGS = {
+    "POSTGRES_DATABASE",
+    "POSTGRES_USER",
+    "POSTGRES_PORT",
+    "BACKEND_PORT",
+    "FRONTEND_PORT",
+    "SITE_URL",
+    "NEXT_PUBLIC_API_URL",
+    "CORS_ORIGINS",
+    "INTERNAL_API_URL",
+    "ADMIN_ORIGIN",
+    "OPENAI_REQUEST_TIMEOUT_SECONDS",
+    "MEDIA_REMOTE_CHECKOUTS_DIR",
+    "UMAMI_SCRIPT_URL",
+    "UMAMI_WEBSITE_ID",
+    "GARMIN_MAPSHARE_USERNAME",
+    "GARMIN_POLL_SECONDS",
+}
+APPROVED_PUBLIC_SHA256 = {
+    ".env.development": "5c2ea4e13f327318690695e1fc2aa15f4227867b10805fb0fec4f1a47fc4a459",
+    ".env.production": "e2811c0320d0427d1838bc56b5686129bda2dcc08a3cb46cba690958aec45fb3",
+}
+
 
 def valid_deployment_blob(path: str, oid: bytes) -> bool:
     """Only these exact files can contain a dotenvx deployment payload."""
@@ -48,9 +73,71 @@ def valid_deployment_blob(path: str, oid: bytes) -> bool:
     if content == b"# Awaiting owner provisioning\n":
         return True
     try:
-        lines = content.decode("utf-8").splitlines()
+        lines = content.decode("utf-8").split("\n")
     except UnicodeDecodeError:
         return False
+
+    return fully_encrypted(path, lines) or approved_selective_encryption(path, lines)
+
+
+def valid_ciphertext(encoded: str, *, allow_empty: bool) -> bool:
+    """Check the pinned dotenvx envelope without using a decryption key."""
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        return False
+
+    # Uncompressed ephemeral key, nonce and authentication tag precede the ciphertext.
+    overhead = 65 + 16 + 16
+    if len(payload) < overhead or payload[0] != 4:
+        return False
+    if len(payload) == overhead and not allow_empty:
+        return False
+
+    return base64.b64encode(payload).decode("ascii") == encoded
+
+
+def approved_selective_encryption(path: str, lines: list[str]) -> bool:
+    """Allow secret rotation while pinning every visible byte, including the recipient."""
+    recipient = DEPLOYMENT_FILES[path]
+    target = path.removeprefix(".env.")
+    seen = set()
+    public_lines = []
+
+    for line in lines:
+        if not line or line.startswith("#"):
+            public_lines.append(line)
+            continue
+
+        name, separator, value = line.partition("=")
+        if not separator or name in seen or name.startswith("DOTENV_PRIVATE_KEY"):
+            return False
+        seen.add(name)
+
+        if name == recipient:
+            public_key = value.removesuffix(f" # -fk {target}.keys")
+            if not re.fullmatch(r'"0[23][a-f0-9]{64}"', public_key):
+                return False
+        elif value.startswith("encrypted:"):
+            encoded = value.removeprefix("encrypted:")
+            if not valid_ciphertext(encoded, allow_empty=False):
+                return False
+            public_lines.append(name + "=encrypted:")
+            continue
+        elif name not in PUBLIC_SETTINGS and line != "DATABASE_URL=":
+            return False
+
+        public_lines.append(line)
+
+    if recipient not in seen:
+        return False
+
+    visible = "\n".join(public_lines).encode("utf-8")
+    return hashlib.sha256(visible).hexdigest() == APPROVED_PUBLIC_SHA256[path]
+
+
+def fully_encrypted(path: str, lines: list[str]) -> bool:
+    """Preserve the original dotenvx format with no readable application settings."""
     keys = set()
     recipient = DEPLOYMENT_FILES[path]
     public_comments = {
@@ -71,18 +158,14 @@ def valid_deployment_blob(path: str, oid: bytes) -> bool:
         if not item:
             return False
         key, _, value = item.groups()
-        if key in keys or key.startswith("DOTENV_PRIVATE_KEY"):
+        if key in keys or (key.startswith("DOTENV_") and key != recipient):
             return False
         keys.add(key)
         if key == recipient:
             if not re.fullmatch(r"0[23][a-fA-F0-9]{64}", value):
                 return False
         elif value.startswith("encrypted:"):
-            try:
-                payload = base64.b64decode(value.removeprefix("encrypted:"), validate=True)
-            except (ValueError, binascii.Error):
-                return False
-            if len(payload) < 33:
+            if not valid_ciphertext(value.removeprefix("encrypted:"), allow_empty=True):
                 return False
         else:
             return False
@@ -125,7 +208,10 @@ def candidate_files(base: str | None):
          "--no-commit-id", "--no-renames", "--diff-filter=ACMT", "--no-abbrev"],
         input=commits,
     )
-    items = iter(raw.rstrip(b"\0").split(b"\0")) if raw else iter(())
+    if not raw:
+        return
+
+    items = iter(raw.rstrip(b"\0").split(b"\0"))
     for metadata, path in zip(items, items, strict=True):
         _, mode, _, oid, _ = metadata.split()
         yield mode, oid, path.decode(errors="backslashreplace")

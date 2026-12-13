@@ -9,7 +9,15 @@ The launcher selects one source and uses the pinned dotenvx executable. It decry
 | Development | Tracked `.env.development` | `/etc/knut-vandrar/development.keys` |
 | Production | Tracked `.env.production` | `/etc/knut-vandrar/production.keys` |
 
-Deployment files initially contain `# Awaiting owner provisioning`. For private rehearsal the owner replaces the marker with dotenvx ciphertext addressed to the matching environment recipient. The key file contains only that environment's private key and has mode 0600. `DEPLOY_CONFIG_DIR` can select an explicit alternative key directory. Each deployment gets its own key and credentials. Configuration for the other deployment, application environment inherited from the shell, plaintext protected values and unprovisioned files fail validation. No decrypted deployment files are written. Application logging and public build inputs must stay free of configuration values.
+Each deployment has its own recipient, credentials and key file. The file containing the private key has mode 0600 and holds only the selected environment's key. `DEPLOY_CONFIG_DIR` can select an explicit alternative key directory. The launcher rejects conflicting inherited settings, foreign keys, plaintext protected values and the original `# Awaiting owner provisioning` marker. It never writes decrypted deployment files. Keep secrets out of logs and public build inputs.
+
+## What Git may disclose
+
+The two root deployment files use selective encryption. Every nonempty secret must be encrypted. The empty `DATABASE_URL` selects the derived database URL. Only the owner-reviewed names and exact public values may remain readable.
+
+The [Git guard](../scripts/check-backup-artifacts.py) checks the public names against `PUBLIC_SETTINGS`. For each selectively encrypted file it replaces only the validated ciphertext payloads with empty strings, leaving each `NAME=encrypted:` marker. It compares the SHA-256 of those remaining bytes with `APPROVED_PUBLIC_SHA256` for that path. This binds the values, headings, recipient, key hint and assignment layout while allowing fresh ciphertext under the same recipient. The guard checks envelope structure. Only a private round trip can verify decryption.
+
+**Changes to the disclosure policy require explicit owner approval.** Review the visible diff and the corresponding guard changes together, including any new public value, comment or recipient. Require independent security review and both the Git guard and Gitleaks before merging. Never use a new fingerprint to clear an unexplained difference.
 
 ## Local development
 
