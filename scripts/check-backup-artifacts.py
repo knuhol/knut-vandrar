@@ -63,6 +63,10 @@ def valid_deployment_blob(path: str, oid: bytes) -> bool:
     for line in lines:
         if not line.strip() or line in public_comments:
             continue
+        # Admit only the pinned CLI's matching key hint, never a free-form comment.
+        if line.startswith(recipient + "="):
+            target = path.removeprefix(".env.")
+            line = line.removesuffix(f" # -fk {target}.keys")
         item = re.fullmatch(r'([A-Z][A-Z0-9_]*)=("?)([^"\s]+)\2', line)
         if not item:
             return False

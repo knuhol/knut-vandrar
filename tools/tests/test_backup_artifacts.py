@@ -227,6 +227,12 @@ class CheckBackupArtifacts(unittest.TestCase):
         self.put(".env.development", recipient + payload)
         self.put(".env.production", b"# Awaiting owner provisioning\n")
         self.assertEqual(self.check().returncode, 0)
+        for hint in (b" # -fk production.keys", b" # -fk development.keys extra", b" # note"):
+            with self.subTest(hint=hint):
+                self.put(".env.development", recipient.rstrip() + hint + b"\n" + payload)
+                self.assertEqual(self.check().returncode, 1)
+        self.put(".env.development", recipient + payload.rstrip() + b" # -fk development.keys\n")
+        self.assertEqual(self.check().returncode, 1)
         for extra in (
             b"UNEXPECTED=synthetic-plaintext\n",
             b"# private synthetic note\n",

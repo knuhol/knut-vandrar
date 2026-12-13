@@ -167,46 +167,119 @@ another line'\n""".replace(r"$\{unused}", "${unused}"),
                             [expected, str(media)],
                         )
 
-    def test_each_environment_requires_its_own_ciphertext_and_private_key(self):
-        retained = self.root / "offline"
-        retained.mkdir()
-
-        def encrypt(secret):
-            target = self.root / ".env.production"
-            target.write_text(
-                "POSTGRES_DATABASE=app\nPOSTGRES_USER=owner\nPOSTGRES_PASSWORD=" + secret + "\n"
-                "DEPLOYMENT_ENVIRONMENT=prod\nSITE_URL=https://fixture.invalid\nADMIN_ORIGIN=https://fixture.invalid\n"
-                "CORS_ORIGINS=https://fixture.invalid\nNEXT_PUBLIC_API_URL=https://fixture.invalid\nINTERNAL_API_URL=http://backend:8000\n"
-            )
-            subprocess.run(
-                [
-                    str(self.binary),
-                    "encrypt",
-                    "-f",
-                    target.name,
-                    "--no-armor",
-                    "--no-native",
-                    "--no-1password",
-                    "--no-bitwarden",
-                ],
-                cwd=self.root,
-                env={"HOME": str(self.root), "PWD": str(self.root), "PATH": os.defpath},
-                capture_output=True,
-                check=True,
-            )
-            key = self.root / "production.keys"
+    def encrypt(self, environment, secret, *, named_key=False):
+        source = self.root / f".env.{environment}"
+        key = self.root / f"{environment}.keys"
+        source.write_text(
+            "POSTGRES_DATABASE=app\nPOSTGRES_USER=owner\n"
+            f"POSTGRES_PASSWORD={secret}\n"
+            f"DEPLOYMENT_ENVIRONMENT={config.TARGETS[environment]}\n"
+            "SITE_URL=https://fixture.invalid\nADMIN_ORIGIN=https://fixture.invalid\n"
+            "CORS_ORIGINS=https://fixture.invalid\nNEXT_PUBLIC_API_URL=https://fixture.invalid\n"
+            "INTERNAL_API_URL=http://backend:8000\n"
+            'OPENAI_API_KEY=\nADMIN_PASSWORD_HASH=""\n'
+        )
+        if environment == "development":
+            with source.open("a") as stream:
+                stream.write(f"DEV_GATE_PASSWORD_HASH=scrypt:{'a' * 64}:{'b' * 128}\n")
+        command = [str(self.binary), "encrypt", "-f", source.name]
+        if named_key:
+            command.extend(["-fk", key.name])
+        subprocess.run(
+            [*command, "--no-armor", "--no-native", "--no-1password", "--no-bitwarden"],
+            cwd=self.root,
+            env={"HOME": str(self.root), "PWD": str(self.root), "PATH": os.defpath},
+            capture_output=True,
+            check=True,
+        )
+        if not named_key:
             (self.root / ".env.keys").replace(key)
             key.chmod(0o600)
-            return target, key
+        return source, key
+
+    def test_named_keys_round_trip_isolated_environments_and_empty_values(self):
+        parent = {"DEPLOY_CONFIG_DIR": str(self.root)}
+        dev, dev_key = self.encrypt("development", "synthetic-dev", named_key=True)
+        prod, prod_key = self.encrypt("production", "synthetic-prod", named_key=True)
+        self.assertFalse((self.root / ".env.keys").exists())
+        recipients = set()
+
+        for env, source, key, expected in (
+            ("development", dev, dev_key, "synthetic-dev"),
+            ("production", prod, prod_key, "synthetic-prod"),
+        ):
+            with self.subTest(environment=env):
+                encrypted = source.read_bytes()
+                recipient = next(
+                    line
+                    for line in source.read_text().splitlines()
+                    if line.startswith(f"DOTENV_PUBLIC_KEY_{env.upper()}=")
+                )
+                self.assertTrue(recipient.endswith(f" # -fk {key.name}"))
+                recipients.add(recipient.split('"')[1])
+                values = self.get(env, parent)
+                self.assertEqual(values["POSTGRES_PASSWORD"], expected)
+                self.assertEqual(values["OPENAI_API_KEY"], "")
+                self.assertEqual(values["ADMIN_PASSWORD_HASH"], "")
+                self.assertFalse(any(name.startswith("DOTENV_") for name in values))
+                self.assertEqual(source.read_bytes(), encrypted)
+
+        self.assertEqual(len(recipients), 2)
+        # Only the two synthetic public files may reach the Git guard.
+        isolated = {"PATH": os.defpath, "HOME": str(self.root), "GIT_CONFIG_NOSYSTEM": "1"}
+        for command in (
+            ["git", "init", "--quiet"],
+            ["git", "add", "-f", "--", dev.name, prod.name],
+            [sys.executable, config.ROOT / "scripts/check-backup-artifacts.py"],
+        ):
+            subprocess.run(command, cwd=self.root, env=isolated, check=True)
+
+        foreign = prod_key.read_text()
+        dev_key.write_text(foreign)
+        with self.assertRaisesRegex(ValueError, "only the selected development private key"):
+            self.get("development", parent)
+        dev_key.write_text(
+            foreign.replace("DOTENV_PRIVATE_KEY_PRODUCTION", "DOTENV_PRIVATE_KEY_DEVELOPMENT")
+        )
+        with self.assertRaisesRegex(ValueError, "could not resolve"):
+            self.get("development", parent)
+        self.assertEqual(self.get("production", parent)["POSTGRES_PASSWORD"], "synthetic-prod")
+
+    def test_recipient_hint_is_exact_and_never_relaxes_other_checks(self):
+        parent = {"DEPLOY_CONFIG_DIR": str(self.root)}
+        source, key = self.encrypt("development", "synthetic-dev", named_key=True)
+        text = source.read_text()
+        hint = " # -fk development.keys"
+        recipient = next(line for line in text.splitlines() if line.startswith("DOTENV_PUBLIC_KEY_"))
+        for invalid in (
+            text.replace(hint, " # -fk production.keys"),
+            text.replace(hint, " # -fk ../development.keys"),
+            text.replace(hint, hint + " extra"),
+            text.replace(hint, " # arbitrary"),
+            text.replace(recipient, recipient.replace('="0', '="1')),
+            text + "\n" + recipient,
+            text + "\nAPI_WRITE_TOKEN=synthetic-plaintext" + hint,
+        ):
+            source.write_text(invalid)
+            with self.assertRaisesRegex(ValueError, "ciphertext recipient|must be encrypted"):
+                self.get("development", parent)
+        source.write_text(text)
+        key.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "Missing or insecure"):
+            self.get("development", parent)
+
+    def test_rotation_restore_and_unprovisioned_environment(self):
+        retained = self.root / "offline"
+        retained.mkdir()
 
         def load():
             return self.get("production", {"DEPLOY_CONFIG_DIR": str(self.root)})
 
-        target, key = encrypt("synthetic-original")
+        target, key = self.encrypt("production", "synthetic-original")
         self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-original")
         for file in (target, key):
             shutil.copyfile(file, retained / file.name)
-        target, key = encrypt("synthetic-replacement")
+        target, key = self.encrypt("production", "synthetic-replacement")
         self.assertEqual(load()["POSTGRES_PASSWORD"], "synthetic-replacement")
         shutil.copyfile(retained / key.name, key)
         with self.assertRaisesRegex(ValueError, "could not resolve"):
