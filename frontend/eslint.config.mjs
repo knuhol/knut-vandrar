@@ -24,6 +24,23 @@ export default typescriptEslint.config(
   {
     ignores: ['**/node_modules/**', '**/.next/**', '**/eslint.config.*', 'next-env.d.ts'],
   },
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
+  {
+    files: ['tests/browser/adminTheme.mjs'],
+    languageOptions: {
+      globals: { window: 'readonly', document: 'readonly', getComputedStyle: 'readonly' },
+    },
+  },
+  {
+    files: ['tests/browser/adminRadioTransition.mjs'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly',
+      },
+    },
+  },
   eslint.configs.recommended,
   ...fixupConfigRules(importPlugin.flatConfigs.recommended),
   typescriptEslint.configs.recommendedTypeChecked,

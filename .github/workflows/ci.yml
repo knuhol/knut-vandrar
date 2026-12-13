@@ -33,6 +33,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Check web directives
+        run: node tools/check_web_policy.mjs
       - name: Check formatting
         run: npm --workspace frontend run format:check
       - name: Lint
@@ -85,6 +87,8 @@ jobs:
       - name: Check formatting
         working-directory: backend
         run: python -m ruff format --check .
+      - name: Check policy and source directives
+        run: python -I tools/check_policy.py
       - name: Check Python readability
         env:
           READABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
@@ -125,6 +129,18 @@ jobs:
           python -m pip install -c backend/constraints.txt -e 'backend[dev]'
           npm ci
           node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Measure structural changes for independent review
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python -I tools/structure.py --base "$BASE" --head "$CANDIDATE" | tee structure.json
+        shell: bash
+      - name: Retain the structural review evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: structure-${{ github.event.pull_request.head.sha || github.sha }}
+          path: structure.json
+          if-no-files-found: error
       - name: Compare production rendering at the base and candidate revisions
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

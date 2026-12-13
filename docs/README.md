@@ -7,6 +7,7 @@ A reader follows a published hike. An editor assembles that hike from a plan, re
 | Follow a hike from plan to publication | [Architecture and domain rules](architecture.md) |
 | Understand the storage, styling and release choices | [Architecture decisions](decisions.md) |
 | Investigate a stalled live hike | [Tracking and recovery](tracking-recovery.md) |
+| Implement or review code | [Readability](engineering-checks.md#readability), [frontend](../frontend/README.md) and [review procedure](code-review.md) |
 | Change a rule or dependency | [Engineering standards](engineering-checks.md) |
 | Work on the editor | [Admin UI](admin-ui.md) and [historical verification](kv-55.md) |
 | Investigate public pages | [Search and sharing](search-and-sharing.md), [maps](dynamic-maps.md) and [analytics](analytics.md) |

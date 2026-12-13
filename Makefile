@@ -6,7 +6,7 @@ NATIVE_INPUTS := -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS
 BACKEND_TEST := env $(NATIVE_INPUTS) python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
-export BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+export DECISIONS BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
 BASE_ARG := $(if $(BASE),--base "$$BASE")
 
 ##@ Local development
@@ -63,6 +63,8 @@ format-check: ## Check formatting without modifying source.
 
 lint: ## Run ESLint and Ruff with the repository rules.
 	"$(PYTHON)" -I tools/check_readability.py $(BASE_ARG)
+	"$(PYTHON)" -I tools/check_policy.py
+	node tools/check_web_policy.mjs
 	$(FRONTEND_TEST) python3 scripts/frontend_check.py lint
 	cd backend && "$(PYTHON)" -m ruff check .
 
@@ -112,6 +114,11 @@ analyze: ## Report advisory complexity, coverage and duplication evidence.
 analyze-changes: ## Compare changes to an explicit reviewed merge base (BASE=<ref>).
 	@test -n "$$BASE" || { echo 'Set BASE to the reviewed merge base.' >&2; exit 2; }
 	@python3 scripts/analyze.py --base "$$BASE"
+	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$${CANDIDATE:-HEAD}"
+
+review-preflight: ## Check the independent review record against the proposed base and head.
+	@test -n "$$BASE" && test -n "$$CANDIDATE" && test -n "$$DECISIONS"
+	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$$CANDIDATE" --decisions "$$DECISIONS"
 
 ##@ Contracts and operations
 generate-api: ## Regenerate the tracked feTS schema from FastAPI.
@@ -135,4 +142,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: review-preflight help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
