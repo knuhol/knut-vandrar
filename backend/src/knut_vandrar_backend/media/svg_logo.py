@@ -173,10 +173,12 @@ class _StaticSvgTree(ET.TreeBuilder):
         self.count += 1
         if self.depth > MAX_DEPTH or self.count > MAX_ELEMENTS:
             raise InvalidSVG("Simplify the SVG to reduce the number or nesting of elements.")
+
         return super().start(tag, attrs)
 
     def end(self, tag: str) -> ET.Element:
         self.depth -= 1
+
         return super().end(tag)
 
     def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
@@ -200,9 +202,11 @@ def _declarations(css: str) -> None:
     for declaration in css.split(";"):
         if not declaration.strip():
             continue
+
         name, _, value = declaration.partition(":")
         if name.strip().lower() not in PRESENTATION or not value.strip():
             raise InvalidSVG("Use plain SVG presentation styles in the logo.")
+
         _check_presentation(value.strip())
 
 
@@ -213,8 +217,10 @@ def _stylesheet(css: str) -> str:
         rule = RULE.match(css, start)
         if rule is None:
             raise InvalidSVG("Use local SVG style rules without imports or external resources.")
+
         _declarations(rule[2])
         start = rule.end()
+
     return css
 
 
@@ -225,7 +231,11 @@ def sanitize_svg_logo(content: bytes) -> bytes:
         raise
     except (ET.ParseError, LookupError, ValueError) as error:
         raise InvalidSVG("Choose a valid SVG, JPEG, PNG, GIF, WebP or AVIF logo.") from error
-    namespace = f"{{{SVG_NAMESPACE}}}" if root.tag.startswith("{") else ""
+
+    if root.tag.startswith("{"):
+        namespace = f"{{{SVG_NAMESPACE}}}"
+    else:
+        namespace = ""
     if root.tag != f"{namespace}svg":
         raise InvalidSVG("Choose a valid SVG, JPEG, PNG, GIF, WebP or AVIF logo.")
 
@@ -238,10 +248,12 @@ def sanitize_svg_logo(content: bytes) -> bytes:
         count += 1
         if not node.tag.startswith(namespace) or node.tag[len(namespace) :] not in ELEMENTS:
             raise InvalidSVG("Export a static SVG without scripts, animation or embedded content.")
+
         name = node.tag[len(namespace) :]
         node.tag = f"{{{SVG_NAMESPACE}}}{name}"
         if name == "style":
             node.text = _stylesheet(node.text or "")
+
         for attribute, value in list(node.attrib.items()):
             if attribute.rsplit("}", 1)[-1].lower().startswith("on"):
                 raise InvalidSVG("Export the SVG without scripts or event handlers.")
@@ -259,7 +271,9 @@ def sanitize_svg_logo(content: bytes) -> bytes:
         if element_id := node.get("id"):
             if element_id in ids:
                 raise InvalidSVG("Give SVG elements unique IDs before exporting.")
+
             ids[element_id] = node
+
         for child in list(node):
             if child.tag in {
                 f"{namespace}metadata",
@@ -277,10 +291,13 @@ def sanitize_svg_logo(content: bytes) -> bytes:
             element = ids.get(target)
             if element is None:
                 raise InvalidSVG("Include the artwork referenced by each SVG use element.")
+
             descendants = list(element.iter())
             if any(child.tag == f"{{{SVG_NAMESPACE}}}use" for child in descendants):
                 raise InvalidSVG("Expand nested SVG use elements before exporting the logo.")
+
             sizes[target] = len(descendants)
+
         rendered += sizes[target]
         if rendered > MAX_ELEMENTS:
             raise InvalidSVG("Simplify the SVG to reduce repeated elements.")

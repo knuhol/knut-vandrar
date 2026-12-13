@@ -35,9 +35,11 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
             protect_transaction(db, root)
             if db.scalar(select(Hike.id).where(Hike.id == hike_id).with_for_update()) is None:
                 return 0
+
         photo = db.get(Photo, photo_id)
         if photo is None:
             return 0
+
         saved = {kind: file_key(row.sha256) for kind, row in photo_derivatives(photo).items()}
         _, missing, corrupt = check_references(root, set(saved.values()))
         damaged = set(missing + corrupt)
@@ -48,6 +50,7 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
         }
         if not profiles:
             return 0
+
         content = media_path(root, file_key(photo.digest)).read_bytes()
         if hashlib.sha256(content).hexdigest() != photo.digest:
             raise ValueError("Original checksum mismatch")
@@ -56,7 +59,9 @@ def backfill_photo(root: Path, hike_id: UUID, photo_id: UUID, *, dry_run: bool) 
             for kind in profiles:
                 if kind in saved:
                     publish_bytes(root, derivatives.pop(kind))
+
             photo.derivatives.update(publish_derivatives(root, derivatives))
+
         return len(profiles)
 
 
@@ -81,10 +86,13 @@ def _recover_derivatives(
                 raise ValueError(
                     "Restore the exact referenced derivative from a verified backup"
                 ) from error
+
             derivatives.update(legacy)
+
     for kind in saved.keys() & derivatives.keys():
         if file_key(hashlib.sha256(derivatives[kind]).hexdigest()) != saved[kind]:
             raise ValueError("Restore the exact referenced derivative from a verified backup")
+
     return derivatives
 
 
@@ -101,18 +109,24 @@ def backfill_gallery(
     with SessionLocal() as db:
         require_current_schema(db.connection())
         total = db.scalar(select(func.count()).select_from(pending.subquery())) or 0
-    meter = Meter(
-        "Checking gallery originals" if dry_run else "Generating responsive gallery images",
-        progress,
-        files=total,
-    )
+
+    operation = "Generating responsive gallery images"
+    if dry_run:
+        operation = "Checking gallery originals"
+
+    meter = Meter(operation, progress, files=total)
     while True:
-        batch = pending if cursor is None else pending.where(Photo.id > cursor)
+        if cursor is None:
+            batch = pending
+        else:
+            batch = pending.where(Photo.id > cursor)
+
         with SessionLocal() as db:
             require_current_schema(db.connection())
             rows = db.execute(batch.order_by(Photo.id).limit(100)).all()
         if not rows:
             break
+
         for photo_id, hike_id in rows:
             try:
                 generated += backfill_photo(root, hike_id, photo_id, dry_run=dry_run)
@@ -126,8 +140,12 @@ def backfill_gallery(
                 diagnostic(
                     f"Photo {photo_id}: check the preserved original and media storage, then retry."
                 )
+
             checked += 1
             meter.advance(files=1)
+
         cursor = rows[-1].id
+
     meter.finish()
+
     return {"checked": checked, "derivatives": generated, "failed": failures}
