@@ -15,18 +15,20 @@ def read_normalized_evidence(root: Path, source: ImportedSource, digest: str) ->
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Normalized tracking evidence checksum mismatch")
+
     lines = iter(raw.splitlines())
     if json.loads(next(lines, b"{}")) != {"version": 1, "source": source}:
         raise ValueError("Invalid normalized tracking evidence format")
+
     fixes = []
     for line in lines:
         row = json.loads(line)
-        fixes.append(
-            Fix(
-                row["source_id"],
-                datetime.fromisoformat(row["recorded_at"]),
-                datetime.fromisoformat(row["retrieved_at"]) if row["retrieved_at"] else None,
-                row["data"],
-            )
-        )
+        source_id = row["source_id"]
+        recorded_at = datetime.fromisoformat(row["recorded_at"])
+        retrieved_at = None
+        if row["retrieved_at"]:
+            retrieved_at = datetime.fromisoformat(row["retrieved_at"])
+
+        fixes.append(Fix(source_id, recorded_at, retrieved_at, row["data"]))
+
     return fixes

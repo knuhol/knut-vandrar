@@ -26,25 +26,33 @@ def observation_metrics(
             elevation.add_samples(run)
             run.clear()
             continue
+
         step = distance(a, b)
         if step / seconds > 6:
             elevation.add_samples(run)
             run.clear()
             continue
+
         valid_pairs += 1
         metres += step
         if not run:
             run.append(first.data.get("elevation"))
+
         run.append(last.data.get("elevation"))
+
     elevation.add_samples(run)
-    complete = valid_pairs > 0 and elevation.pairs == valid_pairs
-    return (
-        metres / 1000 if valid_pairs else None,
-        round(elevation.ascent) if complete else None,
-        round(elevation.descent) if complete else None,
-    )
+
+    if not valid_pairs:
+        return None, None, None
+
+    kilometres = metres / 1000
+    if elevation.pairs != valid_pairs:
+        return kilometres, None, None
+
+    return kilometres, round(elevation.ascent), round(elevation.descent)
 
 
 def tracking_totals(fixes: list[Fix]) -> tuple[float | None, int | None]:
     kilometres, ascent, _ = observation_metrics(fixes)
+
     return kilometres, ascent

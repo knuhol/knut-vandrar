@@ -35,6 +35,7 @@ GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
 
 def _fix(minute: int, lon: float, event: str = "", lat: float = 59) -> Fix:
     at = START + timedelta(minutes=minute)
+
     return Fix(str(minute), at, at, {"coordinates": [lon, lat], "valid": True, "event": event})
 
 
@@ -57,9 +58,11 @@ def _kml(*fixes: Fix) -> bytes:
         }
         data = "".join(f'<Data name="{k}"><value>{v}</value></Data>' for k, v in fields.items())
         placemarks.append(f"<Placemark><ExtendedData>{data}</ExtendedData></Placemark>")
+
     summary = (
         "<Placemark><LineString><coordinates>15,59 16,59</coordinates></LineString></Placemark>"
     )
+
     return (
         '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
         + "".join(placemarks)
@@ -125,6 +128,7 @@ def _seed(root: Path) -> UUID:
                 details={},
             )
         )
+
         return UUID(str(hike.id))
 
 
@@ -194,6 +198,7 @@ def test_public_lifecycle_and_private_historical_replay(
             ).status_code
             == 422
         )
+
     updated = {**credentials, "tracking_interval_minutes": 20}
     assert editor_client.put(settings_path, json=updated).json() == updated
     assert editor_client.put(settings_path, json=credentials).json() == updated
@@ -215,6 +220,7 @@ def test_public_lifecycle_and_private_historical_replay(
             )
         )
         db.commit()
+
     assert reader_client.get(path).status_code == 401
     assert editor_client.get(path).json()["progress"]["position"] is None
 
@@ -225,6 +231,7 @@ def test_public_lifecycle_and_private_historical_replay(
         assert response.status_code == 200
         assert "private test message" not in response.text
         result: dict[str, Any] = response.json()["progress"]
+
         return result
 
     early = at(10)
@@ -262,6 +269,7 @@ def test_public_lifecycle_and_private_historical_replay(
         assert hike
         hike.status = HikeStatus.ONGOING
         assert db.query(GarminPoint).count() == db.query(GarminSync).count() == 0
+
     assert editor_client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
     with app.state.testing_session_local.begin() as db:
         db.add(
@@ -277,6 +285,7 @@ def test_public_lifecycle_and_private_historical_replay(
                     data=fix.data,
                 )
             )
+
     live = editor_client.get(f"{prefix}/tracking-progress").json()
     assert live["status"] == "awaiting"
     assert live["tracking_interval_minutes"] == 20
@@ -286,6 +295,7 @@ def test_public_lifecycle_and_private_historical_replay(
         sync = db.get(GarminSync, hike_id)
         assert sync
         sync.attempted_at = START + timedelta(minutes=10)
+
     unavailable = editor_client.get(f"{prefix}/tracking-progress").json()
     assert unavailable["status"] == "unavailable"
     assert unavailable["position"] == live["position"]
@@ -296,12 +306,14 @@ def test_public_lifecycle_and_private_historical_replay(
 
     with pytest.raises(IntegrityError), app.state.testing_session_local.begin() as db:
         db.add(Hike(id=uuid4(), status=HikeStatus.ONGOING))
+
     assert editor_client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
 
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.COMPLETED
+
     completed_map = reader_client.get(f"{prefix}/planned-map").json()
     assert completed_map == {
         **planned,
@@ -318,6 +330,7 @@ def test_public_lifecycle_and_private_historical_replay(
         assert [[float(point.attrib["lon"]), float(point.attrib["lat"])] for point in segment] == [
             point[:2] for point in line
         ]
+
     assert editor_client.get(f"{prefix}/tracking-progress").status_code == 404
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
@@ -325,6 +338,7 @@ def test_public_lifecycle_and_private_historical_replay(
         hike.status = HikeStatus.ABORTED
         hike.stop_latitude = Decimal("59")
         hike.stop_longitude = Decimal("15.02")
+
     aborted = editor_client.get(f"{prefix}/planned-map").json()
     assert aborted["stop"]["coordinates"] == pytest.approx([15.02, 59])
     assert aborted["stop"]["line"] == aborted["stop"]["edge"] == 0
@@ -391,11 +405,11 @@ def test_worker_backfills_and_retries_rate_limited_windows(
         windows.append((since, end))
         if len(windows) == 3:
             raise HTTPError(feed_url, 429, "Too Many Requests", Message(), None)
-        return (
-            [_fix(30, 15.02), _fix(10, 15.01), _fix(-30, 15)]
-            if len(windows) > 1
-            else [_fix(30, 15.02)]
-        )
+
+        if len(windows) > 1:
+            return [_fix(30, 15.02), _fix(10, 15.01), _fix(-30, 15)]
+
+        return [_fix(30, 15.02)]
 
     monkeypatch.setattr(worker, "datetime", Clock)
     monkeypatch.setattr(worker, "fetch_fixes", fetch)
@@ -410,6 +424,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             points = list(db.scalars(select(GarminPoint).order_by(GarminPoint.recorded_at)))
             assert [point.source_id for point in points] == ["10", "30"]
             assert all(point.hike_id == hike_id for point in points)
+
         last_success = now
         now += timedelta(minutes=2)
         worker.poll()
@@ -420,6 +435,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             assert utc(sync.covered_until) == last_success
             assert sync.retry_after is not None
             assert utc(sync.retry_after) == now + timedelta(hours=1)
+
         now += timedelta(minutes=59)
         worker.poll()
         assert len(windows) == 3
@@ -433,6 +449,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             assert sync.covered_until is not None
             assert utc(sync.covered_until) == now
             assert db.query(GarminPoint).count() == 2
+
         with pytest.raises(IntegrityError), factory.begin() as db:
             db.add(Hike(status=HikeStatus.ONGOING))
     finally:
@@ -473,6 +490,7 @@ def test_mapshare_fetch_bounds_slow_read(monkeypatch: pytest.MonkeyPatch) -> Non
             assert release.wait(5)
         finally:
             done.set()
+
         return []
 
     monkeypatch.setattr(garmin, "_read_feed", blocked)
@@ -482,6 +500,7 @@ def test_mapshare_fetch_bounds_slow_read(monkeypatch: pytest.MonkeyPatch) -> Non
             garmin.fetch_fixes("https://example.test", "synthetic", START, START)
     finally:
         release.set()
+
     assert done.wait(5)
 
 

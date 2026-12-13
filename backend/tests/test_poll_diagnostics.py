@@ -38,12 +38,14 @@ def test_failed_job_logs_only_fixed_context_and_runs_again(
             calls += 1
             if calls == 1:
                 raise RuntimeError(PRIVATE)
+
             loop.call_soon_threadsafe(stop.set)
 
         await asyncio.wait_for(main.run_periodically(stop, "accommodation", run, 0), 5)
 
     with caplog.at_level(logging.INFO, logger=main.job_log.name):
         asyncio.run(exercise())
+
     assert calls == 2 and PRIVATE not in caplog.text
     records = [r for r in caplog.records if r.name == main.job_log.name]
     assert len(records) == 2
@@ -73,17 +75,23 @@ def test_armed_retry_handoff_and_recovery(
     def upstream(url: str, password: str, since: datetime, end: datetime) -> list[Fix]:
         nonlocal calls
         calls += 1
-        if calls in (1, 2):
-            raise HTTPError(PRIVATE, 403 if calls == 1 else 429, PRIVATE, Message(), None)
+        if calls == 1:
+            raise HTTPError(PRIVATE, 403, PRIVATE, Message(), None)
+        if calls == 2:
+            raise HTTPError(PRIVATE, 429, PRIVATE, Message(), None)
+
         if since <= first <= end:
             return [Fix("first", first, now, {"valid": True, "coordinates": [15, 59]})]
+
         return []
 
     configured = replace(settings, garmin_mapshare_username="fixture")
     for module in (worker, mapshare, connection, field):
         monkeypatch.setattr(module, "settings", configured)
+
     for module in (worker, mapshare):
         monkeypatch.setattr(module, "datetime", Clock)
+
     monkeypatch.setattr(worker, "fetch_fixes", upstream)
     monkeypatch.setattr(worker, "SessionLocal", migrated_postgres)
     with migrated_postgres.begin() as db:
@@ -94,6 +102,7 @@ def test_armed_retry_handoff_and_recovery(
             ops = mapshare.get_operations(db)
             assert PRIVATE not in ops.model_dump_json()
             assert field.get_field_workspace(db).polling == ops.polling
+
             return ops
 
     worker.poll()
@@ -102,6 +111,7 @@ def test_armed_retry_handoff_and_recovery(
     assert auth.next_attempt_at == now + interval and auth.success_age_seconds is None
     with migrated_postgres.begin() as db:
         db.get_one(GarminSettings, 1).poll_error = PRIVATE
+
     assert status().poll_error == connection.UNREADABLE
     now += interval
     worker.poll()
@@ -124,6 +134,7 @@ def test_armed_retry_handoff_and_recovery(
     with monkeypatch.context() as broken:
         broken.setattr(worker, "discover", fail)
         worker.poll()
+
     failed = status().polling
     assert failed.outcome == "internal_failed" and failed.mode == "armed"
     assert failed.covered_until == empty.covered_until
@@ -146,11 +157,13 @@ def test_armed_retry_handoff_and_recovery(
             lambda *_: [Fix("next", now, now, {"valid": True, "coordinates": [15.01, 59]})],
         )
         worker.poll()
+
     degraded = status().polling
     assert degraded.outcome == "internal_failed" and degraded.covered_until == now
     assert degraded.success_age_seconds == interval.total_seconds()
     with migrated_postgres() as db:
         assert set(db.scalars(select(GarminPoint.source_id))) == {"first", "next"}
+
     now += interval
     worker.poll()
     assert status().polling.health == "healthy"
@@ -165,6 +178,7 @@ def test_idle_history_is_not_a_new_arms_poll(editor_client: TestClient) -> None:
     with main.app.state.testing_session_local.begin() as db:
         config = db.get_one(GarminSettings, 1)
         config.poll_attempted_at = config.poll_succeeded_at = datetime.now(UTC)
+
     idle = editor_client.get(prefix + "/operations").json()
     assert idle["last_poll_attempt"] and idle["last_successful_poll"]
     assert idle["polling"]["attempt_age_seconds"] is None

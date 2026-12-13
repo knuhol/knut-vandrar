@@ -1,7 +1,7 @@
 """One-shot Garmin hike discovery and manual start coordination."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
@@ -66,18 +66,11 @@ def prepare_start(db: Session, *, simulated: bool = False) -> None:
         return
     if not settings.garmin_feed_url or not config or not config.password.strip():
         raise HikeConflict("Configure Garmin MapShare before starting a hike.")
+
     config.poll_target = None
 
 
-def discover(
-    db: Session, config: GarminSettings, fix: Fix, zone: str = DEFAULT_HIKE_TIME_ZONE
-) -> Hike:
-    lon, lat = fix.data["coordinates"]
-    try:
-        zones = get_tzs(lon, lat)
-    except (ValueError, RuntimeError):
-        zones = []
-    zone = zones[0] if len(zones) == 1 else zone
+def _unique_area(db: Session, lon: float, lat: float) -> UUID | None:
     candidates = db.scalars(
         select(HikingLocation).where(
             HikingLocation.kind == LocationKind.AREA,
@@ -89,21 +82,46 @@ def discover(
         bounds = candidate.discovery_bounds
         if not bounds or not bounds["south"] <= lat <= bounds["north"]:
             continue
+
         west, east = bounds["west"], bounds["east"]
-        inside = west <= lon <= east if west < east else lon >= west or lon <= east
+
+        # A bounding box can span the antimeridian.
+        if west < east:
+            inside = west <= lon <= east
+        else:
+            inside = lon >= west or lon <= east
+
         if inside:
             matches.append(candidate.id)
-    area = matches[0] if len(matches) == 1 else None
-    names = (
-        {
-            row.locale_code: row.name
-            for row in db.scalars(
-                select(LocationTranslation).where(LocationTranslation.location_id == area)
-            )
-        }
-        if area
-        else {}
-    )
+
+    if len(matches) == 1:
+        return matches[0]
+
+    return None
+
+
+def _area_names(db: Session, area: UUID | None) -> dict[str, str]:
+    if area is None:
+        return {}
+
+    translations = select(LocationTranslation).where(LocationTranslation.location_id == area)
+
+    return {row.locale_code: row.name for row in db.scalars(translations)}
+
+
+def discover(
+    db: Session, config: GarminSettings, fix: Fix, zone: str = DEFAULT_HIKE_TIME_ZONE
+) -> Hike:
+    lon, lat = fix.data["coordinates"]
+    try:
+        zones = get_tzs(lon, lat)
+    except (ValueError, RuntimeError):
+        zones = []
+    if len(zones) == 1:
+        zone = zones[0]
+
+    area = _unique_area(db, lon, lat)
+    names = _area_names(db, area)
     hike = Hike(
         location_id=area,
         id=uuid4(),
@@ -119,12 +137,14 @@ def discover(
         discovery_naming={"discovery_place_pending": not bool(names)},
     )
     date = fix.recorded_at.astimezone(ZoneInfo(zone)).date().isoformat()
-    titles = {
-        locale: f"{place} · {date}"
-        if (place := names.get(locale) or names.get("en"))
-        else f"{label} {date}"
-        for locale, (label, _) in SUMMARIES.items()
-    }
+    titles = {}
+    for locale, (label, _) in SUMMARIES.items():
+        place = names.get(locale) or names.get("en")
+        if place:
+            titles[locale] = f"{place} · {date}"
+        else:
+            titles[locale] = f"{label} {date}"
+
     english = HikeTranslation(
         locale_code="en",
         title=titles["en"],
@@ -163,7 +183,9 @@ def discover(
                 **{unit.locale: str(unit.revision) for unit in units},
             },
         }
+
     db.flush()
+
     return hike
 
 
@@ -178,6 +200,7 @@ def enrich_discovery() -> None:
         )
         if hike is None:
             return
+
         sources = {**hike.discovery_naming, "discovery_place_pending": False}
         context = sources.pop("discovery_title_context", None)
         hike.discovery_naming = sources
@@ -188,10 +211,12 @@ def enrich_discovery() -> None:
             or hike.start_latitude is None
         ):
             return
+
         lon, lat = float(hike.start_longitude), float(hike.start_latitude)
         tags = nearby_place(lon, lat, datetime.now(UTC))
         if tags is None:
             return
+
         date = (
             hike.actual_start_at.astimezone(ZoneInfo(hike.time_zone or DEFAULT_HIKE_TIME_ZONE))
             .date()
@@ -202,6 +227,7 @@ def enrich_discovery() -> None:
         english = next((row for row in hike.translations if row.locale_code == "en"), None)
         if english is None or str(units[0].source_revision) != context["source"]:
             return
+
         source_title = f"{tags['name'][:210]} · {date}"
         changed_locales = [
             unit.locale for unit in units if str(unit.revision) == context[unit.locale]
@@ -211,6 +237,7 @@ def enrich_discovery() -> None:
             update_slug(db, english, source_title)
             english.title = source_title
             db.flush()
+
         for locale in changed_locales:
             name = tags.get(f"name:{locale}") or tags["name"]
             write_target(

@@ -29,6 +29,7 @@ def db() -> Iterator[Connection]:
             )
         """)
         yield conn
+
     engine.dispose()
 
 
@@ -39,10 +40,15 @@ def recording(root: Path, fixture: UUID) -> str:
         path = directory / name
         path.write_bytes(_kml(_fix(minute, 15)))
         os.utime(path, ns=(STAMP, STAMP + minute))
+
     return load_recording(root, fixture, operational=True).revision
 
 
 def associate(db: Connection, fixture: UUID, revision: str | None) -> None:
+    position = None
+    if revision:
+        position = "2026-04-04T10:00:00+00:00"
+
     db.execute(
         text("""
             INSERT INTO hike_replays (hike_id, fixture_id, fixture_revision, position)
@@ -52,7 +58,7 @@ def associate(db: Connection, fixture: UUID, revision: str | None) -> None:
             "hike": str(uuid4()),
             "fixture": str(fixture),
             "revision": revision,
-            "position": "2026-04-04T10:00:00+00:00" if revision else None,
+            "position": position,
         },
     )
 
@@ -93,6 +99,7 @@ def test_staged_replay_retains_runtime_revision_and_cursor_after_move(
     assert not logical.exists()
     with pytest.raises(ValueError, match="revision mismatch"):
         check_replays(db, staged, staged)
+
     os.utime(staged / extra.name, ns=(STAMP, STAMP + 1))
     with pytest.raises(ValueError, match="modification time"):
         verify_files(source, staged, "replay", expected)
@@ -120,6 +127,7 @@ def test_secondary_file_cannot_change_or_disappear(
             path.symlink_to(path.with_name("first.kml"))
         elif change == "fifo":
             os.mkfifo(path)
+
     with pytest.raises(ValueError, match="replay fixture|Replay fixture"):
         check_replays(db, root, root)
 
@@ -146,6 +154,7 @@ def test_untested_clone_still_needs_files_and_started_replay_needs_revision(
     associate(db, fixture, None)
     with pytest.raises(ValueError, match="Missing"):
         check_replays(db, tmp_path, tmp_path)
+
     recording(tmp_path, fixture)
     db.execute(text("UPDATE hike_replays SET position = '2026-04-04T10:00:00+00:00'"))
     with pytest.raises(ValueError, match="revision mismatch"):

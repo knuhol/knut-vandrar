@@ -52,6 +52,7 @@ def filter_fixes(
 ) -> list[Fix]:
     lower = max((value for value in (start, since) if value is not None), default=None)
     upper = min((value for value in (end, until) if value is not None), default=None)
+
     return [
         fix
         for fix in fixes
@@ -78,11 +79,17 @@ class ImportedEvidence:
 
     @cached_property
     def files(self) -> list[HikeRecordedFile]:
-        return recorded_files(self.db, self.hike.id) if self.role == "recorded" else []
+        if self.role == "recorded":
+            return recorded_files(self.db, self.hike.id)
+
+        return []
 
     @cached_property
     def kml(self) -> HikeMapShareFile | None:
-        return self.db.get(HikeMapShareFile, self.hike.id) if self.role == "mapshare" else None
+        if self.role == "mapshare":
+            return self.db.get(HikeMapShareFile, self.hike.id)
+
+        return None
 
     @cached_property
     def normalized(self) -> HikeNormalizedEvidence | None:
@@ -93,12 +100,17 @@ class ImportedEvidence:
         originals = [file.digest for file in self.files]
         if self.kml is not None:
             originals.append(self.kml.digest)
-        return [*originals, self.normalized.digest] if self.normalized else originals
+
+        if self.normalized:
+            return [*originals, self.normalized.digest]
+
+        return originals
 
     @cached_property
     def parts(self) -> list[RecordingPart]:
         if self.inputs.recorded is not None:
             return self.inputs.recorded
+
         return stored_recordings(self.db, self.hike.id, self.root, self.files)
 
     @cached_property
@@ -113,15 +125,18 @@ class ImportedEvidence:
             fixes = mapshare_fixes(self.inputs.mapshare)
         elif self.kml is not None:
             path = media_path(self.root, file_key(self.kml.digest, kind="mapshare"))
-            fixes = mapshare_fixes(
-                parse_kml_import(
-                    path.read_bytes(),
-                    utc(self.kml.retrieved_at) if self.kml.retrieved_at is not None else None,
-                )[0]
-            )
+            raw = path.read_bytes()
+            retrieved_at = None
+            if self.kml.retrieved_at is not None:
+                retrieved_at = utc(self.kml.retrieved_at)
+
+            imported, _ = parse_kml_import(raw, retrieved_at)
+            fixes = mapshare_fixes(imported)
         else:
             fixes = []
+
         self.inputs.timed[self.role] = fixes
+
         return fixes
 
     def eligible(

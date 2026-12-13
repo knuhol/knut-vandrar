@@ -46,6 +46,7 @@ def sources(db: DatabaseSession) -> list[ReplaySource]:
             fixture_ids.append(UUID(directory.name))
         except ValueError:
             continue
+
     rows = db.execute(
         select(Hike.id, HikeTranslation.title)
         .join(HikeTranslation)
@@ -62,7 +63,9 @@ def sources(db: DatabaseSession) -> list[ReplaySource]:
             load_recording(replay.fixture_root(), hike_id, operational=True)
         except ReplaySourceError:
             continue
+
         result.append(ReplaySource(id=hike_id, title=title))
+
     return result
 
 
@@ -71,6 +74,7 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
     source = db.get(Hike, source_id, with_for_update={"read": True})
     if source is None or source.status != HikeStatus.COMPLETED:
         raise HTTPException(404, "Completed replay source not found")
+
     recording = load_recording(replay.fixture_root(), source_id, operational=True)
     clone = Hike(id=uuid4(), status=HikeStatus.PLANNED, published=True)
     for key in (
@@ -86,14 +90,21 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
         "end_longitude",
     ):
         setattr(clone, key, getattr(source, key))
-    clone.planned_start_at = (
-        utc(source.planned_start_at) if source.planned_start_at else recording.start
-    )
-    clone.planned_end_at = utc(source.planned_end_at) if source.planned_end_at else recording.end
+
+    if source.planned_start_at:
+        clone.planned_start_at = utc(source.planned_start_at)
+    else:
+        clone.planned_start_at = recording.start
+
+    if source.planned_end_at:
+        clone.planned_end_at = utc(source.planned_end_at)
+    else:
+        clone.planned_end_at = recording.end
     if clone.planned_end_at <= clone.planned_start_at:
         clone.planned_end_at = clone.planned_start_at + max(
             timedelta(minutes=1), recording.end - recording.start
         )
+
     db.add(clone)
     db.flush()
     write_assignments(db, clone, assignments(db, source))
@@ -132,20 +143,33 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
                         reverse_geometry=route.reverse_geometry,
                     )
                 )
-            clone.start_stage = mapping.get(source.start_stage) if source.start_stage else None
-            clone.end_stage = mapping.get(source.end_stage) if source.end_stage else None
+
+            if source.start_stage:
+                clone.start_stage = mapping.get(source.start_stage)
+            else:
+                clone.start_stage = None
+
+            if source.end_stage:
+                clone.end_stage = mapping.get(source.end_stage)
+            else:
+                clone.end_stage = None
+
             collection = copied
         else:
             clone.start_stage, clone.end_stage = source.start_stage, source.end_stage
+
         try:
             validate_selection(db, clone.id, clone.location_id, collection.id)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+
         clone.track_collection_id = collection.id
         clone.route_direction = source.route_direction
+
     english = next((row for row in source.translations if row.locale_code == SOURCE_LOCALE), None)
     if english is None:
         raise HTTPException(409, "The source hike has no English record")
+
     title = f"Replay — {english.title}"[:240]
     clone.translations.append(
         HikeTranslation(
@@ -160,20 +184,27 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
     for translation in source.translations:
         if translation.locale_code not in TARGETS:
             continue
+
         for key in ("title", "tagline", "summary_markdown"):
             field = FIELDS[f"hike.{key}"]
             value = getattr(translation, key)
             if present(value) and present(getattr(english, key)):
-                value = f"Replay — {value}"[:240] if key == "title" else value
+                if key == "title":
+                    value = f"Replay — {value}"[:240]
+                else:
+                    value = value
+
                 write_target(
                     db,
                     read_unit(db, field, clone.id, translation.locale_code),
                     value,
                     action="replay",
                 )
+
     result = ReplaySource(id=clone.id, title=title)
     db.add(HikeReplay(hike_id=clone.id, fixture_id=source_id))
     db.commit()
+
     return result
 
 
@@ -192,6 +223,7 @@ def status(
     state = replay.replay_state(session)
     if not hike.published or state is None:
         raise HTTPException(404, "Operational replay is unavailable")
+
     return state
 
 
@@ -202,6 +234,7 @@ def get_session(
     session = db.get(HikeReplay, hike_id)
     if not hike or hike.status != HikeStatus.ONGOING or not session:
         raise HTTPException(404, "Operational replay is unavailable")
+
     return hike, session
 
 
@@ -221,12 +254,20 @@ def control(hike_id: UUID, body: ReplayControl, db: DatabaseSession) -> replay.R
             raise HTTPException(
                 409, "The replay recording changed. Create a new duplicate to use it."
             )
+
         session.running_since = now
     elif body.action in {"slower", "faster"}:
         speeds = replay.SPEEDS
-        index = speeds.index(session.speed) + (1 if body.action == "faster" else -1)
+        index = speeds.index(session.speed)
+        if body.action == "faster":
+            index += 1
+        else:
+            index -= 1
+
         session.speed = speeds[min(len(speeds) - 1, max(0, index))]
+
     result = replay.replay_state(session)
     assert result is not None
     db.commit()
+
     return result

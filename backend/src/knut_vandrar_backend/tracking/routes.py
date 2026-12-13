@@ -51,8 +51,13 @@ def finish_offset(route: CompiledRoute, projection: Projection) -> float | None:
     raw = projection.fix.data["coordinates"]
     if raw is None or route.index.total - projection.distance > FINISH_TOLERANCE_METRES:
         return None
+
     offset = distance(route.lines[-1][-1][:2], raw)
-    return offset if offset <= FINISH_TOLERANCE_METRES else None
+
+    if offset <= FINISH_TOLERANCE_METRES:
+        return offset
+
+    return None
 
 
 @lru_cache(maxsize=1)
@@ -61,10 +66,15 @@ def presentation() -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
     for layer in style["layers"]:
         token = style.get("metadata", {}).get("vandrar:tokens", {}).get(layer["id"])
         if token:
-            key = "background-color" if layer["type"] == "background" else "fill-color"
+            if layer["type"] == "background":
+                key = "background-color"
+            else:
+                key = "fill-color"
+
             layer.setdefault("paint", {})[key] = tokens[token]
             if layer["type"] == "fill":
                 layer["paint"]["fill-opacity"] = 0.22
+
     return config, style, tokens
 
 
@@ -111,13 +121,17 @@ def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> Comp
     with _cache_lock:
         if cached := _cache.get(revision):
             _cache.move_to_end(revision)
+
             return cached
 
     config, _, _ = presentation()
+    if root is None:
+        root = settings.media_root
+
     data = route_data(
         db,
         hike,
-        settings.media_root if root is None else root,
+        root,
         config["circularThresholdMetres"],
         include_elevation=True,
         selection=selection,
@@ -128,16 +142,18 @@ def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> Comp
     index = Route(lines, (west + east) / 2)
     if not index.total:
         raise ValueError("Route template has no measurable distance")
+
     aborted = hike.status == HikeStatus.ABORTED
     matched = stop = None
     if aborted and hike.stop_latitude is not None and hike.stop_longitude is not None:
         latitude, longitude = float(hike.stop_latitude), float(hike.stop_longitude)
         matched = project_stop(features, latitude, longitude)
-        stop = (
-            project_stop(features, latitude, longitude, hike.stop_stage)
-            if hike.stop_stage
-            else matched
-        )
+
+        if hike.stop_stage:
+            stop = project_stop(features, latitude, longitude, hike.stop_stage)
+        else:
+            stop = matched
+
     ordered = {row.id: row for row in selection.routes}
     supplied = {
         feature["properties"]["track_id"]: supplied_stage_metrics(
@@ -146,9 +162,21 @@ def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> Comp
         for feature, (_, reverse) in zip(features, data["files"], strict=True)
     }
     stages = route_stages(features, index, supplied)
-    metrics = (
-        (None, None, None) if aborted and stop is None else planned_metrics(stages, lines, stop)
-    )
+    metrics: tuple[float | None, float | None, float | None]
+
+    if aborted and stop is None:
+        metrics = (None, None, None)
+    else:
+        metrics = planned_metrics(stages, lines, stop)
+
+    marker = None
+    if stop:
+        marker = stop.marker()
+
+    matched_stage = None
+    if matched:
+        matched_stage = matched.stage_id
+
     result = CompiledRoute(
         revision,
         lines,
@@ -158,10 +186,10 @@ def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> Comp
         data["labels"],
         data["circular"],
         index,
-        stop.marker() if stop else None,
+        marker,
         stages,
         data["files"],
-        matched.stage_id if matched else None,
+        matched_stage,
         planned_distance_metres=metrics[0],
         planned_ascent_metres=metrics[1],
         planned_descent_metres=metrics[2],
@@ -180,4 +208,5 @@ def compiled_route(db: Session, hike: Hike, *, root: Path | None = None) -> Comp
         _cache.move_to_end(revision)
         if len(_cache) > _ROUTE_CACHE_SIZE:
             _cache.popitem(last=False)
+
         return cached
