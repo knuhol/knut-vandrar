@@ -15,6 +15,13 @@ Use the reviewed target commit for `BASE` and the proposed head for `CANDIDATE`.
 | `make check-visual BASE="$REVIEWED_BASE_SHA" CANDIDATE="$CANDIDATE_SHA"` | Production renders on the same Chromium installation, with each revision serving its own application and synthetic data | **Production visual comparison** retains the paired images and report. |
 | `make check-all` | All rows above, production browser checks, image builds and two builds of each extension ZIP for byte comparison | **Frontend** also checks bundles for private test values. **Docker build and health** adds clean Compose startup, service health, reload, storage isolation, persistence and matched restore. |
 
+The [Python conditional-expression check](engineering-checks.md#python-conditional-expressions)
+uses `HEAD` for pending local edits, including untracked Python files visible
+to Git. Use `make lint BASE="$REVIEWED_BASE_SHA"` to include committed work.
+PR CI compares the checkout with the event's target SHA. A missing comparison
+revision fails the check. Review changes to the checker, its tests, the Make
+entry and the CI invocation together.
+
 ## Exercise the boundary that can fail
 
 For a visibility change, request the same records with [`reader_client` and `editor_client`](../backend/tests/conftest.py). The anonymous reader sends no credentials. The editor sends a synthetic bearer token through production authentication. Both share one SQLite database per test, with foreign keys enabled on each connection. Check totals, ordering and nested records as well as status codes. A private location can leak through a child or count even when the main row is hidden.

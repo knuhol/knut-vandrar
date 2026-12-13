@@ -53,18 +53,27 @@ class _SQLiteHikeInstant(TypeDecorator[datetime]):
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        return value.astimezone(UTC) if value is not None and value.tzinfo is not None else value
+        if value is None or value.tzinfo is None:
+            return value
+
+        return value.astimezone(UTC)
 
     def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+        if value is None or value.tzinfo is not None:
+            return value
+
+        return value.replace(tzinfo=UTC)
 
 
 _hike_instant = DateTime(timezone=True).with_variant(_SQLiteHikeInstant(), "sqlite")
 
 
 class Hike(Base):
+    """The initial status limits later transitions, including for imported hikes."""
+
     __tablename__ = "hikes"
     __table_args__ = (
+        # Only one published hike may be ongoing across the entire catalogue.
         Index(
             "uq_hikes_one_ongoing",
             "status",
@@ -72,6 +81,7 @@ class Hike(Base):
             postgresql_where=text("status = 'ongoing'"),
             sqlite_where=text("status = 'ongoing'"),
         ),
+        # Each endpoint and the optional stop require a complete coordinate pair.
         CheckConstraint(
             "(start_latitude IS NULL) = (start_longitude IS NULL)", name="ck_start_coordinates_pair"
         ),
@@ -93,6 +103,7 @@ class Hike(Base):
             "stop_latitude BETWEEN -90 AND 90 AND stop_longitude BETWEEN -180 AND 180",
             name="ck_stop_coordinates_range",
         ),
+        # The stage range can narrow a selected template.
         CheckConstraint("(start_stage IS NULL) = (end_stage IS NULL)", name="ck_stages_pair"),
         CheckConstraint(
             "(track_collection_id IS NULL) = (route_direction IS NULL)",
@@ -101,12 +112,14 @@ class Hike(Base):
         CheckConstraint(
             "track_collection_id IS NOT NULL OR start_stage IS NULL", name="ck_hike_route_scope"
         ),
+        # Publication and lifecycle
         CheckConstraint("status <> 'ongoing' OR published", name="ck_hike_ongoing_published"),
         CheckConstraint(
             "initial_status = 'planned' OR (initial_status = 'ongoing' AND status <> 'planned') "
             "OR (initial_status IN ('completed', 'aborted') AND status IN ('completed', 'aborted'))",
             name="ck_hike_lifecycle_floor",
         ),
+        # Tracking allows coincident fixes. Planned and actual intervals must be positive.
         CheckConstraint(
             "tracking_start_at IS NULL OR tracking_end_at IS NULL OR tracking_end_at >= tracking_start_at",
             name="ck_hike_tracking_time_order",
@@ -123,8 +136,11 @@ class Hike(Base):
         ),
     )
 
+    # Identity and visibility
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     published: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+
+    # Discovery and imported suggestions
     discovery_naming: Mapped[dict[str, Any]] = mapped_column(
         JsonType, default=dict, server_default="{}"
     )
@@ -132,6 +148,8 @@ class Hike(Base):
     imported_candidates: Mapped[dict[str, Any]] = mapped_column(
         JsonType, default=dict, server_default="{}"
     )
+
+    # Location and route template
     location_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("hiking_locations.id", ondelete="RESTRICT"), nullable=True
     )
@@ -145,6 +163,8 @@ class Hike(Base):
         nullable=True,
         index=True,
     )
+
+    # Lifecycle
     status: Mapped[HikeStatus] = mapped_column(
         SqlEnum(
             HikeStatus,
@@ -167,8 +187,12 @@ class Hike(Base):
         ),
     )
     provisional: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+    # Tracking window, independent of planned and actual hiking times
     tracking_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
     tracking_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+
+    # Traversal of the selected template, scoped by start_stage and end_stage below
     route_direction: Mapped[RouteDirection | None] = mapped_column(
         SqlEnum(
             RouteDirection,
@@ -177,21 +201,33 @@ class Hike(Base):
             validate_strings=True,
         )
     )
+
+    # Schedule and actual journey
     planned_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
     planned_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+
     actual_start_at: Mapped[datetime | None] = mapped_column(_hike_instant)
     actual_end_at: Mapped[datetime | None] = mapped_column(_hike_instant)
+
+    # Omission uses the server default. Explicit None must be stored as SQL NULL.
     time_zone: Mapped[str | None] = mapped_column(
         String(64).evaluates_none(), server_default=DEFAULT_HIKE_TIME_ZONE
     )
+
+    # Route measurements
     distance_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     ascent_m: Mapped[int | None] = mapped_column(Integer)
+
+    # Endpoints
     start_point: Mapped[str | None] = mapped_column(String(300))
     end_point: Mapped[str | None] = mapped_column(String(300))
+
     start_latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     end_latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     start_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     end_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+
+    # Where the hike stopped, distinct from its planned finish
     stop_latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     stop_stage: Mapped[UUID | None] = mapped_column(
@@ -199,8 +235,12 @@ class Hike(Base):
             "track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_stop_stage"
         )
     )
+
+    # Named route reference
     named_route_name: Mapped[str | None] = mapped_column(String(200))
     named_route_url: Mapped[str | None] = mapped_column(String(2048))
+
+    # Inclusive stage boundaries
     start_stage: Mapped[UUID | None] = mapped_column(
         ForeignKey(
             "track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_start_stage"
@@ -209,6 +249,8 @@ class Hike(Base):
     end_stage: Mapped[UUID | None] = mapped_column(
         ForeignKey("track_routes.id", ondelete="RESTRICT", use_alter=True, name="fk_hike_end_stage")
     )
+
+    # Record timestamps
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -216,13 +258,16 @@ class Hike(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
 
+    # The location is shared. The hike owns its editorial content and media.
     location: Mapped["HikingLocation | None"] = relationship()
+
     translations: Mapped[list["HikeTranslation"]] = relationship(
         back_populates="hike", cascade="all, delete-orphan"
     )
     cards: Mapped[list["HikeInfoCard"]] = relationship(
         back_populates="hike", cascade="all, delete-orphan", order_by="HikeInfoCard.sort_order"
     )
+
     photos: Mapped[list["Photo"]] = relationship(cascade="all, delete-orphan")
     cover_image: Mapped["HikeCover | None"] = relationship(
         back_populates="hike", cascade="all, delete-orphan", uselist=False
@@ -233,6 +278,8 @@ CoverVariant = Literal["card", "mobile", "desktop", "wide"]
 
 
 class HikeCover(Base):
+    """A cover must reference a photo owned by this same hike."""
+
     __tablename__ = "hike_covers"
     __table_args__ = (
         ForeignKeyConstraint(
@@ -247,8 +294,10 @@ class HikeCover(Base):
         ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
     )
     photo_id: Mapped[UUID]
+
     content_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
+
     hike: Mapped[Hike] = relationship(back_populates="cover_image")
     photo: Mapped[Photo] = relationship(lazy="joined", viewonly=True)
     assets: Mapped[dict[str, "HikeCoverDerivative"]] = relationship(
@@ -269,6 +318,7 @@ class HikeCoverDerivative(Base):
         ForeignKey("hike_covers.hike_id", ondelete="CASCADE"), primary_key=True
     )
     kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+
     sha256: Mapped[str] = mapped_column(String(64))
 
 
@@ -282,11 +332,14 @@ class HikeTranslation(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"))
     locale_code: Mapped[str] = mapped_column(ForeignKey("languages.code", ondelete="RESTRICT"))
+
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     tagline: Mapped[str | None] = mapped_column(String(500))
     summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     description_markdown: Mapped[str | None] = mapped_column(Text)
+
     slug: Mapped[str] = mapped_column(String(260), nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -298,6 +351,8 @@ class HikeTranslation(Base):
 
 
 class HikeSlugAlias(Base):
+    """Keep earlier URLs resolvable within their original locale."""
+
     __tablename__ = "hike_slug_aliases"
     __table_args__ = (UniqueConstraint("locale_code", "slug", name="uq_hike_alias_slug"),)
 
@@ -305,6 +360,7 @@ class HikeSlugAlias(Base):
     hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"))
     locale_code: Mapped[str] = mapped_column(ForeignKey("languages.code", ondelete="RESTRICT"))
     slug: Mapped[str] = mapped_column(String(260), nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -319,11 +375,13 @@ class HikeInfoCard(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     hike_id: Mapped[UUID] = mapped_column(ForeignKey("hikes.id", ondelete="CASCADE"))
+
     type: Mapped[str] = mapped_column(
         String(50), ForeignKey("info_card_types.type", ondelete="RESTRICT"), nullable=False
     )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     data: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -339,7 +397,9 @@ class HikeRouteCountries(Base):
     hike_id: Mapped[UUID] = mapped_column(
         ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
     )
+
     status: Mapped[str] = mapped_column(String(12))
     country_codes: Mapped[list[str]] = mapped_column(JSON)
+
     hike_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

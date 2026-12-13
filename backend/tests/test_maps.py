@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.session import create_database_engine
-from knut_vandrar_backend.maps.geometry import route_data, segments
+from knut_vandrar_backend.maps.geometry import bounds, distance, route_data, segments
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
@@ -48,6 +48,17 @@ def route_environment(tmp_path: Path) -> Iterator[tuple[sessionmaker[Session], P
         )
     yield factory, tmp_path, hike_id
     engine.dispose()
+
+
+def test_distance_uses_metres_and_ignores_height_across_the_dateline() -> None:
+    assert distance([179, 0, 100], [-179, 0]) == pytest.approx(222_390.16, abs=0.01)
+    assert distance([15, 60, 400], [15, 60, 100]) == 0
+
+
+def test_bounds_unwrap_the_dateline_and_keep_the_same_frame_for_equal_gaps() -> None:
+    assert bounds([[179, 2], [-179, -3]]) == [[179, -3], [181, 2]]
+    assert bounds([[0, -4], [180, 5]]) == [[0, -4], [180, 5]]
+    assert bounds([[-15, 4], [-15, 7]]) == [[-15, 4], [-15, 7]]
 
 
 def test_segments_never_connect_separate_tracks() -> None:
@@ -198,3 +209,19 @@ def test_mixed_file_directions_keep_canonical_endpoint_labels(route_environment:
         backward = route_data(db, hike, root, 50)
         assert backward["labels"] == {"start": "South", "finish": "North"}
         assert (backward["start"], backward["finish"]) == ([17, 59], [14, 59])
+
+
+def test_segment_validation_preserves_error_order_and_optional_elevation() -> None:
+    high_point = b'<trkpt lat="86" lon="15"/>'
+    first = b'<trkpt lat="59" lon="15"/>'
+    second = b'<trkpt lat="60" lon="16"/>'
+
+    with pytest.raises(ValueError, match="single-point"):
+        segments(GPX.replace(first, high_point).replace(second, b""))
+
+    with pytest.raises(ValueError, match="Web Mercator"):
+        segments(GPX.replace(first, high_point))
+
+    with_height = GPX.replace(first, b'<trkpt lat="59" lon="15"><ele>12.75</ele></trkpt>')
+    assert segments(with_height)[0] == [[15, 59], [16, 60]]
+    assert segments(with_height, include_elevation=True)[0] == [[15, 59, 12.75], [16, 60]]
