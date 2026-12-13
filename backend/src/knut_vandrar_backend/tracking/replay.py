@@ -60,18 +60,22 @@ def require_local() -> None:
 
 def fixture(replay: HikeReplay) -> Recording:
     require_local()
+
     return load_recording(settings.replay_root, replay.fixture_id, operational=True)
 
 
 def replay_test(replay: HikeReplay) -> FieldTest:
     if replay.verified_at is None:
         return FieldTest()
+
     try:
         if fixture(replay).revision != replay.fixture_revision:
             return FieldTest()
     except ReplaySourceError:
         return FieldTest()
+
     tested = utc(replay.verified_at)
+
     return FieldTest(
         result=MapShareConnection(status="connected", tested_at=tested),
         valid_until=tested + FIELD_TEST_VALIDITY,
@@ -89,10 +93,12 @@ def activate(replay: HikeReplay, now: datetime) -> datetime:
         raise HikeConflict("Run the simulated field test before starting this replay.")
     if replay.position is not None:
         raise HikeConflict("Create another duplicate to replay this hike again.")
+
     replay.position = recording.start
     replay.end_at = recording.end
     replay.running_since = now
     replay.speed = DEFAULT_SPEED
+
     return recording.start
 
 
@@ -100,26 +106,34 @@ def active_replay(db: Session) -> tuple[Hike, HikeReplay] | None:
     row = db.execute(
         select(Hike, HikeReplay).join(HikeReplay).where(Hike.status == HikeStatus.ONGOING)
     ).one_or_none()
-    return (row[0], row[1]) if row else None
+
+    if row:
+        return (row[0], row[1])
+
+    return None
 
 
 def replay_state(replay: HikeReplay) -> ReplayState | None:
     if replay.position is None or replay.end_at is None:
         return None
-    status: Literal["running", "paused", "exhausted"] = (
-        "running" if replay.running_since else "paused"
-    )
+
+    status: Literal["running", "paused", "exhausted"] = "paused"
+    if replay.running_since:
+        status = "running"
     if utc(replay.position) >= utc(replay.end_at):
         status = "exhausted"
+
     return ReplayState(time=utc(replay.position), speed=replay.speed, status=status)
 
 
 def advance_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -> None:
     if replay.running_since is None or replay.position is None or replay.end_at is None:
         return
+
     recording = fixture(replay)
     if recording.revision != replay.fixture_revision:
         raise HikeConflict("The replay recording changed. Create a new duplicate to use it.")
+
     position = utc(replay.position)
     end = utc(replay.end_at)
     target = min(
@@ -127,11 +141,13 @@ def advance_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -
     )
     if target <= position:
         return
+
     start = recording.start
     sync = db.get(GarminSync, hike.id)
     if sync is None:
         sync = GarminSync(hike_id=hike.id, started_at=start, attempted_at=target)
         db.add(sync)
+
     sync.attempted_at = sync.succeeded_at = sync.covered_until = target
     db.flush()
     for checkpoint in detection_checkpoints(
@@ -146,10 +162,16 @@ def advance_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) -
                 start,
                 checkpoint,
             )
+
         advance_hike(db, hike, checkpoint)
         position = checkpoint
+
     replay.position = target
-    replay.running_since = now if target < end else None
+
+    if target < end:
+        replay.running_since = now
+    else:
+        replay.running_since = None
 
 
 def tick_replay() -> None:
@@ -181,9 +203,11 @@ def finish_replay(db: Session, hike: Hike, replay: HikeReplay, now: datetime) ->
     # A missing or replaced fixture must not prevent finalizing retained observations.
     with suppress(ReplaySourceError, HikeConflict):
         advance_replay(db, hike, replay, now)
+
     replay.running_since = None
     if replay.position is None:
         raise HikeConflict("The replay has not started")
+
     return utc(replay.position)
 
 

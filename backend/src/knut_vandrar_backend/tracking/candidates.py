@@ -19,6 +19,13 @@ from knut_vandrar_backend.tracking.routes import CompiledRoute
 from knut_vandrar_backend.tracking.statistics import tracking_totals
 
 
+def _iso_time(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+
+    return value.isoformat()
+
+
 class SourceSummary(BaseModel):
     first_at: datetime | None = None
     last_at: datetime | None = None
@@ -43,18 +50,27 @@ class NightCandidate(BaseModel):
 
     @staticmethod
     def from_candidate(candidate: Candidate) -> "NightCandidate":
+        departure = None
+        if candidate.departure:
+            departure = candidate.departure.isoformat()
+
         return NightCandidate(
             day=candidate.day.isoformat(),
             coordinates=candidate.coordinates,
             arrival=candidate.arrival.isoformat(),
-            departure=candidate.departure.isoformat() if candidate.departure else None,
+            departure=departure,
         )
 
     def as_candidate(self) -> Candidate:
+        arrival = datetime.fromisoformat(self.arrival)
+        departure = None
+        if self.departure:
+            departure = datetime.fromisoformat(self.departure)
+
         return Candidate(
             self.coordinates,
-            datetime.fromisoformat(self.arrival),
-            datetime.fromisoformat(self.departure) if self.departure else None,
+            arrival,
+            departure,
             date.fromisoformat(self.day),
         )
 
@@ -71,9 +87,7 @@ class ImportedCandidates:
 
     @cached_property
     def window(self) -> list[str | None]:
-        return [
-            value.isoformat() if value is not None else None for value in tracking_window(self.hike)
-        ]
+        return [_iso_time(value) for value in tracking_window(self.hike)]
 
     @cached_property
     def base_revision(self) -> list[Any]:
@@ -84,8 +98,16 @@ class ImportedCandidates:
         previous = (self.hike.imported_candidates or {}).get(self.role, {})
         if previous.get("identity", [])[:3] == self.base_revision and "newest" in previous:
             value = previous["newest"]
-            return datetime.fromisoformat(value) if value else None
-        return self.evidence.fixes[-1].recorded_at if self.evidence.fixes else None
+
+            if value:
+                return datetime.fromisoformat(value)
+
+            return None
+
+        if self.evidence.fixes:
+            return self.evidence.fixes[-1].recorded_at
+
+        return None
 
     @cached_property
     def revision(self) -> list[Any]:
@@ -93,6 +115,7 @@ class ImportedCandidates:
             # Imports normally end before a hike is reopened. Avoid invalidating their
             # results at each live poll unless some imported observations can still arrive.
             return [*self.base_revision, self.until.isoformat()]
+
         return self.base_revision
 
     @cached_property
@@ -106,7 +129,9 @@ class ImportedCandidates:
                 self.hike.imported_candidates = {
                     key: value for key, value in current.items() if key != self.role
                 }
+
             return calculate()
+
         current = self.hike.imported_candidates or {}
         saved = current.get(self.role, {})
         record = saved.get(group, {})
@@ -117,55 +142,78 @@ class ImportedCandidates:
             and "value" in record
         ):
             return record["value"]
+
         value = calculate()
         if saved.get("identity") != self.revision:
             saved = {
                 "identity": self.revision,
-                "newest": self.newest.isoformat() if self.newest else "",
+                "newest": _iso_time(self.newest) or "",
             }
+
         self.hike.imported_candidates = {
             **current,
             self.role: {**saved, group: {"dependency": dependency, "value": value}},
         }
+
         return value
 
     @cached_property
     def summary(self) -> SourceSummary:
-        def calculate() -> dict[str, Any]:
-            first = self.fixes[0] if self.fixes else None
-            last = self.fixes[-1] if self.fixes else None
-            start = first.data["coordinates"] if first else None
-            finish = last.data["coordinates"] if last else None
-            metrics: tuple[float | None, int | None] | None = None
-            untimed = 0
-            if self.role == "recorded":
-                geometry = measure_recording(self.evidence.parts, *tracking_window(self.hike))
-                if geometry.endpoints:
-                    start, finish = (list(point) for point in geometry.endpoints)
-                if geometry.metrics:
-                    metres, ascent = geometry.metrics
-                    metrics = (metres / 1000, round(ascent) if ascent is not None else None)
-                untimed = sum(
-                    point.recorded_at is None
-                    for part in self.evidence.parts
-                    for line in part.segments
-                    for point in line
-                )
-            if metrics is None:
-                metrics = tracking_totals(self.fixes)
-            return SourceSummary(
-                first_at=first.recorded_at if first else None,
-                last_at=last.recorded_at if last else None,
-                start=start,
-                finish=finish,
-                distance=metrics[0],
-                ascent=metrics[1],
-                observations=len(self.evidence.fixes),
-                eligible=len(self.fixes),
-                untimed=untimed,
-            ).model_dump(mode="json")
+        saved = self.saved("summary", None, self._measure_summary)
 
-        return SourceSummary.model_validate(self.saved("summary", None, calculate))
+        return SourceSummary.model_validate(saved)
+
+    def _measure_summary(self) -> dict[str, Any]:
+        first_at = last_at = None
+        start = finish = None
+        if self.fixes:
+            first, last = self.fixes[0], self.fixes[-1]
+            first_at, last_at = first.recorded_at, last.recorded_at
+            start, finish = first.data["coordinates"], last.data["coordinates"]
+
+        untimed = 0
+        totals: tuple[float | None, int | None] | None = None
+        if self.role == "recorded":
+            # Untimed geometry contributes to the route but cannot establish a fix time.
+            geometry = measure_recording(self.evidence.parts, *tracking_window(self.hike))
+            if geometry.endpoints:
+                start, finish = (list(point) for point in geometry.endpoints)
+
+            if geometry.metrics:
+                metres, ascent = geometry.metrics
+                rounded_ascent = None
+                if ascent is not None:
+                    rounded_ascent = round(ascent)
+
+                totals = (metres / 1000, rounded_ascent)
+
+            untimed = self._untimed_point_count()
+
+        if totals is None:
+            totals = tracking_totals(self.fixes)
+
+        distance, elevation_gain = totals
+        summary = SourceSummary(
+            first_at=first_at,
+            last_at=last_at,
+            start=start,
+            finish=finish,
+            distance=distance,
+            ascent=elevation_gain,
+            observations=len(self.evidence.fixes),
+            eligible=len(self.fixes),
+            untimed=untimed,
+        )
+
+        return summary.model_dump(mode="json")
+
+    def _untimed_point_count(self) -> int:
+        return sum(
+            point.recorded_at is None
+            for part in self.evidence.parts
+            for line in part.segments
+            for point in line
+        )
 
     def crossings(self, route: CompiledRoute) -> dict[UUID, datetime]:
         value = self.saved(
@@ -176,6 +224,7 @@ class ImportedCandidates:
                 for stage, stamp in project_crossings(route, self.fixes).items()
             },
         )
+
         return {UUID(stage): datetime.fromisoformat(stamp) for stage, stamp in value.items()}
 
     def nights(self, zone: ZoneInfo, now: datetime) -> list[Candidate]:
@@ -187,7 +236,10 @@ class ImportedCandidates:
 
         # Historical proposals stop at the most recent fix. A future-dated recording
         # can become eligible as the clock advances and must not freeze its proposals.
-        cutoff = now.isoformat() if self.newest is not None and self.newest > now else None
+        cutoff = None
+        if self.newest is not None and self.newest > now:
+            cutoff = now.isoformat()
+
         return [
             NightCandidate.model_validate(value).as_candidate()
             for value in self.saved("nights", [zone.key, cutoff], calculate)

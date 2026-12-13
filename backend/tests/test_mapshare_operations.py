@@ -41,6 +41,7 @@ def test_standalone_checks_only_saved_feed_and_invalidates_on_change(
     def read_feed(_url: str, password: str, _since: datetime, end: datetime) -> list[Fix]:
         assert end - _since == timedelta(days=1)
         assert password == "replacement"
+
         return [Fix("test", end, end, {"valid": True, "coordinates": [14, 58]})]
 
     assert editor_client.put(MAPSHARE, json={"password": "replacement"}).is_success
@@ -115,6 +116,7 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
     def verify(_url: str, password: str, *_: object) -> list[Fix]:
         if password != "working":
             raise HTTPError("https://example.test", 403, "", Message(), None)
+
         return []
 
     monkeypatch.setattr(connection, "fetch_fixes", verify)
@@ -125,9 +127,9 @@ def test_active_connection_edit_preserves_saved_configuration_and_lifecycle_on_f
     assert configuration == {"password": "fixture", "tracking_interval_minutes": 10}
     assert editor_client.post(start).status_code == 409
     assert editor_client.get(DISCOVERY).json()["armed_at"] == armed
-    for password in ("working", "wrong"):
+    for password, expected in (("working", 200), ("wrong", 409)):
         result = editor_client.put(MAPSHARE, json={**body, "password": password})
-        assert result.status_code == (200 if password == "working" else 409)
+        assert result.status_code == expected
 
     assert editor_client.post(start).status_code == 409
     assert editor_client.get(DISCOVERY).json()["armed_at"] == armed
@@ -184,6 +186,7 @@ def test_discovery_recovers_and_hands_polling_to_the_hike(
         windows.append((since, end))
         if len(windows) == 1:
             raise TimeoutError
+
         return [point]
 
     monkeypatch.setattr(worker, "fetch_fixes", fetch)
@@ -258,6 +261,7 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
         db.add(existing)
         db.flush()
         existing_id = existing.id
+
     discovery.enrich_discovery()
     with factory() as db:
         hike = db.get(Hike, hike_id)
@@ -267,11 +271,13 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
         assert titles == {"en": "Forest", "sv": "Skogen", "cs": "Forest"}
         (job,) = db.scalars(select(TranslationJob))
         assert job.id == existing_id and job.status == "queued"
+
     units = editor_client.get(f"/api/translations/fields/hike/title/{hike_id}").json()
     assert len(units) == 2
     for unit in units:
         assert unit["protected"] and unit["approved"] and unit["freshness"] == "current"
         assert unit["provider"] is None
+
     response = editor_client.post(
         "/api/translations/models/submit",
         json={"model": "test-model", "confirm_paid": True, "authorized_count": 1},
@@ -300,6 +306,7 @@ def test_planned_hike_with_imported_points_never_reports_live_tracking(
                 data={"valid": True, "coordinates": [14, 58]},
             )
         )
+
     progress = editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert progress["status"] == "notStarted"
     assert progress["tracking_interval_minutes"] is None
@@ -342,6 +349,7 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
                 {"valid": True, "coordinates": [14, 58]},
             )
         ]
+
     response = editor_client.post(f"/api/admin/field/{hike_id}/start")
     assert response.status_code == 204, response.text
     row = editor_client.get(f"/api/hikes/{hike_id}").json()
@@ -370,6 +378,7 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
             db, config, Fix("first", stamp, stamp, {"valid": True, "coordinates": [15, 59]})
         )
         owner = str(hike.id)
+
     assert _save_translation(editor_client, "hike", "title", owner, "sv", "Min vandring").is_success
     discovery.enrich_discovery()
     fields = {
@@ -412,6 +421,7 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
         )
         owner, area_id = str(hike.id), str(area.id)
         assert hike.location_id == area.id and hike.published
+
     assert reader_client.get(f"/api/hikes/{owner}?locale=en").is_success
     assert reader_client.get(f"/api/hikes/{owner}?locale=sv").status_code == 404
     assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
@@ -432,6 +442,7 @@ def test_mapshare_credential_requires_admin_and_is_written_only_as_ciphertext(
     for route in (MAPSHARE, OPERATIONS):
         response = reader_client.get(route)
         assert response.status_code == 401 and private not in response.text
+
     result = editor_client.put(MAPSHARE, json={"password": private})
     assert result.is_success and result.headers["Cache-Control"] == "no-store"
     result = editor_client.get(MAPSHARE)
@@ -443,6 +454,7 @@ def test_mapshare_credential_requires_admin_and_is_written_only_as_ciphertext(
         config = db.get_one(GarminSettings, 1)
         ciphertext = config.password_ciphertext
         assert ciphertext and private not in ciphertext and config.password == private
+
     assert editor_client.put(MAPSHARE, json={"password": private}).is_success
     with app.state.testing_session_local.begin() as db:
         assert db.get_one(GarminSettings, 1).password_ciphertext == ciphertext

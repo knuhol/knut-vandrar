@@ -69,6 +69,68 @@ def replay_root(tmp_path: Path) -> Path:
     return root
 
 
+def test_replay_retries_with_copied_stage_boundaries_after_rollback(
+    editor_client: TestClient, replay_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = replace(settings, deployment_environment="local", replay_root=replay_root)
+    monkeypatch.setattr(replay, "settings", local)
+    collection_id = uuid4()
+    before_start, start, end = uuid4(), uuid4(), uuid4()
+    with _db_session(editor_client) as db, db.begin():
+        source = Hike(id=SOURCE, status=HikeStatus.COMPLETED)
+        db.add(source)
+        db.flush()
+        db.add(TrackCollection(id=collection_id, hike_id=SOURCE, source_id="owned", name="Trail"))
+        db.flush()
+
+        for position, stage_id in enumerate((before_start, start, end)):
+            db.add(
+                TrackRoute(
+                    id=stage_id,
+                    collection_id=collection_id,
+                    position=position,
+                    source_id=str(position),
+                    details={},
+                    digest=str(position) * 64,
+                )
+            )
+        db.flush()
+        source.track_collection_id = collection_id
+        source.route_direction = RouteDirection.FORWARD
+        source.start_stage, source.end_stage = start, end
+
+    # A missing translation rejects the request after the copied stages have been written.
+    path = f"{TOOLS}/sources/{SOURCE}"
+    assert editor_client.post(path).status_code == 409
+    with _db_session(editor_client) as db, db.begin():
+        assert db.scalars(select(Hike.id)).one() == SOURCE
+        assert db.scalars(select(TrackCollection.id)).one() == collection_id
+        assert set(db.scalars(select(TrackRoute.id))) == {before_start, start, end}
+        assert db.scalar(select(HikeReplay.hike_id)) is None
+        db.add(
+            HikeTranslation(
+                hike_id=SOURCE, locale_code="en", title="Trail", slug="trail", summary_markdown="."
+            )
+        )
+
+    response = editor_client.post(path)
+    assert response.status_code == 201
+    clone_id = UUID(response.json()["id"])
+    with _db_session(editor_client) as db:
+        source = db.get_one(Hike, SOURCE)
+        assert (source.start_stage, source.end_stage) == (start, end)
+
+        clone = db.get_one(Hike, clone_id)
+        copied = db.scalars(
+            select(TrackCollection).where(TrackCollection.hike_id == clone_id)
+        ).one()
+        assert clone.track_collection_id == copied.id
+        stages = select(TrackRoute.id).where(TrackRoute.collection_id == copied.id)
+        _, copied_start, copied_end = db.scalars(stages.order_by(TrackRoute.position))
+        assert (clone.start_stage, clone.end_stage) == (copied_start, copied_end)
+        assert db.get_one(HikeReplay, clone_id).fixture_id == SOURCE
+
+
 def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     reader_client: TestClient,
     editor_client: TestClient,

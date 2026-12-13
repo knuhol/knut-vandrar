@@ -35,6 +35,17 @@ def _window_start(start: datetime, requested: datetime) -> datetime:
     return max(start, requested.replace(microsecond=0))
 
 
+def _tracking_start(
+    lower: datetime | None, sync: GarminSync | None, fallback: datetime
+) -> datetime:
+    if lower:
+        return lower
+    if sync:
+        return utc(sync.started_at)
+
+    return fallback
+
+
 def retrieve_final_points(
     db: Session, hike: Hike, config: GarminSettings | None, cutoff: datetime
 ) -> str | None:
@@ -42,21 +53,26 @@ def retrieve_final_points(
     feed_url = settings.garmin_feed_url
     if not feed_url or config is None or not config.password.strip():
         return "MapShare is unavailable. Check the saved MapShare configuration."
+
     end = utc(cutoff)
     sync = db.get(GarminSync, hike.id)
-    start, _ = tracking_window(hike)
-    start = start or (utc(sync.started_at) if sync else end)
+    lower, _ = tracking_window(hike)
+    start = _tracking_start(lower, sync, end)
     if start > end:
         return "The hike has no tracking window before the cutoff."
+
     since = end - MAX_WINDOW
     if sync and sync.covered_until and utc(sync.started_at) == start:
         since = min(end, max(since, utc(sync.covered_until) - OVERLAP))
+
     since = _window_start(start, since)
     try:
         fixes = fetch_fixes(feed_url, config.password, since, end)
     except FEED_ERRORS as error:
         return feed_error(error)[1]
+
     retain_fixes(db, hike, fixes, since, end)
+
     return None
 
 
@@ -64,6 +80,7 @@ def _attempt(config: GarminSettings, trigger: str, now: datetime) -> None:
     target = poll_target(config.password, trigger)
     if config.poll_target != target:
         config.poll_succeeded_at = None
+
     config.poll_target = target
     config.poll_attempted_at = now
 
@@ -85,11 +102,13 @@ def _read(
                 sync.retry_after = retry
             else:
                 config.discovery_next_poll = retry
+
         status, config.poll_error = feed_error(error)
         logger.warning("MapShare read failed (%s)", status)
     except Exception:
         config.poll_error = INTERNAL_ERROR
         logger.error("MapShare read failed internally")
+
     return None
 
 
@@ -112,7 +131,9 @@ def _store(
         # A broken optional source must not prevent collection of subsequent windows.
         config.poll_error = INTERNAL_ERROR
         logger.error("MapShare reconciliation failed")
+
         return
+
     sync.succeeded_at = sync.attempted_at
     config.poll_succeeded_at = sync.attempted_at
     config.poll_error = None
@@ -123,18 +144,21 @@ def _discover(db: Session, config: GarminSettings, feed_url: str, now: datetime)
         config.discovery_next_poll and utc(config.discovery_next_poll) > now
     ):
         return
+
     activation = utc(config.armed_at)
     config.discovery_next_poll = now + timedelta(seconds=settings.garmin_poll_seconds)
-    since = (
-        _window_start(activation, utc(config.discovery_cursor) - OVERLAP)
-        if config.discovery_cursor
-        else activation
-    )
+
+    if config.discovery_cursor:
+        since = _window_start(activation, utc(config.discovery_cursor) - OVERLAP)
+    else:
+        since = activation
+
     end = min(now, since + MAX_WINDOW)
     _attempt(config, "discovery", now)
     fixes = _read(config, feed_url, since, end, now)
     if fixes is None:
         return
+
     first = min(
         (
             fix
@@ -150,6 +174,7 @@ def _discover(db: Session, config: GarminSettings, feed_url: str, now: datetime)
         config.poll_succeeded_at = now
         config.poll_error = None
         config.discovery_cursor = end
+
         return
 
     # Keep the arm and its previous cursor intact if the handoff cannot commit.
@@ -175,16 +200,27 @@ def _poll_hike(
         or (sync.retry_after and now < utc(sync.retry_after))
     ):
         return
+
     lower, upper = tracking_window(hike)
-    start = lower or (utc(sync.started_at) if sync else now)
-    covered = sync.covered_until if sync and utc(sync.started_at) == start else None
-    since = _window_start(start, utc(covered) - OVERLAP) if covered else start
+    start = _tracking_start(lower, sync, now)
+
+    if sync and utc(sync.started_at) == start:
+        covered = sync.covered_until
+    else:
+        covered = None
+
+    if covered:
+        since = _window_start(start, utc(covered) - OVERLAP)
+    else:
+        since = start
+
     end = min(now, upper or now, since + MAX_WINDOW)
     if since > end:
         return
     if sync is None:
         sync = GarminSync(hike_id=hike.id)
         db.add(sync)
+
     sync.started_at = start
     sync.covered_until = covered
     sync.attempted_at = now
@@ -192,6 +228,7 @@ def _poll_hike(
     fixes = _read(config, feed_url, since, end, now, sync)
     if fixes is None:
         return
+
     current = db.get(Hike, hike.id, with_for_update=True, populate_existing=True)
     if (
         current is None
@@ -199,7 +236,9 @@ def _poll_hike(
         or tracking_window(current) != (lower, upper)
     ):
         config.poll_error = WINDOW_CHANGED
+
         return
+
     _store(db, config, current, sync, fixes, since, end)
 
 
@@ -207,12 +246,15 @@ def poll() -> None:
     feed_url = settings.garmin_feed_url
     if not feed_url:
         return
+
     with SessionLocal.begin() as db:
         if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
             return
+
         hikes = ongoing_hikes(db)
         if any(db.get(HikeReplay, hike.id) for hike in hikes):
             return
+
         config = db.get(GarminSettings, 1, with_for_update=True)
         if config is None or not config.password.strip():
             return

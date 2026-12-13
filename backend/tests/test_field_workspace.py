@@ -77,6 +77,7 @@ def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(
         db.add(record(hike_id, fix(arrival)))
         db.flush()
         advance_hike(db, hike, now)
+
     assert editor_client.get(FIELD).json()["ongoing"]["attention"] == []
 
     assert editor_client.post(f"{path}/detect").status_code == 204
@@ -88,6 +89,7 @@ def test_field_detect_now_keeps_the_early_stay_in_the_standard_review(
         hike = db.get(Hike, hike_id)
         assert hike is not None
         advance_hike(db, hike, now + timedelta(minutes=1))
+
     (current,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     assert current["id"] == night["id"]
     assert (
@@ -137,6 +139,7 @@ def test_field_poll_health_recovers_without_changing_last_point(editor_client: T
         config.poll_target = connection.poll_target(password, str(hike_id))
         config.poll_attempted_at = now
         config.poll_error = "The MapShare feed timed out."
+
     failed = tracking_read()
     assert failed["polling_health"] == "failed"
     assert failed["poll_error"] == "The MapShare feed timed out."
@@ -146,11 +149,13 @@ def test_field_poll_health_recovers_without_changing_last_point(editor_client: T
         assert config is not None
         config.poll_attempted_at = now - timedelta(hours=1)
         config.poll_error = None
+
     assert tracking_read()["polling_health"] == "stale"
     with _db_session(editor_client) as db, db.begin():
         config = db.get(GarminSettings, 1)
         assert config is not None
         config.poll_attempted_at = config.poll_succeeded_at = now
+
     recovered = tracking_read()
     assert recovered["polling_health"] == "healthy"
     assert recovered["poll_error"] is None
@@ -160,6 +165,7 @@ def test_field_poll_health_recovers_without_changing_last_point(editor_client: T
         tracked_hike = db.get(Hike, hike_id)
         assert tracked_hike is not None
         tracked_hike.tracking_end_at = datetime.now(UTC)
+
     stopped = editor_client.get(f"/api/hikes/{hike_id}/tracking-progress").json()
     assert stopped["status"] == "stopped"
     assert stopped["latest_recorded_at"] is not None
@@ -182,6 +188,7 @@ def test_field_start_gates_and_eligible_order(
         ended = Hike(id=uuid4(), status=HikeStatus.ABORTED, published=True)
         db.add_all([draft, undated, ended])
         draft_id, undated_id, ended_id = str(draft.id), str(undated.id), str(ended.id)
+
     auth = reader_client.get(FIELD)
     assert auth.status_code == 401
     workspace = editor_client.get(FIELD)
@@ -193,6 +200,7 @@ def test_field_start_gates_and_eligible_order(
     assert editor_client.put(FIELD + "/discovery", json={"armed": True}).status_code == 409
     for ineligible in (draft_id, ended_id):
         assert editor_client.post(f"{FIELD}/{ineligible}/start").status_code == 409
+
     assert editor_client.post(TEST).json()["status"] == "empty"
     armed = editor_client.put(
         FIELD + "/discovery", json={"armed": True, **start_body(editor_client)}
@@ -210,6 +218,7 @@ def test_field_start_gates_and_eligible_order(
         assert editor_client.post(TEST).json()["status"] == "feed_failed"
         start_before = datetime.now(UTC)
         assert editor_client.post(url).status_code == 204
+
     snapshot = editor_client.get(FIELD).json()["ongoing"]
     assert snapshot["id"] == late and snapshot["tracking"] == {
         "polling_health": "waiting",
@@ -227,6 +236,7 @@ def test_field_start_gates_and_eligible_order(
         assert start_before <= started <= datetime.now(UTC)
         assert hike.actual_start_at is None
         db.add(record(hike.id, fix(started)))
+
     assert editor_client.get("/api/hikes/ongoing").json()["awaiting_departure"] is False
 
 
@@ -257,6 +267,7 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
         windows.append((since, end))
         if fails:
             raise HTTPError("https://example.test", 429, "Too Many Requests", Message(), None)
+
         return [previous, last, fix(end + timedelta(minutes=5))]
 
     monkeypatch.setattr(worker, "fetch_fixes", retrieve)
@@ -301,6 +312,7 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
                 location_status="land",
             )
         )
+
     before = datetime.now(UTC)
     if field_workspace:
         result = editor_client.post(f"{FIELD}/{hike_id}/finish", json={"status": terminal})
@@ -319,9 +331,18 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
                 ],
             },
         )
+
     assert result.status_code == 200, result.text
     error = result.json()["final_mapshare_error"]
-    assert "429" in error if fails else error is None
+    if fails:
+        assert "429" in error
+        final_point = previous
+        expected_points = 2
+    else:
+        assert error is None
+        final_point = last
+        expected_points = 3
+
     assert len(windows) == 1
     assert editor_client.get(FIELD).json()["ongoing"] is None
     with _db_session(editor_client) as db:
@@ -334,11 +355,14 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
         ) <= datetime.now(UTC)
         assert hike.actual_start_at.replace(tzinfo=UTC) == start + timedelta(hours=2)
         end = hike.actual_end_at.replace(tzinfo=UTC)
-        assert end == ((previous if fails else last).recorded_at if field_workspace else before)
+        if field_workspace:
+            assert end == final_point.recorded_at
+        else:
+            assert end == before
+
         assert stay and stay.provisional_date == night_date and stay.departure_at is None
-        assert len(db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)).all()) == (
-            2 if fails else 3
-        )
+        points = db.scalars(select(GarminPoint).where(GarminPoint.hike_id == hike_id)).all()
+        assert len(points) == expected_points
 
 
 def test_after_midnight_arrival_and_departure_same_local_date() -> None:
@@ -407,6 +431,7 @@ def test_field_night_numbers_keep_gaps_after_rejection(editor_client: TestClient
                     overnight_dates=[f"2026-10-{day}"],
                 )
             )
+
     ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert [night["number"] for night in ongoing["attention"]] == [4, 4, 3, 1]
     assert ongoing["recorded_nights"] == 3
@@ -466,6 +491,7 @@ def test_rejecting_a_grouped_night_preserves_the_other_night(editor_client: Test
         assert saved is not None
         (visible,) = service.reconcile(db, saved, observed, end, live=True)
         assert visible.overnight_dates == ["2026-09-17"]
+
     ongoing = editor_client.get(FIELD).json()["ongoing"]
     assert [night["id"] for night in ongoing["attention"]] == [oldest["id"]]
     assert ongoing["recorded_nights"] == 1
@@ -484,6 +510,7 @@ def test_rejected_provisional_stay_does_not_block_another_location(
         db.add(hike)
         db.flush()
         service.reconcile(db, hike, [fix(start)], start, live=True, detect_now=True)
+
     (provisional,) = editor_client.get(FIELD).json()["ongoing"]["attention"]
     path = f"{FIELD}/{hike_id}/nights/{provisional['id']}"
     assert (
@@ -527,6 +554,7 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
             hike = db.get(Hike, hike_id)
             assert hike is not None
             advance_hike(db, hike, at)
+
         return [
             field_overnights.FieldNight.model_validate(item)
             for item in editor_client.get(FIELD).json()["ongoing"]["attention"]
@@ -557,7 +585,12 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
         assert service.reviewed_nights(grouped) == set()
 
     if first_review != "after_departure":
-        name = "Corrected camp" if first_review == "with_correction" else first.name
+        name: str | None
+        if first_review == "with_correction":
+            name = "Corrected camp"
+        else:
+            name = first.name
+
         review(first, name)
         assert [night.id for night in advance(second_morning + timedelta(minutes=5))] == [second.id]
 
@@ -567,7 +600,12 @@ def test_tracking_retains_each_automatically_confirmed_night_until_review(
     now = departure + timedelta(hours=4)
     current, *completed = advance(now)
     assert not current.confirmed
-    expected_ids = [second.id, first.id] if first_review == "after_departure" else [second.id]
+
+    if first_review == "after_departure":
+        expected_ids = [second.id, first.id]
+    else:
+        expected_ids = [second.id]
+
     assert [night.id for night in completed] == expected_ids
     assert all(night.confirmed and not night.ongoing for night in completed)
     for night in completed:
@@ -613,6 +651,7 @@ def test_overnight_attention_and_explicit_snap(
 
     def attention() -> list[field_overnights.FieldNight]:
         data = editor_client.get(FIELD).json()["ongoing"]["attention"]
+
         return [field_overnights.FieldNight.model_validate(item) for item in data]
 
     current, latest, oldest = attention()
@@ -622,6 +661,7 @@ def test_overnight_attention_and_explicit_snap(
 
     def nearby(lat: float, lon: float) -> list[NearbyPoi]:
         assert (lat, lon) == (59, 15.1)
+
         return matches
 
     monkeypatch.setattr(field_overnights, "nearby_pois", nearby)
@@ -685,6 +725,7 @@ def test_overnight_attention_and_explicit_snap(
             59,
         ]
         assert next(stay for stay in stays if stay.name == "Previous camp").longitude == 15
+
     assert [night.id for night in attention()] == [oldest.id]
 
 
@@ -696,6 +737,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
     admin = create_engine(url)
     with admin.begin() as conn:
         conn.execute(text(f"CREATE SCHEMA {isolated}"))
+
     engine = create_engine(url, connect_args={"options": f"-csearch_path={isolated}"})
     factory = sessionmaker(bind=engine, autoflush=False)
     configured = replace(settings, garmin_mapshare_username="field-fixture")
@@ -724,6 +766,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                 config, connection.verify_connection("fixture"), field_test=True
             )
             revision = connection.field_test_revision(config)
+
         gate = Barrier(2, timeout=5)
 
         def competing(item: UUID, arm: bool = False) -> int:
@@ -742,6 +785,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                     return 409
                 except HTTPException as error:
                     return error.status_code
+
                 return 200
 
         with ThreadPoolExecutor(max_workers=2) as threads:
@@ -751,6 +795,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                 active_hike = db.get(Hike, active)
                 assert active_hike is not None and active_hike.tracking_start_at is not None
                 when = active_hike.tracking_start_at
+
             fetching, release = Event(), Event()
             calls = []
 
@@ -758,8 +803,10 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                 calls.append(True)
                 if len(calls) == 2:
                     return [fix(when), fix(when + timedelta(microseconds=1), 15.01)]
+
                 fetching.set()
                 assert release.wait(5)
+
                 return [fix(when)]
 
             monkeypatch.setattr(worker, "fetch_fixes", delayed_poll)
@@ -782,6 +829,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                 ):
                     assert monotonic() < deadline, "Field completion never waited on the poller"
                     sleep(0.02)
+
             release.set()
             polling.result(timeout=5)
             finishing.result(timeout=5)
@@ -797,6 +845,7 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
                     reset = db.get(Hike, item)
                     assert reset is not None
                     reset.status = HikeStatus.PLANNED
+
             starting = threads.submit(competing, ids[0])
             arming = threads.submit(competing, ids[1], True)
             assert sorted([starting.result(timeout=5), arming.result(timeout=5)]) == [200, 409]
@@ -810,4 +859,5 @@ def test_native_postgres_tracking_races(postgres_url: str, monkeypatch: pytest.M
         engine.dispose()
         with admin.begin() as conn:
             conn.execute(text(f"DROP SCHEMA {isolated} CASCADE"))
+
         admin.dispose()
