@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
+import { progress, route } from '../../support/hikeMap'
 import type { PlannedMap, TrackingProgress, TrackingReplay } from '@/api/tracking'
 import { DynamicHikeMap } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/DynamicHikeMap'
 import { PublishActivityContext } from '@/components/HikeActivity'
@@ -18,7 +19,7 @@ const mockReadProgress = jest.fn<
   unknown[]
 >()
 const mockReadPlannedMap = jest.fn<
-  Promise<{ status: number; json: () => Promise<PlannedMap> }>,
+  Promise<{ status: number; json?: () => Promise<PlannedMap> }>,
   unknown[]
 >()
 jest.mock('@/api/tracking', () => ({
@@ -41,6 +42,7 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap', () =
     aborted,
     route,
     overlay,
+    replayControl,
   }: {
     progress?: TrackingProgress
     stalePosition?: boolean
@@ -48,6 +50,7 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap', () =
     aborted?: boolean
     route: PlannedMap
     overlay?: React.ReactNode
+    replayControl?: React.ReactNode
   }) => (
     <div
       data-testid="test-viewport"
@@ -58,61 +61,13 @@ jest.mock('@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap', () =
     >
       {progress?.position?.coordinates.join(',')}
       {overlay}
+      {replayControl}
     </div>
   ),
 }))
 
-const route: PlannedMap = {
-  revision: 'example',
-  lines: [
-    [
-      [15, 59],
-      [15.04, 59],
-    ],
-  ],
-  bounds: [
-    [15, 59],
-    [15.04, 59],
-  ],
-  start: [15, 59],
-  finish: [15.04, 59],
-  labels: {},
-  circular: false,
-  total: 2000,
-  style: {},
-  overlay: {
-    routeColorToken: 'orange',
-    outlineColorToken: 'paper',
-    startColorToken: 'forest',
-    routeWidth: 4,
-    outlineWidth: 7,
-    markerRadius: 7,
-    markerStrokeWidth: 3,
-  },
-  tokens: {},
-}
-
-function progress(value: number, lon: number): TrackingProgress {
-  return {
-    status: 'active',
-    revision: route.revision,
-    completed: value,
-    remaining: route.total - value,
-    percentage: value / 20,
-    backtracked: 0,
-    position: {
-      coordinates: [lon, 59],
-      line: 0,
-      edge: 0,
-      distance: value,
-      offset: 0,
-      recorded_at: '2026-09-17T10:30:00Z',
-    },
-  }
-}
-
 function renderLive(plannedMap = route, locale: keyof typeof messages = 'en') {
-  render(
+  return render(
     <NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages[locale]}>
       <DynamicHikeMap
         hikeId="example-hike"
@@ -537,3 +492,140 @@ test.each(['en', 'cs', 'sv'] as const)(
     }
   },
 )
+
+describe('tracking and replay lifetimes', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    mockReadProgress.mockReset()
+    mockReadPlannedMap.mockReset()
+    jest.useRealTimers()
+  })
+
+  test('a missing replacement keeps the last fix until a definitive empty map', async () => {
+    const changed = { ...progress(1000, 15.02), revision: 'new' }
+    mockReadProgress
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(progress(500, 15.01)) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(changed) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(changed) })
+      .mockResolvedValue({ ok: false, status: 503 })
+    mockReadPlannedMap.mockResolvedValueOnce({ status: 404 }).mockResolvedValueOnce({ status: 204 })
+
+    await act(() => {
+      renderLive()
+      return Promise.resolve()
+    })
+    await act(() => jest.advanceTimersByTimeAsync(30_000))
+    expect(screen.getByTestId('test-viewport')).toHaveTextContent('15.01,59')
+    await act(() => jest.advanceTimersByTimeAsync(30_000))
+    expect(mockReadPlannedMap).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('test-viewport')).not.toBeInTheDocument()
+  })
+
+  test('progress requests never overlap and a late response cannot restart polling', async () => {
+    const pending = Promise.withResolvers<{ ok: false; status: number }>()
+    mockReadProgress.mockReturnValueOnce(pending.promise)
+    const view = renderLive()
+    const [{ signal }] = mockReadProgress.mock.calls[0] as [{ signal: AbortSignal }]
+
+    await act(() => jest.advanceTimersByTimeAsync(90_000))
+    expect(mockReadProgress).toHaveBeenCalledTimes(1)
+    view.unmount()
+    expect(signal.aborted).toBe(true)
+    pending.resolve({ ok: false, status: 404 })
+    await act(() => jest.advanceTimersByTimeAsync(60_000))
+    expect(mockReadProgress).toHaveBeenCalledTimes(1)
+    expect(mockReadPlannedMap).not.toHaveBeenCalled()
+  })
+
+  test('an active operational replay survives a missing fix and rereads a rejected command', async () => {
+    const session = { status: 'running', time: '2026-09-17T10:35:00Z', speed: 60 } as const
+    const requests = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockImplementation((_url, options) =>
+        Promise.resolve(
+          options?.method === 'POST'
+            ? ({ ok: false, status: 401 } as Response)
+            : ({ ok: true, json: () => Promise.resolve(session) } as Response),
+        ),
+      )
+    globalThis.fetch = requests
+    mockReadProgress.mockResolvedValue({ ok: false, status: 404 })
+    await act(() => {
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+          <DynamicHikeMap
+            hikeId="example-hike"
+            route={route}
+            overnightStays={[]}
+            timeZone="UTC"
+            operational={session}
+            ongoing
+          />
+        </NextIntlClientProvider>,
+      )
+      return Promise.resolve()
+    })
+
+    await act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+      return Promise.resolve()
+    })
+    expect(screen.getByText('Sign in to administration to control playback.')).toBeVisible()
+    expect(requests.mock.calls.map(([, options]) => options?.method ?? 'GET')).toEqual([
+      'GET',
+      'POST',
+      'GET',
+    ])
+    expect(mockReadProgress).toHaveBeenCalledTimes(2)
+    expect(mockReadPlannedMap).not.toHaveBeenCalled()
+  })
+
+  test('historical replay holds the paused time through a speed change and stops at the end', async () => {
+    const replay = {
+      start: '2026-09-17T10:30:00Z',
+      end: '2026-09-17T12:30:00Z',
+      progress: progress(500, 15.01),
+      overnight_stays: [],
+    }
+    const requests = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValue({ ok: true, json: () => Promise.resolve(replay) } as Response)
+    globalThis.fetch = requests
+    await act(() => {
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
+          <DynamicHikeMap
+            hikeId="example-hike"
+            route={route}
+            overnightStays={[]}
+            timeZone="UTC"
+            replay={replay}
+          />
+        </NextIntlClientProvider>,
+      )
+      return Promise.resolve()
+    })
+
+    const click = (name: string) =>
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name }))
+        return Promise.resolve()
+      })
+    await act(() => jest.advanceTimersByTimeAsync(500))
+    await click('Pause')
+    const paused = requests.mock.calls.at(-1)?.[0]
+    await act(() => jest.advanceTimersByTimeAsync(4000))
+    await click('Faster')
+    expect(requests.mock.calls.at(-1)?.[0]).toBe(paused)
+    await click('Resume')
+    await act(() => jest.advanceTimersByTimeAsync(1000))
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled()
+    expect(requests.mock.calls.at(-1)?.[0]).toContain('12%3A30%3A00.000Z')
+    const count = requests.mock.calls.length
+    await act(() => jest.advanceTimersByTimeAsync(3000))
+    expect(requests).toHaveBeenCalledTimes(count)
+  })
+})

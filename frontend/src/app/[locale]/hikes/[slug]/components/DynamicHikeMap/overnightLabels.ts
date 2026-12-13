@@ -7,7 +7,9 @@ type NightRange = [first: number, last: number]
 
 function consecutiveRanges(numbers: number[]): NightRange[] {
   const ranges: NightRange[] = []
-  for (const number of [...new Set(numbers)].sort((a, b) => a - b)) {
+  const orderedNights = [...new Set(numbers)].sort((a, b) => a - b)
+
+  for (const number of orderedNights) {
     const previous = ranges.at(-1)
     if (previous && number === previous[1] + 1) {
       previous[1] = number
@@ -15,6 +17,7 @@ function consecutiveRanges(numbers: number[]): NightRange[] {
       ranges.push([number, number])
     }
   }
+
   return ranges
 }
 
@@ -42,13 +45,19 @@ export function overnightNightRanges(
   timeZone: string,
 ): NightRange[][] {
   const firstDay = startsAt ? localDay(startsAt, timeZone) : Infinity
-  return stays.map((stay) =>
-    consecutiveRanges(
-      overnightDays(stay)
-        .map((day) => (day - firstDay) / dayMs + 1)
-        .filter((night) => Number.isInteger(night) && night >= 1),
-    ),
-  )
+
+  return stays.map((stay) => {
+    const nights: number[] = []
+
+    for (const day of overnightDays(stay)) {
+      const night = (day - firstDay) / dayMs + 1
+      if (Number.isInteger(night) && night >= 1) {
+        nights.push(night)
+      }
+    }
+
+    return consecutiveRanges(nights)
+  })
 }
 
 export function overnightLabel(
@@ -72,8 +81,9 @@ export function overnightLabel(
 
 export function overnightDateLabel(dates: string[], locale: string): string {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-  const ranges = consecutiveRanges(dates.map((day) => Date.parse(day) / dayMs))
-  return new Intl.ListFormat(locale).format(
-    ranges.map(([first, last]) => date.formatRange(first * dayMs, last * dayMs)),
-  )
+  const days = dates.map((day) => Date.parse(day) / dayMs)
+  const ranges = consecutiveRanges(days)
+  const labels = ranges.map(([first, last]) => date.formatRange(first * dayMs, last * dayMs))
+
+  return new Intl.ListFormat(locale).format(labels)
 }

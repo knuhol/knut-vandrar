@@ -30,43 +30,62 @@ const endpoints = 'hike-stage-endpoints'
 const layers = [hit, hover, highlight, boundaries, endpoints]
 
 type Coordinate = [number, number]
+type UpdateStagePaint = (
+  tracking: boolean,
+  completed: boolean,
+  cursor: StageCursor | undefined,
+  statuses?: StageStatuses,
+) => void
 
 function nearestStage(map: MapInstance, point: Coordinate) {
+  const [clickX, clickY] = point
+  const hits = map.queryRenderedFeatures(point, { layers: [hit] })
   let nearest: string | undefined
-  let best = Number.POSITIVE_INFINITY
-  for (const { properties, geometry } of map.queryRenderedFeatures(point, {
-    layers: [hit],
-  })) {
+  let bestDistanceSquared = Number.POSITIVE_INFINITY
+
+  for (const { properties, geometry } of hits) {
     const id: unknown = properties.stage
     if (typeof id !== 'string') {
       continue
     }
-    const lines =
-      geometry.type === 'MultiLineString'
-        ? geometry.coordinates
-        : geometry.type === 'LineString'
-          ? [geometry.coordinates]
-          : []
+
+    if (geometry.type !== 'MultiLineString' && geometry.type !== 'LineString') {
+      continue
+    }
+
+    const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates
     for (const line of lines) {
-      let previous = map.project([line[0][0], line[0][1]])
-      for (const [lon, lat] of line.slice(1)) {
-        const projected = map.project([lon, lat])
+      const [firstLongitude, firstLatitude] = line[0]
+      let previous = map.project([firstLongitude, firstLatitude])
+
+      for (const [longitude, latitude] of line.slice(1)) {
+        const projected = map.project([longitude, latitude])
         const edge = projected.sub(previous)
-        const clickX = point[0] - previous.x
-        const clickY = point[1] - previous.y
+        const offsetX = clickX - previous.x
+        const offsetY = clickY - previous.y
+
+        // Clamp the projection to the segment. Repeated vertices use the first point.
         const lengthSquared = edge.x ** 2 + edge.y ** 2
-        const t = lengthSquared
-          ? Math.min(1, Math.max(0, (edge.x * clickX + edge.y * clickY) / lengthSquared))
-          : 0
-        const distanceSquared = (clickX - t * edge.x) ** 2 + (clickY - t * edge.y) ** 2
-        if (distanceSquared < best) {
-          best = distanceSquared
+        let fraction = 0
+        if (lengthSquared) {
+          const projection = edge.x * offsetX + edge.y * offsetY
+          fraction = Math.min(1, Math.max(0, projection / lengthSquared))
+        }
+
+        const gapX = offsetX - fraction * edge.x
+        const gapY = offsetY - fraction * edge.y
+        const distanceSquared = gapX ** 2 + gapY ** 2
+
+        if (distanceSquared < bestDistanceSquared) {
+          bestDistanceSquared = distanceSquared
           nearest = id
         }
+
         previous = projected
       }
     }
   }
+
   return nearest
 }
 
@@ -97,22 +116,16 @@ export function useStageLayer({
 }) {
   const t = useTranslations('Site.map')
   const format = useFormatter()
-  const updatePaint =
-    useRef<
-      (
-        tracking: boolean,
-        completed: boolean,
-        cursor: StageCursor | undefined,
-        statuses?: StageStatuses,
-      ) => void
-    >(undefined)
+  const updatePaint = useRef<UpdateStagePaint>(undefined)
   const open = useRef<{ stage: RouteStage; content: HTMLDivElement }>(undefined)
 
   const showDetails = useEffectEvent((stage: RouteStage, content: HTMLDivElement) => {
     const status = statuses?.[stage.track_id] ?? stage
-    const name =
-      stage.label ||
-      (stage.number ? t('stageNumber', { number: stage.number }) : t('unnumberedStage'))
+    let name = stage.label
+    if (!name) {
+      name = stage.number ? t('stageNumber', { number: stage.number }) : t('unnumberedStage')
+    }
+
     const heading = detailText('h2', name, styles.mapDetailsHeading)
     const locations = detailText('div', undefined, styles.stageLocations)
     locations.append(
@@ -125,6 +138,7 @@ export function useStageLayer({
         detailText('p', stage.end || t('stageUnknown')),
       ),
     )
+
     const kilometers = format.number(stage.distance_metres / 1000, {
       style: 'unit',
       unit: 'kilometer',
@@ -148,18 +162,23 @@ export function useStageLayer({
       )
       metrics.append(metric)
     }
+
     const state = detailRow(status.status, detailText('strong', t(`stageState.${status.status}`)))
     state.dataset.detailStatus = status.status
-    const completed = status.completion_at ?? status.completion_date
-    if (completed) {
-      const timestamp = new Date(completed)
+
+    const completion = status.completion_at ?? status.completion_date
+    if (completion) {
+      const timestamp = new Date(completion)
       const zone = status.completion_at ? timeZone : 'UTC'
-      const day = format.dateTime(timestamp, { dateStyle: 'medium', timeZone: zone })
-      const label = status.completion_at
-        ? `${day} · ${format.dateTime(timestamp, { timeStyle: 'short', timeZone: zone })}`
-        : day
+      let label = format.dateTime(timestamp, { dateStyle: 'medium', timeZone: zone })
+
+      if (status.completion_at) {
+        const time = format.dateTime(timestamp, { timeStyle: 'short', timeZone: zone })
+        label += ` · ${time}`
+      }
+
       const date = detailText('time', label, styles.detailLabel)
-      date.dateTime = completed
+      date.dateTime = completion
       state.lastElementChild?.append(date)
     }
     content.replaceChildren(heading, locations, detailGroup(metrics), detailGroup(state))
@@ -258,48 +277,54 @@ export function useStageLayer({
 
     const green = route.tokens[route.overlay.startColorToken]
     updatePaint.current = (tracking, completed, cursor, statuses) => {
-      const position = tracking
-        ? cursor
-        : route.stop
-          ? stageCursor(route.lines, route.stop)
-          : undefined
-      const incomplete = completed
-        ? []
-        : stages.filter(
-            (stage) =>
-              (statuses?.[stage.track_id] ?? stage).status !== 'completed' &&
-              (!position ||
-                stage.first_line > position.line ||
-                (stage.first_line === position.line && position.atStart)),
-          )
-      const unfinished: ExpressionSpecification = [
-        'in',
-        ['get', 'stage'],
-        ['literal', incomplete.map((stage) => stage.track_id)],
-      ]
+      let position = cursor
+      if (!tracking) {
+        position = route.stop ? stageCursor(route.lines, route.stop) : undefined
+      }
+
+      const incomplete: string[] = []
+      const recordedCompletedStages: string[] = []
+
+      for (const stage of stages) {
+        if (!tracking && stage.status === 'completed') {
+          recordedCompletedStages.push(stage.track_id)
+        }
+
+        const status = statuses?.[stage.track_id] ?? stage
+        if (completed || status.status === 'completed') {
+          continue
+        }
+
+        const atStart = position && stage.first_line === position.line && position.atStart
+        if (!position || stage.first_line > position.line || atStart) {
+          incomplete.push(stage.track_id)
+        }
+      }
+
+      const unfinished: ExpressionSpecification = ['in', ['get', 'stage'], ['literal', incomplete]]
       const lineColor: ExpressionSpecification = ['case', unfinished, green, color]
       instance.setPaintProperty(hover, 'line-color', lineColor)
       instance.setPaintProperty(highlight, 'line-color', lineColor)
-      const recordedCompletedStages = tracking
-        ? []
-        : stages.filter((stage) => stage.status === 'completed').map((stage) => stage.track_id)
+
       const recordedBoundaries = recordedCompletedStages.flatMap((id) => boundaryIds.get(id) ?? [])
       function pointColor(
         property: 'stage' | 'boundary',
         recorded: string[],
       ): ExpressionSpecification | string {
-        return completed
-          ? color
-          : [
-              'case',
-              [
-                'any',
-                ['==', ['get', 'passed'], true],
-                ['in', ['get', property], ['literal', recorded]],
-              ],
-              color,
-              green,
-            ]
+        if (completed) {
+          return color
+        }
+
+        return [
+          'case',
+          [
+            'any',
+            ['==', ['get', 'passed'], true],
+            ['in', ['get', property], ['literal', recorded]],
+          ],
+          color,
+          green,
+        ]
       }
       instance.setPaintProperty(
         boundaries,
@@ -341,27 +366,25 @@ export function useStageLayer({
       setHovered()
       instance.setFilter(highlight, stageLine(id))
       instance.setFilter(endpoints, stageEndpoints(id))
+
       const trailEnds = trailEndpoints.get(id)
-      instance.setPaintProperty(
-        'endpoint',
-        'circle-radius',
-        trailEnds
-          ? [
-              'case',
-              ['in', ['get', 'kind'], ['literal', [...trailEnds]]],
-              selectedRadius,
-              trailRadius,
-            ]
-          : trailRadius,
-      )
+      let radius = trailRadius
+      if (trailEnds) {
+        radius = [
+          'case',
+          ['in', ['get', 'kind'], ['literal', [...trailEnds]]],
+          selectedRadius,
+          trailRadius,
+        ]
+      }
+
+      instance.setPaintProperty('endpoint', 'circle-radius', radius)
 
       if (typeof ringRadius === 'number') {
-        instance.setPaintProperty(
-          loopRing,
-          'circle-radius',
-          ringRadius + (trailEnds?.has('loop') ? enlargement : 0),
-        )
+        const extraRadius = trailEnds?.has('loop') ? enlargement : 0
+        instance.setPaintProperty(loopRing, 'circle-radius', ringRadius + extraRadius)
       }
+
       instance.setFilter(boundaries, [
         'all',
         ['has', 'boundary'],
