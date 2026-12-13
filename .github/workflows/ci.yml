@@ -85,6 +85,10 @@ jobs:
       - name: Check formatting
         working-directory: backend
         run: python -m ruff format --check .
+      - name: Check Python readability
+        env:
+          READABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: python -I tools/check_readability.py --base "$READABILITY_BASE"
       - name: Lint
         working-directory: backend
         run: python -m ruff check .

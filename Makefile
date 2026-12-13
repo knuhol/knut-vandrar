@@ -62,6 +62,7 @@ format-check: ## Check formatting without modifying source.
 	cd backend && "$(PYTHON)" -m ruff format --check .
 
 lint: ## Run ESLint and Ruff with the repository rules.
+	"$(PYTHON)" -I tools/check_readability.py $(BASE_ARG)
 	$(FRONTEND_TEST) python3 scripts/frontend_check.py lint
 	cd backend && "$(PYTHON)" -m ruff check .
 

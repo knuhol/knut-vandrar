@@ -3,6 +3,7 @@
 Read the [developer guide](docs/README.md), the [engineering standards](docs/engineering-checks.md) and any instructions scoped to the files you will touch. More specific repository instructions apply within their scope. Keep permissions, the read-only design boundary and the review gates in force throughout.
 
 - State the rule you are changing, its owner, the affected consumers and what could go wrong. Update the owning human guide with the change. Follow the [verification guide](docs/quality.md) and report the revision, checks, relevant evidence and untested paths.
+- Apply the [readability criteria](docs/engineering-checks.md#readability) to complete operations and their supporting modules. In review, explain what makes the flow easy or difficult to follow. Run lint against the reviewed base. Do not suppress a finding or change the check, its baseline or its wiring to obtain a pass.
 - Keep generated content reproducible. Seek owner approval before adding unapproved dependencies, changing an established product rule, design or engineering standard, or crossing an authority boundary. Review consequential changes under the [merge policy](docs/code-review.md).
 
 - Provide one-time operational instructions only in chat. Do not put them in repository documentation.

@@ -53,10 +53,16 @@ class _SQLiteHikeInstant(TypeDecorator[datetime]):
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        return value.astimezone(UTC) if value is not None and value.tzinfo is not None else value
+        if value is None or value.tzinfo is None:
+            return value
+
+        return value.astimezone(UTC)
 
     def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+        if value is None or value.tzinfo is not None:
+            return value
+
+        return value.replace(tzinfo=UTC)
 
 
 _hike_instant = DateTime(timezone=True).with_variant(_SQLiteHikeInstant(), "sqlite")

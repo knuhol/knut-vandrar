@@ -209,3 +209,19 @@ def test_mixed_file_directions_keep_canonical_endpoint_labels(route_environment:
         backward = route_data(db, hike, root, 50)
         assert backward["labels"] == {"start": "South", "finish": "North"}
         assert (backward["start"], backward["finish"]) == ([17, 59], [14, 59])
+
+
+def test_segment_validation_preserves_error_order_and_optional_elevation() -> None:
+    high_point = b'<trkpt lat="86" lon="15"/>'
+    first = b'<trkpt lat="59" lon="15"/>'
+    second = b'<trkpt lat="60" lon="16"/>'
+
+    with pytest.raises(ValueError, match="single-point"):
+        segments(GPX.replace(first, high_point).replace(second, b""))
+
+    with pytest.raises(ValueError, match="Web Mercator"):
+        segments(GPX.replace(first, high_point))
+
+    with_height = GPX.replace(first, b'<trkpt lat="59" lon="15"><ele>12.75</ele></trkpt>')
+    assert segments(with_height)[0] == [[15, 59], [16, 60]]
+    assert segments(with_height, include_elevation=True)[0] == [[15, 59, 12.75], [16, 60]]

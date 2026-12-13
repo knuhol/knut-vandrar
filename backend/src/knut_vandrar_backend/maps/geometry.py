@@ -41,9 +41,11 @@ def route_data(
     selection: SelectedTracks | None = None,
 ) -> dict[str, Any]:
     """Return stages in hiking order, preserving every GPX segment boundary."""
-    selected = selection if selection is not None else selected_tracks(db, hike)
+    if selection is None:
+        selection = selected_tracks(db, hike)
+
     itinerary = select_itinerary(
-        selected.routes, hike.start_stage, hike.end_stage, hike.route_direction
+        selection.routes, hike.start_stage, hike.end_stage, hike.route_direction
     )
 
     if not itinerary.stages:
@@ -54,13 +56,17 @@ def route_data(
     points: list[RouteCoordinate] = []
 
     for stage in itinerary.stages:
-        reverse = itinerary.reverse_file(stage)
-        files.append((stage.digest, reverse))
+        reverse_file = itinerary.reverse_file(stage)
+        files.append((stage.digest, reverse_file))
+
         raw = track_bytes(media_root, stage.digest)
         lines = segments(raw, include_elevation=include_elevation)
 
-        if reverse:
-            lines = [line[::-1] for line in reversed(lines)]
+        if reverse_file:
+            lines.reverse()
+
+            for line in lines:
+                line.reverse()
 
         features.append(_stage_feature(stage, lines, itinerary.direction))
 
@@ -68,18 +74,18 @@ def route_data(
             points.extend(line)
 
     start, finish = points[0], points[-1]
+    endpoint_distance = distance(start, finish)
+    start_label = features[0]["properties"]["start"]
+    finish_label = features[-1]["properties"]["end"]
 
     return {
         "completed": hike.status == HikeStatus.COMPLETED,
         "geojson": {"type": "FeatureCollection", "features": features},
         "bounds": bounds(points),
-        "labels": {
-            "start": features[0]["properties"]["start"],
-            "finish": features[-1]["properties"]["end"],
-        },
+        "labels": {"start": start_label, "finish": finish_label},
         "start": start,
         "finish": finish,
-        "circular": distance(start, finish) <= circular_threshold_metres,
+        "circular": endpoint_distance <= circular_threshold_metres,
         "files": tuple(files),
     }
 
@@ -89,15 +95,20 @@ def distance(start: RouteCoordinate, end: RouteCoordinate) -> float:
 
     Ignore any elevation so a GPX sample and a two-dimensional fix are comparable.
     """
-    start_latitude = math.radians(start[1])
-    end_latitude = math.radians(end[1])
-    latitude_delta = end_latitude - start_latitude
-    longitude_delta = math.radians(end[0] - start[0])
+    start_longitude, start_latitude_degrees = start[:2]
+    end_longitude, end_latitude_degrees = end[:2]
 
-    haversine = (
-        math.sin(latitude_delta / 2) ** 2
-        + math.cos(start_latitude) * math.cos(end_latitude) * math.sin(longitude_delta / 2) ** 2
-    )
+    start_latitude = math.radians(start_latitude_degrees)
+    end_latitude = math.radians(end_latitude_degrees)
+    latitude_delta = end_latitude - start_latitude
+    longitude_delta = math.radians(end_longitude - start_longitude)
+
+    latitude_term = math.sin(latitude_delta / 2) ** 2
+    longitude_scale = math.cos(start_latitude) * math.cos(end_latitude)
+    longitude_term = longitude_scale * math.sin(longitude_delta / 2) ** 2
+    haversine = latitude_term + longitude_term
+
+    # Round-off near antipodal points can put the sine just above one.
     half_angle = math.asin(min(1, math.sqrt(haversine)))
 
     return EARTH_RADIUS_METRES * 2 * half_angle
@@ -105,19 +116,36 @@ def distance(start: RouteCoordinate, end: RouteCoordinate) -> float:
 
 def bounds(points: list[RouteCoordinate]) -> list[list[float]]:
     """Frame the shortest longitude span. The east edge may exceed 180 degrees."""
-    longitudes = sorted({point[0] % 360 for point in points})
+    if not points:
+        raise ValueError("Cannot frame an empty route")
+
+    wrapped_longitudes: set[float] = set()
+    south = math.inf
+    north = -math.inf
+
+    for point in points:
+        longitude, latitude = point[:2]
+        wrapped_longitudes.add(longitude % 360)
+
+        if latitude < south:
+            south = latitude
+
+        if latitude > north:
+            north = latitude
+
+    longitudes = sorted(wrapped_longitudes)
     gap_index = _largest_longitude_gap(longitudes)
-    west = longitudes[(gap_index + 1) % len(longitudes)]
+    west_index = (gap_index + 1) % len(longitudes)
+
+    west = longitudes[west_index]
     east = longitudes[gap_index]
 
     if east < west:
         east += 360
 
     if west > 180:
-        west, east = west - 360, east - 360
-
-    south = min(point[1] for point in points)
-    north = max(point[1] for point in points)
+        west -= 360
+        east -= 360
 
     return [[west, south], [east, north]]
 
@@ -149,7 +177,13 @@ def track_bytes(media_root: Path, digest: str) -> bytes:
             raw = file.read(MAX_GPX_BYTES + 1)
     except FileNotFoundError as error:
         raise ValueError(f"Missing GPX asset {digest}") from error
-    if len(raw) > MAX_GPX_BYTES or hashlib.sha256(raw).hexdigest() != digest:
+
+    if len(raw) > MAX_GPX_BYTES:
+        raise ValueError(f"Invalid GPX asset {digest}")
+
+    actual_digest = hashlib.sha256(raw).hexdigest()
+
+    if actual_digest != digest:
         raise ValueError(f"Invalid GPX asset {digest}")
 
     return raw
@@ -164,35 +198,48 @@ def segments(data: bytes, *, include_elevation: bool = False) -> list[TrackSegme
 
 def track_segments(root: Element, *, include_elevation: bool) -> list[TrackSegment]:
     """Read map geometry from an already validated GPX document."""
-    result: list[TrackSegment] = []
+    track_lines: list[TrackSegment] = []
+    segment_elements = root.findall(f".//{NS}trkseg")
 
-    for segment in root.findall(f".//{NS}trkseg"):
-        points = [
-            _track_point(point, include_elevation=include_elevation)
-            for point in segment.findall(NS + "trkpt")
+    for segment in segment_elements:
+        point_elements = segment.findall(NS + "trkpt")
+        coordinates = [
+            _track_point(point, include_elevation=include_elevation) for point in point_elements
         ]
 
-        if len(points) < 2:
+        if len(coordinates) < 2:
             raise ValueError("GPX contains an empty or single-point segment")
-        if any(abs(point[1]) > WEB_MERCATOR_LIMIT_DEGREES for point in points):
-            raise ValueError("Route exceeds the Web Mercator latitude limit")
 
-        result.append(points)
+        for coordinate in coordinates:
+            latitude = coordinate[1]
 
-    if not result:
+            if abs(latitude) > WEB_MERCATOR_LIMIT_DEGREES:
+                raise ValueError("Route exceeds the Web Mercator latitude limit")
+
+        track_lines.append(coordinates)
+
+    if not track_lines:
         raise ValueError("No track segments in GPX")
 
-    return result
+    return track_lines
 
 
 def _track_point(point: Element, *, include_elevation: bool) -> RouteCoordinate:
-    coordinates = [float(point.attrib["lon"]), float(point.attrib["lat"])]
-    elevation = point.findtext(NS + "ele")
+    longitude = float(point.attrib["lon"])
+    latitude = float(point.attrib["lat"])
+    coordinates = [longitude, latitude]
 
-    if include_elevation and elevation is not None:
-        height = float(elevation)
-        if math.isfinite(height):
-            coordinates.append(height)
+    if not include_elevation:
+        return coordinates
+
+    elevation = point.findtext(NS + "ele")
+    if elevation is None:
+        return coordinates
+
+    height = float(elevation)
+
+    if math.isfinite(height):
+        coordinates.append(height)
 
     return coordinates
 
@@ -224,15 +271,20 @@ def _stage_feature(
 
 def _largest_longitude_gap(longitudes: list[float]) -> int:
     """Exclude the widest gap, choosing the last index on ties for stable framing."""
-    gaps = []
+    widest_gap = -math.inf
+    gap_index = 0
 
     for index, longitude in enumerate(longitudes):
         next_index = (index + 1) % len(longitudes)
         next_longitude = longitudes[next_index]
+
         if next_index == 0:
             next_longitude += 360
-        gaps.append((next_longitude - longitude, index))
 
-    _, gap_index = max(gaps)
+        gap = next_longitude - longitude
+
+        if gap >= widest_gap:
+            widest_gap = gap
+            gap_index = index
 
     return gap_index
