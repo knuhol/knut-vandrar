@@ -1,4 +1,4 @@
-"""Compare two immutable Git revisions using one real browser and independently seeded production APIs."""
+"""Exercise a production build, optionally comparing it with a base revision."""
 
 import argparse
 import hashlib
@@ -17,6 +17,7 @@ from sources import comparison_sources, export_revision
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+CANARY = "KV47_PRIVATE_TEST_CANARY_dollar"
 
 
 def revision(value):
@@ -44,10 +45,14 @@ def build_frontend(workspace, api_origin):
         "INTERNAL_API_URL": api_origin,
         "SITE_URL": "http://127.0.0.1",
         "DEPLOYMENT_ENVIRONMENT": "local",
+        "OPENAI_API_KEY": CANARY,
     }
     subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=workspace, env=env, check=True)
     subprocess.run(
-        ["npm", "--workspace", "frontend", "run", "build"], cwd=workspace, env=env, check=True
+        ["npm", "--workspace", "frontend", "run", "build"],
+        cwd=workspace,
+        env=env,
+        check=True,
     )
 
     return sorted(
@@ -80,6 +85,14 @@ def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient)
         fonts = build_frontend(workspace, api_origin)
         if not fonts:
             raise RuntimeError("The production build contains no local fonts.")
+
+        if area.name == "candidate":
+            frontend = workspace / "frontend"
+            subprocess.run(["node", ROOT / "tools/check_compiler.mjs", frontend], check=True)
+            for section in ("static", "server"):
+                for path in (frontend / ".next" / section).rglob("*"):
+                    if path.is_file() and CANARY.encode() in path.read_bytes():
+                        raise RuntimeError(f"Synthetic private value leaked in {path.name}")
 
         env = {
             **ambient,
@@ -120,7 +133,9 @@ def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient)
 def breakpoint_changes(base, candidate):
     def tokens(rev):
         css = subprocess.check_output(
-            ["git", "show", rev + ":frontend/src/styles/tokens.css"], cwd=ROOT, text=True
+            ["git", "show", rev + ":frontend/src/styles/tokens.css"],
+            cwd=ROOT,
+            text=True,
         )
 
         return dict(re.findall(r"--breakpoint-([a-z-]+):\s*(\d+)px", css))
@@ -155,10 +170,13 @@ def timing_review(before, after):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", type=revision, required=True)
+    parser.add_argument("--base", type=revision, help="compare screenshots against this revision")
     parser.add_argument("--candidate", type=revision, required=True)
     parser.add_argument(
-        "--output", type=Path, required=True, help="new directory for screenshots and report"
+        "--output",
+        type=Path,
+        required=True,
+        help="new directory for screenshots and report",
     )
     parser.add_argument("--matrix", choices=["pr", "full"], default="pr")
     parser.add_argument(
@@ -180,11 +198,10 @@ def main():
     else:
         widths = {390, 700, 1024, 1440}
 
-    widths.update(
-        width + side
-        for width in breakpoint_changes(args.base, args.candidate) | set(args.breakpoint)
-        for side in (-1, 1)
-    )
+    changed = set(args.breakpoint)
+    if args.base:
+        changed.update(breakpoint_changes(args.base, args.candidate))
+    widths.update(width + side for width in changed for side in (-1, 1))
     inputs = {
         "base": args.base,
         "candidate": args.candidate,
@@ -255,19 +272,26 @@ def main():
                     inputs[role + "Fonts"] = capture_revision(
                         source, role_dir, area, widths, args.matrix, key, cert, ambient
                     )
-                except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+                except (
+                    ValueError,
+                    RuntimeError,
+                    OSError,
+                    subprocess.SubprocessError,
+                ) as error:
                     raise RuntimeError(f"{role} {source['revision']}: {error}") from error
 
-        left, right = [
-            json.loads((output / role / "capture.json").read_text())
-            for role in ("base", "candidate")
-        ]
+        right = json.loads((output / "candidate/capture.json").read_text())
+        inputs["chromium"] = right["browser"]
+        inputs["candidateDetail"] = right["detail"]
+        if not args.base:
+            print(f"{len(right['states'])} production browser states passed; see {report}")
+            return
+
+        left = json.loads((output / "base/capture.json").read_text())
         if left["browser"] != right["browser"] or left["states"].keys() != right["states"].keys():
             raise ValueError("Browser or captured states differ between revisions.")
 
-        inputs["chromium"] = left["browser"]
         inputs["baseDetail"] = left["detail"]
-        inputs["candidateDetail"] = right["detail"]
         if args.matrix == "full":
             inputs["timingReview"] = timing_review(left["detail"], right["detail"])
 
@@ -279,7 +303,12 @@ def main():
             after = right["states"][key]
             # Union the two target boxes so movement or disappearance cannot reduce the reviewed area.
             a, b = before["target"], after["target"]
-            target = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+            target = [
+                min(a[0], b[0]),
+                min(a[1], b[1]),
+                max(a[2], b[2]),
+                max(a[3], b[3]),
+            ]
             width, height = before["size"]
             regions = {
                 "top": [0, 0, width, 96],
@@ -287,7 +316,9 @@ def main():
                 "target": target,
             }
             measured, diff = compare_png(
-                output / "base" / (key + ".png"), output / "candidate" / (key + ".png"), regions
+                output / "base" / (key + ".png"),
+                output / "candidate" / (key + ".png"),
+                regions,
             )
             inputs["states"][key] = measured
             if any(row["ratio"] > LIMIT for row in measured.values()):

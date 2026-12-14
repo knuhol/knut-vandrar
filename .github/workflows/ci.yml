@@ -44,18 +44,6 @@ jobs:
         run: python scripts/config.py run test frontend-build -- npm --workspace frontend run test:ci
       - name: Test map and Plotaroute tools
         run: node --test tools/tests/*.test.mjs
-      - name: Build
-        env:
-          OPENAI_API_KEY: KV47_PRIVATE_TEST_CANARY_dollar
-        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run build
-      - name: Verify the React Compiler transform in the production browser build
-        run: node tools/check_compiler.mjs frontend
-      - name: Check production browser output for the synthetic private canary
-        run: python tools/tests/config_artifacts.py bundle
-      - name: Check production theme isolation and browser history
-        run: |
-          node node_modules/playwright-core/cli.js install --with-deps chromium
-          python scripts/config.py run test frontend-build -- node tools/tests/production_browser.mjs "$GITHUB_WORKSPACE/frontend"
 
   backend:
     name: Backend
@@ -126,16 +114,23 @@ jobs:
           python -I -m pip install -c backend/constraints.txt -e 'backend[dev]'
           npm ci
           node node_modules/playwright-core/cli.js install --with-deps chromium
-      - name: Compare production rendering at the base and candidate revisions
+      - name: Check production browser journeys and compare changed rendering
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
           VISUAL_OUTPUT: tmp/kv-visual
         run: |
+          CANDIDATE="$(git rev-parse HEAD)"
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
             BASE="$(git rev-parse --verify "$CANDIDATE^")"
           fi
-          make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" check-visual
+          # A test-only change still runs the browser, with only the candidate build.
+          if git diff --quiet "$BASE" "$CANDIDATE" -- frontend/src frontend/public frontend/next.config.mjs \
+            frontend/package.json frontend/tsconfig.json backend/src backend/alembic backend/pyproject.toml \
+            backend/constraints.txt maps .nvmrc .python-version .npmrc package.json package-lock.json; then
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" CANDIDATE="$CANDIDATE" test-browser
+          else
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" CANDIDATE="$CANDIDATE" check-visual
+          fi
       - name: Retain comparison report and synthetic screenshots
         if: ${{ !cancelled() && hashFiles('tmp/kv-visual/report.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

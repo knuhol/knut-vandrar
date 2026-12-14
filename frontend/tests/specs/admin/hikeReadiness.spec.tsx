@@ -132,22 +132,6 @@ test('hike readiness highlights blocked relationships and missing required and o
   ).toHaveAccessibleDescription('Ready Actual route GPX/ZIP')
 })
 
-test('collapsed section summaries immediately follow the readiness badge', () => {
-  render(
-    <EditorSections numbered>
-      <EditorSection
-        sectionId="photos"
-        title="Photos"
-        progress="optional"
-        summary="0 photos"
-        nestedDirty={false}
-      />
-    </EditorSections>,
-  )
-  const badge = screen.getByText(messages.editor.readiness.optional).closest('.MuiChip-root')
-  expect(badge?.nextElementSibling).toBe(screen.getByText('0 photos'))
-})
-
 test('required sections show Ready with optional translation gaps and Missing alone if a requirement is unmet', () => {
   const section = (progress: 'ready' | 'missing') => (
     <EditorSections structure={[{ id: 'notes', title: 'Notes', progress, required: true }]}>

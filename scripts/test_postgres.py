@@ -60,7 +60,11 @@ def main():
         if host != "127.0.0.1" or not port.isdecimal():
             raise SystemExit("The disposable test database lacks a loopback-only publication.")
         url = f"postgresql+psycopg2://postgres:{password}@127.0.0.1:{port}/kv_test"
-        env = {**os.environ, "TEST_POSTGRES_URL": url, "REQUIRE_NATIVE_POSTGRES_TESTS": "1"}
+        env = {
+            **os.environ,
+            "TEST_POSTGRES_URL": url,
+            "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
+        }
         # Restore tests stream archives over stdin/stdout. Use this same disposable
         # server's matching clients even when the host has an older PostgreSQL install.
         with tempfile.TemporaryDirectory(prefix="kv-test-pg-clients-") as directory:
@@ -75,7 +79,7 @@ def main():
             env["PATH"] = directory + os.pathsep + env["PATH"]
 
             return subprocess.run(
-                [sys.executable, "-I", "-m", "pytest", "-c", "pyproject.toml", "--no-cov"],
+                [sys.executable, "-I", "-m", "pytest", "--no-cov", *sys.argv[1:]],
                 cwd=ROOT / "backend",
                 env=env,
             ).returncode

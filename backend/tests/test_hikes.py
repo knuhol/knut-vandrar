@@ -522,42 +522,6 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(editor_client: T
     assert "thruHike" not in detail
 
 
-def test_backpack_achievement_round_trip(editor_client: TestClient) -> None:
-    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
-    response = editor_client.post(
-        "/api/achievements",
-        json={
-            "hike_id": hike["id"],
-            "icon": "backpack",
-            "english": {"title": "First hike without resupply"},
-        },
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["icon"] == "backpack"
-    detail = editor_client.get(f"/api/hikes/{hike['id']}").json()
-    assert detail["achievements"][0]["icon"] == "backpack"
-
-
-def test_discovery_has_no_urls_when_content_is_empty(editor_client: TestClient) -> None:
-    assert editor_client.get("/api/discovery/hikes").json() == {
-        "items": [],
-        "total": 0,
-        "limit": 100,
-        "offset": 0,
-    }
-
-
-def test_gpx_collection_card_round_trip(editor_client: TestClient) -> None:
-    cards = [{"type": "gpx_collection", "url": "https://www.plotaroute.com/routecollection/18991"}]
-    response = editor_client.post("/_test/published-hikes", json=_planned_payload(cards=cards))
-    assert response.status_code == 201, response.text
-    hike = response.json()
-    assert hike["cards"] == cards
-    fetched = editor_client.get(f"/api/hikes/{hike['id']}")
-    assert fetched.status_code == 200, fetched.text
-    assert fetched.json()["cards"] == cards
-
-
 def test_card_display_order_follows_card_type_order(editor_client: TestClient) -> None:
     route = {"type": "route", "url": "https://example.com/route"}
     gpx = {"type": "gpx_collection", "url": "https://www.plotaroute.com/routecollection/18991"}

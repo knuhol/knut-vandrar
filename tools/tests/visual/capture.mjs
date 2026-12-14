@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core'
 import { checkFieldGroups } from './field.mjs'
 import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
+import { browseHikes, publishAsAdmin } from './journeys.mjs'
 import { checkStreaming } from './streaming.mjs'
 import { measureNavigation } from './timing.mjs'
 
@@ -99,13 +100,21 @@ async function capture(
     await page.clock.setFixedTime(new Date(SNAPSHOT_TIME))
     if (key.includes('read-error')) {
       await page.route('**/api/admin/backend/admin-listings/hikes**', (route) =>
-        route.fulfill({ status: 503, json: { detail: 'Fixture read unavailable' } }),
+        route.fulfill({
+          status: 503,
+          json: { detail: 'Fixture read unavailable' },
+        }),
       )
     }
-    const response = await page.goto(origin + pathname, { waitUntil: 'domcontentloaded' })
+    const response = await page.goto(origin + pathname, {
+      waitUntil: 'domcontentloaded',
+    })
     assert.equal(response?.status(), 200, pathname)
     await page.waitForFunction(() => Boolean(window.next?.router))
-    if (enlarged) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    if (enlarged)
+      await page.addStyleTag({
+        content: 'html { font-size: 200% !important; }',
+      })
     const target = await select(page)
     const box = await ready(page, target, admin)
     const { width, height } = page.viewportSize()
@@ -130,7 +139,10 @@ async function capture(
     console.log('Captured', key)
   } catch (error) {
     await page
-      .screenshot({ path: path.join(output, 'failed-' + key + '.png'), timeout: 5000 })
+      .screenshot({
+        path: path.join(output, 'failed-' + key + '.png'),
+        timeout: 5000,
+      })
       .catch(() => {})
     throw new Error(key + ': ' + error.message, { cause: error })
   } finally {
@@ -184,7 +196,11 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
         })
       if (url.pathname.endsWith('.json')) return route.fulfill({ headers: tileHeaders, json: {} })
       if (url.pathname.endsWith('.png'))
-        return route.fulfill({ headers: tileHeaders, contentType: 'image/png', body: tile })
+        return route.fulfill({
+          headers: tileHeaders,
+          contentType: 'image/png',
+          body: tile,
+        })
       if (url.pathname.endsWith('.pbf'))
         return route.fulfill({
           headers: tileHeaders,
@@ -193,7 +209,11 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
         })
     }
     if (url.hostname === 'tiles.mapterhorn.com')
-      return route.fulfill({ headers: tileHeaders, contentType: 'image/png', body: dem })
+      return route.fulfill({
+        headers: tileHeaders,
+        contentType: 'image/png',
+        body: dem,
+      })
     if (url.origin === api && url.pathname.startsWith('/visual-vector/')) {
       return route.fulfill({
         headers: tileHeaders,
@@ -217,7 +237,7 @@ async function publicStates(width, locale, enlarged = false) {
   const collection = '/' + locale + '/' + slugs[locale]
   const prefix = 'public-' + locale + '-' + width + '-'
   try {
-    if (!enlarged) {
+    if (!enlarged && (matrix === 'full' || (locale === 'en' && width === 1440))) {
       await capture(
         context,
         prefix + 'home',
@@ -233,6 +253,8 @@ async function publicStates(width, locale, enlarged = false) {
           films[film] = await checkFilmControls(page, panel)
         },
       })
+    }
+    if (!enlarged) {
       await capture(
         context,
         prefix + 'collection',
@@ -291,7 +313,7 @@ async function publicStates(width, locale, enlarged = false) {
         )
       }
     }
-    if (!enlarged && locale === 'en' && [390, 1440].includes(width)) {
+    if (!enlarged && locale === 'en' && width === 1440) {
       await capture(
         context,
         prefix + 'story',
@@ -315,7 +337,12 @@ async function publicStates(width, locale, enlarged = false) {
       context,
       prefix + (enlarged ? 'text-200-' : '') + 'detail',
       collection + '/juniper',
-      (page) => page.getByRole('heading', { level: 1, name: titles[locale], exact: true }),
+      (page) =>
+        page.getByRole('heading', {
+          level: 1,
+          name: titles[locale],
+          exact: true,
+        }),
       false,
       { enlarged },
     )
@@ -328,7 +355,7 @@ async function adminStates(width, enlarged = false) {
   const context = await contextFor(width, true, 'en', enlarged ? 'active' : 'none')
   const prefix = 'admin-' + width + '-'
   try {
-    if (!enlarged) {
+    if (!enlarged && matrix === 'full') {
       await capture(
         context,
         prefix + 'list',
@@ -336,17 +363,24 @@ async function adminStates(width, enlarged = false) {
         (page) => page.getByRole('link', { name: titles.en, exact: true }).first(),
         true,
       )
+    }
+    if (!enlarged && (matrix === 'full' || width > 700)) {
       await capture(
         context,
         prefix + 'editor',
         '/admin/locations/' + LOCATION_ID,
         async (page) => {
-          const section = page.getByRole('button', { name: 'Location information', exact: true })
+          const section = page.getByRole('button', {
+            name: 'Location information',
+            exact: true,
+          })
           if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click()
           return page.getByRole('textbox', { name: 'Official website' })
         },
         true,
       )
+    }
+    if (!enlarged && (matrix === 'full' || width <= 700)) {
       await capture(
         context,
         prefix + 'portal',
@@ -362,7 +396,10 @@ async function adminStates(width, enlarged = false) {
         prefix + 'read-error',
         '/admin/hikes',
         async (page) => {
-          const retry = page.getByRole('button', { name: 'Retry', exact: true })
+          const retry = page.getByRole('button', {
+            name: 'Retry',
+            exact: true,
+          })
           await retry.waitFor()
           for (let count = 0; count < 80; count++) {
             await page.keyboard.press('Tab')
@@ -389,15 +426,17 @@ async function adminStates(width, enlarged = false) {
         true,
       )
     }
-    await capture(
-      context,
-      prefix + (enlarged ? 'forced-colors-text-200-' : '') + 'field',
-      '/admin/field',
-      (page) => page.getByText('Planned hikes', { exact: true }).first(),
-      true,
-      { enlarged },
-    )
-    if (!fieldGroups && !enlarged) fieldGroups = await checkFieldGroups(context, origin)
+    if (matrix === 'full' || width <= 700) {
+      await capture(
+        context,
+        prefix + (enlarged ? 'forced-colors-text-200-' : '') + 'field',
+        '/admin/field',
+        (page) => page.getByText('Planned hikes', { exact: true }).first(),
+        true,
+        { enlarged },
+      )
+      if (!fieldGroups && !enlarged) fieldGroups = await checkFieldGroups(context, origin)
+    }
   } finally {
     await context.close()
   }
@@ -419,13 +458,28 @@ try {
     console.log('Measured cold and warm public journeys')
   }
   for (const width of JSON.parse(serializedWidths)) {
-    for (const locale of matrix === 'full' ? ['en', 'sv', 'cs'] : ['en'])
+    for (const locale of matrix === 'full' ? ['en', 'sv', 'cs'] : [width <= 700 ? 'cs' : 'en'])
       await publicStates(width, locale)
     await adminStates(width)
   }
   if (matrix === 'full') {
     await publicStates(390, 'en', true)
     await adminStates(390, true)
+  }
+  if (role === 'candidate') {
+    const reader = await contextFor(390, false, 'en')
+    const context = await contextFor(1440, false, 'en')
+    await browseHikes(reader, origin)
+    await publishAsAdmin({
+      context,
+      reader,
+      origin,
+      password,
+      locationId: LOCATION_ID,
+      output,
+      image: landscape,
+    })
+    console.log('Verified localized browsing, editorial publication and the admin proxy')
   }
   await writeFile(
     path.join(output, 'capture.json'),

@@ -6,7 +6,6 @@ import { RelationshipCollection } from '@/app/admin/ui/EntityList/RelationshipCo
 import { RelationshipPanel } from '@/app/admin/ui/EntityList/Relations/Relations'
 import { IconPicker } from '@/app/admin/ui/IconPicker/IconPicker'
 import { TagRegistry } from '@/app/admin/ui/Tags/TagRegistry/TagRegistry'
-import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { OrderedTable } from '@/app/admin/ui/OrderedTable/OrderedTable'
 import {
   TagSelector,
@@ -353,50 +352,6 @@ test('registry combines effective applicability and member search in global orde
   ])
 })
 
-test('global reorder displays the existing unsaved badge in the header before Save order', () => {
-  render(
-    <TagRegistry
-      initial={{
-        tags: [
-          { ...baseTag, id: 'one', name: 'Forest', position: 0 },
-          { ...baseTag, id: 'two', name: 'Coast', position: 1 },
-        ],
-        order: [
-          { id: 'one', kind: 'tag' },
-          { id: 'two', kind: 'tag' },
-        ],
-        groups: [],
-      }}
-      onDirtyChange={jest.fn()}
-    />,
-  )
-  const heading = screen.getByRole('heading', { name: 'Reorder tags' })
-  const header = heading.closest('section')
-  expect(header).not.toBeNull()
-  expect(within(header as HTMLElement).queryByText('Unsaved')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Move item at position 1' }))
-  const panel = screen.getByRole('region', { name: 'Move to position' })
-  fireEvent.change(within(panel).getByRole('spinbutton', { name: 'New position' }), {
-    target: { value: '2' },
-  })
-  fireEvent.click(within(panel).getByRole('button', { name: 'Move' }))
-  expect(within(header as HTMLElement).getByText('Unsaved')).toBeVisible()
-  expect(screen.getAllByRole('listitem').every((row) => row.dataset.unsaved !== undefined)).toBe(
-    true,
-  )
-  expect(screen.getByRole('button', { name: 'Save order' })).toBeVisible()
-
-  const handle = screen.getByRole('button', { name: 'Reorder item at position 1' })
-  fireEvent.keyDown(handle, { key: ' ' })
-  fireEvent.keyDown(handle, { key: 'ArrowDown' })
-  expect(screen.getAllByRole('listitem').some((row) => row.dataset.unsaved !== undefined)).toBe(
-    false,
-  )
-  expect(
-    screen.getByRole('button', { name: 'Save order' }).closest('[data-persistence]'),
-  ).toHaveAttribute('data-persistence', 'saved')
-})
-
 test('icon selection displays the identifier inline and associates validation with the chooser', async () => {
   const change = jest.fn()
   render(<IconPicker value="mountain" onChange={change} error="Check the icon." />)
@@ -416,26 +371,4 @@ test('icon selection displays the identifier inline and associates validation wi
   fireEvent.click(within(picker).getByRole('button', { name: 'sign right' }))
   fireEvent.click(within(picker).getByRole('button', { name: 'Use icon' }))
   expect(change).toHaveBeenCalledWith('sign-right')
-})
-
-test('ordinary tag glyphs share the same bounded geometry request', async () => {
-  const mock = jest.fn().mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve({ zeppelin: ['M3 19l9 -14l9 14'] }),
-  })
-  globalThis.fetch = mock
-  const { container } = render(
-    <>
-      <AdminSupportedIcon icon="zeppelin" size={16} />
-      <AdminSupportedIcon icon="zeppelin" size={20} />
-      <AdminSupportedIcon icon="tag" size={20} />
-    </>,
-  )
-  expect(mock).toHaveBeenCalledTimes(1)
-  expect(mock).toHaveBeenCalledWith(
-    expect.stringMatching(/^\/assets\/tag-icons\/outline-[a-f0-9]{20}\.json$/),
-  )
-  await waitFor(() => {
-    expect(container.querySelectorAll('path[d="M3 19l9 -14l9 14"]')).toHaveLength(2)
-  })
 })

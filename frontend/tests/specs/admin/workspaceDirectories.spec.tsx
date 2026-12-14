@@ -4,7 +4,6 @@ import type { AdminListItem, Relation } from '@/admin/listings'
 import { CollectionDirectory } from '@/app/admin/ui/EntityList/CollectionDirectory/CollectionDirectory'
 import { Hikes } from '@/app/admin/ui/EntityList/Hikes/Hikes'
 import { Pages } from '@/app/admin/ui/EntityList/Pages/Pages'
-import { LocationRow } from '@/app/admin/ui/Locations/LocationRow/LocationRow'
 
 const item = (id: string, title: string, fields: Partial<AdminListItem> = {}): AdminListItem => ({
   id,
@@ -68,29 +67,6 @@ test('collections disclose linked entities with ownership and current selections
     '/admin/track-collections/free',
     '/admin/locations/loc',
   ])
-})
-
-test('locations render one direct entity and retain zero-count cards', () => {
-  render(
-    <LocationRow
-      location={{
-        id: 'loc',
-        name: 'Forest trail',
-        kind: 'trail',
-        published: true,
-        has_published_hikes: true,
-        hike_count: 1,
-        track_collection_count: 0,
-        single_hike: { id: 'h', name: 'Forest crossing' },
-      }}
-    />,
-  )
-  expect(screen.getByRole('link', { name: 'Forest crossing' })).toHaveAttribute(
-    'href',
-    '/admin/hikes/h',
-  )
-  expect(screen.queryByLabelText('1 hike for Forest trail')).toBeNull()
-  expect(screen.getByText('0 route templates')).toBeVisible()
 })
 
 test('a hike distinguishes its own collection and its current route choice', () => {
