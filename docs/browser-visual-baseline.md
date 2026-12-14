@@ -19,9 +19,9 @@ Keep `report.json`, both capture directories and any `differences/` images from 
 Preserve the original failing comparison and the owner's decision on the
 paired renders. A reviewed [reference rule](../tools/tests/visual/sources.py)
 can supply specific translation blobs to the disposable base build. It
-requires the exact base commit and a single verification commit directly
-after the reviewed render, with every build input unchanged. The report
-records the reviewed render and both object IDs in
+requires the exact base commit and a direct child of the pinned verification
+parent. Every build input must still match the approved render. The report
+records the parent, reviewed render and both object IDs in
 `baseSource.translationReference`. Verify those IDs against the approved
 source before accepting the result.
 

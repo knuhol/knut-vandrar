@@ -49,8 +49,7 @@ export async function checkFilmControls(page, panel) {
     await icon.click()
   }
   await checkDialog(page, poster, 'escape')
-  await play.focus()
-  await page.keyboard.press('Enter')
+  await play.press('Enter')
   await checkDialog(page, play, 'close')
   assert.deepEqual(embeds, [PLAYER, PLAYER])
 
@@ -80,12 +79,14 @@ async function checkDialog(page, trigger, close) {
   assert.equal(await player.getAttribute('src'), PLAYER)
   assert.match(await player.getAttribute('allow'), /\bautoplay\b/)
   assert.equal(await player.evaluate((frame) => getComputedStyle(frame).opacity), '1')
+  const mounted = await dialog.elementHandle()
   if (close === 'escape') {
     await page.keyboard.press('Escape')
   } else {
     await dialog.getByRole('button').click()
   }
-  await dialog.waitFor({ state: 'detached' })
+  // A closed native dialog leaves the accessibility tree before React handles close.
+  await page.waitForFunction((node) => !node.isConnected, mounted)
   await page.waitForFunction(
     (node) => document.activeElement === node,
     await trigger.elementHandle(),

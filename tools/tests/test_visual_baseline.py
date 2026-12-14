@@ -96,12 +96,15 @@ class TranslationReferenceTests(unittest.TestCase):
             self.write(path, "reviewed " + path)
         self.approved = self.commit()
         blobs = {path: self.git("rev-parse", "HEAD:" + path) for path in sources.TRANSLATION_BLOBS}
+        self.write("tools/check", "first verification")
+        self.parent = self.commit()
         self.enterContext(
             patch.multiple(
                 sources,
                 ROOT=self.repo,
                 REVIEWED_BASE=self.base,
                 REVIEWED_RENDER=self.approved,
+                VERIFICATION_PARENT=self.parent,
                 TRANSLATION_BLOBS=blobs,
             )
         )
@@ -115,7 +118,7 @@ class TranslationReferenceTests(unittest.TestCase):
 
         for role, source in pair.items():
             output = self.root / role
-            sources.export_revision(source, output)
+            sources.extract_build_files(source, output)
             for path in sources.TRANSLATION_BLOBS:
                 self.assertEqual((output / path).read_text(), "reviewed " + path)
             for folder in ("frontend", "backend", "maps"):
@@ -129,10 +132,21 @@ class TranslationReferenceTests(unittest.TestCase):
         later = self.commit()
         for base, head in (
             (self.base, self.approved),
+            (self.base, self.parent),
             (self.approved, verification),
             (self.base, later),
         ):
             self.assertNotIn("translationReference", sources.comparison_sources(base, head)["base"])
+
+    def test_browser_build_rejects_the_wrong_node_version(self):
+        source = sources.comparison_sources(self.base, self.commit())["base"]
+        with (
+            patch.object(sources, "extract_build_files") as extract,
+            patch.object(sources.subprocess, "check_output", return_value="vwrong"),
+            self.assertRaisesRegex(ValueError, "pinned runtimes"),
+        ):
+            sources.export_revision(source, self.repo)
+        extract.assert_called_once_with(source, self.repo)
 
     def test_a_wrong_translation_object_cannot_redefine_the_reference(self):
         verification = self.commit()
@@ -153,11 +167,11 @@ class TranslationReferenceTests(unittest.TestCase):
             "package-lock.json",
         ):
             with self.subTest(path=path):
-                self.git("read-tree", self.approved)
+                self.git("read-tree", self.parent)
                 self.write(path, "unexpected")
                 self.git("add", "--", path)
                 tree = self.git("write-tree")
-                head = self.git("commit-tree", tree, "-p", self.approved, "-m", "changed")
+                head = self.git("commit-tree", tree, "-p", self.parent, "-m", "changed")
                 self.assertNotIn(
                     "translationReference", sources.comparison_sources(self.base, head)["base"]
                 )
