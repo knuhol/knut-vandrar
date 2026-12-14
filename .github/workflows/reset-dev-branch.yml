@@ -1,8 +1,7 @@
 name: Reset dev to main after promotion
 
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [main]
   workflow_call:
 
@@ -16,10 +15,7 @@ concurrency:
 
 jobs:
   reset-dev:
-    if: >-
-      (github.ref == 'refs/heads/dev' && github.event_name != 'pull_request') ||
-      (github.event.pull_request.merged && github.event.pull_request.head.ref == 'dev' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
     environment: dev-sync
     runs-on: ubuntu-latest
     steps:
@@ -27,18 +23,38 @@ jobs:
         id: promotion
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         shell: bash
         run: |
-          if [[ -z "$PR_NUMBER" ]]; then
-            PR_NUMBER="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head dev --state merged \
-              --json number,mergedAt --jq 'max_by(.mergedAt).number')"
+          expected=""
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            expected="$GITHUB_SHA"
           fi
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -er --arg repo "$GITHUB_REPOSITORY" '
-            select(.merged and .base.ref == "main" and .head.ref == "dev" and .head.repo.full_name == $repo)
-            | "source=\(.head.sha)\nresult=\(.merge_commit_sha)"' >> "$GITHUB_OUTPUT"
+
+          # A main push can arrive just before GitHub publishes its PR association.
+          for attempt in 1 2 3; do
+            promotion="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head dev --state merged \
+              --json headRefOid,headRepository,mergedAt,mergeCommit |
+              jq -r --arg repo "$GITHUB_REPOSITORY" --arg expected "$expected" '
+                map(select(.headRepository.nameWithOwner == $repo and .mergeCommit.oid != null
+                  and ($expected == "" or .mergeCommit.oid == $expected)))
+                | max_by(.mergedAt)
+                | select(. != null)
+                | "source=\(.headRefOid)\nresult=\(.mergeCommit.oid)"')"
+            if [[ -n "$promotion" ]]; then
+              printf '%s\n' "$promotion" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ -z "$expected" ]]; then
+              echo "::error::Could not identify the merged promotion for dev synchronization."
+              exit 1
+            fi
+            if [[ "$attempt" != 3 ]]; then
+              sleep 5
+            fi
+          done
+          echo "This main push has no matching merged dev promotion."
       - name: Get the dev synchronization credential
+        if: steps.promotion.outputs.result != ''
         id: sync-token
         uses: actions/create-github-app-token@v3.4.0
         with:
@@ -47,10 +63,12 @@ jobs:
           permission-contents: write
           permission-workflows: write
       - uses: actions/checkout@v7.0.1
+        if: steps.promotion.outputs.result != ''
         with:
           fetch-depth: 0
           token: ${{ steps.sync-token.outputs.token }}
       - name: Reset dev and keep commits added after the promotion
+        if: steps.promotion.outputs.result != ''
         env:
           SOURCE: ${{ steps.promotion.outputs.source }}
           RESULT: ${{ steps.promotion.outputs.result }}
@@ -58,10 +76,6 @@ jobs:
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         shell: bash
         run: |
-          git diff --exit-code --quiet "$SOURCE" "$RESULT" -- || {
-            echo "::error::The promotion changed the released tree. Dev was preserved."
-            exit 1
-          }
           for attempt in 1 2 3; do
             git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main' \
               '+refs/heads/dev:refs/remotes/origin/dev'
@@ -73,6 +87,10 @@ jobs:
             if ! git merge-base --is-ancestor "$RESULT" "$main" ||
                ! git merge-base --is-ancestor "$SOURCE" "$dev"; then
               echo "::error::The branch tips do not contain the merged promotion. Dev was preserved."
+              exit 1
+            fi
+            if ! git diff --quiet "$SOURCE" "$RESULT" --; then
+              echo "::error::The promotion changed the released tree. Dev was preserved."
               exit 1
             fi
             git checkout --detach "$dev"
