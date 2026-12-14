@@ -9,8 +9,8 @@ fi
 environment="$1"
 commit_sha="$2"
 case "$environment" in
-  dev) branch=dev; config_name=development; compose_project=knut-vandrar-dev; routing_file=docker-compose.vps.dev.yml ;;
-  prod) branch=main; config_name=production; compose_project=knut-vandrar-prod; routing_file=docker-compose.vps.prod.yml ;;
+  dev) branch=dev ;;
+  prod) branch=main ;;
   *) echo "Unsupported environment: $environment" >&2; exit 2 ;;
 esac
 if [[ ! "$commit_sha" =~ ^[0-9a-f]{40}$ ]]; then
@@ -38,10 +38,8 @@ fi
 
 git -C "$repo_root" checkout --detach "$commit_sha"
 cd "$repo_root"
-python3 scripts/config.py run "$config_name" compose -- docker compose \
-  --project-name "$compose_project" \
-  -f docker-compose.vps.yml \
-  -f "$routing_file" \
-  up --build --detach --wait --wait-timeout 240 --remove-orphans
+source scripts/vps-compose.sh
+select_vps_compose "$environment"
+"${compose[@]}" up --build --detach --wait --wait-timeout 240 --remove-orphans
 
 echo "Deployed $environment at $commit_sha"

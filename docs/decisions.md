@@ -2,6 +2,19 @@
 
 These decisions explain why a change crosses a boundary. For the modules and tests behind each rule, see [Follow a hike through the application](architecture.md).
 
+## Isolate development storage by generation
+
+The [deployment and operations selector](../scripts/vps-compose.sh) gives
+each development generation its own Compose project. Reusing the earlier
+project would let a rebuild replace the stopped recovery containers. A
+temporary volume override could also leave the next backup reading the
+wrong database. The [development overlay](../docker-compose.vps.dev.yml)
+names the three external stores explicitly so a missing store stops startup.
+
+**Cost.** Operators provision matched stores and enable routing separately.
+Retaining both projects needs disk space. Only one can use the development
+port and routes at a time. See [VPS deployment](vps-deployment.md).
+
 ## Give Beta its own database history
 
 Continuing the Alpha migration chain would couple every new installation to data repairs, historical encoders and assumptions about old stores. Running both generations against one schema would also make the previous application an unreliable recovery path.

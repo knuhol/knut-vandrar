@@ -122,13 +122,30 @@ volumes:
   - gallery_media:/media
 ```
 
-This configuration lives in `docker-compose.vps.yml`. The deployment script selects
-separate Compose project names, so the actual volumes are independent:
+The [VPS Compose selector](../scripts/vps-compose.sh) binds deployment, backup
+and media operations to the same project in each environment.
 
 | Environment | Docker volume                     | Path inside its backend container |
 | ----------- | --------------------------------- | --------------------------------- |
-| Dev         | `knut-vandrar-dev_gallery_media`  | `/media`                          |
+| Dev         | `knut-vandrar-dev-beta-001_gallery_media` | `/media`                   |
 | Production  | `knut-vandrar-prod_gallery_media` | `/media`                          |
+
+Development uses the `knut-vandrar-dev-beta-001` project. Its
+[development overlay](../docker-compose.vps.dev.yml) requires three existing
+external volumes with that prefix and the suffixes `_postgres_data`,
+`_gallery_media` and `_admin_sessions`. Provision and verify the complete
+matched generation before deployment. Compose rejects missing volumes.
+An existing volume name alone cannot establish its contents or schema.
+
+Development routing stays off unless the deployment account has a regular,
+non-symlink file named `knut-vandrar-dev-beta-001.routes-enabled` in
+`${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar`. The selector adds the
+[routing overlay](../docker-compose.vps.dev.routes.yml) when applying that
+project. Changing the file alone leaves running containers unchanged.
+Reapplying Compose can recreate the API and frontend. Verify both routes
+and service health after a change. The routing hold only affects incoming
+Traefik traffic. Backend startup can migrate the database and run scheduled
+jobs even while routing is off. Quiesce writers separately for backups.
 
 `/media` is the container's view of the mounted volume. Reading or writing
 `/media/photos/...` reads or writes that volume's files directly; there is no second
@@ -147,7 +164,7 @@ Docker manages the volume's physical location on the VPS. If needed, the deploym
 account can inspect it manually without printing application credentials:
 
 ```sh
-docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-dev_gallery_media
+docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-dev-beta-001_gallery_media
 docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-prod_gallery_media
 ```
 

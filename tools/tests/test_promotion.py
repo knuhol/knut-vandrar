@@ -357,6 +357,9 @@ esac
             stub.chmod(0o700)
         # Stub the configuration boundary; this fixture tests SHA locking and dispatch only.
         (self.checkout / "scripts").mkdir()
+        (self.checkout / "scripts/vps-compose.sh").write_bytes(
+            (ROOT / "scripts/vps-compose.sh").read_bytes()
+        )
         (self.checkout / "scripts/config.py").write_text(
             "import os, subprocess, sys\nassert sys.argv[1:5] == ['run','development','compose','--']\n"
             "os.environ['NEXT_PUBLIC_SOURCE_REVISION']=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()\n"
@@ -393,4 +396,9 @@ esac
         self.assertEqual(self.git("rev-parse", "HEAD"), self.source)
         invocations = calls.read_text().splitlines()
         self.assertEqual(len(invocations), 1)
-        self.assertIn(f"{self.source} compose --project-name knut-vandrar-dev", invocations[0])
+        self.assertEqual(
+            invocations[0],
+            f"{self.source} compose --project-name knut-vandrar-dev-beta-001 "
+            "-f docker-compose.vps.yml -f docker-compose.vps.dev.yml "
+            "up --build --detach --wait --wait-timeout 240 --remove-orphans",
+        )
