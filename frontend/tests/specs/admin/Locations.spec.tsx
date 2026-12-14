@@ -43,6 +43,7 @@ test('shows every location across API pages and loads only the relationships ope
           },
           { id: 'another', name: 'Another hike' },
         ]
+
     return Promise.resolve({
       ok: true,
       json: () => Promise.resolve({ items, total: directory ? 101 : 2 }),

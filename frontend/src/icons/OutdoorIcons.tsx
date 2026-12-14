@@ -4,15 +4,15 @@ import type { IconProps } from '@tabler/icons-react'
 export type OutlineShape =
   readonly ['path', { d: string }] | readonly ['circle', { cx: number; cy: number; r: number }]
 
-export const outlineViewBoxSize = 24
-export const outlineStroke = 2
+export const OUTLINE_VIEW_BOX_SIZE = 24
+export const OUTLINE_STROKE = 2
 
 function createOutlineIcon(name: string, shapes: readonly OutlineShape[]) {
   const Icon = forwardRef<SVGSVGElement, IconProps>(function OutlineIcon(
     {
-      size = outlineViewBoxSize,
+      size = OUTLINE_VIEW_BOX_SIZE,
       color = 'currentColor',
-      stroke = outlineStroke,
+      stroke = OUTLINE_STROKE,
       title,
       children,
       ...props
@@ -43,6 +43,7 @@ function createOutlineIcon(name: string, shapes: readonly OutlineShape[]) {
   })
 
   Icon.displayName = name
+
   return { Icon, shapes }
 }
 

@@ -1,0 +1,25 @@
+.surface {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-paper);
+  color: var(--color-forest-soft);
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity var(--duration-map-overlay) ease-out,
+      visibility var(--duration-map-overlay);
+  }
+}
+
+.surface[data-beneath-header] {
+  inset-block-start: calc(-1 * var(--header-height));
+}
+
+.surface[data-ready] {
+  opacity: 0;
+  visibility: hidden;
+}

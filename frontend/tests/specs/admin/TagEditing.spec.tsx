@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { TagEditor } from '@/app/admin/ui/Tags/TagEditor'
-import { TagGroupEditor } from '@/app/admin/ui/Tags/TagGroupEditor'
+import { TagEditor } from '@/app/admin/ui/Tags/TagEditor/TagEditor'
+import { TagGroupEditor } from '@/app/admin/ui/Tags/TagGroupEditor/TagGroupEditor'
 import * as adminClient from '@/admin/client'
 import type { TagDefinition, TagGroup } from '@/admin/tags'
 
@@ -11,14 +11,14 @@ jest.mock('@/admin/client', () => ({
 }))
 
 const { api } = adminClient
-const groupId = 'example-group'
+const GROUP_ID = 'example-group'
 function member(id: string, name: string, position: number): TagDefinition {
   return {
     id,
     name,
     position,
     icon: 'tag',
-    group_id: groupId,
+    group_id: GROUP_ID,
     group_name: 'Landscapes',
     applies_to: null,
     usage_count: 0,
@@ -26,7 +26,7 @@ function member(id: string, name: string, position: number): TagDefinition {
 }
 
 const members = [member('a', 'Alpine', 0), member('b', 'Forest', 1), member('c', 'Coastal', 2)]
-const group: TagGroup = { id: groupId, name: 'Landscapes', applies_to: null, position: 0, members }
+const group: TagGroup = { id: GROUP_ID, name: 'Landscapes', applies_to: null, position: 0, members }
 
 beforeEach(() => {
   jest.mocked(api).mockReset().mockResolvedValue([])
@@ -66,7 +66,7 @@ test('member reordering, removal and inline edits remain pending through rejecti
   jest
     .mocked(api)
     .mockImplementation((path) =>
-      path === 'admin/tags/groups/' + groupId
+      path === 'admin/tags/groups/' + GROUP_ID
         ? Promise.reject(new Error('Offline'))
         : Promise.resolve([]),
     )

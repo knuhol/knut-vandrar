@@ -42,6 +42,7 @@ def stages_for(db: Session, template_id: UUID) -> list[TrackRoute]:
 
 def stage_fields(stage: TrackRoute) -> dict[str, str | None]:
     fields = stage.details | stage.overrides
+
     return {key: fields.get(key) for key in ("route_name", "stage", "start", "end")}
 
 
@@ -50,6 +51,7 @@ def itinerary_version(stages: list[TrackRoute]) -> str:
         (str(stage.id), stage.digest, stage.reverse_geometry, stage_fields(stage))
         for stage in stages
     ]
+
     return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
 
 
@@ -60,6 +62,7 @@ def set_itinerary_order(db: Session, stages: list[TrackRoute]) -> None:
     offset = max(stage.position for stage in stages) + len(stages) + 1
     for stage in stages:
         stage.position += offset
+
     db.flush()
     for position, stage in enumerate(stages):
         stage.position = position
@@ -73,6 +76,7 @@ def check_template_name(db: Session, value: str, template_id: UUID | None = None
     name = value.strip()
     if not name:
         raise TemplateNameError("Enter the template name.")
+
     duplicate = select(TrackCollection.id).where(
         func.lower(func.trim(TrackCollection.name)) == name.lower()
     )
@@ -80,13 +84,18 @@ def check_template_name(db: Session, value: str, template_id: UUID | None = None
         duplicate = duplicate.where(TrackCollection.id != template_id)
     if db.scalar(duplicate.limit(1)):
         raise TemplateNameError("A route template with this name already exists.")
+
     return name
 
 
 def duplicate_template_name(db: Session, value: str) -> str:
     number = 1
     while True:
-        suffix = " (copy)" if number == 1 else f" (copy {number})"
+        if number == 1:
+            suffix = " (copy)"
+        else:
+            suffix = f" (copy {number})"
+
         try:
             return check_template_name(db, value[: 300 - len(suffix)] + suffix)
         except TemplateNameError:
@@ -99,30 +108,33 @@ def add_stage(
     segments(upload.data)
     protect_transaction(db, root)
     digest = store(root, upload.data)
+
+    details: dict[str, object] = {
+        "route_name": None,
+        "stage": upload.number,
+        "start": upload.start,
+        "end": upload.end,
+    }
+    if upload.source_metadata is not None:
+        details.update(
+            {
+                "source_order": upload.source_order,
+                "filename": upload.filename,
+                "source": upload.source_metadata,
+                SOURCE_GEOMETRY_DIGEST: digest,
+            }
+        )
+
     stage = TrackRoute(
         collection_id=template.id,
         source_id=upload.source_id or uuid4().hex,
         position=position,
         reverse_geometry=upload.reverse_geometry,
         digest=digest,
-        details={
-            "route_name": None,
-            "stage": upload.number,
-            "start": upload.start,
-            "end": upload.end,
-            **(
-                {
-                    "source_order": upload.source_order,
-                    "filename": upload.filename,
-                    "source": upload.source_metadata,
-                    SOURCE_GEOMETRY_DIGEST: digest,
-                }
-                if upload.source_metadata is not None
-                else {}
-            ),
-        },
+        details=details,
     )
     db.add(stage)
+
     return stage
 
 
@@ -147,6 +159,7 @@ def new_template(
     db.add(template)
     for position, upload in enumerate(uploads):
         add_stage(db, template, upload, position, root)
+
     return template
 
 
@@ -158,15 +171,18 @@ def readiness_issues(
         problems[("name",)] = "Enter the template name."
     if not stages:
         problems[("stages",)] = "Add at least one stage."
+
     for stage in stages:
         fields = stage_fields(stage)
         for endpoint in ("start", "end"):
             if not (fields[endpoint] or "").strip():
                 problems[("stages", str(stage.id), endpoint)] = "Enter an endpoint name."
+
         try:
             segments(track_bytes(root, stage.digest))
         except (OSError, ValueError):
             problems[("stages", str(stage.id), "geometry")] = "Upload valid GPX geometry."
+
     return problems
 
 

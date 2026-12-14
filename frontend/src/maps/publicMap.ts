@@ -1,7 +1,7 @@
 import type * as MapLibre from 'maplibre-gl'
 import contour from 'maplibre-contour'
 
-import styles from './PublicMap.module.css'
+import styles from './PublicMap.module.scss'
 import credits from './attribution.json'
 import { illustrationPaint } from './illustrationPaint.mjs'
 import terrain from './topography.json'
@@ -14,6 +14,7 @@ let mapCount = 0
 export async function loadMapLibre() {
   const maplibre = await import(/* webpackChunkName: 'hike-map' */ 'maplibre-gl')
   maplibre.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href)
+
   return maplibre
 }
 
@@ -62,6 +63,7 @@ export function createPublicMap(
       mapCount -= 1
       releaseTopography()
     })
+
     return map
   } catch (error) {
     releaseTopography()
@@ -87,6 +89,7 @@ export function moveMapSurface(map: MapLibre.Map, target: HTMLElement, fullscree
     map.cooperativeGestures.enable()
   }
   const frame = requestAnimationFrame(() => map.resize())
+
   return () => {
     cancelAnimationFrame(frame)
   }

@@ -60,6 +60,7 @@ export function protectEditedAutomation(groups: Record<string, Json>, fields: It
       pending[name] = { ...record(saved), enabled: false, source: 'manual' }
     }
   }
+
   return pending
 }
 
@@ -79,5 +80,6 @@ export function automationAppearance(group: Json) {
   const wand = record(group)
   const enabled = wand.enabled !== false
   const source = text(wand.source)
+
   return { enabled, source, backed: enabled && source !== 'manual' && Boolean(source) }
 }

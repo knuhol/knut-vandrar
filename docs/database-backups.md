@@ -10,7 +10,7 @@ Keep the PostgreSQL backup ZIP and a media ZIP or another verified copy of the e
 ./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps
 ```
 
-The default path is `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip`, using UTC. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
+The default path `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip` uses UTC. Treat this ignored checkout location as temporary staging. Retain the verified database and media together outside the checkout. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
 
 The database archive contains three members.
 
@@ -36,22 +36,35 @@ If the connection drops, run the printed `db-restore.sh --reconcile OPERATION --
 
 Keep the previous database and associated `rollback-…` media protection until acceptance. To roll back using a backup, stage its media and restore its matched dump using the compatible application revision. Release backup and rollback protections after deciding which snapshots to retain. Database administration can remove the retained predecessor database once it is no longer needed.
 
-## Tracking evidence cutover
+## Database generations
 
-From revision `063_live_tracking_only`, a matched backup includes references for recorded GPX, imported KML and any private normalized legacy evidence. Verify those files with the same manifest as the other media. Live inReach observations remain in the database dump. Revision 063 rejects imported point rows, and its normal Alembic upgrade stops when historical imported point rows still need verification. The verified migration stages recovered or lossless evidence before publishing references and retiring the corresponding rows. Keep the revision 061 application, dump and exact media together. Recovering a predecessor after retirement requires that full bundle. [KV-55 evidence cutover](kv-55.md#batch-16-evidence-storage-and-cutover)
+A restore requires a matching database revision, application, file inventory and key set. A fresh Beta database starts at `beta_001`. An Alpha dump stays with the historical application. The two generations cannot share a live database or writer. A failed transfer must leave the previous matched generation recoverable. Keep every predecessor recovery set until the owner explicitly approves its retirement.
+
+The original database contains historical translation profiles and ordered glossaries. Preserve them in the matched private archive under the original profile IDs. Beta keeps the active configuration, field state, history, jobs and approvals. A fresh installation supplies reference rows only.
+
+For every recorded GPX, imported KML and normalized observation file, verify the digest and its owner. The database distinguishes `original-kml` from `recovered-kml`. Preserve the source evidence for each classification. A recovered file cannot prove the original upload bytes. Keep every normalized JSONL file at its established physical key. Retain staged files and all backup, incoming and rollback pins.
+
+## Verify a matched recovery
+
+Pause every writer and worker for a consistent snapshot. Rehearse on separate
+stores with the matching application, configuration and keys. Compare identities,
+original file digests, exact observation timestamps and fingerprints, live rows,
+candidate values, protections and the full inventory including pins. Compare
+stage results by hike and stage UUID, never by display number or row count.
+Check archive retrieval by original profile ID, including glossary order.
+A media warning or an unexplained difference leaves the recovery unverified.
+
+Before writes resume, a failed switch can return to the intact predecessor set.
+After any new writes, fence both generations and retain both sets. Account for
+every later fix, edit, upload and retry receipt by ID and digest. Restore the
+predecessor separately and reconcile all accepted changes before reopening it.
+If lossless recovery cannot be demonstrated, keep writes paused for an
+owner-controlled forward repair. Verify reads, [polling and recovery](tracking-recovery.md)
+and a fresh matched restore before releasing protections. Database compaction
+is a separate maintenance decision.
 
 ## Garmin MapShare credential recovery
 
-From revision `064_private_mapshare`, the Garmin credential in PostgreSQL is a Fernet token. The backend and startup migration use the same persistent `GARMIN_MAPSHARE_ENCRYPTION_KEY` from private deployment configuration. Protect the key under the same access controls as other deployment secrets. Keep a recoverable copy outside the checkout and separately from the PostgreSQL and media archives. An encrypted archive requires the key used by its source deployment. A fresh database can run without a key until a password is configured.
-
-The normal Alembic startup migration encrypts any existing password and retires the public sharing setting in one transaction. If the key is missing or invalid, a populated database stays at the predecessor revision. Starting the backend against an encrypted database also checks decryption, so using a different key fails startup. Restore the original key from the secret backup before retrying. Replacing a lost key does not recover the credential.
-
-Keep the pre-upgrade database, matching media and predecessor application as a private recovery bundle. Its logical dump may contain the previously stored password. Physical PostgreSQL snapshots and WAL that retain pre-migration page versions may also contain it. An Alembic downgrade is blocked to prevent recreating plaintext storage or the public exposure path. Recover forward with the matching key and current application. If a predecessor snapshot must be used for recovery, restore it in isolation and apply the forward migration before restoring public service.
-
-## Initial filesystem migration
-
-Apply the initial migration against a matched copy of the previous schema and legacy media layout before using the new sync and backup commands. Existing covers are still PostgreSQL blobs at that point. The migration verifies and publishes the files, appends each migrated cover to its hike gallery, and removes the old blob tables in the same database transaction. Any integrity failure aborts the database migration. Files already verified and published can be reused on retry.
-
-Pause editorial writes and workers before taking the fresh matched pre-migration dump and media-volume copy. Verify it with the deployed application revision, including open route reviews and all gallery generations. Size the maintenance window's storage from the actual inventory. Allow for both media layouts, temporary encoding and writes, database storage, WAL, and retained backups. Apply `056_unified_photo_storage` against the matched volume and validate the migrated records, application health and file integrity before reopening editing. Keep the matching recovery pair and legacy files through the rollback decision. If migration fails, resolve the reported integrity problem and retry with the matched volume. To roll back, restore the verified pre-migration database and media together with the compatible application revision.
+Retain the Garmin encryption key with the corresponding database revision in secure custody. The key protects the existing ciphertext separately from the configuration encryption key. A credential rotation must keep the previous working pair recoverable until the replacement has been verified. Treat predecessor backups and WAL as private, including earlier revisions that may contain plaintext credentials.
 
 A full VPS backup can cover both the PostgreSQL data directory and the media volume when the backup captures them consistently. Verify the backup's volume coverage and recovery before relying on it. Keep the application database role and deployment configuration available separately from the dump. Preserve PostgreSQL volumes during upgrades and restores.

@@ -2,19 +2,19 @@ import { availableSuffix, directoryStore, fileStore, writeAccess, writeInDirecto
 import { suffixName } from "./export-files.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const offscreenPath = "shared/offscreen.html";
+const OFFSCREEN_PATH = "shared/offscreen.html";
 
 export function filenameOnly(path) {
   return path.split(/[\\/]/).at(-1);
 }
 
 async function offscreen(command, key, requireTrack) {
-  const page = chrome.runtime.getURL(offscreenPath);
+  const page = chrome.runtime.getURL(OFFSCREEN_PATH);
   const contexts = await chrome.runtime.getContexts({
     contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [page],
   });
   if (!contexts.length) await chrome.offscreen.createDocument({
-    url: offscreenPath, reasons: ["BLOBS"],
+    url: OFFSCREEN_PATH, reasons: ["BLOBS"],
     justification: "Validate GPX XML and create local download URLs for original files and ZIP archives.",
   });
   const result = await chrome.runtime.sendMessage({ target: "offscreen", command, key, requireTrack });

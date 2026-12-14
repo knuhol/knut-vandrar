@@ -41,6 +41,7 @@ export function formatElapsedHikeTime(
   if (hours < 24) {
     return t('elapsedHikeHoursAndMinutes', { hours, minutes: minutes % 60 })
   }
+
   return t('elapsedHikeTime', { days: Math.floor(hours / 24), hours: hours % 24 })
 }
 
@@ -81,12 +82,16 @@ export function hikeProgressStatistics(
       const roundedMinutes = Math.max(15, Math.round(minutesWithPauses / 15) * 15)
       const hours = Math.floor(roundedMinutes / 60)
       const minutes = roundedMinutes % 60
-      const value =
-        hours > 0 && minutes > 0
-          ? t('estimatedHikeHoursAndMinutes', { hours, minutes })
-          : hours > 0
-            ? t('estimatedHikeHours', { hours })
-            : t('estimatedHikeMinutes', { minutes })
+
+      let value
+      if (hours > 0 && minutes > 0) {
+        value = t('estimatedHikeHoursAndMinutes', { hours, minutes })
+      } else if (hours > 0) {
+        value = t('estimatedHikeHours', { hours })
+      } else {
+        value = t('estimatedHikeMinutes', { minutes })
+      }
+
       estimate = { value, unit: 'walking' }
     } else {
       estimate = {

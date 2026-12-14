@@ -25,6 +25,7 @@ class DetectionPolicy:
             (minutes for start, minutes in reversed(self.provisional_windows) if hour >= start),
             self.provisional_windows[-1][1],
         )
+
         return timedelta(minutes=minutes)
 
 
@@ -41,6 +42,7 @@ def next_confirmation_boundary(
     if boundary <= start:
         day += ONE_DAY
         boundary = datetime.combine(day, hour, zone).astimezone(UTC)
+
     return day, boundary
 
 
@@ -86,6 +88,7 @@ def _segments(
         ):
             outlier = fix
             continue
+
         departure = outlier or fix
         yield anchor, departure
         if distance(departure.data["coordinates"], coordinates) > policy.drift_radius_metres:
@@ -93,6 +96,7 @@ def _segments(
             anchor = fix
         else:
             anchor = departure
+
         stationary, outlier = fix, None
     if anchor is not None:
         if outlier is not None:
@@ -116,7 +120,11 @@ def candidates(
     for anchor, next_fix in _segments(fixes, until, policy):
         arrival = anchor.recorded_at
         coordinates = anchor.data["coordinates"]
-        departure = next_fix.recorded_at if next_fix else None
+
+        departure = None
+        if next_fix:
+            departure = next_fix.recorded_at
+
         end = departure or until
         local_arrival = arrival.astimezone(zone)
         day, boundary = next_confirmation_boundary(arrival, zone, policy)
@@ -146,6 +154,7 @@ def candidates(
             if boundary - arrival >= policy.confirmation_inactivity:
                 yield Candidate(coordinates, arrival, departure, day - ONE_DAY)
                 confirmed = True
+
             day += ONE_DAY
             boundary = datetime.combine(day, time(policy.confirmation_hour), zone).astimezone(UTC)
 
@@ -164,7 +173,9 @@ def candidates(
 def detect_finished_nights(fixes: list[Fix], zone: ZoneInfo, now: datetime) -> list[Candidate]:
     if not fixes:
         return []
+
     until = min(now, fixes[-1].recorded_at)
+
     return list(candidates(fixes, until, zone, live=False))
 
 
@@ -185,6 +196,7 @@ def group(candidates: Iterable[Candidate]) -> list[Stay]:
             or distance(stays[-1].coordinates, candidate.coordinates) > STAY_RADIUS_METRES
         ):
             stays.append(Stay(candidate.coordinates, candidate.arrival, candidate.departure))
+
         stay = stays[-1]
         stay.departure = candidate.departure
         stay.nights[candidate.day.isoformat()] = candidate
@@ -192,7 +204,9 @@ def group(candidates: Iterable[Candidate]) -> list[Stay]:
             stay.provisional = candidate
         else:
             stay.dates.append(candidate.day)
+
         previous_day = candidate.day
+
     return stays
 
 
@@ -203,18 +217,26 @@ def detection_checkpoints(
     checkpoints = {end}
     for anchor, departure in _segments(fixes, end, POLICY):
         arrival = anchor.recorded_at
-        boundary = departure.recorded_at if departure else end
+
+        if departure:
+            boundary = departure.recorded_at
+        else:
+            boundary = end
         if boundary <= start:
             continue
+
         local = arrival.astimezone(zone)
         for delay in (POLICY.provisional_delay(local.hour), POLICY.confirmation_inactivity):
             at = arrival + delay
             if start < at <= boundary:
                 checkpoints.add(at)
+
         day = max(local.date(), start.astimezone(zone).date())
         while day <= boundary.astimezone(zone).date():
             at = datetime.combine(day, time(POLICY.confirmation_hour), zone).astimezone(UTC)
             if start < at <= boundary:
                 checkpoints.add(at)
+
             day += ONE_DAY
+
     return sorted(checkpoints)

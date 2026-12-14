@@ -1,0 +1,113 @@
+@use 'public-typography' as type;
+
+.collection {
+  --section-gap: var(--spacing-collection-section);
+
+  @include viewport.from(tablet) {
+    --section-gap: var(--spacing-content-gutter-tablet);
+  }
+
+  @include viewport.from(desktop) {
+    --section-gap: var(--spacing-collection-section);
+  }
+}
+
+.years {
+  display: grid;
+
+  @include viewport.from(tablet) {
+    gap: var(--spacing-section-content);
+  }
+
+  @include viewport.below(tablet) {
+    row-gap: calc(var(--spacing-content-gutter) * 2);
+  }
+}
+
+.years > section {
+  /* Keep the preceding heading above the header with a small inset for the year row. */
+  scroll-margin-top: calc(
+    var(--header-height) - var(--section-scroll-offset) +
+      var(--spacing-heading-copy) - var(--spacing)
+  );
+}
+
+.collection > section {
+  --leading-selection: 0px;
+  --previous-selection: 0px;
+  --section-start: calc(var(--section-gap) - var(--leading-selection) - var(--previous-selection));
+  padding-block-start: max(0px, var(--section-start));
+}
+
+.collection > section + section:not(.archive) {
+  @include viewport.from(tablet) {
+    --previous-selection: var(--spacing-hike-selection-side);
+  }
+}
+
+.collection > .ongoing {
+  @include viewport.from(tablet) {
+    --leading-selection: var(--spacing-hike-selection-top);
+    margin-block-start: min(0px, var(--section-start));
+  }
+}
+
+.collection > section:has(+ .archive),
+.collection > section:last-child {
+  padding-block-end: var(--section-gap);
+
+  @include viewport.from(tablet) {
+    padding-block-end: calc(var(--section-gap) - var(--spacing-hike-selection-side));
+  }
+}
+
+@include viewport.below(tablet) {
+  /* Divide one category gap across the change in background at the archive. */
+  .collection > section:has(+ .archive) {
+    padding-block-end: calc(var(--section-gap) / 2);
+  }
+
+  .collection > section + .archive {
+    padding-block-start: calc(var(--section-gap) / 2);
+  }
+}
+
+.empty {
+  padding-block: var(--spacing-content-gutter);
+
+  @include viewport.from(tablet) {
+    padding-block: var(--section-gap);
+  }
+}
+
+.yearRow {
+  display: grid;
+  gap: calc(var(--spacing) * 3);
+  @include viewport.from(desktop) {
+    grid-template-columns: var(--spacing-hike-year-column) minmax(0, 1fr);
+    > :last-child {
+      grid-column-start: 2;
+    }
+  }
+}
+
+.yearHeading {
+  @include viewport.from(desktop) {
+    padding-top: var(--spacing-hike-selection-top);
+    > h3 {
+      @include type.trim-heading-start;
+    }
+  }
+}
+
+.sectionHeading {
+  margin-bottom: var(--spacing-heading-copy);
+}
+
+.introduction {
+  font-size: var(--text-base);
+}
+
+.archive {
+  background-color: var(--color-hike-archive);
+}

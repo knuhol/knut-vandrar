@@ -20,22 +20,31 @@ def size(value: int | float, *, exact: bool = False) -> str:
     amount = float(value)
     if amount < 1000:
         return f"{value:,.0f} B"
+
     index = 0
     units = ("B", "kB", "MB", "GB", "TB")
     while amount >= 1000 and index < len(units) - 1:
         amount /= 1000
         index += 1
+
     result = f"{amount:,.1f} {units[index]}"
-    return f"{result} ({value:,.0f} bytes)" if exact else result
+
+    if exact:
+        return f"{result} ({value:,.0f} bytes)"
+
+    return result
 
 
 def duration(seconds: float) -> str:
     if seconds < 60:
         return f"{seconds:.1f} s"
+
     minutes, second = divmod(int(seconds), 60)
     if minutes < 60:
         return f"{minutes} min {second:02d} s"
+
     hours, minute = divmod(minutes, 60)
+
     return f"{hours} h {minute:02d} min"
 
 
@@ -55,7 +64,11 @@ class Cancelled(Exception):
 
 class Reporter:
     def __init__(self, *, verbose: bool = False, stream: IO[str] | None = None):
-        self.stream = sys.stderr if stream is None else stream
+        if stream is None:
+            self.stream = sys.stderr
+        else:
+            self.stream = stream
+
         self.tty = self.stream.isatty() and os.environ.get("TERM", "") not in {
             "",
             "dumb",
@@ -76,6 +89,7 @@ class Reporter:
 
     def __enter__(self) -> Self:
         self.thread.start()
+
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -86,7 +100,11 @@ class Reporter:
 
     def _format(self, value: str, tone: str | None) -> str:
         value = CONTROL.sub(" ", value)
-        return f"\x1b[{COLORS[tone]}m{value}\x1b[0m" if self.color and tone else value
+
+        if self.color and tone:
+            return f"\x1b[{COLORS[tone]}m{value}\x1b[0m"
+
+        return value
 
     def _clear(self) -> None:
         if self.drawn:
@@ -105,7 +123,12 @@ class Reporter:
 
     def _pairs(self, values: Mapping[str, str]) -> None:
         width = max((len(label) for label in values), default=0)
-        terminal = self._terminal_width() if self.tty else None
+
+        if self.tty:
+            terminal = self._terminal_width()
+        else:
+            terminal = None
+
         for label, value in values.items():
             caption = label + ":"
             indent = " " * (width + 5)
@@ -115,9 +138,16 @@ class Reporter:
                 start = indent
             else:
                 start = f"  {caption:<{width + 1}}  "
-            lines = wrap(value, width=max(terminal - len(indent), 8)) if terminal else [value]
-            for index, line in enumerate(lines or [""]):
-                self._line((start if index == 0 else indent) + line)
+
+            if terminal:
+                lines = wrap(value, width=max(terminal - len(indent), 8))
+            else:
+                lines = [value]
+
+            prefix = start
+            for line in lines or [""]:
+                self._line(prefix + line)
+                prefix = indent
 
     def header(self, name: str, values: Mapping[str, str]) -> None:
         with self.lock:
@@ -139,7 +169,9 @@ class Reporter:
     def diagnostic(self, value: str, *, error: bool = False) -> None:
         if error:
             self.last_detail = value
-        self.message(value, "error" if error else "muted")
+            self.message(value, "error")
+        else:
+            self.message(value, "muted")
 
     def bytes(self, value: int) -> str:
         return size(value, exact=self.verbose)
@@ -153,6 +185,7 @@ class Reporter:
             if progress.event == "start" or self.active is None or self.stage != progress.stage:
                 if progress.event != "start":
                     return
+
                 self._clear()
                 self.stage = progress.stage
                 self.active = Active(progress, now, now, now)
@@ -164,6 +197,7 @@ class Reporter:
                     stage.rate = (progress.data - stage.rate_bytes) / interval
                     stage.rate_time = now
                     stage.rate_bytes = progress.data
+
                 stage.state = progress
             if progress.event == "finish":
                 self._clear()
@@ -191,7 +225,11 @@ class Reporter:
             parts.append(f"{size(state.data)}/{size(state.total_data)}")
         elif state.data:
             parts.append(size(state.data))
-        rate = state.data / elapsed if complete and elapsed >= 1 else stage.rate
+
+        if complete and elapsed >= 1:
+            rate = state.data / elapsed
+        else:
+            rate = stage.rate
         if not complete and now - stage.rate_time >= 2:
             rate = 0
         if rate:
@@ -205,21 +243,31 @@ class Reporter:
             and 0.1 <= fraction < 1
         ):
             parts.append(f"~{duration((state.total_data - state.data) / rate)} left")
-        if not parts or complete:
-            parts.insert(0, "Done" if complete else "Working")
+        if complete:
+            parts.insert(0, "Done")
+        elif not parts:
+            parts.append("Working")
+
         parts.append(duration(elapsed))
+
         return "  |  ".join(parts)
 
     def _refresh(self) -> None:
-        pause = 0.2 if self.tty else 2
+        if self.tty:
+            pause = 0.2
+        else:
+            pause = 2
+
         while not self.stop.wait(pause):
             with self.lock:
                 stage = self.active
                 if stage is None:
                     continue
+
                 now = monotonic()
                 if not self.tty and now - stage.last_log < pause:
                     continue
+
                 detail = "  " + self._metrics(stage, now)
                 if self.tty:
                     safe = max(self._terminal_width() - 1, 0)
@@ -228,6 +276,7 @@ class Reporter:
                     if len(detail) > safe:
                         lines = wrap(detail.strip(), max(safe - 2, 1))
                         detail = "  " + lines[int(now - stage.started) % len(lines)]
+
                     self.stream.write(self._format(detail[:safe], "active"))
                     self.stream.flush()
                     self.drawn = True
@@ -258,5 +307,6 @@ class Reporter:
             values["Last completed"] = self.completed[-1]
         if self.remaining:
             values["Remaining"] = self.remaining
+
         values["Next action"] = recommendation
         self.summary(title, values, tone="error")

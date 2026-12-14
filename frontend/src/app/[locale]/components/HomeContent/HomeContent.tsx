@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import styles from './HomeContent.module.css'
+import styles from './HomeContent.module.scss'
 
 export function HomeContent({
   featured,

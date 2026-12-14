@@ -1,0 +1,16 @@
+.cover {
+  object-fit: cover;
+}
+.contain {
+  object-fit: contain;
+}
+
+.image {
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+    &:not([data-image-ready]) {
+      opacity: 0;
+    }
+  }
+}

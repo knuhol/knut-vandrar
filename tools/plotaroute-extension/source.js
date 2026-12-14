@@ -7,8 +7,8 @@ import { safeBasename } from "./shared/export-files.js";
 import { compatibleFields, parseSourceMetric, sourceReports } from "./source-metrics.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const plotarouteOrigin = "https://www.plotaroute.com";
-const endpoint = "https://download.plotaroute.com/route";
+const PLOTAROUTE_ORIGIN = "https://www.plotaroute.com";
+const ENDPOINT = "https://download.plotaroute.com/route";
 const friendlyErrors = {
   viewerUnavailable: "The route viewer is unavailable. Open the route and wait for its map to finish loading.",
   routeNotReady: "The Plotaroute route or collection did not finish loading.",
@@ -104,7 +104,7 @@ export const plotaroute = {
   async preview(tabId, input, previous) {
     try {
       const url = new URL((await chrome.tabs.get(tabId)).url);
-      if (url.origin !== plotarouteOrigin)
+      if (url.origin !== PLOTAROUTE_ORIGIN)
         throw new Error("Open a www.plotaroute.com route or collection to continue.");
       const settings = previous?.settings ?? downloadSettings(input.settings);
       const format = settings.format;
@@ -162,7 +162,7 @@ export const plotaroute = {
       await execute(tabId, "open");
       await waitFor(() => execute(tabId, "configure", routePageTask, [job.review.settings]));
       const { body, metadata } = await execute(tabId, "capture", routePageTask, [job.review.settings]);
-      const response = await globalThis.fetch(endpoint, {
+      const response = await globalThis.fetch(ENDPOINT, {
         method: "POST",
         credentials: "include",
         redirect: "error",

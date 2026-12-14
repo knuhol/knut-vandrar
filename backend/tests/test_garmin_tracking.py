@@ -35,6 +35,7 @@ GPX = b"""<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>
 
 def _fix(minute: int, lon: float, event: str = "", lat: float = 59) -> Fix:
     at = START + timedelta(minutes=minute)
+
     return Fix(str(minute), at, at, {"coordinates": [lon, lat], "valid": True, "event": event})
 
 
@@ -57,9 +58,11 @@ def _kml(*fixes: Fix) -> bytes:
         }
         data = "".join(f'<Data name="{k}"><value>{v}</value></Data>' for k, v in fields.items())
         placemarks.append(f"<Placemark><ExtendedData>{data}</ExtendedData></Placemark>")
+
     summary = (
         "<Placemark><LineString><coordinates>15,59 16,59</coordinates></LineString></Placemark>"
     )
+
     return (
         '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
         + "".join(placemarks)
@@ -125,11 +128,13 @@ def _seed(root: Path) -> UUID:
                 details={},
             )
         )
+
         return UUID(str(hike.id))
 
 
 def test_public_lifecycle_and_private_historical_replay(
-    client: TestClient,
+    reader_client: TestClient,
+    editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -159,10 +164,10 @@ def test_public_lifecycle_and_private_historical_replay(
         ),
     )
     prefix = f"/api/hikes/{hike_id}"
-    planned = client.get(f"{prefix}/planned-map").json()
+    planned = editor_client.get(f"{prefix}/planned-map").json()
     assert len(planned["lines"]) == 2
     assert planned["lines"][0][0] == [15, 59, 102]
-    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "notStarted"
+    assert editor_client.get(f"{prefix}/tracking-progress").json()["status"] == "notStarted"
 
     path = f"{prefix}/tracking-replay"
     local_settings = replace(
@@ -175,30 +180,36 @@ def test_public_lifecycle_and_private_historical_replay(
     monkeypatch.setattr(
         tracking, "settings", replace(local_settings, deployment_environment="prod")
     )
-    assert client.get(path).status_code == 404
+    assert editor_client.get(path).status_code == 404
     monkeypatch.setattr(tracking, "settings", local_settings)
-    assert client.get("/api/settings/mapshare", headers={"Authorization": ""}).status_code == 401
-    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).status_code == 200
+    assert reader_client.get("/api/settings/mapshare").status_code == 401
+    assert (
+        editor_client.put("/api/settings/mapshare", json={"password": "fixture"}).status_code == 200
+    )
     settings_path = "/api/settings/mapshare"
     credentials = {"password": "fixture"}
-    configuration = client.get(settings_path).json()
+    configuration = editor_client.get(settings_path).json()
     revision = configuration.pop("configuration_revision")
     assert revision and configuration == {**credentials, "tracking_interval_minutes": 10}
     for invalid in (0, -1, 1.5, True):
         assert (
-            client.put(
+            editor_client.put(
                 settings_path, json={**credentials, "tracking_interval_minutes": invalid}
             ).status_code
             == 422
         )
+
     updated = {**credentials, "tracking_interval_minutes": 20}
-    assert client.put(settings_path, json=updated).json() == updated
-    assert client.put(settings_path, json=credentials).json() == updated
-    assert client.get(settings_path).json() == {**updated, "configuration_revision": revision}
-    assert client.get(path, headers={"Authorization": ""}).status_code == 401
+    assert editor_client.put(settings_path, json=updated).json() == updated
+    assert editor_client.put(settings_path, json=credentials).json() == updated
+    assert editor_client.get(settings_path).json() == {
+        **updated,
+        "configuration_revision": revision,
+    }
+    assert reader_client.get(path).status_code == 401
     from knut_vandrar_backend.models.hike import HikeTranslation
 
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         db.add(
             HikeTranslation(
                 hike_id=hike_id,
@@ -209,14 +220,18 @@ def test_public_lifecycle_and_private_historical_replay(
             )
         )
         db.commit()
-    assert client.get(path, headers={"Authorization": ""}).status_code == 401
-    assert client.get(path).json()["progress"]["position"] is None
+
+    assert reader_client.get(path).status_code == 401
+    assert editor_client.get(path).json()["progress"]["position"] is None
 
     def at(minute: int) -> dict[str, Any]:
-        response = client.get(path, params={"at": (START + timedelta(minutes=minute)).isoformat()})
+        response = editor_client.get(
+            path, params={"at": (START + timedelta(minutes=minute)).isoformat()}
+        )
         assert response.status_code == 200
         assert "private test message" not in response.text
         result: dict[str, Any] = response.json()["progress"]
+
         return result
 
     early = at(10)
@@ -254,7 +269,8 @@ def test_public_lifecycle_and_private_historical_replay(
         assert hike
         hike.status = HikeStatus.ONGOING
         assert db.query(GarminPoint).count() == db.query(GarminSync).count() == 0
-    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
+
+    assert editor_client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
     with app.state.testing_session_local.begin() as db:
         db.add(
             GarminSync(hike_id=hike_id, started_at=START, attempted_at=START, succeeded_at=START)
@@ -269,7 +285,8 @@ def test_public_lifecycle_and_private_historical_replay(
                     data=fix.data,
                 )
             )
-    live = client.get(f"{prefix}/tracking-progress").json()
+
+    live = editor_client.get(f"{prefix}/tracking-progress").json()
     assert live["status"] == "awaiting"
     assert live["tracking_interval_minutes"] == 20
     assert live["current_walking_metres_per_hour"] == pytest.approx(live["completed"] * 6)
@@ -278,29 +295,32 @@ def test_public_lifecycle_and_private_historical_replay(
         sync = db.get(GarminSync, hike_id)
         assert sync
         sync.attempted_at = START + timedelta(minutes=10)
-    unavailable = client.get(f"{prefix}/tracking-progress").json()
+
+    unavailable = editor_client.get(f"{prefix}/tracking-progress").json()
     assert unavailable["status"] == "unavailable"
     assert unavailable["position"] == live["position"]
     assert unavailable["tracking_interval_minutes"] == 20
     # Polling credentials are independent of the public projection of persisted fixes.
-    assert client.put(settings_path, json={"password": ""}).status_code == 409
-    assert client.get(f"{prefix}/tracking-progress").json()["position"] == live["position"]
+    assert editor_client.put(settings_path, json={"password": ""}).status_code == 409
+    assert editor_client.get(f"{prefix}/tracking-progress").json()["position"] == live["position"]
 
     with pytest.raises(IntegrityError), app.state.testing_session_local.begin() as db:
         db.add(Hike(id=uuid4(), status=HikeStatus.ONGOING))
-    assert client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
+
+    assert editor_client.get(f"{prefix}/tracking-progress").json()["status"] == "unavailable"
 
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.COMPLETED
-    completed_map = client.get(f"{prefix}/planned-map", headers={"Authorization": ""}).json()
+
+    completed_map = reader_client.get(f"{prefix}/planned-map").json()
     assert completed_map == {
         **planned,
         "hike_status": "completed",
         "stages": [{**stage, "status": "completed"} for stage in planned["stages"]],
     }
-    download = client.get(f"{prefix}/route.gpx", headers={"Authorization": ""})
+    download = reader_client.get(f"{prefix}/route.gpx")
     assert download.status_code == 200
     assert download.headers["content-type"] == "application/gpx+xml"
     assert download.headers["content-disposition"].startswith("attachment")
@@ -310,18 +330,21 @@ def test_public_lifecycle_and_private_historical_replay(
         assert [[float(point.attrib["lon"]), float(point.attrib["lat"])] for point in segment] == [
             point[:2] for point in line
         ]
-    assert client.get(f"{prefix}/tracking-progress").status_code == 404
+
+    assert editor_client.get(f"{prefix}/tracking-progress").status_code == 404
     with app.state.testing_session_local.begin() as db:
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.ABORTED
         hike.stop_latitude = Decimal("59")
         hike.stop_longitude = Decimal("15.02")
-    aborted = client.get(f"{prefix}/planned-map").json()
+
+    aborted = editor_client.get(f"{prefix}/planned-map").json()
     assert aborted["stop"]["coordinates"] == pytest.approx([15.02, 59])
     assert aborted["stop"]["line"] == aborted["stop"]["edge"] == 0
     assert (
-        client.get(path, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}).status_code == 200
+        editor_client.get(path, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}).status_code
+        == 200
     )
 
 
@@ -331,20 +354,18 @@ def test_worker_backfills_and_retries_rate_limited_windows(
 ) -> None:
     from sqlite3 import Connection
 
-    from sqlalchemy import create_engine, event, select
+    from sqlalchemy import event, select
     from sqlalchemy.orm import sessionmaker
 
     from knut_vandrar_backend.database.base import Base
+    from knut_vandrar_backend.database.session import create_database_engine
     from knut_vandrar_backend.tracking import worker
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'poll.db'}")
+    engine = create_database_engine(f"sqlite:///{tmp_path / 'poll.db'}")
 
     @event.listens_for(engine, "connect")
     def register_lock(connection: Connection, record: object) -> None:
         connection.create_function("pg_try_advisory_xact_lock", 1, lambda _: True)
-        from knut_vandrar_backend.translations.fields import fingerprint
-
-        connection.create_function("field_fingerprint", 1, fingerprint, deterministic=True)
 
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine)
@@ -384,11 +405,11 @@ def test_worker_backfills_and_retries_rate_limited_windows(
         windows.append((since, end))
         if len(windows) == 3:
             raise HTTPError(feed_url, 429, "Too Many Requests", Message(), None)
-        return (
-            [_fix(30, 15.02), _fix(10, 15.01), _fix(-30, 15)]
-            if len(windows) > 1
-            else [_fix(30, 15.02)]
-        )
+
+        if len(windows) > 1:
+            return [_fix(30, 15.02), _fix(10, 15.01), _fix(-30, 15)]
+
+        return [_fix(30, 15.02)]
 
     monkeypatch.setattr(worker, "datetime", Clock)
     monkeypatch.setattr(worker, "fetch_fixes", fetch)
@@ -403,6 +424,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             points = list(db.scalars(select(GarminPoint).order_by(GarminPoint.recorded_at)))
             assert [point.source_id for point in points] == ["10", "30"]
             assert all(point.hike_id == hike_id for point in points)
+
         last_success = now
         now += timedelta(minutes=2)
         worker.poll()
@@ -413,6 +435,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             assert utc(sync.covered_until) == last_success
             assert sync.retry_after is not None
             assert utc(sync.retry_after) == now + timedelta(hours=1)
+
         now += timedelta(minutes=59)
         worker.poll()
         assert len(windows) == 3
@@ -426,6 +449,7 @@ def test_worker_backfills_and_retries_rate_limited_windows(
             assert sync.covered_until is not None
             assert utc(sync.covered_until) == now
             assert db.query(GarminPoint).count() == 2
+
         with pytest.raises(IntegrityError), factory.begin() as db:
             db.add(Hike(status=HikeStatus.ONGOING))
     finally:
@@ -466,6 +490,7 @@ def test_mapshare_fetch_bounds_slow_read(monkeypatch: pytest.MonkeyPatch) -> Non
             assert release.wait(5)
         finally:
             done.set()
+
         return []
 
     monkeypatch.setattr(garmin, "_read_feed", blocked)
@@ -475,6 +500,7 @@ def test_mapshare_fetch_bounds_slow_read(monkeypatch: pytest.MonkeyPatch) -> Non
             garmin.fetch_fixes("https://example.test", "synthetic", START, START)
     finally:
         release.set()
+
     assert done.wait(5)
 
 
@@ -495,7 +521,7 @@ def test_walking_pace_uses_forward_movement_between_overnight_stops() -> None:
 
 
 def test_overnight_worker_keeps_projected_hike_ongoing_and_keeps_confirmed_nights(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from knut_vandrar_backend.overnights.service import read_stays
     from knut_vandrar_backend.overnights.worker import advance_hike
@@ -507,7 +533,7 @@ def test_overnight_worker_keeps_projected_hike_ongoing_and_keeps_confirmed_night
     camp = _fix(300, 15.03)
     finish = _fix(1440, 15.0598)
 
-    with _db_session(client) as db, db.begin():
+    with _db_session(editor_client) as db, db.begin():
         hike = db.get(Hike, hike_id)
         assert hike
         hike.status = HikeStatus.ONGOING
@@ -538,11 +564,11 @@ def test_overnight_worker_keeps_projected_hike_ongoing_and_keeps_confirmed_night
         assert stay.provisional_date is None
 
 
-def test_settings_patch_compares_only_edited_fields(client: TestClient) -> None:
+def test_settings_patch_compares_only_edited_fields(editor_client: TestClient) -> None:
     path = "/api/settings/mapshare"
 
     def change(field: str, before: object, value: object) -> int:
-        return client.patch(
+        return editor_client.patch(
             path, json={"changes": [{"path": [field], "before": before, "value": value}]}
         ).status_code
 
@@ -550,6 +576,6 @@ def test_settings_patch_compares_only_edited_fields(client: TestClient) -> None:
     assert change("tracking_interval_minutes", 10, 15) == 200
     assert change("password", "", "another") == 412
     assert change("tracking_interval_minutes", 15, False) == 422
-    configuration = client.get(path).json()
+    configuration = editor_client.get(path).json()
     assert configuration.pop("configuration_revision")
     assert configuration == {"password": "fixture", "tracking_interval_minutes": 15}

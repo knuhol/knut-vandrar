@@ -1,5 +1,11 @@
 import type { LayerSpecification, Map } from 'maplibre-gl'
 
+export const OVERNIGHT_CLUSTER = 'overnight-clusters'
+export const OVERNIGHT_CLUSTER_COUNT = 'overnight-cluster-count'
+export const OVERNIGHT_MARKERS = 'overnight-markers'
+export const OVERNIGHT_LABELS = 'overnight-labels'
+export const overnightInteractiveLayers = [OVERNIGHT_MARKERS, OVERNIGHT_LABELS, OVERNIGHT_CLUSTER]
+
 // Keep stage lines and points over the trail and below both kinds of tracking markers.
 const routeLayerOrder = [
   'outline',
@@ -14,10 +20,10 @@ const routeLayerOrder = [
   'hike-stage-boundaries',
   'hike-stage-endpoints',
   'hike-live-position',
-  'overnight-clusters',
-  'overnight-cluster-count',
-  'overnight-markers',
-  'overnight-labels',
+  OVERNIGHT_CLUSTER,
+  OVERNIGHT_CLUSTER_COUNT,
+  OVERNIGHT_MARKERS,
+  OVERNIGHT_LABELS,
 ] as const
 
 type RouteLayer = (typeof routeLayerOrder)[number]

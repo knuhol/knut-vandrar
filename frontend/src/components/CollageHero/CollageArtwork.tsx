@@ -1,4 +1,4 @@
-import styles from './CollageHero.module.css'
+import styles from './CollageHero.module.scss'
 
 export function CollageArtwork({
   tone,

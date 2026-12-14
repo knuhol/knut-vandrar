@@ -4,6 +4,7 @@ export function motionDuration(element: Element, token = '--duration-motion') {
   }
   const value = getComputedStyle(element).getPropertyValue(token).trim()
   const duration = Number.parseFloat(value)
+
   // CSS optimizers may normalize 300ms to .3s; Web Animations expects milliseconds.
   return Number.isFinite(duration) ? duration * (value.endsWith('ms') ? 1 : 1000) : 0
 }
@@ -58,6 +59,7 @@ export function scrollToElement(
   let target: number | undefined
   const duration = motionDuration(element)
   const started = performance.now()
+
   return new Promise<boolean>((resolve) => {
     completeScroll = resolve
     if (anchor) {

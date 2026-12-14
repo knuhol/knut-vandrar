@@ -1,19 +1,17 @@
-node_modules
-.next
-eslint.config.mjs
-src/generated/
-dist
-build
-coverage
-out
-.turbo
-*.min.*
-*.generated.*
-next-env.d.ts
+/node_modules/
+/.next/
+/dist/
+/build/
+/coverage/
+/out/
+/.turbo/
+/next-env.d.ts
 *.tsbuildinfo
-package-lock.json
+/package-lock.json
 
-public/assets/tag-icons/
-
-# Generated Natural Earth locator geometry
-src/maps/locator/*.json
+# Generated source and data
+/src/generated/openapi.ts
+/src/icons/outlineAssets.generated.ts
+/src/maps/locator/countries.json
+/src/maps/locator/regions.json
+/public/assets/tag-icons/*.json

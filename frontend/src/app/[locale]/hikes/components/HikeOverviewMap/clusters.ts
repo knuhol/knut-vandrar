@@ -9,6 +9,7 @@ export function markerFootprint<T>(cluster: Cluster<T>, size: MarkerSize): Bound
   const halfWidth = (single ? size.width : size.cluster) / 2 + size.gap / 2
   const top = single ? size.height : size.cluster / 2
   const bottom = single ? size.gap : size.cluster / 2
+
   return {
     left: cluster.x - halfWidth,
     right: cluster.x + halfWidth,
@@ -47,6 +48,7 @@ function groupOverlaps<T>(clusters: Cluster<T>[], size: MarkerSize) {
     group.push(cluster)
     groups.set(parent, group)
   }
+
   return [...groups.values()]
 }
 
@@ -68,5 +70,6 @@ export function markerClusters<T>(points: Point<T>[], size: MarkerSize): Cluster
       }
     })
   }
+
   return clusters
 }

@@ -9,7 +9,10 @@ from knut_vandrar_backend.tracks.gpx import NS, parse_gpx
 
 def reverse_children(element: ET.Element, tag: str) -> None:
     children = iter(reversed(element.findall(tag)))
-    element[:] = [next(children) if node.tag == tag else node for node in element]
+    # Preserve the positions of metadata and extensions interleaved with these children.
+    for index, node in enumerate(element):
+        if node.tag == tag:
+            element[index] = next(children)
 
 
 def download_gpx(files: tuple[tuple[str, bool], ...], media_root: Path) -> bytes:
@@ -23,6 +26,7 @@ def download_gpx(files: tuple[tuple[str, bool], ...], media_root: Path) -> bytes
             if key not in waypoints:
                 waypoints.add(key)
                 root.append(waypoint)
+
         paths = stage.findall(NS + "trk")
         if reverse:
             paths.reverse()
@@ -30,7 +34,10 @@ def download_gpx(files: tuple[tuple[str, bool], ...], media_root: Path) -> bytes
                 reverse_children(track, NS + "trkseg")
                 for segment in track.findall(NS + "trkseg"):
                     reverse_children(segment, NS + "trkpt")
+
         tracks.extend(paths)
+
     root.extend(tracks)
     content: bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
     return content

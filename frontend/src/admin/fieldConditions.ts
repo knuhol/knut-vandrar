@@ -78,6 +78,7 @@ export function variantApplies(schema: Schema, context: FieldContext) {
   if (template && ['AboutPageContent', 'StandardPageContent'].includes(field.title || '')) {
     return resolve(field.properties?.type || {}).const === template
   }
+
   return true
 }
 
@@ -100,6 +101,7 @@ export function prepareDraft(schema: Schema, value: Json): Json {
     return value
   }
   const contentSchema = schemaFor(template === 'about' ? 'AboutPageContent' : 'StandardPageContent')
+
   return { ...current, content: { ...record(writeValue(contentSchema, content)), type: template } }
 }
 
@@ -126,6 +128,7 @@ export function prepareWrite(schema: Schema, value: Json, context?: FieldContext
         if (child && clear) {
           return [key, nonNull(child).type === 'array' ? [] : null]
         }
+
         return [key, child ? prepareWrite(child, entry, root) : entry]
       }),
     )
@@ -134,6 +137,7 @@ export function prepareWrite(schema: Schema, value: Json, context?: FieldContext
     const items = field.items
     return value.map((item) => prepareWrite(items, item, root))
   }
+
   return value
 }
 
@@ -156,5 +160,6 @@ export function sectionSubmission(schema: Schema, fields: string[], baseline: Js
     [...raw, ...changes(prepareWrite(schema, baseline), normalized)].map((edit) => edit.path[0]),
   )
   const scoped = changes(baseline, normalized).filter((edit) => affected.has(edit.path[0]))
+
   return { snapshot: draft, raw, scoped }
 }

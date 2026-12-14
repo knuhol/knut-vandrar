@@ -1,0 +1,38 @@
+.label.label {
+  margin-bottom: calc(0.5 * var(--mui-spacing));
+}
+
+.input.input {
+  min-height: var(--admin-touch-target);
+  padding-left: 0;
+  & :global(.MuiInputAdornment-root) {
+    margin: 0;
+  }
+  &[data-field] {
+    & :global(.MuiOutlinedInput-input) {
+      padding-left: calc(1.25 * var(--mui-spacing));
+    }
+  }
+}
+
+.adornment.adornment {
+  max-height: none;
+  height: 100%;
+  border-right: 1px solid;
+  border-color: var(--mui-palette-divider);
+}
+
+.typeSelect.typeSelect {
+  & :global(.MuiSelect-select) {
+    padding-left: calc(1.25 * var(--mui-spacing));
+    min-height: var(--admin-touch-target);
+    display: flex;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+.option.option {
+  min-height: var(--admin-touch-target);
+}

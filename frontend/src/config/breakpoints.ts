@@ -6,6 +6,7 @@ function minimumWidth(name: string) {
   if (!width || !/^\d+(?:\.\d+)?px$/.test(width)) {
     throw new Error(`Missing responsive design token: ${name}`)
   }
+
   return `(min-width: ${width})`
 }
 

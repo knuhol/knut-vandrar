@@ -3,24 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Refine } from '@refinedev/core'
 import { Alert, Button } from '@mui/material'
-import { DevelopmentTools } from '../developmentTools/DevelopmentTools'
-import { FieldShell } from '../field/FieldShell'
-import { FieldWorkspace } from '../field/FieldWorkspace'
-import { AdminConfirmation } from './AdminConfirmation'
-import { AdminPage } from './AdminPage'
+import { DevelopmentTools } from '../developmentTools/DevelopmentTools/DevelopmentTools'
+import { FieldShell } from '../field/FieldShell/FieldShell'
+import { FieldWorkspace } from '../field/FieldWorkspace/FieldWorkspace'
+import { AdminConfirmation } from './AdminConfirmation/AdminConfirmation'
+import { AdminPage } from './AdminPage/AdminPage'
 
-import { SearchWorkspace } from './SearchWorkspace'
-import { AdminShell } from './AdminShell'
+import { SearchWorkspace } from './SearchWorkspace/SearchWorkspace'
+import { AdminShell } from './AdminShell/AdminShell'
 import { AdminShortcuts } from './AdminShortcuts'
-import { GarminWorkspace } from './GarminWorkspace'
-import type { DeploymentEnvironment } from './EnvironmentIndicator'
-import { ResourceEditor } from './ResourceEditor'
+import { GarminWorkspace } from './GarminWorkspace/GarminWorkspace'
+import type { DeploymentEnvironment } from './EnvironmentIndicator/EnvironmentIndicator'
+import { ResourceEditor } from './ResourceEditor/ResourceEditor'
 import { ResourceList } from './ResourceList'
 import { TagsWorkspace } from './Tags/TagsWorkspace'
-import { TrackCollections } from './TrackCollections'
-import { TranslationRequest } from './Translations'
-import { TranslationConfigurations } from './TranslationConfigurations'
-import type { ShortcutPlatform } from './ShortcutButton'
+import { TrackCollections } from './TrackCollections/TrackCollections'
+import { TranslationRequest } from './Translations/Translations'
+import { TranslationConfigurations } from './TranslationConfigurations/TranslationConfigurations'
+import type { ShortcutPlatform } from './ShortcutButton/ShortcutButton'
 import { AdminNavigate, type AdminNavigation } from './useAdminNavigate'
 import { useAdminNavigation } from './useAdminNavigation'
 import { dataProvider } from '@/admin/client'
@@ -58,6 +58,7 @@ export function AdminApp({
     }
     window.addEventListener('admin-session-expired', expire)
     window.addEventListener('admin-session-restored', restored)
+
     return () => {
       window.removeEventListener('admin-session-expired', expire)
       window.removeEventListener('admin-session-restored', restored)

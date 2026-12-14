@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { Roboto } from 'next/font/google'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
 import { AdminRouter } from './ui/AdminRouter'
-import { AdminTheme } from './ui/AdminTheme'
+import { AdminTheme } from './ui/AdminTheme/AdminTheme'
 import { hasSession } from '@/admin/security'
 import { serverConfig } from '@/config/server'
 
@@ -31,6 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const platform =
     requestHeaders.get('sec-ch-ua-platform') ?? requestHeaders.get('user-agent') ?? ''
   const shortcutPlatform = /macintosh|macos|mac os/i.test(platform) ? 'mac' : 'other'
+
   return (
     <html lang="en">
       <body className={`admin-theme ${roboto.variable}`}>

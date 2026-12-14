@@ -1,6 +1,6 @@
 import { useLocale, useTranslations } from 'next-intl'
 
-import styles from './HikeLocator.module.css'
+import styles from './HikeLocator.module.scss'
 
 import type { CollectionHike } from '@/api/hikes'
 import { locatorArtwork } from '@/maps/locator/geography'
@@ -30,12 +30,14 @@ export function HikeLocator({ hike }: { hike: CollectionHike }) {
     regionName && designation && !regionName.toLowerCase().includes(designation.toLowerCase())
       ? t('administrativeName', { name: regionName, designation })
       : regionName
-  const scope =
-    countryCodes.length > 1
-      ? countryCodes.length > 3
-        ? t('countries', { count: countryCodes.length })
-        : countryCodes.map((code) => names.of(code)).join(' · ')
-      : regionLabel
+
+  let scope = regionLabel
+  if (countryCodes.length > 3) {
+    scope = t('countries', { count: countryCodes.length })
+  } else if (countryCodes.length > 1) {
+    scope = countryCodes.map((code) => names.of(code)).join(' · ')
+  }
+
   const area = hike.location_name || hike.geographic_label
   const itinerary = loop
     ? [{ label: t('loop'), place: hike.start_name || hike.end_name }]
@@ -43,9 +45,10 @@ export function HikeLocator({ hike }: { hike: CollectionHike }) {
         { label: t('from'), place: hike.start_name },
         { label: t('to'), place: hike.end_name },
       ]
-  const knownItinerary = itinerary.filter(({ place }) => Boolean(place))
-  const places =
-    knownItinerary.length > 0 ? knownItinerary : area ? [{ label: t('area'), place: area }] : []
+  const places = itinerary.filter(({ place }) => Boolean(place))
+  if (places.length === 0 && area) {
+    places.push({ label: t('area'), place: area })
+  }
 
   return (
     <div className={styles.locator} data-multiple-countries={countryCodes.length > 1 || undefined}>

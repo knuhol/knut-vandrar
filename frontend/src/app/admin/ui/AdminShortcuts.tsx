@@ -10,5 +10,6 @@ export function AdminShortcuts({ navigate }: { navigate?: AdminNavigation }) {
     openShortcutDestination('/', newTab, navigate)
   })
   useDraftHikesShortcut(undefined, navigate)
+
   return null
 }

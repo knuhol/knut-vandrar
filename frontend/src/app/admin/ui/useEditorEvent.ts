@@ -8,5 +8,6 @@ export function useEditorEvent<Args extends unknown[], Result>(
   useLayoutEffect(() => {
     committed.current = callback
   }, [callback])
+
   return useCallback((...args: Args) => committed.current(...args), [])
 }

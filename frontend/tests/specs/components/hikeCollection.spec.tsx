@@ -146,6 +146,21 @@ test('limits homepage plans and picks one latest dated history item in each appr
   expect(sortHikeCollection([day]).selected).toEqual([day])
 })
 
+test('uses the supplied category even when display distance or rounded duration would suggest another', () => {
+  const unknown = hike('undetermined', { category: null, distance_km: 100, duration_minutes: 7200 })
+  const day = hike('short', { category: 'day', distance_km: 100, duration_minutes: 1 })
+  const long = hike('long', {
+    category: 'long_distance',
+    distance_km: null,
+    duration_minutes: 7201,
+  })
+  const { groups, selected } = sortHikeCollection([unknown, day, long])
+
+  expect(selected).toEqual([long, day])
+  expect(groups.flatMap(([, hikes]) => hikes)).toContain(unknown)
+  expect(orderMapChooser([unknown, day, long])).toEqual([long, day, unknown])
+})
+
 test('represents known seasons in order across years and uses any known date', () => {
   expect(
     collectionDates(

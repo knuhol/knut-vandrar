@@ -18,6 +18,7 @@ test('serial polling accepts slow successes, suspends while hidden and recovers 
       },
       { once: true },
     )
+
     return request.promise
   })
   try {

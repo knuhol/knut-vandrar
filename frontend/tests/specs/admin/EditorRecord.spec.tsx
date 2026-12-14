@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
-import { EditorRecord } from '@/app/admin/ui/EditorRecord'
+import { EditorRecord } from '@/app/admin/ui/EditorRecord/EditorRecord'
 import messages from '@/admin/messages/en.json'
 
 test('retains the focused draft through refresh, failure and retry and isolates new identities', async () => {

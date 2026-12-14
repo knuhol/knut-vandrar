@@ -1,0 +1,111 @@
+.results {
+  gap: var(--mui-spacing);
+
+  container-type: inline-size;
+  width: min(100%, 28rem);
+  padding: var(--mui-spacing);
+  background-color: var(--admin-overlay-surface);
+  border: 1px solid var(--admin-control-outline);
+  border-radius: var(--mui-shape-borderRadius);
+
+  &[data-membership] {
+    width: 100%;
+  }
+}
+
+.list {
+  gap: calc(0.25 * var(--mui-spacing));
+
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  align-items: center;
+  column-gap: calc(var(--mui-spacing) * 0.75);
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 7rem);
+  padding: calc(var(--mui-spacing) * 0.375) calc(var(--mui-spacing) * 0.75);
+  min-height: var(--admin-touch-target);
+  box-sizing: border-box;
+  border-radius: var(--mui-shape-borderRadius);
+  background-color: var(--admin-translucent-row);
+}
+
+.icon,
+.selectionIcon {
+  display: flex;
+  color: var(--mui-admin-entity-tag);
+}
+
+.description {
+  grid-area: 2 / 2;
+}
+
+@container (min-width: 24rem) {
+  .results[data-membership] .option {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.8fr) 7rem;
+  }
+
+  .description {
+    grid-area: auto;
+  }
+}
+
+.assigned,
+.choose {
+  grid-column: -2;
+  grid-row: 1;
+}
+
+.assigned {
+  text-align: end;
+}
+
+.choose {
+  justify-self: end;
+  align-self: center;
+  white-space: nowrap;
+}
+
+.hiddenStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.selection {
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+
+  padding-inline: calc(var(--mui-spacing) * 0.75) calc(var(--mui-spacing) * 0.25);
+  min-height: 34px;
+  min-width: 0;
+  border-radius: var(--mui-shape-borderRadius);
+  background-color: color-mix(in srgb, var(--mui-admin-entity-tag) 8%, transparent);
+  border-inline-start: 2px solid var(--mui-admin-entity-tag);
+}
+
+.selectionIcon {
+  flex-shrink: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.add {
+  align-self: flex-start;
+}
+
+.unavailable {
+  gap: var(--mui-spacing);
+}
+
+.selections {
+  flex-wrap: wrap;
+  gap: calc(0.75 * var(--mui-spacing));
+}

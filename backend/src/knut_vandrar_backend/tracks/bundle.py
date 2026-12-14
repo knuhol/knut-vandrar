@@ -19,6 +19,7 @@ def collection_id(value: str) -> str:
     )
     if not match:
         raise ValueError("Use a Plotaroute collection ID or routecollection URL")
+
     return match[1]
 
 
@@ -35,6 +36,7 @@ class CollectionReference(BaseModel):
             raise ValueError("Collection URL and ID disagree")
         if any(not name or len(name) > 3000 for name in self.route_names):
             raise ValueError("Invalid source route name")
+
         return self
 
 
@@ -57,6 +59,7 @@ class RouteReference(BaseModel):
             raise ValueError("GPX filename must be a plain filename, not a path")
         if not self.metadata.get("RouteName", "").strip():
             raise ValueError("Route metadata requires RouteName")
+
         return self
 
     def check_gpx(self, data: bytes) -> None:
@@ -81,6 +84,7 @@ class BrowserBundle(BaseModel):
                 values = [filename_key(value) for value in values]
             if len(set(values)) != len(values):
                 raise ValueError(f"Duplicate route {field}")
+
         for route in self.routes:
             if route.source_order >= len(self.collection.route_names):
                 raise ValueError("Route order exceeds collection size")
@@ -89,11 +93,13 @@ class BrowserBundle(BaseModel):
                 != self.collection.route_names[route.source_order]
             ):
                 raise ValueError("Route metadata does not match collection membership")
+
         return self
 
     @property
     def collection_title(self) -> str:
         name = " ".join(self.collection.name.split())
+
         return template_title(name) or name
 
     def ordered_routes(self) -> Iterator[tuple[int, RouteReference | None]]:
@@ -111,6 +117,7 @@ def read_export_json(raw: str | bytes) -> dict[str, Any]:
         ) from None
     if not isinstance(data, dict):
         raise ValueError("Expected a Plotaroute JSON export. Export it again with the extension.")
+
     return data
 
 
@@ -122,12 +129,18 @@ def validate_export[Export: BaseModel](model: type[Export], data: dict[str, Any]
         location = issue["loc"]
         if issue["type"] == "extra_forbidden":
             location = location[:-1]
+
         path = ".".join(
             str(part)
             for part in location
             if isinstance(part, int) or (part.isidentifier() and len(part) <= 40)
         )
-        prefix = f"{path}: " if path else ""
+
+        if path:
+            prefix = f"{path}: "
+        else:
+            prefix = ""
+
         message = issue["msg"].removeprefix("Value error, ")
         raise ValueError(
             f"Invalid Plotaroute JSON. {prefix}{message.rstrip('.')}. Export it again with the extension."
@@ -138,6 +151,7 @@ class BundleSource:
     def __init__(self, manifest: Path) -> None:
         if manifest.stat().st_size > MAX_MANIFEST_BYTES:
             raise ValueError("Browser manifest exceeds 10 MB")
+
         self.bundle = validate_export(BrowserBundle, read_export_json(manifest.read_bytes()))
         self.directory = manifest.parent.resolve()
 
@@ -148,6 +162,7 @@ class BundleSource:
     def read(self, identifier: str) -> Iterator[dict[str, Any]]:
         if identifier != self.identifier:
             raise ValueError("Requested collection differs from browser export")
+
         count = len(self.bundle.collection.route_names)
         yield {
             "collection_name": self.bundle.collection_title,
@@ -162,9 +177,11 @@ class BundleSource:
                     "error": "This stage has not been exported by the browser yet",
                 }
                 continue
+
             path = self.directory / route.filename
             if not path.exists() and not path.is_symlink():
                 path = self.directory / filename_key(route.filename)
+
             problem = None
             if path.is_symlink():
                 problem = f"GPX file is a symbolic link: {route.filename}"
@@ -179,6 +196,7 @@ class BundleSource:
                     "error": problem,
                 }
                 continue
+
             try:
                 route.check_gpx(path.read_bytes())
             except (ValueError, KeyError) as error:
@@ -188,6 +206,7 @@ class BundleSource:
                     "error": f"Invalid GPX {route.filename}: {error}",
                 }
                 continue
+
             metadata = {
                 **route.metadata,
                 "url": f"https://www.plotaroute.com/route/{route.source_id}",

@@ -2,12 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import type { ComponentProps } from 'react'
 
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { ActivityContext } from '@/components/HikeActivity'
 import { Navigation } from '@/components/Navigation/Navigation'
 import { OngoingHikeLink } from '@/components/Navigation/OngoingHikeLink'
-import { LanguageSwitcher } from '@/components/LanguageSwitcher'
-import { KeyboardShortcuts } from '@/components/KeyboardShortcuts'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher/LanguageSwitcher'
+import { KeyboardShortcuts } from '@/components/KeyboardShortcuts/KeyboardShortcuts'
 import { authorPortrait } from '@/config/authorPortrait'
 import { messages } from '@/i18n/messages'
 
@@ -46,20 +46,22 @@ jest.mock('@/i18n/navigation', () => ({
   }: Omit<ComponentProps<'a'>, 'href'> & {
     href:
       string | { pathname: string; hash: string } | { pathname: string; params: { slug: string } }
-  }) => (
-    <a
-      {...props}
-      href={
-        typeof href === 'string'
-          ? href
-          : 'params' in href
-            ? `/en/hikes/${href.params.slug}`
-            : `/en#${href.hash}`
-      }
-    >
-      {children}
-    </a>
-  ),
+  }) => {
+    let destination
+    if (typeof href === 'string') {
+      destination = href
+    } else if ('params' in href) {
+      destination = `/en/hikes/${href.params.slug}`
+    } else {
+      destination = `/en#${href.hash}`
+    }
+
+    return (
+      <a {...props} href={destination}>
+        {children}
+      </a>
+    )
+  },
 }))
 
 test('hovering About me preloads the responsive portrait', () => {
@@ -240,7 +242,8 @@ test('links to the ongoing hike from its header button', () => {
 
   const link = screen.getByRole('link', { name: 'I’m hiking!' })
   expect(link).toHaveAttribute('href', '/en/hikes/forest-trail')
-  expect(link.querySelector('.bg-orange')).toBeInTheDocument()
+  expect(link.querySelector('[aria-hidden="true"]')?.firstElementChild).toBeInTheDocument()
+  expect(link.querySelector('[data-live-indicator]')).not.toBeInTheDocument()
 })
 
 test('the compact ongoing hike link keeps the full accessible label', () => {

@@ -1,5 +1,6 @@
 import { useFormatter, useTranslations } from 'next-intl'
-import styles from './ReplayControls.module.css'
+
+import styles from './ReplayControls.module.scss'
 import { replayIcons, replaySpeeds, type ReplayAction, type ReplayState } from '@/hiking/replay'
 
 export function ReplayControls({
@@ -36,6 +37,7 @@ export function ReplayControls({
       </button>
     )
   }
+
   return (
     <div
       data-developer
@@ -68,6 +70,7 @@ export function ReplayControls({
             (action === 'resume' && status === 'exhausted') ||
             (action === 'slower' && speed === replaySpeeds.at(0)) ||
             (action === 'faster' && speed === replaySpeeds.at(-1))
+
           return (
             <button
               key={action}

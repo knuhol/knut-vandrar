@@ -5,7 +5,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   }
   return value;
 });
-const zip32Limit = 0xffffffff;
+const ZIP32_LIMIT = 0xffffffff;
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -66,15 +66,15 @@ export async function makeZip(entries, signal) {
       name, offset, method: useCompression ? 8 : 0, checksum: crc32(bytes),
       original: blob.size, packed: payload.size,
     };
-    if (name.length >= 0xffff || blob.size >= zip32Limit
-      || offset + 30 + name.length + payload.size >= zip32Limit)
+    if (name.length >= 0xffff || blob.size >= ZIP32_LIMIT
+      || offset + 30 + name.length + payload.size >= ZIP32_LIMIT)
       throw new Error("The archive exceeds the ZIP size limit.");
     parts.push(fileHeader(entry, false), name, payload);
     directory.push(fileHeader(entry, true), name);
     offset += 30 + name.length + payload.size;
     centralSize += 46 + name.length;
   }
-  if (offset + centralSize >= zip32Limit) throw new Error("The archive exceeds the ZIP size limit.");
+  if (offset + centralSize >= ZIP32_LIMIT) throw new Error("The archive exceeds the ZIP size limit.");
   const end = header(22, (u16, u32) => {
     u32(0, 0x06054b50);
     u16(8, entries.length);

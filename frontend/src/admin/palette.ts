@@ -1,9 +1,16 @@
-import { amber, blue, green, orange, red } from '@mui/material/colors'
+import { amber, blue, green, orange, red, yellow } from '@mui/material/colors'
 
-const mapShareRed = '#C94F3D'
+const MAP_SHARE_RED = '#C94F3D'
 
 // createTheme emits these as CSS variables on the admin root, including portal content.
 export const adminColors = {
+  environment: { local: green[400], dev: yellow[700], prod: red[400] },
+  surface: {
+    raised: '#1e1e1e',
+    overlay: '#212426',
+    translucentRow: '#ffffff14',
+    controlOutline: '#ffffff3b',
+  },
   entity: {
     photo: '#80DEEA',
     achievement: '#F48FB1',
@@ -13,14 +20,14 @@ export const adminColors = {
     tag: '#C9DA73',
     trackCollection: '#FFB74D',
     page: '#CE93D8',
-    garmin: mapShareRed,
+    garmin: MAP_SHARE_RED,
   },
   lifecycle: { planned: '#64B5F6', ongoing: '#FFB74D', completed: '#81C784', aborted: '#EF5350' },
   publication: {
     draft: 'var(--mui-palette-text-secondary)',
     published: 'var(--mui-palette-common-white)',
   },
-  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: mapShareRed },
+  provenance: { planning: '#FFB74D', recorded: '#64B5F6', mapshare: MAP_SHARE_RED },
   readiness: {
     ready: green[300],
     incomplete: orange[400],
@@ -53,10 +60,10 @@ declare module '@mui/material/styles' {
   }
 }
 
-export const adminRaisedSurface = '#1e1e1e'
-export const adminOverlaySurface = '#212426'
-export const adminTranslucentRow = '#ffffff14'
-export const adminControlOutline = '#ffffff3b'
+export const adminRaisedSurface = adminColor('surface', 'raised')
+export const adminOverlaySurface = adminColor('surface', 'overlay')
+export const adminTranslucentRow = adminColor('surface', 'translucentRow')
+export const adminControlOutline = adminColor('surface', 'controlOutline')
 
 export function adminColor<Family extends keyof typeof adminColors>(
   family: Family,
@@ -65,11 +72,4 @@ export function adminColor<Family extends keyof typeof adminColors>(
   return `var(--mui-admin-${family}-${role})`
 }
 
-export function readinessChipSx(role: keyof typeof adminColors.readiness, outlined = true) {
-  const color = adminColor('readiness', role)
-  return outlined
-    ? { color, borderColor: 'currentColor' }
-    : { bgcolor: color, color: 'common.black' }
-}
-
-export const unsavedSurface = `color-mix(in srgb, ${adminColor('persistence', 'unsaved')} 14%, transparent)`
+export const UNSAVED_SURFACE = 'var(--admin-unsaved-surface)'

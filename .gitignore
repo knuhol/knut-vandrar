@@ -15,6 +15,7 @@ htmlcov/
 # Node.js / Next.js
 node_modules/
 .next/
+/frontend/next-env.d.ts
 out/
 dist/
 build/
@@ -25,6 +26,10 @@ coverage/
 .env
 .env.*
 !.env.example
+!/.env.development
+!/.env.production
+*.keys
+/.tools/
 
 # IDE and editors
 .idea/
@@ -46,13 +51,14 @@ backups/
 
 # Docker
 docker-compose.override.yml
+.kv-storage-checkout/
+.kv-binding-*
 Dockerfile.dockerignore
 
 # Logs and temporary files
 *.log
 tmp/
 temp/
-!.env.vps.*.example
 
 # Private admin session state
 .admin/
@@ -65,3 +71,7 @@ backend/dev-data/
 
 # MacOS
 .DS_Store
+
+.kv-local-services.json
+.kv-config-*
+.kv-frontend-*/

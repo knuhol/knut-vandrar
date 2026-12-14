@@ -1,0 +1,40 @@
+.identifier.identifier {
+  font-family: monospace;
+  font-weight: 400;
+}
+
+.hiddenLabel.hiddenLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.artwork.artwork {
+  display: flex;
+  color: var(--admin-icon-accent);
+  flex-shrink: 0;
+}
+
+.identifierValue.identifierValue {
+  overflow-wrap: anywhere;
+}
+
+.choose.choose {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.field {
+  gap: var(--mui-spacing);
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: var(--admin-field-height);
+}
+
+.selection {
+  gap: var(--mui-spacing);
+  align-items: center;
+  min-width: 0;
+}

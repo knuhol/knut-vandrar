@@ -30,6 +30,7 @@ MEDIA_SUFFIXES: dict[MediaKind, str] = {
 def file_key(digest: str, *, kind: MediaKind = "images") -> str:
     if DIGEST.fullmatch(digest) is None:
         raise ValueError("Invalid media checksum")
+
     return f"{kind}/{digest[:2]}/{digest}{MEDIA_SUFFIXES[kind]}"
 
 
@@ -37,10 +38,12 @@ def key_digest(key: str) -> str:
     parts = key.split("/")
     if len(parts) != 3 or parts[0] not in MEDIA_SUFFIXES:
         raise ValueError("Invalid media path")
+
     kind = parts[0]
     digest = parts[2].removesuffix(MEDIA_SUFFIXES[kind])
     if key != file_key(digest, kind=kind):
         raise ValueError("Invalid media path")
+
     return digest
 
 
@@ -51,6 +54,7 @@ def media_path(root: Path, key: str) -> Path:
         path = path / part
         if path.is_symlink():
             raise ValueError(f"Symbolic link in media path: {key}")
+
     return path
 
 
@@ -64,10 +68,12 @@ def hash_stream(
     while block := source.read(BLOCK_SIZE):
         if target is not None:
             target.write(block)
+
         checksum.update(block)
         size += len(block)
         if on_bytes is not None:
             on_bytes(len(block))
+
     return checksum.hexdigest(), size
 
 
@@ -78,6 +84,7 @@ def file_digest(path: Path, on_bytes: Callable[[int], None] | None = None) -> st
             raise ValueError(f"Media path is not a regular file: {path}")
         if on_bytes is None:
             return hashlib.file_digest(source, "sha256").hexdigest()
+
         return hash_stream(source, on_bytes=on_bytes)[0]
 
 
@@ -96,6 +103,7 @@ def durable_directory(root: Path, directory: Path) -> None:
         root.mkdir(exist_ok=True, mode=0o700)
         if root.is_symlink() or not root.is_dir():
             raise ValueError("Unsafe media directory")
+
         sync_directory(parent)
 
 
@@ -103,7 +111,11 @@ def durable_directory(root: Path, directory: Path) -> None:
 def volume_lock(root: Path, *, exclusive: bool = False) -> Iterator[None]:
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        mode = fcntl.LOCK_SH
+        if exclusive:
+            mode = fcntl.LOCK_EX
+
+        fcntl.flock(fd, mode)
         yield
     finally:
         os.close(fd)
@@ -125,7 +137,9 @@ def publish_file(
             raise ValueError(f"Media size or checksum mismatch: {key}")
         # A concurrent publisher may have linked this object just before syncing its parent.
         sync_directory(target.parent)
+
         return
+
     durable_directory(root, target.parent)
     staging = target.parent.parent / STAGING
     durable_directory(root, staging)
@@ -142,6 +156,7 @@ def publish_file(
                     on_bytes(len(block))
             if remaining or source.read(1) or checksum.hexdigest() != expected:
                 raise ValueError(f"Media size or checksum mismatch: {key}")
+
             temporary.flush()
             os.fsync(temporary.fileno())
             # Concurrent writers can publish only the exact same content for this key.
@@ -156,4 +171,5 @@ def publish_bytes(root: Path, content: bytes, *, kind: MediaKind = "images") -> 
 
     digest = hashlib.sha256(content).hexdigest()
     publish_file(root, file_key(digest, kind=kind), BytesIO(content), len(content))
+
     return digest

@@ -54,5 +54,6 @@ export function useEditorRead<T>(read?: (signal: AbortSignal) => Promise<T>, int
   const refreshing = result.read !== read || result.revision !== revision
   const error = !refreshing && result.error
   const data = result.read === read ? result.data : undefined
+
   return { data, error, refreshing, refresh, invalidate, acknowledge }
 }

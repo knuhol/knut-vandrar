@@ -3,7 +3,11 @@
 See [search and sharing](search-and-sharing.md) for `SITE_URL`, production indexing,
 the Google/Bing launch checklist, and sitemap and sharing-image configuration.
 
-The CI workflow deploys successful `dev` commits to `dev.vandrar.se` and successful `main` commits to `knut.vandrar.se`.
+After validation and owner approval, CI deploys the current head of an open `dev` → `main` promotion to `dev.vandrar.se` and the current `main` push to `knut.vandrar.se`.
+
+## Translation processing
+
+Enable the `translations` Compose profile in an environment only when its operator intends to process explicitly submitted jobs. Set `COMPOSE_PROFILES=translations` in that deployment environment’s private configuration together with its provider credential. A missing provider key stops the enabled worker before it recovers or claims any job. Ordinary site and tracking startup do not require the profile. A profile change applies to future starts. When disabling processing or switching installations, quiesce the existing worker before changing the binding and verify the stopped state.
 
 ## VPS preparation
 
@@ -28,12 +32,7 @@ Run these steps as the account that owns Docker deployments. Replace `<repositor
 
    Configure a read-only deploy key for these checkouts if the repository is private. The deploy account needs Docker access and permission to bind the PostgreSQL ports.
 
-3. Create the environment files outside the repository. The checked-in dev and production templates mirror the complete root `.env.example` key set and add environment-specific preset values. Copy the matching template and replace the placeholder password with a unique random hexadecimal value (for example, `openssl rand -hex 32`; this is safe in Compose env files):
-
-   - `.env.vps.development.example` → `/etc/knut-vandrar/development.env`
-   - `.env.vps.production.example` → `/etc/knut-vandrar/production.env`
-
-   Protect them with `chmod 600`. Set `OPENAI_API_KEY` in each environment file to enable automatic translation there; if it is blank, translations remain queued until a key is configured. The VPS Compose configuration binds PostgreSQL to loopback on port `5433` for development and `5432` for production. See the [database backup guide](database-backups.md) for SSH access. Do not reuse passwords across environments. The deploy script reads `.nvmrc` and `.python-version` and supplies their versions as build arguments.
+3. The owner provisions the selected checkout's encrypted `.env.development` or `.env.production` and its separate mode-0600 key at `/etc/knut-vandrar/development.keys` or `/etc/knut-vandrar/production.keys`. The unprovisioned marker blocks release. Keep an independently retrievable offline key copy with the matched recovery set. PostgreSQL host bindings remain loopback-only, normally port 5433 for development and 5432 for production. The deploy script retains its revision lock, reads the pinned runtimes and invokes the scoped configuration launcher. See [configuration and recovery](configuration.md).
 
 4. Ensure Traefik and these Compose projects share the `vandrar_web-net` external Docker network. The web containers have no host-published ports; Traefik routes HTTPS requests for each domain to the frontend and `/api` paths to FastAPI. PostgreSQL is reachable by application containers on the private Compose network and by authorized external operators through an SSH tunnel to its loopback-only host binding.
 
@@ -88,7 +87,7 @@ node frontend/scripts/admin-password.mjs /tmp/knut-preview-password.env --dev-ga
 ```
 
 Copy the generated `DEV_GATE_PASSWORD_HASH` entry into
-`/etc/knut-vandrar/development.env`, then delete the temporary file. Do not reuse
+the encrypted development configuration, then delete the temporary file. Do not reuse
 the admin password. The next authorized development deployment loads this setting;
 no manual Traefik configuration is required. A missing or invalid hash leaves the
 preview locked. Authentication endpoints require the configured website origin
@@ -111,10 +110,10 @@ the middleware explicitly uses `trustForwardHeader=false`.
 
 ## Gallery media storage (`/media`)
 
-The current deployment uses a Docker-managed named volume for gallery files. No
-manual `mkdir /media`, host directory ownership changes, or additional server mount
-is required. During the normal deployment, Compose creates each environment's volume
-if it does not already exist and mounts it into the backend container:
+Both environments mount a Docker volume inside the backend. Development
+requires an existing matched set of volumes. Production uses Compose-managed
+volumes, which Compose creates when absent. Verify the intended storage
+before startup to avoid initializing an empty installation.
 
 ```yaml
 environment:
@@ -123,13 +122,30 @@ volumes:
   - gallery_media:/media
 ```
 
-This configuration lives in `docker-compose.vps.yml`. The deployment script selects
-separate Compose project names, so the actual volumes are independent:
+The [VPS Compose selector](../scripts/vps-compose.sh) binds deployment, backup
+and media operations to the same project in each environment.
 
 | Environment | Docker volume                     | Path inside its backend container |
 | ----------- | --------------------------------- | --------------------------------- |
-| Dev         | `knut-vandrar-dev_gallery_media`  | `/media`                          |
+| Dev         | `knut-vandrar-dev-beta-001_gallery_media` | `/media`                   |
 | Production  | `knut-vandrar-prod_gallery_media` | `/media`                          |
+
+Development uses the `knut-vandrar-dev-beta-001` project. Its
+[development overlay](../docker-compose.vps.dev.yml) requires three existing
+external volumes with that prefix and the suffixes `_postgres_data`,
+`_gallery_media` and `_admin_sessions`. Provision and verify the complete
+matched generation before deployment. Compose rejects missing volumes.
+An existing volume name alone cannot establish its contents or schema.
+
+Development routing stays off unless the deployment account has a regular,
+non-symlink file named `knut-vandrar-dev-beta-001.routes-enabled` in
+`${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar`. The selector adds the
+[routing overlay](../docker-compose.vps.dev.routes.yml) when applying that
+project. Changing the file alone leaves running containers unchanged.
+Reapplying Compose can recreate the API and frontend. Verify both routes
+and service health after a change. The routing hold only affects incoming
+Traefik traffic. Backend startup can migrate the database and run scheduled
+jobs even while routing is off. Quiesce writers separately for backups.
 
 `/media` is the container's view of the mounted volume. Reading or writing
 `/media/photos/...` reads or writes that volume's files directly; there is no second
@@ -148,7 +164,7 @@ Docker manages the volume's physical location on the VPS. If needed, the deploym
 account can inspect it manually without printing application credentials:
 
 ```sh
-docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-dev_gallery_media
+docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-dev-beta-001_gallery_media
 docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-prod_gallery_media
 ```
 
@@ -186,7 +202,7 @@ outside the checkout. The default `backups/` directory is ignored by Git.
 
 ## GitHub setup
 
-Create GitHub Environments named `development` and `production`. Add these secrets to both environments (or as repository secrets if you prefer shared credentials):
+The owner configures `development` and `production` with the repository owner's user account as the sole required reviewer. GitHub allows any listed reviewer to approve. Keep each environment's SSH credentials in that protected environment. Ordinary repository and PR jobs must have no access to them. Before selecting an environment, a read-only job verifies exact event identities and checks the required reviewer through the GitHub API. A missing rule, unavailable metadata or a different reviewer fails the required **Deploy to VPS** check. The current policy supports a user-owned repository. Changes to the workflow itself require owner review because a PR workflow runs from its merge revision. Enforce that review, branch restrictions and administrator bypass policy in GitHub. [GitHub environment protection](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
 - `SERVER_HOST`: VPS hostname or address
 - `SERVER_USER`: deployment account
@@ -197,14 +213,26 @@ Install the matching public key in the VPS deployment account's `authorized_keys
 
 The workflow assumes the environment checkouts are at `/srv/knut-vandrar/dev` and `/srv/knut-vandrar/prod`. If you choose different locations, update the paths in `.github/workflows/ci.yml`.
 
-Allow GitHub Actions to update the `dev` branch after a promotion PR merges. If branch protection or a ruleset blocks the force update, grant the workflow token a narrow bypass for that branch or adjust the rule. The promotion PR workflow itself needs Actions' `pull-requests: write` permission.
+Protect application `dev` and `main` from direct agent writes. Require the reviewed PR, successful validation checks and applicable owner-approved deployment. Only the owner merges into either branch. Keep the token that opens promotion PRs separate from deployment and branch-update credentials. Post-promotion Actions verification has read-only access. The owner checks actual rulesets, environment reviewers, bypass actors and secret locations before enabling release. On every PR targeting `main`, the required **Deploy to VPS** check fails unless the eligible development deployment succeeded. PRs targeting `dev` or the integration branch run validation and skip deployment.
 
 ## Branch behavior
 
-- Pushes to `dev` open or update a `dev` → `main` PR and deploy to development after CI passes.
-- Merging that PR resets `dev` to the merge commit on `main`.
-- Pushes to `main` deploy to production after CI passes.
-- Deployments use the exact workflow commit SHA, serialize per environment, wait for Compose health checks, and keep dev and production database volumes separate.
+- A new `dev` revision with work ahead of main opens a same-repository `dev` → `main` PR or updates the existing one. Equal source and destination trees, including a rebase replay with different SHAs, need no new promotion. Divergent histories with differing content require owner reconciliation. A qualified open PR runs validation and requests owner approval to deploy that exact head to development.
+- The owner rebase-and-merges the accepted promotion to retain the sequence of feature commits. A push to `main` requests owner approval to deploy its exact revision to production. Internal PRs, fork PRs, ordinary feature PRs and manual CI dispatches never select a deployment.
+- The deployment job confirms the current branch tip, the original revision, and for development the still-open PR and its source repository. The host checks the same tip again under the deployment lock before switching checkouts, then waits for Compose health. Keep the development and production databases separate. Before a data transition, hold the environment approval until the matched code/data preparation and write fence have been verified.
+
+### Verifying a merged promotion
+
+The read-only **Verify merged promotion** workflow checks the merged PR and reports both branch SHAs from one Git ref advertisement, including when a tip has advanced. For manual replay, select `main` and supply the original PR number, reviewed dev SHA and promoted main SHA. Verification compares the base tree and each linear feature's complete tree, author and message in order. A GitHub rebase can change commit IDs.
+
+The owner can repeat the check from a full Git checkout with the GitHub CLI authenticated for the repository. A private repository also requires Git HTTPS read access. Supply the precise recorded inputs:
+
+```sh
+python scripts/verify-promotion.py --repo "$repository" --pr "$promotion_pr" \
+  --source "$reviewed_dev_sha" --result "$promoted_main_sha"
+```
+
+If both tips already match the reviewed result, no further action is needed. If dev still identifies the reviewed source after a rebase, the owner reviews the reported SHAs before any reconciliation. A lease on dev alone cannot detect a concurrent change to main, so verification has no branch-write mode. On an advanced dev or main, divergent hotfix or unexpected feature history, preserve both refs and reconcile through a separately reviewed PR under owner control. Any future synchronization that rewrites a ref requires a mechanism that verifies both relevant tips atomically and separate owner authorization. Production rollback requires matched code, configuration, database and media recovery.
 
 Back up each database independently with the [database backup scripts](database-backups.md). Keep backup files off the VPS or copy them to your chosen backup storage. Never use `docker compose down -v` on either deployment project unless you intend to delete that project's database volume.
 
@@ -231,4 +259,4 @@ Unprefixed requests use the saved locale cookie, then browser language preferenc
 then Swedish. Explicit locale URLs take priority. No location permission or IP geolocation
 service is used. Missing hike translations are omitted from localized listings. Switching to a language without a translation opens that language’s homepage with a notice. Outdated translations stay visible.
 
-For admin routing, authentication, and environment settings, see the [Admin UI setup](../README.md#admin-ui).
+For admin routing, authentication, and environment settings, see the [Admin UI setup](local-development.md#editor-access).

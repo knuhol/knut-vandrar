@@ -2,18 +2,18 @@ import type { Map, StyleImageInterface } from 'maplibre-gl'
 
 import { addRouteLayer } from './routeLayerOrder'
 
-const layer = 'hike-live-position'
-const live = 'hike-position-live'
-const stale = 'hike-position-stale'
-const pixelRatio = 2
-const center = 18
-const size = center * 2 * pixelRatio
+const LAYER = 'hike-live-position'
+const LIVE = 'hike-position-live'
+const STALE = 'hike-position-stale'
+const PIXEL_RATIO = 2
+const CENTER = 18
+const size = CENTER * 2 * PIXEL_RATIO
 
 function sprite() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  context?.scale(pixelRatio, pixelRatio)
+  context?.scale(PIXEL_RATIO, PIXEL_RATIO)
   const image: StyleImageInterface = {
     width: size,
     height: size,
@@ -24,18 +24,19 @@ function sprite() {
       return
     }
     context.beginPath()
-    context.arc(center, center, radius, 0, 2 * Math.PI)
+    context.arc(CENTER, CENTER, radius, 0, 2 * Math.PI)
     context.fillStyle = color
     context.globalAlpha = opacity
     context.fill()
   }
   function draw(paint: () => void) {
     if (context) {
-      context.clearRect(0, 0, center * 2, center * 2)
+      context.clearRect(0, 0, CENTER * 2, CENTER * 2)
       paint()
       image.data = context.getImageData(0, 0, size, size).data
     }
   }
+
   return { image, disc, draw }
 }
 
@@ -44,6 +45,7 @@ export function addPositionLayer(
   source: string,
   tokens: Record<string, string>,
   indicator: () => HTMLElement | null,
+  signal: AbortSignal,
 ) {
   const outdated = sprite()
   outdated.draw(() => {
@@ -57,7 +59,8 @@ export function addPositionLayer(
   }
   let lastFrame: string | undefined
   current.image.onAdd = () => {
-    reducedMotion.addEventListener('change', repaint)
+    // Disposing the map can skip the individual sprite's removal callback.
+    reducedMotion.addEventListener('change', repaint, { signal })
   }
   current.image.onRemove = () => {
     reducedMotion.removeEventListener('change', repaint)
@@ -88,17 +91,18 @@ export function addPositionLayer(
       current.disc(backgroundColor, radius)
     })
     lastFrame = frame
+
     return true
   }
-  map.addImage(live, current.image, { pixelRatio })
-  map.addImage(stale, outdated.image, { pixelRatio })
+  map.addImage(LIVE, current.image, { pixelRatio: PIXEL_RATIO })
+  map.addImage(STALE, outdated.image, { pixelRatio: PIXEL_RATIO })
   addRouteLayer(map, {
-    id: layer,
+    id: LAYER,
     source,
     type: 'symbol',
     filter: ['==', ['get', 'kind'], 'position'],
     layout: {
-      'icon-image': live,
+      'icon-image': LIVE,
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
       'icon-pitch-alignment': 'viewport',
@@ -108,5 +112,5 @@ export function addPositionLayer(
 }
 
 export function setPositionStaleness(map: Map, outdated: boolean) {
-  map.setLayoutProperty(layer, 'icon-image', outdated ? stale : live)
+  map.setLayoutProperty(LAYER, 'icon-image', outdated ? STALE : LIVE)
 }

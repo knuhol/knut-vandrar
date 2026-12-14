@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
+import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards/InfoCards'
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { messages } from '@/i18n/messages'
 

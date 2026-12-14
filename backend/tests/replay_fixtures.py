@@ -19,6 +19,7 @@ def synthetic_kml(points: Iterable[tuple[datetime, float, float]]) -> bytes:
             f'<Data name="{name}"><value>{value}</value></Data>' for name, value in fields.items()
         )
         placemarks.append(f"<Placemark><ExtendedData>{data}</ExtendedData></Placemark>")
+
     return (
         '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
         + "".join(placemarks)

@@ -1,0 +1,48 @@
+.introduction {
+  margin-top: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-muted);
+}
+
+.ratings {
+  margin-top: calc(var(--spacing) * 4);
+  display: grid;
+  gap: calc(var(--spacing) * 4);
+}
+
+.summary {
+  display: flex;
+  min-height: calc(var(--spacing) * 11);
+  cursor: pointer;
+  list-style-type: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+  border-radius: var(--radius-sm);
+  color: var(--color-forest);
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.icon {
+  width: calc(var(--spacing) * 5);
+  height: calc(var(--spacing) * 5);
+  flex-shrink: 0;
+}
+
+.description {
+  padding-bottom: calc(var(--spacing) * 3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-muted);
+}
+
+.summary[data-category='difficulty'] {
+  color: var(--color-orange-dark);
+}

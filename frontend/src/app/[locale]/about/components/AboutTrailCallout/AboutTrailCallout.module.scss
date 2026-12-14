@@ -1,0 +1,7 @@
+.callout {
+  margin-bottom: var(--spacing-public-section-mobile);
+
+  @include viewport.from(tablet) {
+    margin-bottom: var(--spacing-section-block);
+  }
+}

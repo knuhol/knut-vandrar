@@ -1,4 +1,6 @@
-import { ButtonLink } from '@/components/Button'
+import styles from './AboutTrailCallout.module.scss'
+
+import { ButtonLink } from '@/components/Button/Button'
 import { CollagePromotion } from '@/components/CollageHero/CollagePromotion'
 
 export function AboutTrailCallout({
@@ -11,7 +13,7 @@ export function AboutTrailCallout({
   action: string
 }) {
   return (
-    <div className="mb-public-section-mobile tablet:mb-section-block">
+    <div className={styles.callout}>
       <CollagePromotion
         title={title}
         description={description}

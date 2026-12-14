@@ -15,7 +15,11 @@ MEDIA_LOCK = 0x4B565F4D45444941
 
 def lock_publication(db: Connection, *, exclusive: bool = False) -> None:
     if db.dialect.name == "postgresql":
-        function = "pg_advisory_xact_lock" if exclusive else "pg_advisory_xact_lock_shared"
+        if exclusive:
+            function = "pg_advisory_xact_lock"
+        else:
+            function = "pg_advisory_xact_lock_shared"
+
         db.execute(text(f"SELECT {function}(:key)"), {"key": MEDIA_LOCK})
 
 
@@ -32,6 +36,7 @@ def protect_transaction(db: Session, root: Path) -> None:
     if "media_lock" not in db.info:
         if not db.in_transaction():
             db.begin()
+
         lock = volume_lock(root)
         lock.__enter__()
         db.info["media_lock"] = lock

@@ -34,29 +34,31 @@ from knut_vandrar_backend.api.schemas.tag import (
     TagWrite,
 )
 from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
+from knut_vandrar_backend.api.tag_registry import (
+    group_definition,
+    group_summary,
+    membership_options,
+    ordered,
+    problem,
+    tag_definitions,
+    tag_summaries,
+    tag_summary_query,
+    usage_counts,
+    usage_row,
+    usage_summaries,
+    validate_editor_name,
+)
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.tag import HikeTag, Tag, TagEntity, TagGroup, TagTranslation
 from knut_vandrar_backend.tags.service import (
-    check_name,
     consequence_signature,
     global_items,
-    group_definition,
-    group_summary,
     lock_registry,
     members,
-    membership_options,
-    ordered,
-    problem,
     renumber,
-    tag_definitions,
-    tag_summaries,
-    tag_summary_query,
-    usage_counts,
     usage_query,
-    usage_row,
-    usage_summaries,
     validate_usage,
 )
 from knut_vandrar_backend.translations.content import set_source
@@ -76,11 +78,13 @@ def require[Definition: (Tag, TagGroup)](
     entry = db.get(model, id_)
     if entry is None:
         raise HTTPException(404, "Tag or group no longer exists.")
+
     return entry
 
 
 def definition(db: Session, tag_id: UUID) -> TagDefinition:
     require(db, Tag, tag_id)
+
     return tag_definitions(db, [tag_id])[0]
 
 
@@ -90,6 +94,7 @@ def registry(db: DatabaseSession) -> TagRegistryRead:
     items = global_items(db)
     tags = tag_summaries(db)
     groups = [group_summary(item) for item in items if isinstance(item, TagGroup)]
+
     return TagRegistryRead(order=ordered(items), tags=tags, groups=groups)
 
 
@@ -99,12 +104,16 @@ Search = Annotated[str, Query(max_length=200)]
 @router.get("/group-options", openapi_extra=ADMIN)
 def group_options(db: DatabaseSession) -> list[TagGroupSummary]:
     groups = db.scalars(select(TagGroup).order_by(TagGroup.position, TagGroup.id))
+
     return [group_summary(group) for group in groups]
 
 
 @router.post("/lookup", openapi_extra=ADMIN)
 def lookup_tags(payload: TagLookup, db: DatabaseSession) -> list[TagSummary]:
-    return tag_summaries(db, payload.ids) if payload.ids else []
+    if payload.ids:
+        return tag_summaries(db, payload.ids)
+
+    return []
 
 
 @router.get("/options", openapi_extra=ADMIN)
@@ -119,6 +128,7 @@ def search_options(
     term = search_text(query.strip())
     if len(term) < 3:
         return Page(items=[], total=0, offset=offset, limit=limit)
+
     dialect = db.get_bind().dialect.name
     options = tag_summary_query().where(
         or_(
@@ -131,14 +141,17 @@ def search_options(
     if entity is not None:
         scope = options.selected_columns.applies_to
         options = options.where(or_(scope.is_(None), cast(scope, String).contains(f'"{entity}"')))
+
     total = db.scalar(select(func.count()).select_from(options.order_by(None).subquery())) or 0
     rows = db.execute(options.offset(offset).limit(limit)).mappings().all()
-    counts = usage_counts(db, [row.id for row in rows]) if membership else {}
+    if membership:
+        counts = usage_counts(db, [row.id for row in rows])
+        items = [TagOption(**row, usage_count=counts.get(row.id, 0)) for row in rows]
+    else:
+        items = [TagOption(**row, usage_count=None) for row in rows]
+
     return Page(
-        items=[
-            TagOption(**row, usage_count=counts.get(row.id, 0) if membership else None)
-            for row in rows
-        ],
+        items=items,
         total=total,
         offset=offset,
         limit=limit,
@@ -186,6 +199,11 @@ def registry_listing(
     group_name = search_text_column(TagGroup.name.expression, dialect).contains(
         term, autoescape=True
     )
+    if term:
+        member_title = matching_member.label("matching_member")
+    else:
+        member_title = literal(None, String).label("matching_member")
+
     groups = select(
         literal("group").label("kind"),
         TagGroup.id,
@@ -193,7 +211,7 @@ def registry_listing(
         literal(None, String).label("icon"),
         TagGroup.applies_to,
         TagGroup.position,
-        (matching_member if term else literal(None, String)).label("matching_member"),
+        member_title,
     )
     if term:
         tags = tags.where(
@@ -212,6 +230,7 @@ def registry_listing(
                 cast(TagGroup.applies_to, String).contains(f'"{entity}"'),
             )
         )
+
     listing = union_all(tags, groups).subquery()
     total = db.scalar(select(func.count()).select_from(listing)) or 0
     rows = (
@@ -222,17 +241,18 @@ def registry_listing(
         .all()
     )
     group_ids = [row.id for row in rows if row.kind == "group"]
-    counts = (
-        dict(
+
+    if group_ids:
+        counts = dict(
             db.execute(
                 select(Tag.group_id, func.count())
                 .where(Tag.group_id.in_(group_ids))
                 .group_by(Tag.group_id)
             ).all()
         )
-        if group_ids
-        else {}
-    )
+    else:
+        counts = {}
+
     return Page(
         items=[RegistryListingRow(**row, member_count=counts.get(row.id, 0)) for row in rows],
         total=total,
@@ -248,12 +268,15 @@ def save_order(payload: TagOrder, db: DatabaseSession) -> TagRegistryRead:
     current = ordered(items)
     if payload.before != current and payload.order != current:
         raise HTTPException(412, "The order changed. Reload the registry before reordering.")
+
     by_id = {(row.kind, row.id): item for row, item in zip(current, items, strict=True)}
     submitted = [(row.kind, row.id) for row in payload.order]
     if len(submitted) != len(by_id) or set(submitted) != set(by_id):
         raise HTTPException(422, "Include each standalone tag and group once.")
+
     renumber([by_id[key] for key in submitted])
     db.commit()
+
     return registry(db)
 
 
@@ -268,6 +291,7 @@ def group_membership_options(
 def get_group(group_id: UUID, db: DatabaseSession) -> TagGroupDefinition:
     lock_registry(db, shared=True)
     group = require(db, TagGroup, group_id)
+
     return group_definition(group, tag_definitions(db, [tag.id for tag in members(db, group.id)]))
 
 
@@ -281,6 +305,7 @@ def change_group_scope(db: Session, group: TagGroup, payload: TagGroupEdit) -> T
         tag.id for tag in previous
     ]:
         raise HTTPException(412, "The member list changed. Reload the group before saving.")
+
     old_scope = group.applies_to
     translations: dict[UUID, list[FieldTranslationRead]] = {}
     group.name = " ".join(payload.name.split())
@@ -291,6 +316,7 @@ def change_group_scope(db: Session, group: TagGroup, payload: TagGroupEdit) -> T
         ids = [item.id for item in payload.members if item.id is not None]
         if len(set(ids)) != len(ids):
             raise problem("Include each member only once.", "members")
+
         final = []
         previous_groups = set()
         next_position = len(global_items(db))
@@ -300,29 +326,40 @@ def change_group_scope(db: Session, group: TagGroup, payload: TagGroupEdit) -> T
                 tag.applies_to = old_scope
                 tag.position = next_position
                 next_position += 1
+
         for position, member in enumerate(payload.members):
-            tag = Tag(id=uuid4()) if member.id is None else require(db, Tag, member.id)
+            if member.id is None:
+                tag = Tag(id=uuid4())
+            else:
+                tag = require(db, Tag, member.id)
             if tag.group_id and tag.group_id != group.id:
                 previous_groups.add(tag.group_id)
+
             try:
                 finish = save_member(db, group, tag, member, position)
             except HTTPException as error:
                 if isinstance(error.detail, list):
                     for issue in error.detail:
                         issue["member_index"] = position
+
                 raise
             if finish:
                 translations[tag.id] = finish
+
             final.append(tag)
+
         for group_id in previous_groups:
             renumber(members(db, group_id))
+
     db.flush()
     validate_usage(db, final, group)
     renumber(global_items(db))
     result = get_group(group.id, db)
     for member_read in result.members:
         member_read.section_translations = translations.get(member_read.id)
+
     db.commit()
+
     return result
 
 
@@ -337,18 +374,17 @@ def save_member(
     if member.id is not None and (member.before_name is not None or member.before_icon is not None):
         db.get(Tag, tag.id, with_for_update=True)
         current = definition(db, tag.id)
-        if (
-            member.before_name is not None
-            and member.before_name != current.name
-            or member.before_icon is not None
-            and member.before_icon != current.icon
+        if (member.before_name is not None and member.before_name != current.name) or (
+            member.before_icon is not None and member.before_icon != current.icon
         ):
             raise HTTPException(412, "A member tag changed. Reload before saving.")
+
     finish = member.prepare_translations(db, tag.id, "tag")
     if member.english is not None:
-        check_name(db, tag, member.english.name, member.similarity_acknowledgment)
+        validate_editor_name(db, tag, member.english.name, member.similarity_acknowledgment)
     if member.icon is not None:
         tag.icon = member.icon
+
     tag.group_id = group.id
     tag.applies_to = None
     tag.position = position
@@ -356,6 +392,7 @@ def save_member(
     db.flush()
     if member.english is not None:
         set_source(db, "tag", tag, member.english.model_dump())
+
     return finish()
 
 
@@ -365,12 +402,14 @@ def create_group(payload: TagGroupEdit, db: DatabaseSession) -> TagGroupDefiniti
     group = TagGroup(id=uuid4(), name=payload.name, position=len(global_items(db)))
     db.add(group)
     db.flush()
+
     return change_group_scope(db, group, payload)
 
 
 @router.put("/groups/{group_id}", openapi_extra=ADMIN)
 def update_group(group_id: UUID, payload: TagGroupEdit, db: DatabaseSession) -> TagGroupDefinition:
     lock_registry(db)
+
     return change_group_scope(db, require(db, TagGroup, group_id), payload)
 
 
@@ -380,41 +419,59 @@ def deletion_preview(
     group: TagGroup | None
     if isinstance(definition, TagGroup):
         group = definition
-        is_group = True
+        kind = "group"
         tags = tag_summaries(db, [tag.id for tag in detached])
         name = definition.name
     else:
-        group = db.get(TagGroup, definition.group_id) if definition.group_id else None
-        is_group = False
+        if definition.group_id:
+            group = db.get(TagGroup, definition.group_id)
+        else:
+            group = None
+
+        kind = "tag"
         tags = tag_summaries(db, [definition.id])
         name = tags[0].name
+
     ids = [tag.id for tag in tags]
     usage = usage_query()
-    assignments = [
-        TagDeletionAssignment(**usage_row(row).model_dump(), tag_id=row.tag_id)
-        for row in db.execute(
-            select(usage)
-            .where(usage.c.tag_id.in_(ids))
-            .order_by(usage.c.entity, usage.c.id, usage.c.tag_id)
-        )
-    ]
+    affected = (
+        select(usage)
+        .where(usage.c.tag_id.in_(ids))
+        .order_by(usage.c.entity, usage.c.id, usage.c.tag_id)
+    )
+    assignments = []
+    for row in db.execute(affected):
+        owner = usage_row(row)
+        assignments.append(TagDeletionAssignment(**owner.model_dump(), tag_id=row.tag_id))
+
+    group_id = None
+    scope = None
+    group_details = None
+    if group:
+        group_id = str(group.id)
+        scope = group.applies_to
+        group_details = TagGroupWrite(name=group.name, applies_to=scope)
+
+    # Keep the confirmation bound to scope, membership and every affected assignment.
     signature = consequence_signature(
         [
-            "group" if is_group else "tag",
+            kind,
             str(definition.id),
-            str(group.id) if group else None,
-            group.applies_to if group else None,
+            group_id,
+            scope,
             [str(tag.id) for tag in detached],
             [(row.entity, str(row.id), str(row.tag_id)) for row in assignments],
         ]
     )
+    detached_members = []
+    if kind == "group":
+        detached_members = [PublishedTag(id=tag.id, name=tag.name, icon=tag.icon) for tag in tags]
+
     return TagDeletionPreview(
         signature=signature,
         name=name,
-        group=TagGroupWrite(name=group.name, applies_to=group.applies_to) if group else None,
-        members=[PublishedTag(id=tag.id, name=tag.name, icon=tag.icon) for tag in tags]
-        if is_group
-        else [],
+        group=group_details,
+        members=detached_members,
         assignments=assignments,
     )
 
@@ -434,6 +491,7 @@ def confirm_deletion(payload: TagDeletionConfirmation, preview: TagDeletionPrevi
 @router.get("/groups/{group_id}/deletion", openapi_extra=ADMIN)
 def group_deletion_preview(group_id: UUID, db: DatabaseSession) -> TagDeletionPreview:
     lock_registry(db, shared=True)
+
     return deletion_preview(db, require(db, TagGroup, group_id), members(db, group_id))
 
 
@@ -448,11 +506,13 @@ def delete_group(group_id: UUID, payload: TagDeletionConfirmation, db: DatabaseS
     for tag in detached:
         tag.group_id = None
         tag.applies_to = group.applies_to
+
     items[index : index + 1] = detached
     renumber(items)
     db.flush()
     db.delete(group)
     db.commit()
+
     return Response(status_code=204)
 
 
@@ -464,29 +524,49 @@ def get_tag(tag_id: UUID, db: DatabaseSession) -> TagDefinition:
 def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
     finish = payload.prepare_translations(db, tag.id, "tag")
     previous = tag.group_id
-    check_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
-    group = require(db, TagGroup, payload.group_id) if payload.group_id else None
+    validate_editor_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
+
+    if payload.group_id:
+        group = require(db, TagGroup, payload.group_id)
+    else:
+        group = None
     if tag.position is None or previous != payload.group_id:
-        tag.position = len(members(db, group.id)) if group else len(global_items(db))
+        if group:
+            tag.position = len(members(db, group.id))
+        else:
+            tag.position = len(global_items(db))
+
     tag.group_id = payload.group_id
-    tag.applies_to = None if group else payload.applies_to
+
+    if group:
+        tag.applies_to = None
+    else:
+        tag.applies_to = payload.applies_to
+
     tag.icon = payload.icon
     db.add(tag)
     db.flush()
     set_source(db, "tag", tag, payload.english.model_dump())
-    validate_usage(db, members(db, group.id) if group else [tag], group)
+    affected = [tag]
+    if group:
+        affected = members(db, group.id)
+
+    validate_usage(db, affected, group)
     renumber(global_items(db))
     if previous and previous != payload.group_id:
         renumber(members(db, previous))
+
     result = definition(db, tag.id)
     result.section_translations = finish() or None
     db.commit()
+
     return result
 
 
 @router.post("", openapi_extra=ADMIN, status_code=201)
 def create_tag(payload: TagWrite, db: DatabaseSession) -> TagDefinition:
     lock_registry(db)
+
     return save_tag(db, Tag(id=uuid4()), payload)
 
 
@@ -495,21 +575,27 @@ def patch_tag(tag_id: UUID, patch: TranslatedSectionPatch, db: DatabaseSession) 
     lock_registry(db)
     tag = require(db, Tag, tag_id)
     current = definition(db, tag_id)
+    group_id = None
+    if current.group_id:
+        group_id = str(current.group_id)
+
     fields = {
         "english": {"name": current.name},
         "icon": current.icon,
         "applies_to": current.model_dump(mode="json")["applies_to"],
-        "group_id": str(current.group_id) if current.group_id else None,
+        "group_id": group_id,
         "similarity_acknowledgment": None,
     }
     payload = patch.validate_values(TagWrite, patch.apply(fields))
     payload.translation_changes = patch.translation_changes
+
     return save_tag(db, tag, payload)
 
 
 @router.get("/{tag_id}/deletion", openapi_extra=ADMIN)
 def tag_deletion_preview(tag_id: UUID, db: DatabaseSession) -> TagDeletionPreview:
     lock_registry(db, shared=True)
+
     return deletion_preview(db, require(db, Tag, tag_id), [])
 
 
@@ -535,6 +621,7 @@ def delete_tag(tag_id: UUID, payload: TagDeletionConfirmation, db: DatabaseSessi
         raise HTTPException(
             409, "Assign another tag to published hikes before deleting their last tag."
         )
+
     group = tag.group_id
     retire_units(db, "tag", [tag.id])
     db.delete(tag)
@@ -543,13 +630,16 @@ def delete_tag(tag_id: UUID, payload: TagDeletionConfirmation, db: DatabaseSessi
         renumber(members(db, group))
     else:
         renumber(global_items(db))
+
     db.commit()
+
     return Response(status_code=204)
 
 
 @router.get("/{tag_id}/usage-summary", openapi_extra=ADMIN)
 def tag_usage_summary(tag_id: UUID, db: DatabaseSession) -> list[TagUsageSummary]:
     require(db, Tag, tag_id)
+
     return usage_summaries(db, [tag_id]).get(tag_id, [])
 
 
@@ -557,6 +647,7 @@ def tag_usage_summary(tag_id: UUID, db: DatabaseSession) -> list[TagUsageSummary
 def group_usage_summary(group_id: UUID, db: DatabaseSession) -> list[TagUsageSummary]:
     require(db, TagGroup, group_id)
     ids = list(db.scalars(select(Tag.id).where(Tag.group_id == group_id)))
+
     return next(iter(usage_summaries(db, ids, group=True).values()), [])
 
 
@@ -570,6 +661,7 @@ def group_usage(
     limit: Limit = 20,
 ) -> Page[TagUsage]:
     require(db, TagGroup, group_id)
+
     return linked_usage(
         db, select(Tag.id).where(Tag.group_id == group_id), entity, query, offset, limit
     )
@@ -585,6 +677,7 @@ def tag_usage(
     limit: Limit = 20,
 ) -> Page[TagUsage]:
     require(db, Tag, tag_id)
+
     return linked_usage(db, [tag_id], entity, query, offset, limit)
 
 
@@ -606,10 +699,12 @@ def linked_usage(
                 term, autoescape=True
             )
         )
+
     count = db.scalar(select(func.count()).select_from(items.subquery())) or 0
     rows = db.execute(
         items.order_by(usage.c.entity, func.lower(usage.c.name), usage.c.id)
         .offset(offset)
         .limit(limit)
     )
+
     return Page(items=[usage_row(row) for row in rows], total=count, offset=offset, limit=limit)

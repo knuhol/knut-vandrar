@@ -47,12 +47,17 @@ def lookup(
         try:
             results.append(match_accommodation(latitude, longitude))
         except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError) as error:
-            failures.add(str(error.code) if isinstance(error, HTTPError) else type(error).__name__)
+            if isinstance(error, HTTPError):
+                failures.add(str(error.code))
+            else:
+                failures.add(type(error).__name__)
+
             results.append(None)
     if failures:
         logger.warning(
             "OpenFreeMap accommodation lookup will retry (%s)", ", ".join(sorted(failures))
         )
+
     return results
 
 
@@ -61,6 +66,7 @@ def enrich_next() -> None:
     with SessionLocal.begin() as db:
         if not db.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_ID}):
             return
+
         location_checks = (
             select(OvernightStay)
             .where(
@@ -99,6 +105,7 @@ def enrich_next() -> None:
                 and not protected(stay, "accommodation")
             ):
                 refresh_accommodation(db, stay, now)
+
         db.flush()
 
         key = OvernightStay.enrichment_key
@@ -120,6 +127,7 @@ def enrich_next() -> None:
             outdated.order_by(OvernightStay.id).with_for_update(skip_locked=True).limit(BATCH_SIZE)
         ):
             stay.enrichment_key = location_key(stay.longitude, stay.latitude)
+
         db.flush()
 
         eligible = (*candidates, key.startswith(cache_prefix))
@@ -129,9 +137,12 @@ def enrich_next() -> None:
             .order_by(OvernightLookup.checked_at.desc(), OvernightLookup.failed.desc())
             .limit(1)
         )
-        if last is None or now - utc(last.checked_at) >= (
-            ACCOMMODATION_LOOKUP_BACKOFF if last.failed else REQUEST_INTERVAL
-        ):
+
+        interval = REQUEST_INTERVAL
+        if last is not None and last.failed:
+            interval = ACCOMMODATION_LOOKUP_BACKOFF
+
+        if last is None or now - utc(last.checked_at) >= interval:
             pending = db.execute(
                 select(
                     OvernightStay.enrichment_key, OvernightStay.latitude, OvernightStay.longitude

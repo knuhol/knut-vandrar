@@ -1,0 +1,15 @@
+.control.control {
+  padding-inline-start: 0;
+}
+
+.field.field {
+  margin: 0;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.label.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 
-import { Login } from '../ui/Login'
+import { Login } from '../ui/Login/Login'
 import { adminRoute } from '@/admin/routes'
 import { serverConfig } from '@/config/server'
 import { hasSession } from '@/admin/security'
@@ -14,5 +14,6 @@ export default async function AdminPage({ params }: PageProps<'/admin/[[...segme
     notFound()
   }
   const authenticated = await hasSession()
+
   return authenticated ? null : <Login environment={environment} />
 }

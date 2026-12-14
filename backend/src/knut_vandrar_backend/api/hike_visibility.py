@@ -20,4 +20,5 @@ def require_visible_hike(db: Session, hike_id: UUID, locale: str, admin: bool) -
     hike = db.scalar(query)
     if hike is None:
         raise HTTPException(404, "Hike not found")
+
     return hike

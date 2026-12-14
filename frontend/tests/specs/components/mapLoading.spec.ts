@@ -1,6 +1,6 @@
 import type { Map } from 'maplibre-gl'
 
-import { basemapSource, initialMapLoad } from '@/maps/initialMapLoad'
+import { BASEMAP_SOURCE, initialMapLoad } from '@/maps/initialMapLoad'
 
 beforeEach(() => {
   jest.useFakeTimers()
@@ -14,7 +14,7 @@ test('reveals a settled composition after the visible map sources and markers ar
   let render: () => void = jest.fn()
   let tile: (event: { sourceId: string; tile?: object }) => void = jest.fn()
   const unsubscribe = jest.fn()
-  const loaded = new Set([basemapSource])
+  const loaded = new Set([BASEMAP_SOURCE])
   const moving = jest.fn().mockReturnValue(true)
   const map = {
     on(name: 'render' | 'sourcedata', listener: typeof render | typeof tile) {
@@ -47,7 +47,7 @@ test('reveals a settled composition after the visible map sources and markers ar
   render()
   expect(ready).not.toHaveBeenCalled()
 
-  tile({ sourceId: basemapSource, tile: {} })
+  tile({ sourceId: BASEMAP_SOURCE, tile: {} })
   loaded.delete('route')
   render()
   expect(ready).not.toHaveBeenCalled()

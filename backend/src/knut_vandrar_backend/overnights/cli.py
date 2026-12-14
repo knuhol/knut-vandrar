@@ -5,19 +5,21 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
-from knut_vandrar_backend.database.session import SessionLocal
-from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.overnights.service import reconcile
-from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tracking.garmin import read_kml
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hike_id", type=UUID)
     parser.add_argument("export", type=Path)
     args = parser.parse_args()
+
+    from knut_vandrar_backend.database.revision import require_current_schema
+    from knut_vandrar_backend.database.session import SessionLocal
+    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.hike import Hike
+    from knut_vandrar_backend.overnights.service import reconcile
+    from knut_vandrar_backend.settings import settings
+    from knut_vandrar_backend.tracking.garmin import read_kml
+
     if settings.deployment_environment not in {"local", "dev"}:
         parser.error("Historical reconstruction requires a development environment")
     try:
@@ -29,6 +31,7 @@ def main() -> None:
         parser.error("The Garmin export contains no valid GPS fixes")
 
     with SessionLocal.begin() as db:
+        require_current_schema(db.connection())
         hike = db.get(Hike, args.hike_id, with_for_update=True)
         if hike is None or hike.status not in (HikeStatus.COMPLETED, HikeStatus.ABORTED):
             parser.error("Select a completed or aborted hike")

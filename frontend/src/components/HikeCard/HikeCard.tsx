@@ -5,15 +5,15 @@ import { IconLeaf, IconSnowflake, IconSeedling, IconSun } from '@tabler/icons-re
 import { HikeCardLink } from './HikeCardLink'
 import { HikeBrowsePhoto } from './HikeBrowsePhoto'
 import { HikeLocator } from './HikeLocator/HikeLocator'
-import styles from './HikeCard.module.css'
+import styles from './HikeCard.module.scss'
 
 import type { CollectionHike } from '@/api/hikes'
 import { coverSourceSet, hikeCoverSources } from '@/api/images'
-import { ButtonLink } from '@/components/Button'
+import { ButtonLink } from '@/components/Button/Button'
 import { Flag } from '@/components/Flag/Flag'
-import { Heading } from '@/components/Heading'
+import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
-import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge'
+import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { responsiveMedia } from '@/config/breakpoints'
 import { collectionDates } from '@/hiking/collection'
 
@@ -27,6 +27,7 @@ const seasonIcons = {
 function HikeCover({ hike }: { hike: CollectionHike }) {
   const cover = hikeCoverSources(hike)
   const sources = cover && coverSourceSet(cover, [cover.thumbnail, cover.card])
+
   return (
     <div className={styles.media}>
       {cover ? (
@@ -64,12 +65,19 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
   const countries = hike.country_codes
   const displayedCountries = countries.length > 2 ? countries.slice(0, 1) : countries
   const elapsed = hike.duration_minutes
-  const duration =
-    elapsed == null
-      ? undefined
-      : elapsed >= 1440 && hike.category !== 'day'
-        ? t('days', { count: Math.ceil(elapsed / 1440) })
-        : collection('compactDuration', { hours: Math.floor(elapsed / 60), minutes: elapsed % 60 })
+
+  let duration
+  if (elapsed == null) {
+    duration = undefined
+  } else if (elapsed >= 1440 && hike.category !== 'day') {
+    duration = t('days', { count: Math.ceil(elapsed / 1440) })
+  } else {
+    duration = collection('compactDuration', {
+      hours: Math.floor(elapsed / 60),
+      minutes: elapsed % 60,
+    })
+  }
+
   const distance =
     hike.distance_km == null
       ? undefined
@@ -111,7 +119,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
                   {seasons.length <= 2 ? (
                     seasons.map((season) => {
                       const Icon = seasonIcons[season]
-                      return <Icon key={season} className="size-6" aria-hidden="true" />
+                      return <Icon key={season} className={styles.seasonIcon} aria-hidden="true" />
                     })
                   ) : (
                     <span aria-hidden="true">
@@ -166,10 +174,10 @@ export function HikeMapPreview({ hike }: { hike: CollectionHike }) {
     >
       <HikeCover hike={hike} />
       <div className={styles.title}>
-        <Heading as="h2" className="text-xl" tone="inverse">
+        <Heading as="h2" variant="subsection" tone="inverse">
           {hike.title || t('untitledHike')}
         </Heading>
-        <div className={`mt-heading-copy ${styles.previewAction}`}>
+        <div className={styles.previewAction}>
           <ButtonLink
             size="small"
             href={{ pathname: '/hikes/[slug]', params: { slug: hike.slug } }}

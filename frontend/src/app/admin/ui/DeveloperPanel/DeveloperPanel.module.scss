@@ -1,0 +1,19 @@
+.panel.panel {
+  padding: calc(1.5 * var(--mui-spacing));
+  border-inline-start: 3px solid var(--developer-accent);
+  background-color: color-mix(
+    in srgb,
+    var(--developer-accent) 7%,
+    var(--mui-palette-background-paper)
+  );
+}
+
+.heading.heading {
+  align-items: center;
+  gap: var(--mui-spacing);
+  color: var(--developer-accent);
+}
+
+.content {
+  gap: var(--mui-spacing);
+}

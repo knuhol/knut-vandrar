@@ -17,9 +17,14 @@ def recording_time(point: ET.Element) -> datetime | None:
     value = point.findtext(NS + "time")
     if not value:
         return None
+
     try:
         stamp = datetime.fromisoformat(value)
-        return stamp.astimezone(UTC) if stamp.tzinfo is not None else None
+
+        if stamp.tzinfo is not None:
+            return stamp.astimezone(UTC)
+
+        return None
     except (ValueError, OverflowError):
         return None
 
@@ -36,6 +41,7 @@ def endpoints(value: str) -> tuple[str | None, str | None]:
         and not any(char in value for char in "\r\n")
     ):
         return parts[0].strip(), parts[1].strip()
+
     return None, None
 
 
@@ -47,12 +53,14 @@ def parse_gpx(data: bytes) -> tuple[ET.Element, list[ET.Element]]:
         or b"<!ENTITY" in data.upper()
     ):
         raise ValueError("Unsafe or oversized GPX")
+
     try:
         root = ET.fromstring(data.decode("utf-8-sig"))
     except ET.ParseError as error:
         raise ValueError("Invalid GPX XML") from error
     if root.tag != NS + "gpx":
         raise ValueError("Expected GPX 1.1")
+
     for route in root.findall(NS + "rte"):
         track = ET.Element(NS + "trk", route.attrib)
         segment = ET.Element(NS + "trkseg")
@@ -62,12 +70,15 @@ def parse_gpx(data: bytes) -> tuple[ET.Element, list[ET.Element]]:
                 segment.append(child)
             else:
                 track.append(child)
+
         track.append(segment)
         root.remove(route)
         root.append(track)
+
     points = root.findall(f".//{NS}trkpt")
     if len(points) < 2:
         raise ValueError("GPX must contain a track with at least two points")
+
     for point in points + root.findall(NS + "wpt"):
         try:
             lat, lon = float(point.attrib["lat"]), float(point.attrib["lon"])
@@ -77,6 +88,7 @@ def parse_gpx(data: bytes) -> tuple[ET.Element, list[ET.Element]]:
             math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
         ):
             raise ValueError("Invalid GPX coordinates")
+
     return root, points
 
 
@@ -86,12 +98,16 @@ def normalize(data: bytes, name: str) -> tuple[bytes, dict[str, Any]]:
         for child in list(parent):
             if child.tag == NS + "time":
                 parent.remove(child)  # Plotaroute exports synthetic travel times.
+
     for track in root.findall(NS + "trk"):
         title = track.find(NS + "name")
         if title is None:
             title = ET.SubElement(track, NS + "name")
+
         title.text = clean_name(name)
+
     result = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
     return result, {
         "point_count": len(points),
         "segment_count": len(root.findall(f".//{NS}trkseg")),
@@ -114,4 +130,5 @@ def track_path(root: Path, digest: str) -> Path:
 
 def store(root: Path, data: bytes) -> str:
     root.mkdir(exist_ok=True, parents=True)
+
     return publish_bytes(root, data, kind="tracks")

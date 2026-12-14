@@ -1,0 +1,16 @@
+.action {
+  flex-shrink: 0;
+}
+
+.validation {
+  gap: var(--mui-spacing);
+}
+
+.issue {
+  align-items: center;
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.editor {
+  gap: calc(1.5 * var(--mui-spacing));
+}

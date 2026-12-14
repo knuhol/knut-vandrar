@@ -23,28 +23,29 @@ def reconcile_metric_candidates(
 ) -> None:
     recorded_km, recorded_ascent = recorded
     tracker_km, tracker_ascent = inreach
-    planned_m = route.planned_distance_metres if route else None
-    planned_ascent = route.planned_ascent_metres if route else None
     if "distance" in groups:
-        reconcile_group(
-            hike,
-            "distance",
-            _values(
-                recorded=_d(recorded_km) if recorded_km is not None else None,
-                planned=_d(planned_m / 1000) if planned_m is not None else None,
-                **{source: _d(tracker_km) if tracker_km is not None else None},
-            ),
+        planned_km = None
+        if route and route.planned_distance_metres is not None:
+            planned_km = route.planned_distance_metres / 1000
+
+        distances = _values(
+            recorded=_distance_km(recorded_km),
+            planned=_distance_km(planned_km),
+            **{source: _distance_km(tracker_km)},
         )
+        reconcile_group(hike, "distance", distances)
+
     if "ascent" in groups:
-        reconcile_group(
-            hike,
-            "ascent",
-            _values(
-                recorded=recorded_ascent,
-                planned=round(planned_ascent) if planned_ascent is not None else None,
-                **{source: tracker_ascent},
-            ),
+        planned_ascent = None
+        if route and route.planned_ascent_metres is not None:
+            planned_ascent = round(route.planned_ascent_metres)
+
+        ascents = _values(
+            recorded=recorded_ascent,
+            planned=planned_ascent,
+            **{source: tracker_ascent},
         )
+        reconcile_group(hike, "ascent", ascents)
 
     # A previous tracking conflict may still be offered for inspection. Replace only
     # its metric alternatives so a choice cannot copy a pre-V58 measurement.
@@ -70,6 +71,7 @@ def refresh_hike_metrics(db: Session, hike: Hike, now: datetime) -> None:
         select(TrackRoute.id).where(TrackRoute.collection_id == hike.track_collection_id).limit(1)
     ):
         route = compiled_route(db, hike)
+
     reconcile_metric_candidates(
         hike,
         evidence.totals("recorded"),
@@ -79,7 +81,10 @@ def refresh_hike_metrics(db: Session, hike: Hike, now: datetime) -> None:
     )
 
 
-def _d(value: float) -> Decimal:
+def _distance_km(value: float | None) -> Decimal | None:
+    if value is None:
+        return None
+
     return Decimal(str(round(value, 2)))
 
 

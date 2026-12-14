@@ -16,6 +16,7 @@ function Editor() {
   const { navigate } = useAdminNavigation(isDirty, clearDirty, (href, options) => {
     window.history[options?.replace ? 'replaceState' : 'pushState'](null, '', href)
   })
+
   return (
     <>
       <Link prefetch={false} href="/admin/tags">

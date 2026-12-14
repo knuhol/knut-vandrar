@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     { headers: { 'Cache-Control': 'no-store' } },
   )
   response.cookies.set(adminConfig.cookie, createSession(), sessionCookie())
+
   return response
 }
 
@@ -70,5 +71,6 @@ export async function DELETE(request: Request) {
   await revokeSession()
   const response = NextResponse.json({ authenticated: false })
   response.cookies.set(adminConfig.cookie, '', { ...sessionCookie(), maxAge: 0 })
+
   return response
 }

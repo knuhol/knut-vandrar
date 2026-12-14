@@ -10,8 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, present
-from knut_vandrar_backend.translations.lifecycle import apply_action, normalize_text, read_unit
+from knut_vandrar_backend.translations import editing as translation_edits
+from knut_vandrar_backend.translations.editing import (
+    SectionTranslationChange as SectionTranslationChange,
+)
+from knut_vandrar_backend.validation import FieldProblem
 
 if TYPE_CHECKING:
     from knut_vandrar_backend.api.schemas.translation import FieldTranslationRead
@@ -35,14 +38,6 @@ def check_image_revision(expected: str | None, current: str | None) -> None:
         )
 
 
-class FieldProblem(ValueError):
-    """Point a cross-field constraint at the control that can resolve it."""
-
-    def __init__(self, field: str, message: str):
-        super().__init__(message)
-        self.field = field
-
-
 class FieldChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: list[str] = Field(min_length=1, max_length=12)
@@ -64,8 +59,10 @@ class SectionPatch(BaseModel):
         context: dict[str, Any] | None = None,
         private_fields: tuple[str, ...] = (),
     ) -> dict[str, Any]:
+        """Check conflicts against the same snapshot. Never echo a private field's current value."""
         if self.context != (context or {}):
             raise HTTPException(412, {"code": "context_changed"})
+
         result = deepcopy(current)
         conflicts = []
         paths: set[tuple[str, ...]] = set()
@@ -73,27 +70,33 @@ class SectionPatch(BaseModel):
             path = tuple(change.path)
             if any(path[: len(other)] == other or other[: len(path)] == path for other in paths):
                 raise HTTPException(422, "Each editable field can appear only once")
+
             paths.add(path)
             target = result
             for key in path[:-1]:
                 child = target.get(key)
                 if not isinstance(child, dict):
                     raise HTTPException(412, {"code": "structure_changed"})
+
                 target = child
+
             key = path[-1]
             if key not in target:
                 raise HTTPException(422, [{"loc": path, "msg": "Unknown editable field"}])
             if target[key] != change.before and target[key] != change.value:
-                conflicts.append(
-                    {
-                        "loc": path,
-                        "msg": "Changed since you opened this record",
-                        **({} if key in private_fields else {"current": target[key]}),
-                    }
-                )
+                conflict: dict[str, object] = {
+                    "loc": path,
+                    "msg": "Changed since you opened this record",
+                }
+                if key not in private_fields:
+                    conflict["current"] = target[key]
+
+                conflicts.append(conflict)
+
             target[key] = change.value
         if conflicts:
             raise HTTPException(412, conflicts)
+
         return result
 
     def validate_values[M: BaseModel](
@@ -107,23 +110,16 @@ class SectionPatch(BaseModel):
         try:
             return model.model_validate(values, extra="forbid")
         except ValidationError as error:
+            first_path = None
+            if self.changes:
+                first_path = self.changes[0].path
+
             raise validation_response(
                 error,
-                self.changes[0].path if self.changes else None,
+                first_path,
                 map_path=map_path,
                 path_prefix=path_prefix,
             ) from error
-
-
-class SectionTranslationChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    field_type: str
-    locale: TargetLocale
-    source_revision: UUID | None
-    source_fingerprint: str | None
-    target_revision: UUID | None
-    text: str | None
-    confirm_protected_removal: bool = False
 
 
 class SectionTranslations(BaseModel):
@@ -134,62 +130,23 @@ class SectionTranslations(BaseModel):
     ) -> list[FieldTranslationRead]:
         from knut_vandrar_backend.api.translations import field_read
 
-        result = []
-        for change in self.translation_changes:
-            field = FIELDS.get(change.field_type)
-            if field is None or field.owner != kind:
-                raise HTTPException(422, "Translation field is outside this editor")
-            unit = read_unit(db, field, owner_id, change.locale)
-            expected = normalize_text(field, change.text)
-            if expected != unit.target and (present(expected) or present(unit.target)):
-                raise HTTPException(
-                    409,
-                    "This creation request already saved different translations. Reopen the saved record.",
-                )
-            result.append(field_read(db, unit))
-        return result
+        units = translation_edits.acknowledge_creation(db, owner_id, self.translation_changes, kind)
+
+        return [field_read(db, unit) for unit in units]
 
     def prepare_translations(
         self, db: Session, owner_id: UUID, *kinds: str
     ) -> Callable[[], list[FieldTranslationRead]]:
-        """Validate saved contexts before the section write, then apply under the same locks."""
-        prepared = {}
-        for change in self.translation_changes:
-            field = FIELDS.get(change.field_type)
-            if field is None or field.owner not in kinds:
-                raise HTTPException(422, "Translation field is outside this editor")
-            key = field.key, change.locale
-            if key in prepared:
-                raise HTTPException(422, "Each translation can appear only once per save")
-            db.get(STORES[field.owner].owner, owner_id, with_for_update=True)
-            unit = read_unit(db, field, owner_id, change.locale)
-            unit.require_context(
-                change.source_revision, change.source_fingerprint, change.target_revision
-            )
-            value = normalize_text(field, change.text)
-            if unit.protected and not present(value) and not change.confirm_protected_removal:
-                raise HTTPException(
-                    409,
-                    {"code": "protected_target_removal", "field": field.key, "locale": unit.locale},
-                )
-            prepared[key] = field, value, unit.source_fingerprint
+        prepared = translation_edits.prepare_translations(
+            db, owner_id, self.translation_changes, *kinds
+        )
 
         def finish() -> list[FieldTranslationRead]:
             from knut_vandrar_backend.api.translations import field_read
 
-            # Sessions disable autoflush. Persist pending source edits before re-reading
-            # the source revision and text for the target writes.
-            db.flush()
-            results = []
-            for (_, locale), (field, value, previous_fingerprint) in prepared.items():
-                unit = read_unit(db, field, owner_id, locale)
-                if present(unit.source) or present(value):
-                    if value == unit.target and unit.source_fingerprint != previous_fingerprint:
-                        apply_action(db, unit, "save", value, rebase_source=True)
-                    else:
-                        apply_action(db, unit, "save", value)
-                results.append(field_read(db, read_unit(db, field, owner_id, locale)))
-            return results
+            units = translation_edits.apply_translations(db, owner_id, prepared)
+
+            return [field_read(db, unit) for unit in units]
 
         return finish
 
@@ -215,6 +172,7 @@ def validation_response(
             location = [*path_prefix, *location]
         if map_path:
             location = map_path(location)
+
         issues.append(
             {
                 "loc": location or fallback,
@@ -227,6 +185,7 @@ def validation_response(
                 },
             }
         )
+
     return HTTPException(422, issues)
 
 
@@ -236,10 +195,16 @@ def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str,
     if "english" in model.model_fields:
         english = model.model_fields["english"].annotation
         assert isinstance(english, type) and issubclass(english, BaseModel)
-        fields = detail["translation"] if "english_title" in detail else detail
+
+        if "english_title" in detail:
+            fields = detail["translation"]
+        else:
+            fields = detail
+
         source["english"] = {key: fields.get(key) for key in english.model_fields}
     if "location_id" in model.model_fields:
         source["location_id"] = (detail.get("location") or {}).get("id")
     if "tag_ids" in model.model_fields:
         source["tag_ids"] = sorted(tag["id"] for tag in detail["tags"])
+
     return {key: source.get(key) for key in model.model_fields}

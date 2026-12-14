@@ -22,6 +22,7 @@ function anchorSection(anchor: HTMLAnchorElement) {
   ) {
     return null
   }
+
   return sectionForHash(destination.hash)
 }
 

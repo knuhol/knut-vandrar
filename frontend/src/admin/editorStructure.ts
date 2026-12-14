@@ -56,6 +56,7 @@ function present(value: Json | undefined): boolean {
   if (value && typeof value === 'object') {
     return Object.values(value).some((item) => present(item))
   }
+
   return value != null && (typeof value !== 'string' || value.trim() !== '')
 }
 
@@ -70,6 +71,7 @@ function sectionFieldHasData(schema: Schema, value: Json | undefined): boolean {
       sectionFieldHasData(field, record(value)[key]),
     )
   }
+
   return present(value)
 }
 
@@ -81,6 +83,7 @@ export function fieldScopeHasData(schema: Schema, value: Json, fields: string[])
       return false
     }
     const field = path.reduce((parent, key) => nonNull(parent).properties?.[key] ?? {}, schema)
+
     return sectionFieldHasData(field, fieldAt(value, path))
   })
 }
@@ -88,6 +91,7 @@ export function fieldScopeHasData(schema: Schema, value: Json, fields: string[])
 function translationFields(schema: Schema): string[] {
   const field = nonNull(schema)
   const managed = resolve(schema)['x-managed-translation']
+
   return managed
     ? [managed.field_type]
     : [
@@ -125,6 +129,7 @@ function missingValuePaths(
     const selected =
       options.find((option) => resolve(resolve(option).properties?.type ?? {}).const === type) ??
       options.at(0)
+
     return selected ? missingValuePaths(selected, value, path, context, required, purpose) : []
   }
   if (!shape.properties) {
@@ -141,6 +146,7 @@ function missingValuePaths(
     }
     return required && !present(value) ? [path] : []
   }
+
   return Object.entries(shape.properties)
     .filter(
       ([key, field]) =>
@@ -187,6 +193,7 @@ export function missingSectionInputs(
       ...(hikeSectionState('route', current)?.missingFields ?? []),
     )
   }
+
   return missing.filter((path) => ownsField(fields, path.split('.')))
 }
 
@@ -208,6 +215,7 @@ export function editorFieldSections(
   const current = record(value)
   const hike = schema.title === 'HikeWrite'
   const context = { schema: schema.title ?? '', value }
+
   return fieldGroups(schema).flatMap<FieldSection>((group) => {
     const keys = group.fields.filter((key) => schema.properties?.[key])
     if (keys.length === 0) {
@@ -216,6 +224,15 @@ export function editorFieldSections(
     const fields = keys.filter((key) => fieldApplies(schema, key, value, context))
     const title = messages.editorSections[group.label ?? group.title]
     if (fields.length === 0) {
+      let emptySummary
+      if (schema.title === 'PageWrite' && group.title === 'content') {
+        emptySummary = messages.editor.choosePage
+      } else if (group.title === 'stoppingPoint') {
+        emptySummary = messages.editor.stoppingReason
+      } else {
+        emptySummary = messages.editor.noFields
+      }
+
       return [
         {
           group,
@@ -227,12 +244,7 @@ export function editorFieldSections(
               ? 'unavailable'
               : 'inapplicable',
           disabled: true,
-          summary:
-            schema.title === 'PageWrite' && group.title === 'content'
-              ? messages.editor.choosePage
-              : group.title === 'stoppingPoint'
-                ? messages.editor.stoppingReason
-                : messages.editor.noFields,
+          summary: emptySummary,
         },
       ]
     }
@@ -259,6 +271,7 @@ export function editorFieldSections(
       missingFields.length > 0 || gaps.includes('required')
         ? 'missing'
         : (workflow?.progress ?? (required || hasData ? 'ready' : 'optional'))
+
     return [
       {
         group,
@@ -299,5 +312,6 @@ export function editorStructure(resource: Resource, groups: SectionInfo[]): Sect
   if (resource.achievements) {
     add('achievements', messages.achievements)
   }
+
   return sections
 }

@@ -1,0 +1,11 @@
+.imagePreview {
+  gap: var(--mui-spacing);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.imageActions {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(1.5 * var(--mui-spacing));
+}

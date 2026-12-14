@@ -15,6 +15,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Connection, create_engine, event, text
 
+from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media import endpoint
 from knut_vandrar_backend.media.cli import Endpoint, database_restore, reconcile_restore
@@ -22,7 +23,7 @@ from knut_vandrar_backend.media.database_backup import write_database_zip
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import maintenance, supported_schema
+from knut_vandrar_backend.media.restore import maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from tests import test_media_transaction_recovery as media_recovery
 from tests.test_media_transaction_recovery import ENDPOINT, Native
@@ -50,6 +51,7 @@ class NativeEndpoint(Endpoint):
                 self.loss,
                 args[1],
             ]
+
         return [sys.executable, *ENDPOINT, args[0], "test", *args[1:]]
 
 
@@ -59,15 +61,18 @@ def native_endpoint(
     engine, env, _ = native
     for name in ("pg_dump", "pg_restore", "createdb"):
         if shutil.which(name) is None:
-            pytest.skip(f"Native restore tests require {name} on PATH")
+            pytest.fail(f"Native restore tests require {name} on PATH", pytrace=False)
+
     for key in ("DATABASE_URL", "POSTGRES_PORT", "PYTHONPATH", "MEDIA_ROOT"):
         monkeypatch.setenv(key, env[key])
+
     monkeypatch.setenv(
         "PGHOST", str(engine.url.query.get("host") or engine.url.host or "127.0.0.1")
     )
     monkeypatch.setenv("PGPORT", str(engine.url.port))
     monkeypatch.setenv("PGUSER", engine.url.username or "")
     monkeypatch.setenv("PGPASSWORD", engine.url.password or "")
+
     return NativeEndpoint(Path.cwd(), "local", None, report)
 
 
@@ -79,13 +84,16 @@ def archive(
         db.execute(text("DELETE FROM alembic_version"))
         if revision:
             db.execute(text("INSERT INTO alembic_version VALUES (:rev)"), {"rev": revision})
+
     dump = output.with_suffix(".dump")
     with dump.open("wb") as stream:
         target.pg("pg_dump", "--format=custom", f"--dbname={engine.url.database}", output=stream)
+
     with dump.open("rb") as source, output.open("wb") as stream:
         write_database_zip(
             stream, source, Manifest.create([], "test", declared), dump.stat().st_size
         )
+
     with engine.begin() as db:
         db.execute(text("DELETE FROM alembic_version"))
         db.execute(text("INSERT INTO alembic_version VALUES (:rev)"), {"rev": HEAD})
@@ -93,12 +101,14 @@ def archive(
 
 @pytest.mark.parametrize("dry_run", [True, False])
 @pytest.mark.parametrize(
-    ("revision", "declared", "message"),
+    ("revision", "declared", "active", "message"),
     [
-        ("055_unified_tags", "055_unified_tags", "is incompatible"),
-        ("057_future", "057_future", "is incompatible"),
-        ("055_unified_tags", HEAD, "differs from PostgreSQL dump schema"),
-        ("", HEAD, "exactly one valid Alembic revision"),
+        ("055_unified_tags", "055_unified_tags", HEAD, "is incompatible"),
+        ("065_hike_route_countries", "065_hike_route_countries", HEAD, "is incompatible"),
+        ("beta_future", "beta_future", HEAD, "is incompatible"),
+        ("055_unified_tags", HEAD, HEAD, "differs from PostgreSQL dump schema"),
+        ("", HEAD, HEAD, "exactly one valid Alembic revision"),
+        (HEAD, HEAD, "065_hike_route_countries", "Incompatible database revision"),
     ],
 )
 def test_archive_schema_blocks_before_confirmation_or_staging(
@@ -108,6 +118,7 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     dry_run: bool,
     revision: str,
     declared: str,
+    active: str,
     message: str,
 ) -> None:
     engine, _, _ = native_media
@@ -116,11 +127,15 @@ def test_archive_schema_blocks_before_confirmation_or_staging(
     with Reporter(stream=StringIO()) as report:
         target = native_endpoint(native_media, monkeypatch, report)
         archive(native_media, target, output, revision, declared)
+        with engine.begin() as db:
+            db.execute(text("UPDATE alembic_version SET version_num = :active"), {"active": active})
+
         before = database_names(engine.connect())
         with pytest.raises(ValueError, match=message):
             database_restore(
                 target, argparse.Namespace(source=output, dry_run=dry_run), report, destination
             )
+
         assert database_names(engine.connect()) == before
         assert isinstance(report.stream, StringIO)
         assert "Type " not in report.stream.getvalue()
@@ -175,6 +190,7 @@ def test_restore_reconciles_real_rename_and_lost_transport(
                 ),
                 {"id": INCOMING},
             )
+
         archive(native_media, target, output, HEAD, HEAD)
         preflight = database_restore(
             target, argparse.Namespace(source=output, dry_run=True), report, destination
@@ -182,6 +198,7 @@ def test_restore_reconciles_real_rename_and_lost_transport(
         assert preflight.code == 0
         with engine.begin() as db:
             db.execute(text("UPDATE hikes SET id=:id"), {"id": PREVIOUS})
+
         monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
         target.loss = loss
         result = database_restore(
@@ -190,25 +207,32 @@ def test_restore_reconciles_real_rename_and_lost_transport(
         operation = RestoreOperation(result.details["Restore operation"], destination)
         try:
             assert expected in (result.title or "completed")
-            assert result.code == (0 if loss == "ack" else 1)
+            if loss == "ack":
+                assert result.code == 0
+            else:
+                assert result.code == 1
+
             log = stream.getvalue()
             assert log.index(operation.previous) < log.index("Type ")
             if loss == "unreachable":
                 assert "may already have changed" in result.details["Recovery"]
                 assert f"--reconcile {operation.id}" in result.details["Next action"]
-            assert hike_ids(env["DATABASE_URL"], destination) == {
-                INCOMING if switched else PREVIOUS
-            }
-            assert hike_ids(
-                env["DATABASE_URL"], operation.previous if switched else operation.staged
-            ) == ({PREVIOUS} if switched else {INCOMING})
+            if switched:
+                active_id, retained_id = INCOMING, PREVIOUS
+                retained_database = operation.previous
+            else:
+                active_id, retained_id = PREVIOUS, INCOMING
+                retained_database = operation.staged
+
+            assert hike_ids(env["DATABASE_URL"], destination) == {active_id}
+            assert hike_ids(env["DATABASE_URL"], retained_database) == {retained_id}
+
             target.loss = "none"
             reconciled = reconcile_restore(target, report, operation)
             if loss == "unreachable":
                 assert reconciled.code == 0
-            assert hike_ids(env["DATABASE_URL"], destination) == {
-                INCOMING if switched else PREVIOUS
-            }
+
+            assert hike_ids(env["DATABASE_URL"], destination) == {active_id}
         finally:
             with maintenance(engine.url) as admin:
                 admin.execution_options(isolation_level="AUTOCOMMIT")
@@ -249,15 +273,19 @@ def faulted_cutover(mode: str, operation_id: str) -> None:
                 active_reads += 1
                 if active_reads == 2:
                     kill()
+
             with original_snapshot(database) as db:
                 yield db
 
         endpoint.snapshot = fail_on_second_active_read
+
     endpoint.progress = progress
     if mode in {"ack", "unreachable"}:
         with Path(os.devnull).open("w") as sink, redirect_stdout(sink):
             endpoint.serve("cutover", "test", [operation_id])
+
         raise SystemExit(255)
+
     endpoint.serve("cutover", "test", [operation_id])
 
 

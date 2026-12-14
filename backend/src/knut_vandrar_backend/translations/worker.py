@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.database.revision import IncompatibleSchema, require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
@@ -36,6 +37,10 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
 
 
+class WorkerConfigurationError(RuntimeError):
+    """The worker cannot safely begin processing the queue."""
+
+
 def claim_key(token: UUID) -> int:
     return int.from_bytes(token.bytes[:8], byteorder="big", signed=True)
 
@@ -46,6 +51,7 @@ def now_utc() -> datetime:
 
 def expired(job: TranslationJob, now: datetime) -> bool:
     expiry = job.claim_expires_at
+
     return expiry is None or expiry.replace(tzinfo=expiry.tzinfo or UTC) <= now
 
 
@@ -86,10 +92,12 @@ def recover_abandoned(db: Session) -> None:
         else:
             if job.status == "running":
                 job.status = "failed"
+
             failure = uncertain_outcome()
             job.provider_outcome = "uncertain"
             job.failure_code = failure.code
             job.last_error = str(failure)
+
     db.commit()
 
 
@@ -109,15 +117,19 @@ def claim_job(db: Session) -> tuple[UUID, UUID] | None:
     )
     if job is None:
         db.commit()
+
         return None
+
     token = uuid4()
     if db.get_bind().dialect.name == "postgresql":
         db.execute(select(func.pg_advisory_lock(claim_key(token))))
+
     job.claim_token = token
     job.claim_expires_at = now + timedelta(seconds=settings.openai_request_timeout_seconds + 60)
     job.status = "running"
     job_id = job.id
     db.commit()
+
     return job_id, token
 
 
@@ -125,9 +137,16 @@ def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob,
     intent = db.get(TranslationJob, job_id, populate_existing=True)
     if intent is None or intent.status != "running" or intent.claim_token != token:
         return None
+
     field = FIELDS.get(intent.field_type or "")
-    owner = lock_owner(db, field, intent.entity_id) if field else None
-    policy = policy_for(db, field, lock=True) if owner is not None and field else None
+
+    owner = None
+    policy = None
+    if field:
+        owner = lock_owner(db, field, intent.entity_id)
+        if owner is not None:
+            policy = policy_for(db, field, lock=True)
+
     job = db.get(TranslationJob, job_id, with_for_update=True, populate_existing=True)
     if (
         job is None
@@ -150,9 +169,11 @@ def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob,
             unit.content_revision,
         ) == (job.source_token, job.source_fingerprint, job.target_content_token):
             return job, unit
+
     job.status = "superseded"
     if job.provider_outcome != "pending":
         job.claim_token = job.claim_expires_at = None
+
     return None
 
 
@@ -162,31 +183,34 @@ def dispatched_attempt(db: Session, job_id: UUID, token: UUID) -> TranslationJob
         if job.status == "running":
             # An expired claim may settle its provider outcome but has lost writeback rights.
             job.status = "superseded"
+
         return job
+
     return None
 
 
 def process_job(
-    db: Session, job_id: UUID, token: UUID, translate: Callable[..., FieldResult]
+    db: Session, job_id: UUID, token: UUID, translate: Callable[..., FieldResult], *, api_key: str
 ) -> None:
     with db.begin():
         work = locked_work(db, job_id, token)
         if work is None:
             return
+
         job, unit = work
         args = {"locale": unit.locale, "source": unit.source, "configuration": job.configuration}
         profile = job.profile_fingerprint
-        if settings.openai_api_key and job.configuration is not None:
+        if job.configuration is not None:
             job.dispatched_at = now_utc()
             job.provider_outcome = "pending"
             job.attempts += 1
+
     result: FieldResult | None = None
     try:
-        if not settings.openai_api_key:
-            raise ProviderFailure("authentication", "Configure the OpenAI API key before retrying")
         if args["configuration"] is None:
             raise ProviderFailure("configuration", "The effective request configuration is missing")
-        result = translate(api_key=settings.openai_api_key, **args)
+
+        result = translate(api_key=api_key, **args)
         try:
             value = unit.field.clean(result.text)
             if not present(value):
@@ -197,6 +221,7 @@ def process_job(
                 f"OpenAI returned invalid text for {unit.field.label}",
                 retryable=True,
             ) from exc
+
         with db.begin():
             attempt: TranslationJob | None
             work = locked_work(db, job_id, token)
@@ -234,16 +259,26 @@ def record_failure(
 ) -> None:
     with db.begin():
         work = locked_work(db, job_id, token)
-        job = work[0] if work else dispatched_attempt(db, job_id, token)
+
+        job: TranslationJob | None
+        if work:
+            job = work[0]
+        else:
+            job = dispatched_attempt(db, job_id, token)
         if job is None:
             return
+
         job.last_error = str(error)
         job.failure_code = error.code
         if result is not None:
             job.provider_outcome = "succeeded"
             job.usage = result.usage
         elif job.provider_outcome in UNRESOLVED_OUTCOMES:
-            job.provider_outcome = "uncertain" if error.code == UNCERTAIN_OUTCOME else "failed"
+            if error.code == UNCERTAIN_OUTCOME:
+                job.provider_outcome = "uncertain"
+            else:
+                job.provider_outcome = "failed"
+
         job.claim_token = job.claim_expires_at = None
         if work is None:
             return
@@ -258,6 +293,7 @@ def record_failure(
             )
             if error.code == "configuration":
                 query = query.where(TranslationJob.configuration_id == job.configuration_id)
+
             db.execute(
                 query.values(status="failed", last_error=str(error), failure_code=error.code)
             )
@@ -267,20 +303,27 @@ def run_once(
     translate: Callable[..., FieldResult] = translate_field,
     factory: sessionmaker[Session] | None = None,
 ) -> bool:
+    api_key = settings.openai_api_key
+    if not api_key:
+        raise WorkerConfigurationError("Set OPENAI_API_KEY before starting the translation worker")
+
     factory = factory or SessionLocal
     engine = cast(Engine, factory.kw["bind"])
     with engine.connect() as connection, factory(bind=connection) as db:
+        require_current_schema(db.connection())
         recover_abandoned(db)
         claim = claim_job(db)
         if claim is None:
             return False
+
         job_id, token = claim
         try:
-            process_job(db, job_id, token, translate)
+            process_job(db, job_id, token, translate, api_key=api_key)
         finally:
             if engine.dialect.name == "postgresql":
                 with db.begin():
                     db.execute(select(func.pg_advisory_unlock(claim_key(token))))
+
     return True
 
 
@@ -290,6 +333,8 @@ def run_forever() -> None:
         try:
             if not run_once():
                 sleep(3)
+        except (WorkerConfigurationError, IncompatibleSchema):
+            raise
         except Exception:
             logger.exception("Translation worker error")
             sleep(3)

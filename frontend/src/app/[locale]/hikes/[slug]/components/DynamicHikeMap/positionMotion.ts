@@ -1,59 +1,39 @@
-export type RouteLocation = { line: number; edge: number; coordinates: number[] }
+import type { PlannedMap } from '@/api/tracking'
 
+const ENDPOINT_TOLERANCE_DEGREES = 1e-10
+
+type RouteLines = PlannedMap['lines']
+type RoutePoint = RouteLines[number][number]
+type MotionSampler = (progress: number) => RouteLocation
+
+export type RouteLocation = { line: number; edge: number; coordinates: RoutePoint }
 export type StageCursor = { line: number; atStart: boolean; atEnd: boolean }
 
-export function stageCursor(lines: number[][][], location: RouteLocation): StageCursor {
-  const points = lines[location.line]
-  function atPoint(point: number[]) {
-    const longitude = location.coordinates[0] - point[0]
-    return (
-      Math.abs(longitude - Math.round(longitude / 360) * 360) < 1e-10 &&
-      Math.abs(location.coordinates[1] - point[1]) < 1e-10
-    )
-  }
-  return {
-    line: location.line,
-    atStart: location.edge === 0 && atPoint(points[0]),
-    atEnd: location.edge === points.length - 2 && atPoint(points[points.length - 1]),
-  }
+interface MotionLeg {
+  line: number
+  edge: number
+  origin: RoutePoint
+  longitudeDelta: number
+  latitudeDelta: number
+  startWeight: number
+  endWeight: number
 }
 
+/**
+ * Sample a move along existing edges. Gaps between tracks take no animation time.
+ * An empty move needs no animation. At completion keep the exact destination fix.
+ */
 export function positionMotion(
-  lines: number[][][],
+  lines: RouteLines,
   from: RouteLocation,
   to: RouteLocation,
-): ((progress: number) => RouteLocation) | undefined {
-  const reverse = from.line > to.line || (from.line === to.line && from.edge > to.edge)
+): MotionSampler | undefined {
+  const reverse = precedes(to, from)
   const [start, end] = reverse ? [to, from] : [from, to]
-  const legs: {
-    line: number
-    edge: number
-    a: number[]
-    delta: [number, number]
-    start: number
-    end: number
-  }[] = []
-  let length = 0
+  const legs = collectMotionLegs(lines, start, end)
+  const totalWeight = legs.at(-1)?.endWeight
 
-  for (let line = start.line; line <= end.line; line += 1) {
-    const points = lines[line]
-    const firstEdge = line === start.line ? start.edge : 0
-    const lastEdge = line === end.line ? end.edge : points.length - 2
-    for (let edge = firstEdge; edge <= lastEdge; edge += 1) {
-      const a = line === start.line && edge === start.edge ? start.coordinates : points[edge]
-      const b = line === end.line && edge === end.edge ? end.coordinates : points[edge + 1]
-      const longitude = b[0] - a[0]
-      const delta: [number, number] = [longitude - Math.round(longitude / 360) * 360, b[1] - a[1]]
-      const latitudeRadians = ((a[1] + b[1]) * Math.PI) / 360
-      const next = length + Math.hypot(delta[0] * Math.cos(latitudeRadians), delta[1])
-      if (next > length) {
-        legs.push({ line, edge, a, delta, start: length, end: next })
-        length = next
-      }
-    }
-  }
-
-  if (!length) {
+  if (!totalWeight) {
     return undefined
   }
 
@@ -61,23 +41,131 @@ export function positionMotion(
     if (progress === 1) {
       return to
     }
-    const distance = (reverse ? 1 - progress : progress) * length
-    let low = 0
-    let high = legs.length - 1
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2)
-      if (distance > legs[middle].end) {
-        low = middle + 1
-      } else {
-        high = middle
+
+    const forwardProgress = reverse ? 1 - progress : progress
+    const weight = forwardProgress * totalWeight
+    const leg = legAtWeight(legs, weight)
+
+    return interpolate(leg, weight)
+  }
+}
+
+export function stageCursor(lines: RouteLines, location: RouteLocation): StageCursor {
+  const { line, edge, coordinates } = location
+  const points = lines[line]
+  const lastEdge = points.length - 2
+
+  return {
+    line,
+    atStart: edge === 0 && samePoint(coordinates, points[0]),
+    atEnd: edge === lastEdge && samePoint(coordinates, points[lastEdge + 1]),
+  }
+}
+
+function precedes(left: RouteLocation, right: RouteLocation) {
+  if (left.line === right.line) {
+    return left.edge < right.edge
+  }
+
+  return left.line < right.line
+}
+
+function collectMotionLegs(lines: RouteLines, start: RouteLocation, end: RouteLocation) {
+  const legs: MotionLeg[] = []
+  let weight = 0
+
+  for (let line = start.line; line <= end.line; line += 1) {
+    const points = lines[line]
+    const isStartLine = line === start.line
+    const isEndLine = line === end.line
+    const firstEdge = isStartLine ? start.edge : 0
+    const lastEdge = isEndLine ? end.edge : points.length - 2
+
+    for (let edge = firstEdge; edge <= lastEdge; edge += 1) {
+      let origin = points[edge]
+      if (isStartLine && edge === firstEdge) {
+        origin = start.coordinates
+      }
+
+      let destination = points[edge + 1]
+      if (isEndLine && edge === lastEdge) {
+        destination = end.coordinates
+      }
+
+      const [startLongitude, startLatitude] = origin
+      const [endLongitude, endLatitude] = destination
+      const longitudeDelta = wrappedLongitude(endLongitude - startLongitude)
+      const latitudeDelta = endLatitude - startLatitude
+
+      // Latitude adjusts animation time only. Route distances in metres stay server-owned.
+      const meanLatitude = (startLatitude + endLatitude) / 2
+      const meanLatitudeRadians = (meanLatitude * Math.PI) / 180
+      const scaledLongitude = longitudeDelta * Math.cos(meanLatitudeRadians)
+      const legWeight = Math.hypot(scaledLongitude, latitudeDelta)
+      const endWeight = weight + legWeight
+
+      if (endWeight > weight) {
+        legs.push({
+          line,
+          edge,
+          origin,
+          longitudeDelta,
+          latitudeDelta,
+          startWeight: weight,
+          endWeight,
+        })
+
+        weight = endWeight
       }
     }
-    const leg = legs[low]
-    const fraction = (distance - leg.start) / (leg.end - leg.start)
-    return {
-      line: leg.line,
-      edge: leg.edge,
-      coordinates: [leg.a[0] + leg.delta[0] * fraction, leg.a[1] + leg.delta[1] * fraction],
+  }
+
+  return legs
+}
+
+function legAtWeight(legs: MotionLeg[], weight: number) {
+  let low = 0
+  let high = legs.length - 1
+
+  // At an exact boundary, finish the previous leg before jumping to the next track.
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+
+    if (weight > legs[middle].endWeight) {
+      low = middle + 1
+    } else {
+      high = middle
     }
   }
+
+  return legs[low]
+}
+
+function interpolate(leg: MotionLeg, weight: number): RouteLocation {
+  const legWeight = leg.endWeight - leg.startWeight
+  const fraction = (weight - leg.startWeight) / legWeight
+
+  const [originLongitude, originLatitude] = leg.origin
+  const longitude = originLongitude + leg.longitudeDelta * fraction
+  const latitude = originLatitude + leg.latitudeDelta * fraction
+
+  return {
+    line: leg.line,
+    edge: leg.edge,
+    coordinates: [longitude, latitude],
+  }
+}
+
+function samePoint(left: RoutePoint, right: RoutePoint) {
+  const [leftLongitude, leftLatitude] = left
+  const [rightLongitude, rightLatitude] = right
+
+  const longitudeGap = Math.abs(wrappedLongitude(leftLongitude - rightLongitude))
+  const latitudeGap = Math.abs(leftLatitude - rightLatitude)
+
+  return longitudeGap < ENDPOINT_TOLERANCE_DEGREES && latitudeGap < ENDPOINT_TOLERANCE_DEGREES
+}
+
+function wrappedLongitude(delta: number) {
+  return delta - Math.round(delta / 360) * 360
 }

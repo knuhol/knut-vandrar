@@ -23,6 +23,7 @@ export function createTopography(maplibre, contour, settings, timeoutMs) {
     timeoutMs,
   })
   dem.setupMaplibre(maplibre)
+
   return {
     dem,
     dispose() {

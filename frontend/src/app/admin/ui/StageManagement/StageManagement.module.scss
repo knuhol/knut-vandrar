@@ -1,0 +1,10 @@
+.stages {
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.overview {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mui-spacing);
+}

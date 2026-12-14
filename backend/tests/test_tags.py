@@ -9,7 +9,6 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,12 +16,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.tags.service import assignments, write_assignments
+from knut_vandrar_backend.tags.service import (
+    TagViolation,
+    assignments,
+    lock_registry,
+    write_assignments,
+)
 from knut_vandrar_backend.tracking import routes
 from knut_vandrar_backend.tracks.gpx import store
 from tests.helpers import _db_session, _planned_payload
-from tests.test_dependency_integrity import migrated_postgres as migrated_postgres
-from tests.test_dependency_integrity import postgres_editor_client as postgres_editor_client
 
 PATH = "/api/admin/tags"
 
@@ -30,12 +32,14 @@ PATH = "/api/admin/tags"
 def create_tag(client: TestClient, name: str, **fields: object) -> str:
     response = client.post(PATH, json={"english": {"name": name}, "icon": "tag", **fields})
     assert response.status_code == 201, response.text
+
     return str(response.json()["id"])
 
 
 def deletion_preview(client: TestClient, path: str) -> dict[str, Any]:
     preview = client.get(path + "/deletion")
     assert preview.is_success, preview.text
+
     return dict(preview.json())
 
 
@@ -49,22 +53,25 @@ def acknowledge_name(response: Response) -> str:
     assert response.status_code == 422, response.text
     detail = response.json()["detail"][0]
     assert detail["code"] == "similar_tags"
+
     return str(detail["signature"])
 
 
-def test_group_order_member_moves_and_deletion_preserve_assignments(client: TestClient) -> None:
-    first = create_tag(client, "Mountains")
-    group = client.post(f"{PATH}/groups", json={"name": "Terrain"}).json()["id"]
-    second = create_tag(client, "Coast", group_id=group)
-    third = create_tag(client, "Inland", group_id=group)
-    last = create_tag(client, "Long hike")
-    registry = client.get(PATH).json()
+def test_group_order_member_moves_and_deletion_preserve_assignments(
+    editor_client: TestClient,
+) -> None:
+    first = create_tag(editor_client, "Mountains")
+    group = editor_client.post(f"{PATH}/groups", json={"name": "Terrain"}).json()["id"]
+    second = create_tag(editor_client, "Coast", group_id=group)
+    third = create_tag(editor_client, "Inland", group_id=group)
+    last = create_tag(editor_client, "Long hike")
+    registry = editor_client.get(PATH).json()
     assert [row["id"] for row in registry["order"]] == [first, group, last]
     assert [row["id"] for row in registry["tags"]] == [first, second, third, last]
     order = [registry["order"][2], *registry["order"][:2]]
-    result = client.put(f"{PATH}/order", json={"before": registry["order"], "order": order})
+    result = editor_client.put(f"{PATH}/order", json={"before": registry["order"], "order": order})
     assert [row["id"] for row in result.json()["tags"]] == [last, first, second, third]
-    result = client.put(
+    result = editor_client.put(
         f"{PATH}/groups/{group}",
         json={
             "name": "Terrain",
@@ -74,7 +81,7 @@ def test_group_order_member_moves_and_deletion_preserve_assignments(client: Test
         },
     )
     assert result.is_success, result.text
-    trail = client.post(
+    trail = editor_client.post(
         "/api/locations",
         json={
             "english": {"name": "Coastal path"},
@@ -84,19 +91,21 @@ def test_group_order_member_moves_and_deletion_preserve_assignments(client: Test
     )
     assert trail.is_success, trail.text
     assert [tag["id"] for tag in trail.json()["tags"]] == [last, first]
-    assert delete_confirmed(client, f"{PATH}/groups/{group}").status_code == 204
-    saved = client.get(PATH).json()
+    assert delete_confirmed(editor_client, f"{PATH}/groups/{group}").status_code == 204
+    saved = editor_client.get(PATH).json()
     assert [row["id"] for row in saved["order"]] == [last, third, second, first]
     assert all(row["applies_to"] == ["trail"] for row in saved["tags"][1:])
-    detail = client.get("/api/locations/" + trail.json()["id"]).json()
+    detail = editor_client.get("/api/locations/" + trail.json()["id"]).json()
     assert [tag["id"] for tag in detail["tags"]] == [last, first]
-    assert delete_confirmed(client, f"{PATH}/{first}").status_code == 204
-    assert client.get("/api/locations/" + trail.json()["id"]).json()["tags"] == [detail["tags"][0]]
+    assert delete_confirmed(editor_client, f"{PATH}/{first}").status_code == 204
+    assert editor_client.get("/api/locations/" + trail.json()["id"]).json()["tags"] == [
+        detail["tags"][0]
+    ]
 
 
-def test_duplicate_names_similarity_and_icon_validation(client: TestClient) -> None:
-    tag = create_tag(client, "Coastal ridge")
-    duplicate = client.post(
+def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClient) -> None:
+    tag = create_tag(editor_client, "Coastal ridge")
+    duplicate = editor_client.post(
         PATH,
         json={
             "english": {"name": "  COASTAL\t RIDGE  "},
@@ -106,51 +115,56 @@ def test_duplicate_names_similarity_and_icon_validation(client: TestClient) -> N
     )
     assert duplicate.status_code == 422
     assert duplicate.json()["detail"][0]["code"] == "duplicate_tag"
-    fuzzy = client.post(PATH, json={"english": {"name": "Ridge, coastal"}, "icon": "mountain"})
+    fuzzy = editor_client.post(
+        PATH, json={"english": {"name": "Ridge, coastal"}, "icon": "mountain"}
+    )
     assert fuzzy.status_code == 422
     assert fuzzy.json()["detail"][0]["matches"][0]["id"] == tag
-    create_tag(client, "Ridge, coastal", similarity_acknowledgment=acknowledge_name(fuzzy))
+    create_tag(editor_client, "Ridge, coastal", similarity_acknowledgment=acknowledge_name(fuzzy))
     assert (
-        client.post(PATH, json={"english": {"name": "River"}, "icon": "unknown-icon"}).status_code
+        editor_client.post(
+            PATH, json={"english": {"name": "River"}, "icon": "unknown-icon"}
+        ).status_code
         == 422
     )
 
 
-def test_incompatible_scope_membership_and_atomic_editor_write(client: TestClient) -> None:
-    group = client.post(f"{PATH}/groups", json={"name": "Waymarking"}).json()["id"]
-    marked = create_tag(client, "Marked", group_id=group)
+def test_incompatible_scope_membership_and_atomic_editor_write(editor_client: TestClient) -> None:
+    group = editor_client.post(f"{PATH}/groups", json={"name": "Waymarking"}).json()["id"]
+    marked = create_tag(editor_client, "Marked", group_id=group)
     unmarked_fields = {"english": {"name": "Unmarked"}, "icon": "tag", "group_id": group}
     unmarked = create_tag(
-        client,
+        editor_client,
         "Unmarked",
         group_id=group,
-        similarity_acknowledgment=acknowledge_name(client.post(PATH, json=unmarked_fields)),
+        similarity_acknowledgment=acknowledge_name(editor_client.post(PATH, json=unmarked_fields)),
     )
-    standalone = create_tag(client, "Paint blazes")
+    standalone = create_tag(editor_client, "Paint blazes")
     base = {"english": {"name": "Forest"}, "country_codes": ["SE"], "kind": "area"}
-    created = client.post("/api/locations", json={**base, "tag_ids": [marked, standalone]})
+    created = editor_client.post("/api/locations", json={**base, "tag_ids": [marked, standalone]})
     assert created.is_success, created.text
     path = "/api/locations/" + created.json()["id"]
-    rejected = client.put(
+    rejected = editor_client.put(
         path, json={**base, "english": {"name": "Wrong"}, "tag_ids": [marked, unmarked]}
     )
     assert rejected.status_code == 422
+    assert rejected.json()["detail"][0]["loc"] == ["tag_ids"]
     assert "Remove one" in rejected.json()["detail"][0]["msg"]
-    assert client.get(path).json()["name"] == "Forest"
-    incompatible = client.put(
+    assert editor_client.get(path).json()["name"] == "Forest"
+    incompatible = editor_client.put(
         f"{PATH}/groups/{group}",
         json={"name": "Waymarking", "applies_to": ["trail"]},
     )
     assert incompatible.status_code == 422
     assert incompatible.json()["detail"][0]["affected"][0]["entity"] == "hiking_area"
-    availability = client.post(
+    availability = editor_client.post(
         f"{PATH}/membership-options",
         json={"members": [marked, unmarked], "applies_to": None},
     )
     assert availability.json() == [
         {"tag_id": standalone, "reason": "conflict", "conflicting_tag": "Marked", "affected": []}
     ]
-    preview = client.post(
+    preview = editor_client.post(
         f"{PATH}/membership-options",
         json={"members": [marked, unmarked], "candidates": [standalone]},
     )
@@ -158,7 +172,7 @@ def test_incompatible_scope_membership_and_atomic_editor_write(client: TestClien
     assert preview.json()[0]["affected"] == [
         {"id": created.json()["id"], "name": "Forest", "entity": "hiking_area"}
     ]
-    conflicting = client.put(
+    conflicting = editor_client.put(
         f"{PATH}/groups/{group}",
         json={
             "name": "Waymarking",
@@ -170,8 +184,8 @@ def test_incompatible_scope_membership_and_atomic_editor_write(client: TestClien
         "Marked",
         "Paint blazes",
     }
-    assert client.get(f"{PATH}/{standalone}").json()["group_id"] is None
-    assert delete_confirmed(client, f"{PATH}/groups/{group}").status_code == 204
+    assert editor_client.get(f"{PATH}/{standalone}").json()["group_id"] is None
+    assert delete_confirmed(editor_client, f"{PATH}/groups/{group}").status_code == 204
 
 
 def test_concurrent_assignments_cannot_commit_a_conflicting_group(
@@ -200,18 +214,19 @@ def test_concurrent_assignments_cannot_commit_a_conflicting_group(
             hike = db.get(Hike, hike_id)
             assert hike is not None
             barrier.wait(timeout=5)
-            from knut_vandrar_backend.tags.service import lock_registry
-
             lock_registry(db)
             try:
                 write_assignments(db, hike, [*assignments(db, hike), tag_id])
-            except HTTPException as error:
-                assert error.status_code == 422
+            except TagViolation as error:
+                assert error.field == "tag_ids"
+
                 return False
+
             return True
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(assign, ids)) == [False, True]
+
     with migrated_postgres() as db:
         saved = db.get(Hike, hike_id)
         assert saved is not None
@@ -269,6 +284,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
                     details={"stage": str(position + 1)},
                 )
             )
+
         db.add_all(
             GarminPoint(
                 hike_id=hike_id,
@@ -321,6 +337,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         )
         assert live_before.position is not None
         assert live_before.completed is not None and live_before.completed > 0
+
     invalid_stage = str(uuid4())
     invalid_range = client.patch(
         path,
@@ -372,6 +389,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     assert not any(item["loc"] == ["tag_ids"] for item in after["publication_blockers"])
     for snapshot in (before, after):
         snapshot.pop("publication_blockers")
+
     before.pop("tags")
     assert before == after
     assert after["overnights"] == [{"accommodation_type": "tent", "night_count": 1}]
@@ -390,11 +408,13 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         )
 
 
-def test_tag_search_and_group_usage_return_all_relationship_counts(client: TestClient) -> None:
-    group = client.post(f"{PATH}/groups", json={"name": "Landscape"}).json()["id"]
-    tag = create_tag(client, "Wetlands", group_id=group)
+def test_tag_search_and_group_usage_return_all_relationship_counts(
+    editor_client: TestClient,
+) -> None:
+    group = editor_client.post(f"{PATH}/groups", json={"name": "Landscape"}).json()["id"]
+    tag = create_tag(editor_client, "Wetlands", group_id=group)
     for name in ("Amber trail", "Birch trail"):
-        result = client.post(
+        result = editor_client.post(
             "/api/locations",
             json={
                 "kind": "trail",
@@ -404,7 +424,8 @@ def test_tag_search_and_group_usage_return_all_relationship_counts(client: TestC
             },
         )
         assert result.is_success, result.text
-    result = client.post(
+
+    result = editor_client.post(
         "/api/locations",
         json={
             "kind": "area",
@@ -414,15 +435,15 @@ def test_tag_search_and_group_usage_return_all_relationship_counts(client: TestC
         },
     )
     assert result.is_success, result.text
-    response = client.get("/api/admin-search", params={"q": "Wetlands"})
+    response = editor_client.get("/api/admin-search", params={"q": "Wetlands"})
     assert response.is_success, response.text
     hit = next(row for row in response.json() if row["entity"] == "tag")
     assert [(row["entity"], row["count"], row["first"]["name"]) for row in hit["tag_usage"]] == [
         ("hiking_area", 1, "Low valley"),
         ("trail", 2, "Amber trail"),
     ]
-    assert client.get(f"{PATH}/groups/{group}/usage-summary").json() == hit["tag_usage"]
-    linked = client.get(
+    assert editor_client.get(f"{PATH}/groups/{group}/usage-summary").json() == hit["tag_usage"]
+    linked = editor_client.get(
         f"{PATH}/groups/{group}/usage", params={"entity": "trail", "query": "Birch"}
     )
     assert linked.is_success, linked.text
@@ -473,11 +494,13 @@ def test_deletion_requires_the_current_assignments_and_members(
         assert delete_confirmed(editor, f"{PATH}/{member}").status_code == 204
 
 
-def test_similarity_signature_changes_with_proposal_and_matching_names(client: TestClient) -> None:
-    match = create_tag(client, "Coastal ridge")
+def test_similarity_signature_changes_with_proposal_and_matching_names(
+    editor_client: TestClient,
+) -> None:
+    match = create_tag(editor_client, "Coastal ridge")
     proposed = {"english": {"name": "Ridge coastal"}, "icon": "tag"}
-    signature = acknowledge_name(client.post(PATH, json=proposed))
-    changed = client.post(
+    signature = acknowledge_name(editor_client.post(PATH, json=proposed))
+    changed = editor_client.post(
         PATH,
         json={
             **proposed,
@@ -486,7 +509,7 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(client: T
         },
     )
     assert acknowledge_name(changed) != signature
-    changed = client.patch(
+    changed = editor_client.patch(
         f"{PATH}/{match}",
         json={
             "changes": [
@@ -496,17 +519,17 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(client: T
     )
     assert changed.is_success, changed.text
     replacement = acknowledge_name(
-        client.post(PATH, json={**proposed, "similarity_acknowledgment": signature})
+        editor_client.post(PATH, json={**proposed, "similarity_acknowledgment": signature})
     )
     assert replacement != signature
 
     related = {"english": {"name": "Coastal ridge!"}, "icon": "tag"}
-    related_signature = acknowledge_name(client.post(PATH, json=related))
-    assert client.post(
+    related_signature = acknowledge_name(editor_client.post(PATH, json=related))
+    assert editor_client.post(
         PATH, json={**related, "similarity_acknowledgment": related_signature}
     ).is_success
     changes = {"name": "Landforms", "members": [proposed]}
-    updated = client.post(
+    updated = editor_client.post(
         f"{PATH}/groups",
         json={
             **changes,
@@ -515,7 +538,7 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(client: T
     )
     assert len(updated.json()["detail"][0]["matches"]) == 2
     new_signature = acknowledge_name(updated)
-    completed = client.post(
+    completed = editor_client.post(
         f"{PATH}/groups",
         json={
             **changes,
@@ -526,18 +549,18 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(client: T
 
 
 def test_bounded_options_and_registry_search_use_full_applicability_context(
-    client: TestClient,
+    editor_client: TestClient,
 ) -> None:
-    group = client.post(
+    group = editor_client.post(
         f"{PATH}/groups", json={"name": "Švédská krajina", "applies_to": ["trail"]}
     ).json()["id"]
-    first = create_tag(client, "Íce", group_id=group)
-    second = create_tag(client, "Tundra", group_id=group)
-    third = create_tag(client, "Svedska mountain", applies_to=None)
-    assert client.get(f"{PATH}/options", params={"query": "sv"}).json()["items"] == []
+    first = create_tag(editor_client, "Íce", group_id=group)
+    second = create_tag(editor_client, "Tundra", group_id=group)
+    third = create_tag(editor_client, "Svedska mountain", applies_to=None)
+    assert editor_client.get(f"{PATH}/options", params={"query": "sv"}).json()["items"] == []
     params = {"query": "SVEDSKA", "entity": "trail", "limit": "1"}
     options = [
-        client.get(f"{PATH}/options", params={**params, "offset": offset}).json()
+        editor_client.get(f"{PATH}/options", params={**params, "offset": offset}).json()
         for offset in range(3)
     ]
     assert [option["items"][0]["id"] for option in options] == [first, second, third]
@@ -546,17 +569,19 @@ def test_bounded_options_and_registry_search_use_full_applicability_context(
     )
     assert [
         tag["id"]
-        for tag in client.get(f"{PATH}/options", params={**params, "entity": "hike"}).json()[
+        for tag in editor_client.get(f"{PATH}/options", params={**params, "entity": "hike"}).json()[
             "items"
         ]
     ] == [third]
-    listing = client.get(f"{PATH}/listing", params={"query": "ICE", "entity": "trail"}).json()
+    listing = editor_client.get(
+        f"{PATH}/listing", params={"query": "ICE", "entity": "trail"}
+    ).json()
     assert [
         (row["id"], row["member_count"], row["matching_member"]) for row in listing["items"]
     ] == [
         (group, 2, "Íce"),
     ]
-    lookup = client.post(f"{PATH}/lookup", json={"ids": [second]}).json()
+    lookup = editor_client.post(f"{PATH}/lookup", json={"ids": [second]}).json()
     assert [tag["id"] for tag in lookup] == [second]
     assert "usage_count" not in lookup[0]
 
@@ -576,6 +601,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
     client = postgres_editor_client
     for module in (routes, tracking):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
+
     place = location(client)
     result = client.post("/_test/published-hikes", json=_planned_payload(location_id=place))
     assert result.is_success, result.text
@@ -586,29 +612,32 @@ def test_functional_range_validates_sparse_stage_boundaries(
 
     def range_patch(start: int | None, end: int | None) -> Response:
         before = client.get(path).json()
+        changes = []
+        for field, stage in (("start_stage", start), ("end_stage", end)):
+            stage_id = None
+            if stage is not None:
+                stage_id = stages.get(stage, str(uuid4()))
+
+            changes.append({"path": [field], "before": before[field], "value": stage_id})
+
         return client.patch(
             path,
-            json={
-                "context": {"published": False, "status": "planned"},
-                "changes": [
-                    {
-                        "path": [field],
-                        "before": before[field],
-                        "value": stages.get(stage, str(uuid4())) if stage is not None else None,
-                    }
-                    for field, stage in (("start_stage", start), ("end_stage", end))
-                ],
-            },
+            json={"context": {"published": False, "status": "planned"}, "changes": changes},
         )
 
     route_less = range_patch(3, 10)
     assert route_less.status_code == 422
     with migrated_postgres.begin() as db:
+        if owned:
+            owner_hike, owner_location = hike_id, None
+        else:
+            owner_hike, owner_location = None, UUID(place)
+
         collection = TrackCollection(
             name="Sparse route",
             source_id="sparse",
-            hike_id=hike_id if owned else None,
-            location_id=None if owned else UUID(place),
+            hike_id=owner_hike,
+            location_id=owner_location,
         )
         db.add(collection)
         db.flush()
@@ -649,6 +678,7 @@ def test_functional_range_validates_sparse_stage_boundaries(
             stages[end],
         )
         assert client.get(path + "/route.gpx").is_success
+
     saved_route = client.get(path + "/planned-map").json()
     for invalid_start, invalid_end, field in [
         (1, 10, "start_stage"),
@@ -660,30 +690,41 @@ def test_functional_range_validates_sparse_stage_boundaries(
         assert invalid.status_code == 422
         assert invalid.json()["detail"][0]["loc"] == [field]
         assert client.get(path + "/planned-map").json() == saved_route
+
     assert range_patch(None, None).is_success
     assert len(client.get(path + "/planned-map").json()["stages"]) == len(full.json()["stages"])
 
 
-def test_assignment_applicability_follows_the_persisted_owner_kind(client: TestClient) -> None:
-    hike_tag = create_tag(client, "Expedition", applies_to=["hike"])
-    trail_tag = create_tag(client, "Path", applies_to=["trail"])
-    area_tag = create_tag(client, "Landscape", applies_to=["hiking_area"])
-    result = client.post("/_test/published-hikes", json=_planned_payload(tag_ids=[hike_tag]))
+def test_assignment_applicability_follows_the_persisted_owner_kind(
+    editor_client: TestClient,
+) -> None:
+    hike_tag = create_tag(editor_client, "Expedition", applies_to=["hike"])
+    trail_tag = create_tag(editor_client, "Path", applies_to=["trail"])
+    area_tag = create_tag(editor_client, "Landscape", applies_to=["hiking_area"])
+    result = editor_client.post("/_test/published-hikes", json=_planned_payload(tag_ids=[hike_tag]))
     assert result.is_success, result.text
     hike = result.json()
-    with _db_session(client) as db:
+    with _db_session(editor_client) as db:
         owner = db.get(Hike, UUID(hike["id"]))
         assert owner is not None
-        with pytest.raises(HTTPException, match="unavailable"):
-            write_assignments(db, owner, [UUID(trail_tag)])
-        assert assignments(db, owner) == [UUID(hike_tag)]
+        for selected, message in (
+            ([UUID(trail_tag)], "unavailable"),
+            ([UUID(hike_tag), UUID(hike_tag)], "only once"),
+            ([uuid4()], "deleted"),
+        ):
+            with pytest.raises(TagViolation, match=message) as invalid_tags:
+                write_assignments(db, owner, selected)
+
+            assert invalid_tags.value.field == "tag_ids"
+            assert assignments(db, owner) == [UUID(hike_tag)]
+
     base = {"english": {"name": "Woodland"}, "country_codes": ["SE"]}
-    trail = client.post("/api/locations", json={**base, "tag_ids": [trail_tag]}).json()
+    trail = editor_client.post("/api/locations", json={**base, "tag_ids": [trail_tag]}).json()
     path = "/api/locations/" + trail["id"]
-    invalid = client.put(path, json={**base, "kind": "area", "tag_ids": [trail_tag]})
+    invalid = editor_client.put(path, json={**base, "kind": "area", "tag_ids": [trail_tag]})
     assert invalid.status_code == 422
-    assert client.get(path).json()["kind"] == "trail"
-    area = client.put(path, json={**base, "kind": "area", "tag_ids": [area_tag]})
+    assert editor_client.get(path).json()["kind"] == "trail"
+    area = editor_client.put(path, json={**base, "kind": "area", "tag_ids": [area_tag]})
     assert area.is_success, area.text
     assert [tag["id"] for tag in area.json()["tags"]] == [area_tag]
 
@@ -716,14 +757,18 @@ def test_assignment_can_commit_while_delete_waits_for_registry_lock(
                 db.execute(text("select pg_stat_clear_snapshot()"))
                 if db.scalar(blocked, {"pid": pid}):
                     break
+
                 assert monotonic() < deadline and not waiting.done(), (
                     "Expected the registry lock wait"
                 )
                 sleep(0.01)
+
             db.commit()
         finally:
             db.rollback()
+
         response = waiting.result(timeout=5)
+
     assert response.status_code == 409
     updated = response.json()["detail"]["preview"]
     assert [item["id"] for item in updated["assignments"]] == [hike["id"]]

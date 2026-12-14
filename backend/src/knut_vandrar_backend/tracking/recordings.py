@@ -17,7 +17,7 @@ from knut_vandrar_backend.maps.geometry import track_bytes
 from knut_vandrar_backend.maps.progress import route_metrics
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.tracking import HikeLegacyEvidence, HikeRecordedFile
+from knut_vandrar_backend.models.tracking import HikeNormalizedEvidence, HikeRecordedFile
 from knut_vandrar_backend.tracking.garmin import Fix, utc
 from knut_vandrar_backend.tracks.gpx import NS, parse_gpx, recording_time, store
 from knut_vandrar_backend.tracks.import_zip import read_gpx_archive
@@ -31,6 +31,7 @@ class RecordedPoint:
     def in_window(self, start: datetime | None, end: datetime | None) -> bool:
         if self.recorded_at is None:
             return True
+
         return (start is None or self.recorded_at >= start) and (
             end is None or self.recorded_at <= end
         )
@@ -75,24 +76,32 @@ def read_part(filename: str, data: bytes) -> RecordingPart:
         for point in element.findall(NS + "trkpt"):
             coordinates = [float(point.attrib["lon"]), float(point.attrib["lat"])]
             raw_height = point.findtext(NS + "ele")
-            elevation = float(raw_height) if raw_height else None
+
+            elevation = None
+            if raw_height:
+                elevation = float(raw_height)
             if elevation is not None and math.isfinite(elevation):
                 coordinates.append(elevation)
+
             segment.append(RecordedPoint(coordinates, recording_time(point)))
         if segment:
             segments.append(segment)
+
     name = root.findtext(f"{NS}metadata/{NS}name") or root.findtext(f"{NS}trk/{NS}name")
+
     return RecordingPart(name or "", filename, data, segments)
 
 
 def recording_order(parts: list[RecordingPart]) -> tuple[list[RecordingPart], bool]:
     if len(parts) < 2:
         return parts, False
+
     intervals = []
     for part in parts:
         times = [point.recorded_at for line in part.segments for point in line if point.recorded_at]
         if times:
             intervals.append((min(times), max(times), part))
+
     intervals.sort(key=lambda interval: interval[0])
     distinct_starts: dict[datetime, set[str]] = {}
     overlaps = False
@@ -103,10 +112,15 @@ def recording_order(parts: list[RecordingPart]) -> tuple[list[RecordingPart], bo
         distinct_starts.setdefault(start, set()).add(digest)
         if digest in seen:
             continue
+
         seen.add(digest)
         if latest_end is not None and start < latest_end:
             overlaps = True
-        latest_end = max(latest_end, end) if latest_end is not None else end
+
+        if latest_end is not None:
+            latest_end = max(latest_end, end)
+        else:
+            latest_end = end
     if len(intervals) == len(parts) and all(
         len(digests) == 1 for digests in distinct_starts.values()
     ):
@@ -120,14 +134,20 @@ def recording_order(parts: list[RecordingPart]) -> tuple[list[RecordingPart], bo
                 "Recording order is ambiguous. Include distinct first trackpoint timestamps "
                 "or give each GPX file a unique numeric prefix, such as 001_route.gpx."
             )
+
         numbered[int(match[1])] = part
+
     return [numbered[number] for number in sorted(numbered)], overlaps
 
 
 def recording_members(filename: str, data: bytes) -> dict[str, bytes]:
     if not filename.lower().endswith((".zip", ".gpx")):
         raise ValueError("Upload an actual GPX file or a ZIP of GPX files.")
-    return read_gpx_archive(data) if filename.lower().endswith(".zip") else {filename: data}
+
+    if filename.lower().endswith(".zip"):
+        return read_gpx_archive(data)
+
+    return {filename: data}
 
 
 def read_members(members: dict[str, bytes]) -> RecordingRead:
@@ -140,6 +160,7 @@ def read_members(members: dict[str, bytes]) -> RecordingRead:
             duplicates += sum(map(len, part.segments))
         else:
             result[digest] = part
+
     return RecordingRead(
         list(result.values()), duplicates, [part.filename for part in parts], overlaps
     )
@@ -153,7 +174,12 @@ def recorded_fixes(parts: list[RecordingPart]) -> list[Fix]:
                 stamp = point.recorded_at
                 if stamp is None:
                     continue
+
                 x, y, *height = point.coordinates
+                elevation = None
+                if height:
+                    elevation = height[0]
+
                 key = hashlib.sha256(f"{stamp}:{x}:{y}".encode()).hexdigest()
                 points.setdefault(
                     key,
@@ -164,12 +190,13 @@ def recorded_fixes(parts: list[RecordingPart]) -> list[Fix]:
                         {
                             "recording_segment": f"{part.digest}:{index}",
                             "coordinates": [x, y],
-                            "elevation": height[0] if height else None,
+                            "elevation": elevation,
                             "valid": True,
                             "event": "",
                         },
                     ),
                 )
+
     return sorted(points.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
 
 
@@ -186,7 +213,11 @@ def recorded_files(db: Session, hike_id: UUID) -> list[HikeRecordedFile]:
 def stored_recordings(
     db: Session, hike_id: UUID, root: Path, files: list[HikeRecordedFile] | None = None
 ) -> list[RecordingPart]:
-    rows = recorded_files(db, hike_id) if files is None else files
+    if files is None:
+        rows = recorded_files(db, hike_id)
+    else:
+        rows = files
+
     return [read_part(row.filename, track_bytes(root, row.digest)) for row in rows]
 
 
@@ -215,12 +246,15 @@ def identical_recording(members: dict[str, bytes], files: list[HikeRecordedFile]
                 match = re.fullmatch(r"([0-9]{1,9})_.+\.gpx", PurePosixPath(name).name, re.I)
                 if match is None or int(match[1]) in numbered:
                     return None
+
                 numbered[int(match[1])] = digest
+
             ordered = [numbered[number] for number in sorted(numbered)]
     else:
         ordered = list(digests.values())
     if list(dict.fromkeys(ordered)) != [row.digest for row in files]:
         return None
+
     return sum(known[key].point_count or 0 for key in ordered) - sum(
         row.point_count or 0 for row in files
     )
@@ -229,9 +263,11 @@ def identical_recording(members: dict[str, bytes], files: list[HikeRecordedFile]
 def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root: Path) -> None:
     if parts:
         protect_transaction(db, root)
+
     db.execute(delete(HikeRecordedFile).where(HikeRecordedFile.hike_id == hike.id))
-    if legacy := db.get(HikeLegacyEvidence, (hike.id, "recorded")):
-        db.delete(legacy)
+    if normalized := db.get(HikeNormalizedEvidence, (hike.id, "recorded")):
+        db.delete(normalized)
+
     for position, part in enumerate(parts):
         db.add(
             HikeRecordedFile(
@@ -243,6 +279,7 @@ def replace_recording(db: Session, hike: Hike, parts: list[RecordingPart], root:
                 point_count=part.point_count,
             )
         )
+
     db.flush()
 
 
@@ -267,8 +304,12 @@ def measure_recording(
                     current = []
             if current:
                 lines.append(current)
-    endpoints = (tuple(lines[0][0]), tuple(lines[-1][-1])) if lines else None
-    return RecordingMeasurements(
-        endpoints,
-        route_metrics(lines) if any(len(line) > 1 for line in lines) else None,
-    )
+    if not lines:
+        return RecordingMeasurements(None, None)
+
+    endpoints = (tuple(lines[0][0]), tuple(lines[-1][-1]))
+    metrics = None
+    if any(len(line) > 1 for line in lines):
+        metrics = route_metrics(lines)
+
+    return RecordingMeasurements(endpoints, metrics)

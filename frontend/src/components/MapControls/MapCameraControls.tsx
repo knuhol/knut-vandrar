@@ -4,6 +4,8 @@ import { useCallback, useRef, useState, useSyncExternalStore, type KeyboardEvent
 import { useTranslations } from 'next-intl'
 import type { Map } from 'maplibre-gl'
 
+import styles from './MapCameraControls.module.scss'
+
 import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
 import { motionDuration } from '@/navigation/motion'
 
@@ -59,7 +61,7 @@ function MapZoomControl({ map }: { map?: Map }) {
   return (
     <div
       ref={zoomGroup}
-      className="relative flex"
+      className={styles.group}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
           setExpanded(false)
@@ -78,7 +80,7 @@ function MapZoomControl({ map }: { map?: Map }) {
         }}
       />
       {expanded && (
-        <div className="absolute top-0 end-full me-2 flex gap-2">
+        <div className={styles.options}>
           <MediaControl
             presentation="map"
             action="zoomIn"

@@ -1,0 +1,9 @@
+.action.action {
+  &:not(:global(.Mui-disabled)) :global(.MuiButton-startIcon) {
+    color: var(--mui-palette-text-secondary);
+  }
+}
+
+.actions {
+  gap: var(--mui-spacing);
+}

@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { translationFixtures } from '../../support/managedTranslation'
 import type * as AdminClientModule from '@/admin/client'
-import { autosaveDelayMs } from '@/admin/persistence'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { DraftOwner } from '@/app/admin/ui/PersistenceControls'
-import { GalleryEditor } from '@/app/admin/ui/GalleryEditor'
+import { AUTOSAVE_DELAY_MS } from '@/admin/persistence'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { DraftOwner } from '@/app/admin/ui/PersistenceControls/PersistenceControls'
+import { GalleryEditor } from '@/app/admin/ui/GalleryEditor/GalleryEditor'
 import { api, ApiError } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 
@@ -31,6 +31,7 @@ test('Photos reports untranslated text outside the loaded page and prioritises r
       if (path.startsWith('hikes/h/photos?')) {
         return Promise.resolve({ items: [photo], total: 25 })
       }
+
       return Promise.resolve([])
     })
   const editor = (translationMissing: boolean) => (
@@ -78,6 +79,7 @@ test('a rejected image gets inline validation while other files in a draft autos
         saved.push(photo)
         return Promise.resolve(photo)
       }
+
       return Promise.resolve({ items: [...saved], total: saved.length })
     })
   jest.useFakeTimers()
@@ -95,7 +97,7 @@ test('a rejected image gets inline validation while other files in a draft autos
     fireEvent.change(screen.getByLabelText(messages.galleryUpload, { selector: 'input' }), {
       target: { files: [oversized, valid] },
     })
-    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
     expect(screen.getByText(detail)).toBeVisible()
     expect(screen.getByRole('button', { name: '1. Panorama' })).toBeVisible()
     expect(screen.getByText(messages.persistence.invalid)).toBeVisible()
@@ -137,19 +139,17 @@ test('switching gallery photos preserves the correct caption, translation and co
       const parts = path.split('/')
       const field = parts[3]
       const id = parts[4]
-      return Promise.resolve(
-        translationFixtures(
-          id,
-          'photo.' + field,
-          field === 'alt' ? (id === 'p1' ? 'Lake' : 'Ridge') : null,
-          null,
-        ),
-      )
+
+      const caption = id === 'p1' ? 'Lake' : 'Ridge'
+      const alternativeText = field === 'alt' ? caption : null
+
+      return Promise.resolve(translationFixtures(id, 'photo.' + field, alternativeText, null))
     }
     if (!method || method === 'GET') {
       return loaded
     }
     requested.resolve()
+
     return saved.promise
   })
   await act(async () => {
@@ -235,8 +235,10 @@ test('collection retry uploads the remaining file without resubmitting acknowled
       const photo =
         body === first ? { ...photos[0], id: 'forest', alt: 'Forest upload' } : await retry.promise
       saved.push(photo)
+
       return photo
     }
+
     return { items: [...saved], total: saved.length }
   })
   render(
@@ -297,6 +299,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
     if (path === 'photos/p1?draft_owner=h' && method === 'PATCH') {
       return saving.promise
     }
+
     return loaded
   })
   jest.useFakeTimers()
@@ -316,7 +319,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
       input.focus()
     })
     fireEvent.change(input, { target: { value: 'Forest camp. ' } })
-    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
     expect(request).toHaveBeenCalledWith('photos/p1?draft_owner=h', 'PATCH', expect.anything())
     await act(async () => {
       saving.resolve({ ...photo, alt: 'Forest camp.' })
@@ -349,6 +352,7 @@ test('keeps the previous cover while Save photos processes a replacement', async
       const [field, id] = path.split('/').slice(3)
       return Promise.resolve(translationFixtures(id, 'photo.' + field, null, null))
     }
+
     return Promise.resolve({ items: photos, total: photos.length })
   })
   const dirty = jest.fn()
@@ -394,6 +398,7 @@ test('features a photo through the draft autosave and counts selections on later
       const [field, id] = path.split('/').slice(3)
       return Promise.resolve(translationFixtures(id, 'photo.' + field, null, null))
     }
+
     return Promise.resolve({ items: [photo], total: 26, featured_ids: ['p25', 'p26'] })
   })
   const dirty = jest.fn()
@@ -414,14 +419,14 @@ test('features a photo through the draft autosave and counts selections on later
     expect(screen.getByText('3 of 3 featured')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Cover Featured 1. Forest' })).toBeVisible()
     expect(dirty).toHaveBeenLastCalledWith(true)
-    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
     expect(request).toHaveBeenCalledWith('hikes/h1/photos/featured?draft_owner=h1', 'PUT', {
       expected: ['p25', 'p26'],
       ids: ['p25', 'p26', photo.id],
     })
     expect(dirty).toHaveBeenLastCalledWith(false)
     fireEvent.click(screen.getByRole('button', { name: messages.galleryFeatured.remove }))
-    await act(() => jest.advanceTimersByTimeAsync(autosaveDelayMs))
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
     expect(request).toHaveBeenLastCalledWith('hikes/h1/photos/featured?draft_owner=h1', 'PUT', {
       expected: ['p25', 'p26', photo.id],
       ids: ['p25', 'p26'],

@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 
 import { api } from '@/admin/client'
-import { EditorRelationships } from '@/app/admin/ui/EditorRelationships'
+import { EditorRelationships } from '@/app/admin/ui/EditorRelationships/EditorRelationships'
 
 jest.mock('@/admin/client')
 

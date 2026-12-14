@@ -9,13 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: open-dev-promotion
+  cancel-in-progress: false
+
 jobs:
   create-promotion-pr:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
       - name: Create promotion PR if needed
         env:
           GH_TOKEN: ${{ secrets.PROMOTION_PR_TOKEN }}
@@ -25,9 +27,38 @@ jobs:
             exit 1
           fi
 
-          existing_pr="$(gh pr list --head dev --base main --state open --json number --jq '.[0].number')"
+          current_dev="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)"
+          if [[ "$current_dev" != "$GITHUB_SHA" ]]; then
+            echo "A newer dev revision owns promotion."
+            exit 0
+          fi
+          comparison="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA?per_page=1")"
+          status="$(jq -er .status <<< "$comparison")"
+          if [[ "$status" == identical || "$status" == behind ]]; then
+            echo "The development changes are already on main."
+            exit 0
+          fi
+          main_tree="$(jq -er .base_commit.commit.tree.sha <<< "$comparison")"
+          dev_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          if [[ ! "$main_tree" =~ ^[0-9a-f]{40}$ || ! "$dev_tree" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Cannot compare the main and dev trees without both full tree SHAs."
+            exit 1
+          fi
+          if [[ "$dev_tree" == "$main_tree" ]]; then
+            echo "Both revisions already deliver the same tree."
+            exit 0
+          fi
+          if [[ "$status" != ahead ]]; then
+            echo "::error::main and dev have divergent changes. Owner reconciliation is required."
+            exit 1
+          fi
+          existing_pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f "head=$GITHUB_REPOSITORY_OWNER:dev" -f base=main | \
+            jq -r --arg repo "$GITHUB_REPOSITORY" \
+              '[.[] | select(.head.repo.full_name == $repo)] | first | .number // empty')"
           if [[ -z "$existing_pr" ]]; then
             gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
               --base main \
               --head dev \
               --title "chore: promote dev to main" \

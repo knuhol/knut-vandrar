@@ -1,0 +1,22 @@
+.placeholder {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-color: var(--color-forest-soft);
+  color: var(--color-paper);
+}
+
+.mark {
+  inline-size: min(calc(var(--spacing-brand-icon) * 1.5), 33%);
+  block-size: auto;
+}
+
+.placeholder:has(~ picture img[data-image-ready], ~ img[data-image-ready]) {
+  visibility: hidden;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: visibility var(--duration-image-reveal) step-end;
+  }
+}

@@ -4,15 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslations } from 'next-intl'
 import type { Map as MapInstance, StyleSpecification } from 'maplibre-gl'
 
-import { fitCollection, projectStart, type Start } from './camera'
-import { markerClusters, type Cluster } from './clusters'
-import {
-  transitionMarkers,
-  type MarkerGroup,
-  type MarkerMotion,
-  type VisibleMarker,
-} from './markerTransitions'
-import styles from './HikeOverviewMap.module.css'
+import { fitCollection } from './camera'
+import { markerSize, positionMarkers, visibleClusters } from './overviewMarkers'
+import { transitionMarkers, type MarkerMotion, type VisibleMarker } from './markerTransitions'
+import styles from './HikeOverviewMap.module.scss'
 import type { MapHike } from './HikeOverviewMap'
 
 import { publicConfig } from '@/config/public'
@@ -22,16 +17,24 @@ import { motionDuration } from '@/navigation/motion'
 
 type RunningMap = { map: MapInstance }
 
-export type MapCluster = MarkerGroup<MapHike>
+type OverviewStyle = {
+  style: StyleSpecification
+  tokens: Record<string, string>
+}
 
-function markerSize(element: HTMLElement) {
-  const css = getComputedStyle(element)
-  return {
-    width: Number.parseFloat(css.getPropertyValue('--marker-width')),
-    height: Number.parseFloat(css.getPropertyValue('--marker-height')),
-    cluster: Number.parseFloat(css.getPropertyValue('--cluster-size')),
-    gap: Number.parseFloat(css.getPropertyValue('--marker-gap')),
+async function loadOverviewResources(signal: AbortSignal) {
+  // The initial camera fit depends on both map geometry and the size of the translated panel.
+  const [maplibre, response] = await Promise.all([
+    loadMapLibre(),
+    fetch(publicConfig.collectionMapUrl, { signal }),
+    document.fonts.ready,
+  ])
+  if (!response.ok) {
+    throw new Error('Could not load the hike map style')
   }
+  const { style, tokens } = (await response.json()) as OverviewStyle
+
+  return { maplibre, style, tokens }
 }
 
 export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
@@ -65,6 +68,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     let map: MapInstance | undefined
     let layoutObserver: ResizeObserver | undefined
     let fitFrame = 0
+
     function releaseMap() {
       layoutObserver?.disconnect()
       cancelAnimationFrame(fitFrame)
@@ -85,25 +89,16 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     )
 
     async function initialize(target: HTMLDivElement) {
-      const [maplibre, response] = await Promise.all([
-        loadMapLibre(),
-        fetch(publicConfig.collectionMapUrl, { signal: loading.signal }),
-        document.fonts.ready,
-      ])
-      if (!response.ok) {
-        throw new Error('Could not load the hike map style')
-      }
-      const { style, tokens } = (await response.json()) as {
-        style: StyleSpecification
-        tokens: Record<string, string>
-      }
+      const { maplibre, style, tokens } = await loadOverviewResources(loading.signal)
       if (loading.signal.aborted) {
         return
       }
-      const points: Start[] = hikes.map(({ start }) => start)
+
+      const points = hikes.map(({ start }) => start)
       const container = document.createElement('div')
       container.className = styles.canvas
       target.append(container)
+
       const instance = createPublicMap(
         maplibre,
         {
@@ -124,6 +119,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
         loading.unavailable,
       )
       map = instance
+
       const attribution = container.querySelector('.maplibregl-ctrl-attrib')
       const viewport = fitViewport.current
       if (!viewport) {
@@ -137,19 +133,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
       paintedMarkers.current = undefined
 
       function clusterMarkers() {
-        const view = container.getBoundingClientRect()
-        const size = markerSize(container)
-        const gutter = Math.max(size.width, size.height)
-        const markers = hikes.flatMap((item) => {
-          const { x, y } = projectStart(instance, item.start)
-          return x >= -gutter &&
-            x <= view.width + gutter &&
-            y >= -gutter &&
-            y <= view.height + gutter
-            ? [{ x, y, item }]
-            : []
-        })
-        const next = markerClusters(markers, size).map((cluster) => mapCluster(instance, cluster))
+        const next = visibleClusters(instance, container, hikes)
         const animate = revealed && motionDuration(container, '--duration-map-overlay') > 0
         if (!revealed) {
           initialMarkers.current = next
@@ -162,12 +146,14 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
         if (revealed) {
           return
         }
+
         const credit = attribution?.getBoundingClientRect()
         const usable = viewport.getBoundingClientRect()
         const info = panel.current?.getBoundingClientRect()
         const actions = controls.current?.getBoundingClientRect()
         const dock = getComputedStyle(container).getPropertyValue('--panel-dock').trim()
         const key = JSON.stringify([usable, info, actions, credit, dock])
+
         if (key === fittedLayout) {
           return
         }
@@ -189,6 +175,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
           initialMarkers.current = undefined
         }
       }
+
       const scheduleFit = () => {
         fitFrame ||= requestAnimationFrame(reconcile)
       }
@@ -204,35 +191,39 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
           setZoomed(true)
         }
       })
-      instance.on('moveend', () => {
+      function refreshVisibleMarkers() {
         if (revealed) {
           clusterMarkers()
         }
-      })
-      instance.on('resize', () => {
-        if (revealed) {
-          clusterMarkers()
-        }
-      })
+      }
+      instance.on('moveend', refreshVisibleMarkers)
+      instance.on('resize', refreshVisibleMarkers)
+
       reconcile()
       setRunning({ map: instance })
       loading.watch(instance, [], () => {
+        if (
+          fitFrame ||
+          !initialMarkers.current ||
+          initialMarkers.current !== paintedMarkers.current
+        ) {
+          return false
+        }
+
         const markers = markerLayer.current
-        const ready = Boolean(
-          !fitFrame &&
-          initialMarkers.current &&
-          initialMarkers.current === paintedMarkers.current &&
-          markers &&
-          [...markers.querySelectorAll('img')].every((image) => image.complete),
-        )
-        revealed = ready
-        return ready
+        if (!markers) {
+          return false
+        }
+        revealed = [...markers.querySelectorAll('img')].every((image) => image.complete)
+
+        return revealed
       })
     }
 
     void initialize(inline).catch(() => {
       loading.unavailable()
     })
+
     return () => {
       loading.dispose()
       releaseMap()
@@ -262,6 +253,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     map.triggerRepaint()
     const movement = map.on('move', position)
     const resize = map.on('resize', position)
+
     return () => {
       movement.unsubscribe()
       resize.unsubscribe()
@@ -295,6 +287,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
   }, [])
 
   const baseReady = Boolean(loadedMap && loadedMap === running?.map)
+
   return {
     host,
     fullHost,
@@ -308,32 +301,5 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
     failed,
     baseReady,
     zoomed,
-  }
-}
-
-function mapCluster(map: MapInstance, { x, y, items }: Cluster<MapHike>): MapCluster {
-  return {
-    center: map.unproject([x, y]).toArray(),
-    items,
-    key: items
-      .map((item) => item.id)
-      .sort()
-      .join('_'),
-  }
-}
-
-function positionMarkers(map: MapInstance, layer: HTMLDivElement | null, clusters: MapCluster[]) {
-  if (!layer) {
-    return
-  }
-  const { clientWidth, clientHeight } = layer
-  for (const [index, cluster] of clusters.entries()) {
-    const marker = layer.children.item(index) as HTMLElement | null
-    if (marker) {
-      const { x, y } = projectStart(map, cluster.center)
-      marker.style.translate = `${String(x)}px ${String(y)}px`
-      marker.style.visibility =
-        x < 0 || x > clientWidth || y < 0 || y > clientHeight ? 'hidden' : ''
-    }
   }
 }

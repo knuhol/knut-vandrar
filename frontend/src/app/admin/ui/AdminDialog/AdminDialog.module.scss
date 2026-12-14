@@ -1,0 +1,10 @@
+.compactPaper.compactPaper {
+  min-width: 0;
+  margin: calc(2 * var(--mui-spacing));
+}
+
+.title.title {
+  display: flex;
+  align-items: center;
+  gap: var(--mui-spacing);
+}

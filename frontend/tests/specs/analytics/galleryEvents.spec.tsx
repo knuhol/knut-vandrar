@@ -1,6 +1,7 @@
 import type { KeyboardEventHandler, ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import revealStyles from '@/components/RevealImage/RevealImage.module.scss'
 import { HikeGallery } from '@/app/[locale]/hikes/[slug]/components/HikeGallery/HikeGallery'
 import { trackHikeInteraction } from '@/analytics/hikeEvents'
 import { imageUrl } from '@/api/images'
@@ -97,13 +98,13 @@ test('End loads later pages and jumps to the last photo, and Home returns to the
 
 test('opens the first fullscreen photo with P and records one gallery opening', () => {
   renderGallery()
-  expect(screen.getByAltText('Photo 1')).toHaveClass('image-reveal')
+  expect(screen.getByAltText('Photo 1')).toHaveClass(revealStyles.image)
   fireEvent.keyDown(window, { key: 'p', metaKey: true })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
   fireEvent.keyDown(window, { key: 'p' })
   const viewer = within(screen.getByRole('dialog'))
-  expect(viewer.getByAltText('Photo 1')).toHaveClass('image-reveal')
+  expect(viewer.getByAltText('Photo 1')).toHaveClass(revealStyles.image)
 
   fireEvent.keyDown(window, { key: 'p' })
   expect(trackHikeInteraction).toHaveBeenCalledTimes(1)
@@ -114,6 +115,7 @@ test('prefetches nearby fullscreen images only after opening the viewer', () => 
   const constructor = jest.spyOn(window, 'Image').mockImplementation(() => {
     const image = document.createElement('img')
     requests.push(image)
+
     return image
   })
 
@@ -193,15 +195,15 @@ test('moves the photo caption and arrows outside only when there is room', () =>
       .mockReturnValue(new DOMRect(100, 100, 600, 400))
 
     act(notify)
-    expect(caption).toHaveClass('top-full')
-    expect(previous).toHaveClass('right-full')
-    expect(next).toHaveClass('left-full')
+    expect(caption).toHaveAttribute('data-below')
+    expect(previous).toHaveAttribute('data-outside')
+    expect(next).toHaveAttribute('data-outside')
 
     frameBounds.mockReturnValue(new DOMRect(0, 10, 800, 580))
     act(notify)
-    expect(caption).toHaveClass('bottom-0')
-    expect(previous).toHaveClass('left-0')
-    expect(next).toHaveClass('right-0')
+    expect(caption).not.toHaveAttribute('data-below')
+    expect(previous).not.toHaveAttribute('data-outside')
+    expect(next).not.toHaveAttribute('data-outside')
   } finally {
     globalThis.ResizeObserver = originalObserver
   }
@@ -219,7 +221,7 @@ test('keeps the old photo visible until the incoming photo can slide in', async 
   if (!frame || !slide) {
     throw new Error('Missing photo slide')
   }
-  expect(slide).toHaveClass('invisible')
+  expect(slide).toHaveAttribute('data-waiting')
   expect(slide).toContainElement(viewer.getByText('Photo 2'))
   expect(viewer.getByAltText('Photo 1').parentElement).toContainElement(viewer.getByText('Photo 1'))
 
@@ -228,7 +230,7 @@ test('keeps the old photo visible until the incoming photo can slide in', async 
   incoming.height = 400
   fireEvent.load(incoming)
   await waitFor(() => {
-    expect(slide).not.toHaveClass('invisible')
+    expect(slide).not.toHaveAttribute('data-waiting')
   })
   fireEvent.animationEnd(slide)
   expect(viewer.queryByAltText('Photo 1')).not.toBeInTheDocument()

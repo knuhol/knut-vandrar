@@ -1,0 +1,22 @@
+.heading.heading {
+  display: flex;
+  gap: var(--mui-spacing);
+  align-items: center;
+  min-width: 0;
+}
+
+.actions.actions {
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.header {
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--mui-spacing);
+}
+
+.icons {
+  gap: calc(0.5 * var(--mui-spacing));
+  flex-shrink: 0;
+}

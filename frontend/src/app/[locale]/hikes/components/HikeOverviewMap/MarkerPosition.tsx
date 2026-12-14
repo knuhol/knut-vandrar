@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Map as MapInstance } from 'maplibre-gl'
 
 import { projectStart } from './camera'
-import styles from './HikeOverviewMap.module.css'
+import styles from './HikeOverviewMap.module.scss'
 import type { MarkerMotion } from './markerTransitions'
 
 import { motionDuration } from '@/navigation/motion'
@@ -55,6 +55,7 @@ export function MarkerPosition({
     animation.onfinish = () => {
       finish(id, motion)
     }
+
     return () => {
       if (animation.playState !== 'finished') {
         // A quick reversal continues from the currently visible position and opacity.

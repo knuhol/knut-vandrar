@@ -1,0 +1,44 @@
+.navigation,
+.trigger {
+  display: flex;
+  min-width: 0;
+  min-height: var(--spacing-touch-target);
+  align-items: center;
+}
+.navigation {
+  justify-content: center;
+  gap: calc(var(--spacing) * 3);
+  color: var(--color-forest);
+}
+.trigger {
+  gap: calc(var(--spacing) * 2);
+  text-align: start;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.prefix,
+.chapterPrefix {
+  color: var(--color-muted);
+}
+.chapterPrefix {
+  display: none;
+  flex-shrink: 0;
+  @include viewport.from(desktop) {
+    display: inline;
+  }
+}
+.year {
+  min-width: 0;
+  line-height: var(--leading-heading);
+}
+.title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.arrow {
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+}

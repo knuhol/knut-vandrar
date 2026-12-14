@@ -16,8 +16,13 @@ export function HikeKeyboardNavigation({
 
   useEffect(() => {
     function navigate(event: KeyboardEvent) {
-      const slug =
-        event.key === 'ArrowLeft' ? previousSlug : event.key === 'ArrowRight' ? nextSlug : undefined
+      let slug
+      if (event.key === 'ArrowLeft') {
+        slug = previousSlug
+      } else if (event.key === 'ArrowRight') {
+        slug = nextSlug
+      }
+
       if (!slug || !allowsPageShortcut(event)) {
         return
       }
@@ -27,6 +32,7 @@ export function HikeKeyboardNavigation({
     }
 
     window.addEventListener('keydown', navigate)
+
     return () => {
       window.removeEventListener('keydown', navigate)
     }

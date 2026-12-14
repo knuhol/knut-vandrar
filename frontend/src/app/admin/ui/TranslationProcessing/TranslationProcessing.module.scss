@@ -1,0 +1,143 @@
+.progress {
+  gap: calc(1.25 * var(--mui-spacing));
+
+  padding: calc(2 * var(--mui-spacing));
+}
+
+.bar.bar {
+  height: 4px;
+  border-radius: calc(var(--mui-shape-borderRadius) / 2);
+}
+
+.dot,
+.statusIcon,
+.state {
+  color: var(--mui-palette-text-secondary);
+
+  &[data-stage='succeeded'] {
+    color: var(--mui-palette-success-main);
+  }
+  &[data-stage='running'] {
+    color: var(--mui-palette-primary-main);
+  }
+  &[data-stage='retry'] {
+    color: var(--mui-palette-warning-main);
+  }
+  &[data-stage='failed'] {
+    color: var(--mui-palette-error-main);
+  }
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: calc(var(--mui-spacing) * 1.5);
+  align-items: center;
+  padding: var(--mui-spacing) calc(2 * var(--mui-spacing));
+
+  & + & {
+    border-top: 1px solid var(--mui-palette-divider);
+  }
+
+  @media (min-width: 600px) {
+    grid-template-columns: minmax(0, 1fr) min(218px, 30%) minmax(74px, auto);
+  }
+}
+
+.statusIcon {
+  flex-shrink: 0;
+}
+
+.description {
+  overflow-wrap: anywhere;
+}
+
+.retry {
+  justify-self: end;
+}
+
+.batch.batch::before {
+  display: none;
+}
+
+.details.details {
+  padding: 0;
+}
+
+.workspace {
+  gap: calc(3 * var(--mui-spacing));
+}
+
+.jobs {
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+  justify-content: space-between;
+}
+
+.totals {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.count.count {
+  font-weight: 500;
+}
+
+.stages {
+  flex-wrap: wrap;
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.stage {
+  align-items: center;
+  gap: calc(0.75 * var(--mui-spacing));
+}
+
+.identity {
+  gap: calc(0.5 * var(--mui-spacing));
+  min-width: 0;
+}
+
+.metadata {
+  align-items: center;
+  gap: calc(0.75 * var(--mui-spacing));
+}
+
+.jobStatus.jobStatus {
+  font-weight: 500;
+}
+
+.history {
+  gap: calc(0.25 * var(--mui-spacing));
+  width: 100%;
+  @media (min-width: 600px) {
+    align-items: center;
+    gap: calc(3 * var(--mui-spacing));
+  }
+}
+
+.historyTitle.historyTitle {
+  font-weight: 500;
+  min-width: 105px;
+}
+
+.historyTime {
+  min-width: 145px;
+}
+
+.pagination {
+  gap: var(--mui-spacing);
+  justify-content: end;
+}

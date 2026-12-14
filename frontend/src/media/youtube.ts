@@ -23,5 +23,6 @@ export function youtubeId(url: string) {
   }
 
   const id = parsed.searchParams.get('v') ?? parsed.pathname.split('/').at(-1)
+
   return id && /^[\w-]{11}$/.test(id) ? id : undefined
 }

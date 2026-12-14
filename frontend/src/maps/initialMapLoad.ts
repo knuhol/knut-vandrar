@@ -1,15 +1,15 @@
 import type { Map } from 'maplibre-gl'
 
 // Bound a stalled network or worker without imposing a minimum loading time.
-const initialMapDeadline = 15_000
-export const basemapSource = 'openmaptiles'
+const INITIAL_MAP_DEADLINE = 15_000
+export const BASEMAP_SOURCE = 'openmaptiles'
 const reliefLayers = ['vandrar-hillshade', 'vandrar-contour-lines']
 
 export function initialMapLoad(onReady: () => void, onUnavailable: () => void) {
   const controller = new AbortController()
   let stopWatching: (() => void) | undefined
   let settled = false
-  const timer = window.setTimeout(unavailable, initialMapDeadline)
+  const timer = window.setTimeout(unavailable, INITIAL_MAP_DEADLINE)
 
   function detach() {
     stopWatching?.()
@@ -34,10 +34,10 @@ export function initialMapLoad(onReady: () => void, onUnavailable: () => void) {
     if (settled || controller.signal.aborted) {
       return
     }
-    const sources = [basemapSource, ...overlaySources]
+    const sources = [BASEMAP_SOURCE, ...overlaySources]
     let visibleTile = false
     const tiles = map.on('sourcedata', (event) => {
-      if (event.sourceId === basemapSource && event.tile) {
+      if (event.sourceId === BASEMAP_SOURCE && event.tile) {
         visibleTile = true
       }
     })

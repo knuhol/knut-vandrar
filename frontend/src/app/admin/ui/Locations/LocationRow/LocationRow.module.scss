@@ -1,0 +1,13 @@
+.metadata {
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--mui-spacing);
+  padding-inline: calc(0.5 * var(--mui-spacing));
+  color: var(--mui-palette-text-secondary);
+}
+
+.identity {
+  align-items: center;
+  gap: var(--mui-spacing);
+  min-width: 0;
+}

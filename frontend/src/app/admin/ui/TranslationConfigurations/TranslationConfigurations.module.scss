@@ -1,0 +1,172 @@
+.configuration.configuration {
+  min-height: 65px;
+  padding: calc(1.5 * var(--mui-spacing)) calc(2 * var(--mui-spacing));
+  gap: calc(1.5 * var(--mui-spacing));
+
+  & + & {
+    border-top: 1px solid var(--mui-palette-divider);
+  }
+}
+
+.icon {
+  color: var(--mui-palette-primary-main);
+  display: flex;
+}
+
+.copy {
+  gap: calc(0.25 * var(--mui-spacing));
+  min-width: 0;
+
+  flex: 1;
+}
+
+.usage {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--mui-spacing) * 0.75);
+  min-height: var(--admin-touch-target);
+
+  @media (min-width: 900px) {
+    min-height: 0;
+  }
+}
+
+.glossaryHeading,
+.assignmentHeading {
+  display: none;
+  padding: calc(var(--mui-spacing) * 0.75) calc(var(--mui-spacing) * 2);
+  background-color: var(--mui-palette-divider);
+}
+
+.term,
+.policy {
+  display: grid;
+  row-gap: var(--mui-spacing);
+  padding: calc(var(--mui-spacing) * 0.5) calc(var(--mui-spacing) * 2);
+}
+
+.term {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--mui-spacing);
+  align-items: start;
+}
+
+.target {
+  gap: calc(0.5 * var(--mui-spacing));
+  @media (min-width: 1200px) {
+    align-items: center;
+  }
+
+  grid-column: 1;
+  min-width: 0;
+  order: 2;
+}
+
+.caseSensitive.caseSensitive {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.context {
+  grid-column: 1 / -1;
+  order: 3;
+}
+
+@media (min-width: 900px) {
+  .glossaryHeading,
+  .term {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 1.8fr) 40px;
+    gap: var(--mui-spacing);
+  }
+
+  .target,
+  .context {
+    grid-column: auto;
+    order: 0;
+  }
+}
+
+.assignment.assignment::before {
+  display: none;
+}
+
+.summary.summary {
+  min-height: 56px;
+}
+
+.details.details {
+  padding: 0 0 var(--mui-spacing);
+}
+
+.policy {
+  grid-template-columns: 1fr;
+  column-gap: calc(var(--mui-spacing) * 0.75);
+  align-items: center;
+}
+
+@media (min-width: 600px) {
+  .assignmentHeading,
+  .policy {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 2.25fr) minmax(0, 2.25fr);
+    column-gap: calc(var(--mui-spacing) * 2);
+  }
+}
+
+.editor {
+  gap: calc(2 * var(--mui-spacing));
+}
+
+.actionGroup {
+  gap: calc(0.5 * var(--mui-spacing));
+  @media (min-width: 600px) {
+    align-items: end;
+  }
+}
+
+.actions {
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+}
+
+.glossary {
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.glossaryHeader {
+  align-items: center;
+  gap: var(--mui-spacing);
+  justify-content: space-between;
+}
+
+.columnLabel.columnLabel {
+  font-weight: 500;
+}
+
+.assignments {
+  gap: var(--mui-spacing);
+}
+
+.assignmentHeader {
+  align-items: center;
+  gap: var(--mui-spacing);
+}
+
+.groupLabel.groupLabel {
+  font-weight: 500;
+}
+
+.assignmentControl {
+  min-width: 0;
+}
+
+.warning {
+  align-items: start;
+  gap: calc(0.5 * var(--mui-spacing));
+}
+
+.warningActions {
+  flex-wrap: wrap;
+  gap: calc(0.5 * var(--mui-spacing));
+}

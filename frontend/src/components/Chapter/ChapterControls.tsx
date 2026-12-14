@@ -6,6 +6,7 @@ import { IconFold, IconArrowsVertical } from '@tabler/icons-react'
 
 import { setDisclosureExpanded } from '../Disclosure/disclosureState'
 
+import styles from './Chapter.module.scss'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
 import { useClickShortcut } from '@/navigation/usePageShortcut'
 
@@ -47,6 +48,7 @@ export function ChapterControls({ targetId }: { targetId: string }) {
     })
     container.addEventListener('toggle', update, true)
     update()
+
     return () => {
       observer.disconnect()
       container.removeEventListener('toggle', update, true)
@@ -63,7 +65,7 @@ export function ChapterControls({ targetId }: { targetId: string }) {
       aria-keyshortcuts={characterShortcutsEnabled ? 'C' : undefined}
       aria-expanded={allExpanded}
       disabled={count === 0}
-      className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-semibold text-forest hover:text-ink focus-visible:text-ink"
+      className={styles.toggle}
       onClick={() => {
         document
           .getElementById(targetId)
@@ -73,7 +75,7 @@ export function ChapterControls({ targetId }: { targetId: string }) {
           })
       }}
     >
-      <Icon className="size-4" aria-hidden="true" />
+      <Icon className={styles.toggleIcon} aria-hidden="true" />
       {t(allExpanded ? 'collapseAllChapters' : 'expandAllChapters')}
     </button>
   )

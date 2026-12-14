@@ -1,6 +1,6 @@
 import type { LngLatLike, Map, Popup } from 'maplibre-gl'
 
-import styles from './PublicMap.module.css'
+import styles from './PublicMap.module.scss'
 
 const openPopups = new WeakMap<Map, Popup>()
 
@@ -39,5 +39,6 @@ export function openMapDetails(
   close?.setAttribute('aria-label', closeLabel)
   close?.classList.add('focus-inset')
   close?.setAttribute('data-keyboard-focus-only', '')
+
   return { popup, close }
 }

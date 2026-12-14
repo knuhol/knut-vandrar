@@ -1,5 +1,5 @@
-import styles from './RouteMap.module.css'
-import { outlineViewBoxSize, stageRoute, type OutlineShape } from '@/icons/OutdoorIcons'
+import styles from './RouteMap.module.scss'
+import { OUTLINE_VIEW_BOX_SIZE, stageRoute, type OutlineShape } from '@/icons/OutdoorIcons'
 
 const paths = {
   ascent: 'M3 17l6-6 4 4 8-9m-6 0h6v6',
@@ -16,7 +16,10 @@ const paths = {
 export function detailOutlineIcon(shapes: readonly OutlineShape[]) {
   const ns = 'http://www.w3.org/2000/svg'
   const icon = document.createElementNS(ns, 'svg')
-  icon.setAttribute('viewBox', `0 0 ${String(outlineViewBoxSize)} ${String(outlineViewBoxSize)}`)
+  icon.setAttribute(
+    'viewBox',
+    `0 0 ${String(OUTLINE_VIEW_BOX_SIZE)} ${String(OUTLINE_VIEW_BOX_SIZE)}`,
+  )
   icon.setAttribute('aria-hidden', 'true')
   icon.classList.add(styles.detailIcon)
   for (const [tag, attributes] of shapes) {
@@ -26,6 +29,7 @@ export function detailOutlineIcon(shapes: readonly OutlineShape[]) {
     }
     icon.append(shape)
   }
+
   return icon
 }
 
@@ -45,12 +49,14 @@ export function detailText<K extends keyof HTMLElementTagNameMap>(
   if (className) {
     element.className = className
   }
+
   return element
 }
 
 export function detailGroup(...children: Node[]) {
   const group = detailText('div', undefined, styles.detailGroup)
   group.append(...children)
+
   return group
 }
 
@@ -59,5 +65,6 @@ export function detailRow(icon: keyof typeof paths, ...children: Node[]) {
   const copy = detailText('div')
   copy.append(...children)
   row.append(detailIcon(icon), copy)
+
   return row
 }

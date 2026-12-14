@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useHikeActivity } from '../HikeActivity'
 import { LiveIndicator } from '../LiveIndicator/LiveIndicator'
 
+import styles from './Navigation.module.scss'
 import { getPathname, Link } from '@/i18n/navigation'
 import type { Locale } from '@/i18n/routing'
 
@@ -34,17 +35,13 @@ export function OngoingHikeLink({
       aria-current={pathname === getPathname({ locale, href }) ? 'page' : undefined}
       aria-label={t('ongoingHikeLink')}
       data-link-kind="button"
-      className="header-control shrink-0 whitespace-nowrap"
+      className={styles.ongoing}
     >
-      <span className="grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
-        {live ? (
-          <LiveIndicator />
-        ) : (
-          <span className="size-full rounded-full border border-paper bg-orange" />
-        )}
+      <span className={styles.indicator} aria-hidden="true">
+        {live ? <LiveIndicator /> : <span className={styles.dot} />}
       </span>
-      <span className="desktop:hidden">{t('ongoingHikeCompact')}</span>
-      <span className="hidden desktop:inline">{t('ongoingHikeLink')}</span>
+      <span className={styles.compact}>{t('ongoingHikeCompact')}</span>
+      <span className={styles.full}>{t('ongoingHikeLink')}</span>
     </Link>
   )
 }

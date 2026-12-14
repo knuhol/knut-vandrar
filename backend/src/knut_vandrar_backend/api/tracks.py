@@ -1,7 +1,5 @@
 """Admin endpoints for route templates and independently ordered stages."""
 
-import base64
-import binascii
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +8,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -49,7 +47,12 @@ from knut_vandrar_backend.tracks.source_metrics import (
     SOURCE_GEOMETRY_DIGEST,
     source_geometry_digest,
 )
-from knut_vandrar_backend.tracks.uploads import Orientation, prepare_template, stage_from_gpx
+from knut_vandrar_backend.tracks.uploads import (
+    Orientation,
+    RouteFile,
+    prepare_template,
+    stage_from_gpx,
+)
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -85,19 +88,6 @@ class TrackCollectionDetail(TrackCollectionRead):
     relations: list[ListingRelation]
     stages: list[CollectionStage]
     itinerary_version: str
-
-
-class RouteFile(BaseModel):
-    filename: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=47_000_000)
-
-    metadata: str | None = Field(default=None, max_length=1_000_000)
-
-    def decode(self) -> bytes:
-        try:
-            return base64.b64decode(self.content, validate=True)
-        except (ValueError, binascii.Error) as exc:
-            raise ValueError("Upload a valid file.") from exc
 
 
 class CreateTemplate(BaseModel):
@@ -144,11 +134,13 @@ def get_template(db: Session, template_id: UUID, *, lock: bool = False) -> Track
     template = db.get(TrackCollection, template_id, with_for_update=lock)
     if template is None:
         raise HTTPException(404, "Route template not found.")
+
     return template
 
 
 def show_stage(stage: TrackRoute) -> CollectionStage:
     fields = stage_fields(stage)
+
     return CollectionStage(
         id=stage.id,
         position=stage.position,
@@ -162,8 +154,13 @@ def show_stage(stage: TrackRoute) -> CollectionStage:
 
 
 def collection_detail(db: Session, template: TrackCollection) -> TrackCollectionDetail:
-    hike = db.get(Hike, template.hike_id) if template.hike_id else None
+    if template.hike_id:
+        hike = db.get(Hike, template.hike_id)
+    else:
+        hike = None
+
     stages = stages_for(db, template.id)
+
     return TrackCollectionDetail(
         **TrackCollectionRead.model_validate(template).model_dump(),
         can_delete=not template_has_dependents(db, template.id),
@@ -197,14 +194,16 @@ def list_collections(
     offset: Offset = 0,
 ) -> Page[TrackCollectionRead]:
     query = select(TrackCollection)
-    if location_id or hike_id:
-        query = query.where(
-            or_(
-                TrackCollection.location_id == location_id if location_id else false(),
-                TrackCollection.hike_id == hike_id if hike_id else false(),
-            )
-        )
+    owners = []
+    if location_id:
+        owners.append(TrackCollection.location_id == location_id)
+    if hike_id:
+        owners.append(TrackCollection.hike_id == hike_id)
+    if owners:
+        query = query.where(or_(*owners))
+
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+
     return Page(
         items=[
             TrackCollectionRead.model_validate(row)
@@ -223,6 +222,7 @@ def create_collection(body: CreateTemplate, db: DatabaseSession) -> TrackCollect
     digest, existing = template_request(db, body, "create")
     if existing is not None:
         return collection_detail(db, existing)
+
     suggested = ""
     stages: list[StageUpload] = []
     try:
@@ -231,8 +231,10 @@ def create_collection(body: CreateTemplate, db: DatabaseSession) -> TrackCollect
                 raise HTTPException(
                     422, [{"loc": ["orientation"], "msg": "Choose a canonical orientation."}]
                 )
+
             prepared = prepare_template(body.file.filename, body.file.decode(), body.file.metadata)
             suggested, stages = prepared.name, prepared.oriented(body.orientation)
+
         lock_location(db, body.location_id)
         template = new_template(
             db,
@@ -244,11 +246,13 @@ def create_collection(body: CreateTemplate, db: DatabaseSession) -> TrackCollect
         )
         if digest:
             template.details = {"creation_request": digest}
+
         db.commit()
     except TemplateNameError as exc:
         raise HTTPException(422, [{"loc": ["name"], "msg": str(exc)}]) from exc
     except ValueError as exc:
         raise HTTPException(422, [{"loc": ["file"], "msg": str(exc)}]) from exc
+
     return collection_detail(db, template)
 
 
@@ -263,6 +267,7 @@ def collection_stages(
 ) -> Page[CollectionStage]:
     get_template(db, collection_id)
     rows = stages_for(db, collection_id)
+
     return Page(
         items=[show_stage(row) for row in rows[offset : offset + limit]],
         total=len(rows),
@@ -277,11 +282,12 @@ def patch_collection(
 ) -> TrackCollectionDetail:
     lock_tracking(db)
     template = get_template(db, collection_id, lock=True)
-    stages = (
-        checked_itinerary(db, collection_id, patch.itinerary_version)
-        if patch.itinerary_version is not None
-        else stages_for(db, collection_id)
-    )
+
+    if patch.itinerary_version is not None:
+        stages = checked_itinerary(db, collection_id, patch.itinerary_version)
+    else:
+        stages = stages_for(db, collection_id)
+
     current = {"name": template.name, "stages": {str(row.id): stage_fields(row) for row in stages}}
     payload = patch.validate_values(TemplateMetadata, patch.apply(current))
     if payload.name != template.name:
@@ -289,16 +295,21 @@ def patch_collection(
             template.name = check_template_name(db, payload.name, template.id)
         except TemplateNameError as exc:
             raise HTTPException(422, [{"loc": ["name"], "msg": str(exc)}]) from exc
+
     for stage in stages:
         fields = payload.stages.get(stage.id)
         if fields is None:
             raise HTTPException(422, "Edit stage descriptions by stage ID.")
-        stage.overrides = {
-            key: value.strip() or None if value else None
-            for key, value in fields.model_dump().items()
-        }
+
+        overrides = {}
+        for key, value in fields.model_dump().items():
+            overrides[key] = (value or "").strip() or None
+
+        stage.overrides = overrides
+
     if template.published:
         apply_readiness(template, stages, settings.media_root)
+
     db.flush()
     for hike in db.scalars(
         select(Hike)
@@ -307,7 +318,9 @@ def patch_collection(
         .with_for_update()
     ):
         reconcile_route_names(hike, selected_route(db, hike), datetime.now(UTC))
+
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -323,11 +336,14 @@ def set_template_publication(
         raise HTTPException(
             409, "Replace this template on published hikes before reverting it to draft."
         )
+
     template.published = payload.published
     db.flush()
     if template.published:
         normalize_discoveries(db, template_id=template.id)
+
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -338,13 +354,18 @@ def duplicate_collection(
     digest, existing = template_request(db, body, f"duplicate:{collection_id}")
     if existing is not None:
         return collection_detail(db, existing)
+
     lock_location(db, body.location_id)
     protect_transaction(db, settings.media_root)
     original = get_template(db, collection_id, lock=True)
     try:
+        name = body.name
+        if name is None:
+            name = duplicate_template_name(db, original.name)
+
         duplicate = new_template(
             db,
-            body.name if body.name is not None else duplicate_template_name(db, original.name),
+            name,
             [],
             settings.media_root,
             location_id=body.location_id,
@@ -354,6 +375,7 @@ def duplicate_collection(
         raise HTTPException(422, detail=[{"loc": ["name"], "msg": str(exc)}]) from exc
     if digest:
         duplicate.details = {"creation_request": digest}
+
     for stage in stages_for(db, original.id):
         db.add(
             TrackRoute(
@@ -365,7 +387,9 @@ def duplicate_collection(
                 reverse_geometry=stage.reverse_geometry,
             )
         )
+
     db.commit()
+
     return collection_detail(db, duplicate)
 
 
@@ -375,10 +399,12 @@ def template_request(
     lock_tracking(db)
     if body.request_id is None:
         return None, None
+
     digest = hashlib.sha256(f"{operation}:{body.model_dump_json()}".encode()).hexdigest()
     existing = db.get(TrackCollection, body.request_id)
     if existing is not None and existing.details.get("creation_request") != digest:
         raise HTTPException(409, "This request already created a template with different inputs.")
+
     return digest, existing
 
 
@@ -386,13 +412,19 @@ def template_request(
 def promote_collection(collection_id: UUID, db: DatabaseSession) -> TrackCollectionDetail:
     lock_tracking(db)
     template = get_template(db, collection_id, lock=True)
-    hike = db.get(Hike, template.hike_id, with_for_update=True) if template.hike_id else None
+
+    if template.hike_id:
+        hike = db.get(Hike, template.hike_id, with_for_update=True)
+    else:
+        hike = None
     if not hike or not hike.location_id or hike.track_collection_id != template.id:
         raise HTTPException(409, "Set the owning hike's location before promoting this template.")
+
     lock_location(db, hike.location_id)
     template.location_id = hike.location_id
     template.hike_id = None
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -402,9 +434,11 @@ def structural_template(
     lock_tracking(db)
     if writes_media:
         protect_transaction(db, settings.media_root)
+
     template = get_template(db, collection_id, lock=True)
     if not can_edit_structure(db, template):
         raise HTTPException(409, "Only unused location-owned drafts support structural changes.")
+
     return template
 
 
@@ -416,10 +450,16 @@ def add_template_stage(
         upload = stage_from_gpx(file.filename, file.decode())
         template = structural_template(db, collection_id, writes_media=True)
         rows = stages_for(db, collection_id)
-        add_stage(db, template, upload, rows[-1].position + 1 if rows else 0, settings.media_root)
+        position = 0
+        if rows:
+            position = rows[-1].position + 1
+
+        add_stage(db, template, upload, position, settings.media_root)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -427,6 +467,7 @@ def require_stage(db: Session, collection_id: UUID, stage_id: UUID) -> TrackRout
     stage = db.get(TrackRoute, stage_id)
     if stage is None or stage.collection_id != collection_id:
         raise HTTPException(404, "Stage not found in this route template.")
+
     return stage
 
 
@@ -439,13 +480,16 @@ def replace_stage_geometry(
         segments(raw)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
     template = structural_template(db, collection_id, writes_media=True)
     stage = require_stage(db, collection_id, stage_id)
     if "source" in stage.details and SOURCE_GEOMETRY_DIGEST not in stage.details:
         stage.details = {**stage.details, SOURCE_GEOMETRY_DIGEST: source_geometry_digest(stage)}
+
     stage.digest = store(settings.media_root, raw)
     stage.reverse_geometry = False
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -459,6 +503,7 @@ def remove_template_stage(
     db.flush()
     set_itinerary_order(db, stages_for(db, collection_id))
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -466,6 +511,7 @@ def checked_itinerary(db: Session, collection_id: UUID, version: str) -> list[Tr
     stages = stages_for(db, collection_id)
     if itinerary_version(stages) != version:
         raise HTTPException(412, "The itinerary changed. Reload it before trying again.")
+
     return stages
 
 
@@ -478,11 +524,14 @@ def save_stage_order(
     current = [stage.id for stage in stages]
     if body.before != current and body.order != current:
         raise HTTPException(412, "The order changed. Reload the itinerary before reordering.")
+
     by_id = {stage.id: stage for stage in stages}
     if len(body.order) != len(by_id) or set(body.order) != set(by_id):
         raise HTTPException(422, "Include each stage from this itinerary once.")
+
     set_itinerary_order(db, [by_id[stage_id] for stage_id in body.order])
     db.commit()
+
     return collection_detail(db, template)
 
 
@@ -493,6 +542,8 @@ def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
         raise HTTPException(
             409, "Resolve linked hikes and stage results before deleting this template."
         )
+
     db.delete(template)
     db.commit()
+
     return Response(status_code=204)

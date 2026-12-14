@@ -1,0 +1,15 @@
+.flag {
+  position: relative;
+  display: inline-block;
+  inline-size: calc(var(--spacing) * 4);
+  block-size: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+  &::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    border: 1px solid color-mix(in oklab, var(--color-forest) 20%, transparent);
+  }
+}

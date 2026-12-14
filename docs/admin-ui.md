@@ -2,6 +2,16 @@
 
 The admin serves one editor who plans hikes, manages them on the trail and documents them after returning. Make structure, available actions and application state visible. Keep comparable information in predictable positions so the editor can recognise it at a glance. Reduce the number of decisions needed to do the work while preserving the full set of capabilities. Apply these rules to new features and refactors. Changes to a confirmed preference need an explicit owner decision.
 
+## Styling ownership
+
+Keep interface copy in `frontend/src/admin/messages/en.json`. Keep API metadata, schema helpers and the ordered section definitions under `frontend/src/admin`. Use the same required-field, validation, pending and keyboard behaviour in shared components, body-mounted portals and Field. Preserve forced colours, input modality and reduced motion. Verify direct visits, router transitions in both directions and browser history.
+
+A save of content or review status must never enqueue paid translations. Require separate confirmation before submitting translation work.
+
+Keep each component’s layout and visual states in its colocated SCSS Module. The admin stylesheet scopes shared variables to the admin body so MUI portals inherit them. The dark theme owns MUI defaults, component slots and variants. Use the same theme and controls in Field. Obtain explicit owner approval before adding any visual variant.
+
+Use typed CSS custom properties for values known only at render time, such as a selected entity’s accent, progress, column positions and measured widths. Keep the corresponding rules in the module. Three shared layouts use MUI `sx` for container queries because CSS custom properties cannot set a query threshold. `EditorFieldRow` uses the control’s usable width, `EditorPanels` uses the two panels’ minimum widths, and `EditorComparison` uses the active columns.
+
 ## Confirmed interaction choices
 
 | Choice | Design                                                                          | Reason                                                                                                                          |
@@ -34,7 +44,7 @@ A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`
 
 Use the scoped dark MUI theme, Roboto and English interface messages. Preserve editing in each supported content language. Use compact neutral surfaces, consistent alignment, content-sized buttons and precise labels with units. Keep derived values visible as compact text. Reserve inputs for editable values and collapsibles for groups that benefit from them. Avoid oversized cards and repeated instructions.
 
-The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep public Tailwind, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
+The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep the public reset, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
 
 Use Tabler for general-purpose icons throughout admin and Field. Reuse the shared semantic definitions for entity identity, replay controls and other repeated roles. Use native icon variants and the established semantic colours and stroke weights. The shared admin icon scale increases visual size within the existing icon slots, preserving control dimensions and alignment.
 
@@ -74,7 +84,7 @@ The [admin colour definitions](../frontend/src/admin/palette.ts) give each meani
 
 ### Entity listings
 
-Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Place Create in the upper-right header for listings that support creation. Keep search, filters and sorting in list options. Show each field label on one line. Use the same label and control column widths across list options dialogs at a given viewport width. Stack the labels above their controls in narrow dialogs. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions.tsx)
+Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Place Create in the upper-right header for listings that support creation. Keep search, filters and sorting in list options. Show each field label on one line. Use the same label and control column widths across list options dialogs at a given viewport width. Stack the labels above their controls in narrow dialogs. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions/ListOptions.tsx)
 
 The approved top-level entity listings have a fixed presentation. Keep their row styling, spacing, typography, thumbnails, relationship layout and options dialogs independent of editor collection styling. Use the same row presentation for global search results.
 
@@ -182,11 +192,13 @@ Review stages starts at the selected stage and temporarily replaces the regular 
 
 ## Entity editor sections
 
+Use one entity-level `EditorSections` provider. Generate the numbered index and `EditorSection` panels from the same ordered definitions. An explicit section link overrides the deterministic default. Direct toggles, index links and validation share a single open panel.
+
 Use the shared section list with one theme spacing unit between accordions. Keep header padding and outer margins stable when a section opens. Allow the heading to wrap on narrow screens.
 
 Keep the index compact enough to see the pattern across the whole record. When the workspace has at least 1,316 px after the left navigation and outer insets, the index stays beside the form and scrolls independently. Below that width use the shared 48 px anchored disclosure above the editor content. Attach it directly beneath the sticky mobile application header, or to the top of the editor track beside the sidebar. Use continuous opaque surfaces and square, full-width interactive rows for the strip and its scrolling list. Show the current section number, name and readiness on the trigger. When all sections are closed, show **Sections**. Open at the active row and return focus to the trigger on Escape. Give the index and each accordion the same concise section name. A section awaiting data carries **Not assessed**. Show the reason for an unavailable section in its collapsed header.
 
-Use the ordered structure in `frontend/src/admin/editorStructure.ts` with the field groups in `resources.ts`. Schema fields retain the fallback group. Specialist editors own their requests and report readiness from the same result used to render their contents. Preserve section fragments when changing labels. In Location editors, use General for multilingual content and tag assignments. The stopping point applies to aborted hikes. Stage completion depends on the saved route template. Keep the saved relationship link available while a selector holds a pending edit.
+Use `hikeWorkspaceSections` in [hikeWorkspace.ts](../frontend/src/admin/hikeWorkspace.ts) for hike editors and [editorStructure.ts](../frontend/src/admin/editorStructure.ts) for other resource editors. [resources.ts](../frontend/src/admin/resources.ts) defines the schema field groups and the fallback for new fields. Specialist editors own their requests and report readiness from the same result used to render their contents. Preserve section fragments when changing labels. In Location editors, use General for multilingual content and tag assignments. The stopping point applies to aborted hikes. Stage completion depends on the saved route template. Keep the saved relationship link available while a selector holds a pending edit.
 
 Use the main navigation and browser history to leave an entity editor. Use the shared entity header. Place the applicable publication and Unsaved badges above the entity icon and name. Place the saved lifecycle or other secondary status on its own row when applicable. Omit empty rows and align the icon to the first line of a wrapped name. Use the same small yellow persistence chip for header and accordion indicators. Place saved relationship cards directly beneath the identity and status. Reuse the entity accents, named links, and independent disclosures with the common header card sizing. Use the shared form panel gap between standalone relationship cards. Read the persisted listing projection after an entity save.
 
@@ -194,15 +206,45 @@ Place entity-level actions in the header, with Delete using the shared confirmat
 
 Following a section link closes the other accordions and opens the destination when available. Keep all form controls mounted. Once expansion and collapse settle, position the heading below sticky controls within the natural scroll range. Highlight the entire destination surface with a stronger translucent primary blue that fades over 1.5 seconds. With reduced motion, hold the tint briefly and clear it. A repeated selection highlights the same surface in place. Unavailable sections stay closed and expose their reason. The phone disclosure stays sticky and closes on selection. Use the shared MUI alert styles for info, success, warning and error. Use the same neutral dark background for every alert severity in standard admin and Field. Use the full semantic colour on the icon and the original softer MUI severity colour on the title and message. Use the standard secondary text colour for metadata. The theme sets the body typography, icon alignment, spacing and action alignment.
 
-`AdminPage` keeps the shell visible and reveals the workspace together after its essential reads complete. Show the centered neutral spinner after 150 ms with accessible status and reduced-motion support. Save progress uses the horizontal bar. On-demand disclosures and unrelated background requests have independent loading. Initial failures use the shared alert and Retry action. `EditorRecord` owns the record read, refresh and retry. Key it by the complete record identity, including the owner on nested routes. Use stable read dependencies such as resource name and record ID. A new identity starts with an empty read. For the same identity, keep the last successful record and its form mounted through a pending or failed read. Show a retry beside the editor on failure. Ignore superseded responses. A refresh updates the saved baseline and retains edits made since that baseline. A supplemental import refreshes the current hike in place.
+`AdminPage` keeps the shell visible and reveals the workspace together after its essential reads complete. Show the centered neutral spinner after 150 ms with accessible status and reduced-motion support. Save progress uses the horizontal bar. On-demand disclosures and unrelated background requests have independent loading. Include the initially open section in the essential reads. Initial failures use the shared alert and Retry action. `EditorRecord` owns the record read, refresh and retry. Key it by the complete record identity, including the owner on nested routes. Use stable read dependencies such as resource name and record ID. A new identity starts with an empty read. For the same identity, keep the last successful record and its form mounted through a pending or failed read. Show a retry beside the editor on failure. Ignore superseded responses. A refresh updates the saved baseline and retains edits made since that baseline. A supplemental import refreshes the current hike in place.
 
 Keep field layout in `EditorFieldRow`, section state and fragment navigation in `EditorSections`, and data writes in the owning form or specialist editor. Use conditional section writes and field-level reconciliation in those write paths. Hike and other entity redesigns in KV-43 and KV-44 can change section contents while reusing the ordered structure, stable IDs and navigation.
 
-### Section saves and concurrent edits
+### Automation in the hike editor
+
+- Use the [source order for each group](architecture.md#understand-a-calculated-value).
+  Show applicable groups and available alternatives. Count distinct available
+  nights in the register summary and keep dates inspectable in the stay editor.
+- Stage General, Route and Geography wand choices with the section’s fields.
+  A preview rolls back. Derive pending provenance from the draft and acknowledged
+  values. A metric-only save keeps unaffected views mounted. After a source or
+  lifecycle change, refresh dependent stages and stays against the accepted
+  snapshot. Keep progress visible through the dependent reads.
+- In Actual route files, keep previews, reversible removals and tracking fields
+  in one dirty scope. Preserve the selected files on failure. Retry with the
+  same receipt identity. See [upload limits and ordering](track-imports.md#actual-evidence).
+- For Stages and Overnight stays, block bulk changes until pending edits are
+  saved or discarded. One confirmed conditional request saves the applicable
+  groups immediately and returns the canonical records. Include register and
+  individual stay groups. Preserve the selected stage. A completed hike still
+  permits date and time edits. Individual edits keep their normal save policy.
+- Wait for a valid saved hike time zone before accepting local timestamps.
+  Keep UTC instants visible when the zone is unresolved. Search for nearby
+  accommodation only for a saved stay. Invalidate stale results after moving
+  the pin or recalculating. Snapping to a land feature protects and saves both
+  the accommodation and coordinate groups, including unchanged members.
+- Distinguish an ordinary refresh from a confirmed calendar reset. The local
+  recalculation action requires settled edits and saves. On a draft or published
+  hike it can discard stage and stay corrections before rebuilding from eligible
+  evidence and checking publication.
+
+## Section saves and concurrent edits
 
 Existing draft hikes, locations and page locales autosave after 800 ms of inactivity. Creating a page draft requires its page identity and language. An incomplete draft may be saved and reopened when it meets the record's storage requirements. Use explicit section saves for published content, settings and other resources whose visibility is derived. Use explicit actions for imports, stage acceptance, publication, paid translation and consequential lifecycle changes.
 
 Keep a canonical server baseline, working input and the submitted snapshot separately. The owner of a write compares editable field paths under the database lock. Objects merge by field. Ordered arrays are atomic unless their entries have an independent record identity. A late acknowledgement can normalize submitted values while newer typing remains pending. Preserve both sides of an overlapping change and identify the conflicting field. Keep a failed write retryable in its scope. Guard navigation for dirty inputs and outstanding writes, including child records and invalid working input.
+
+Retain the content and interaction lock throughout a save. Keep an unavailable panel’s normal surface and accent, disable only affected controls and explain why in shared helper text. Show Check highlighted fields beside the corresponding save action and specific errors inline. Keep drafts on validation and write failures. Only explicit Save or Publish may move focus to a problem. Keep the current scroll, focus and open panel during background validation and autosave.
 
 Use `PersistenceControls` for each editable scope. Use the shared editor action row for spacing, wrapping and button dimensions. Use the shared 16 px section footer spacing from Save route in the Hike editor. Group the action at the left with mode and status stacked immediately beside it. Use a scope-specific desktop label and “Save” on mobile. Keep its label and dimensions stable through submission and failure. Show Retry only after an autosave persistence failure. Put technical details below the controls. Keep Save available for explicit validation even when values are unchanged. Skip the write after validating unchanged input. Add space below the action row only while showing progress or supporting feedback. Show routine acknowledgements as Saved. Give uploads, import application and processing an action label and progress feedback while pending. Count acknowledged files when batch size is known.
 

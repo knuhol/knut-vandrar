@@ -24,8 +24,10 @@ function captureImages() {
   jest.spyOn(window, 'Image').mockImplementation(() => {
     const image = new ImageConstructor()
     images.push(image)
+
     return image
   })
+
   return images
 }
 
