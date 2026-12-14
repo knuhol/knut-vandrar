@@ -45,3 +45,4 @@ Continue authorized work on its existing feature branch after checking the branc
 For authorized coordinated internal PR delivery on an active issue, branch from the designated integration branch, commit and push feature work, open internal PRs and apply the [code review and merge policy](docs/code-review.md). Record checks, independent review and owner decisions in the designated evidence register. Confirm the target and reviewed commit before merging.
 
 Subsequent issue status transitions are handled by the Linear–GitHub integration.
+The PR link workflow derives the ticket from the feature branch and keeps a single `x-ref Linear:` reference at the end of the description.

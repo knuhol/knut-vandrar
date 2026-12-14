@@ -1,0 +1,49 @@
+name: Link Linear issue in PR description
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: linear-pr-link-${{ github.event.pull_request.number }}
+
+jobs:
+  link-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Put the Linear reference at the end
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          branch="$(jq -r '.pull_request.head.ref' "$GITHUB_EVENT_PATH")"
+          shopt -s nocasematch
+          if [[ ! "$branch" =~ (^|/)(kv-[0-9]+)(-|$) ]]; then
+            exit 0
+          fi
+
+          issue="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:lower:]' '[:upper:]')"
+          reference="x-ref Linear: [$issue](https://linear.app/knutvandrar/issue/$issue)"
+          number="$(jq -r '.number' "$GITHUB_EVENT_PATH")"
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$number"
+
+          # Read the live body and replace metadata lines written by either version of this workflow.
+          payload="$(gh api "$endpoint" | jq -c --arg reference "$reference" '
+            def managed_reference:
+              "(?:\\A|(?<=\\n))[\\t ]*(?:x-ref Linear: |\\*\\*Linear issue:\\*\\* )"
+              + "\\[KV-[0-9]+\\]\\(https://linear\\.app/knutvandrar/issue/KV-[0-9]+\\)"
+              + "[\\t ]*\\r?(?:\\n[\\t ]*\\r?\\n|\\n|\\z)";
+
+            (.body // "") as $body
+            | ($body | gsub(managed_reference; ""; "i")
+                | sub("(\\r?\\n[\\t ]*)+\\z"; "")) as $description
+            | (if $description | test("\\A[\\t ]*\\z") then $reference
+               else $description + "\n\n" + $reference end) as $updated
+            | if $updated == $body then empty else {body: $updated} end
+          ')"
+          if [[ -n "$payload" ]]; then
+            printf '%s\n' "$payload" | gh api --method PATCH "$endpoint" --input - --silent
+          fi
