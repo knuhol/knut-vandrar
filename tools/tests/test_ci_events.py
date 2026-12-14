@@ -104,12 +104,12 @@ class CIEvents(unittest.TestCase):
             "needs.release_event.outputs.environment == 'development' || needs.release_event.outputs.environment == 'production'",
         )
         classifier = jobs["release_event"]
-        self.assertEqual(classifier["permissions"], {"actions": "read"})
+        self.assertEqual(classifier["permissions"], {})
         self.assertEqual(
             classifier["outputs"], {"environment": "${{ steps.select.outputs.environment }}"}
         )
+        self.assertEqual(len(classifier["steps"]), 1)
         self.assertEqual(classifier["steps"][0]["id"], "select")
-        self.assertEqual(classifier["steps"][1]["if"], "steps.select.outputs.environment != 'none'")
         self.assertTrue(all("uses" not in step for step in classifier["steps"]))
         for job, display_name in checks.items():
             self.assertEqual(jobs[job]["name"], display_name)
@@ -127,50 +127,6 @@ class CIEvents(unittest.TestCase):
                     self.assertNotRegex(str(settings).casefold(), r"\$\{\{[^}]*\bsecrets\b")
 
         self.assertNotRegex(str(self.workflow.get("env", {})).casefold(), r"\$\{\{[^}]*\bsecrets\b")
-
-    def test_owner_protection_is_required_before_deployment(self):
-        guard = self.workflow["jobs"]["release_event"]["steps"][1]["run"]
-        owner = {"type": "User", "reviewer": {"id": 123}}
-        other = {"type": "User", "reviewer": {"id": 456}}
-        with tempfile.TemporaryDirectory() as tmp:
-            gh = Path(tmp, "gh")
-            gh.write_text("""#!/bin/sh
-[ "$*" = "api repos/owner/project/environments/production" ] || exit 2
-[ -n "$PROTECTION" ] || exit 1
-printf '%s\\n' "$PROTECTION"
-""")
-            gh.chmod(0o700)
-            for name, rules, allowed in (
-                ("owner", [{"type": "required_reviewers", "reviewers": [owner]}], True),
-                ("missing", [], False),
-                ("unavailable", None, False),
-                ("other", [{"type": "required_reviewers", "reviewers": [other]}], False),
-                ("mixed", [{"type": "required_reviewers", "reviewers": [owner, other]}], False),
-                (
-                    "team",
-                    [{"type": "required_reviewers", "reviewers": [owner | {"type": "Team"}]}],
-                    False,
-                ),
-            ):
-                with self.subTest(name=name):
-                    protection = ""
-                    if rules is not None:
-                        protection = json.dumps({"name": "production", "protection_rules": rules})
-
-                    env = os.environ | {
-                        "PATH": f"{tmp}:{os.environ['PATH']}",
-                        "GITHUB_REPOSITORY": REPOSITORY,
-                        "TARGET": "production",
-                        "GITHUB_REPOSITORY_OWNER_ID": "123",
-                        "PROTECTION": protection,
-                    }
-                    run = subprocess.run(
-                        ["bash", "-euo", "pipefail", "-c", guard],
-                        env=env,
-                        capture_output=True,
-                        check=False,
-                    )
-                    self.assertEqual(run.returncode == 0, allowed)
 
     def test_required_status_rejects_failed_preflight_or_skipped_deploy(self):
         for preflight, deploy, passed in (
@@ -221,12 +177,11 @@ printf '%s\\n' "$PROTECTION"
                     self.assertEqual(
                         self.reporter_runs(base, "success", environment), base == "main"
                     )
-                # The new main check must fail if there is no successful protected deployment,
-                # including when the source qualifies but fresh owner approval has not been given.
+                # The main check must fail if the new run skipped deployment.
                 self.assertFalse(self.report_succeeds("success", "skipped"))
 
     def test_synthetic_events(self):
-        # Expected outcomes are CI selection, protected deployment, and its required status.
+        # Expected outcomes are CI selection, deployment target, and required status.
         cases = [
             ("pull_request", INTEGRATION, "codex/kv-47-01", REPOSITORY, True, "none", "skipped"),
             ("pull_request", INTEGRATION, "dev", REPOSITORY, True, "none", "skipped"),

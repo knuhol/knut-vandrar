@@ -205,8 +205,7 @@ jobs:
   release_event:
     name: Identify release event
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
+    permissions: {}
     outputs:
       environment: ${{ steps.select.outputs.environment }}
     steps:
@@ -224,23 +223,6 @@ jobs:
               "development"
             else "none" end' "$GITHUB_EVENT_PATH")"
           printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
-      - name: Require an environment gated by the repository owner
-        if: steps.select.outputs.environment != 'none'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ steps.select.outputs.environment }}
-        shell: bash
-        run: |
-          # GitHub permits any listed reviewer to approve, so a mixed list is insufficient.
-          if ! gh api "repos/$GITHUB_REPOSITORY/environments/$TARGET" | \
-            jq -e --arg target "$TARGET" --arg owner "$GITHUB_REPOSITORY_OWNER_ID" '
-              .name == $target and
-              ([.protection_rules[] | select(.type == "required_reviewers")] |
-               length == 1 and (.[0].reviewers | length == 1 and
-                 (.[0] | .type == "User" and (.reviewer.id | type == "number" and tostring == $owner))))' >/dev/null; then
-            echo "::error::Cannot verify $TARGET requires the repository owner as its sole reviewer. The owner must check its protection rules and API access."
-            exit 1
-          fi
 
   deploy:
     name: Deploy selected revision

@@ -144,17 +144,19 @@ class SyntheticRefs(unittest.TestCase):
         self.git("push", self.remote, "dev", "main", "dev:refs/pull/7/head")
         self.enterContext(contextlib.chdir(self.checkout))
 
-    def verify(self):
+    def verify(self, count=2):
         self.observed = io.StringIO()
         with contextlib.redirect_stdout(self.observed):
-            return promotion_module["verify"](self.remote, 7, self.source, self.result, 2)
+            return promotion_module["verify"](self.remote, 7, self.source, self.result, count)
 
     def tip(self, branch):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
 
     def test_read_only_replay_and_already_synchronized(self):
         for _ in range(2):
-            self.assertIn("Owner review required", self.verify())
+            self.assertEqual(
+                self.verify(), "Verified promotion. dev still identifies the reviewed source."
+            )
             self.assertEqual(
                 self.observed.getvalue(), f"Observed dev={self.source} main={self.result}\n"
             )
@@ -272,16 +274,30 @@ class SyntheticRefs(unittest.TestCase):
             self.verify()
         self.assertEqual(self.tip("dev"), self.source)
 
-    def test_promotion_opener_distinguishes_rebase_replay_new_work_and_hotfix(self):
+    def prepare_promotion_opener(self):
         workflow = yaml.load(
             (ROOT / ".github/workflows/dev-to-main-pr.yml").read_text(), Loader=yaml.BaseLoader
         )
-        command = workflow["jobs"]["create-promotion-pr"]["steps"][0]["run"]
+        steps = workflow["jobs"]["create-promotion-pr"]["steps"]
+        self.check_promotion, self.open_promotion = steps[-2:]
+        self.assertEqual(self.check_promotion["env"], {"GH_TOKEN": "${{ github.token }}"})
+        self.assertEqual(
+            self.open_promotion["env"], {"GH_TOKEN": "${{ secrets.PROMOTION_PR_TOKEN }}"}
+        )
+        self.assertEqual(self.open_promotion["if"], "steps.promotion.outputs.needed == 'true'")
+
+        scripts = self.checkout / "scripts"
+        scripts.mkdir()
+        verifier = ROOT / "scripts/verify-promotion.py"
+        (scripts / verifier.name).write_bytes(verifier.read_bytes())
         tmp = self.checkout.parent
+        (tmp / "python").symlink_to(sys.executable)
+        self.calls = tmp / "opened"
+        self.promotion_output = tmp / "promotion-output"
         gh = tmp / "gh"
         gh.write_text("""#!/bin/sh
 case "$*" in
-    *git/ref/heads/dev*) echo "$GITHUB_SHA" ;;
+    *git/ref/heads/dev*) git --git-dir "$REMOTE" rev-parse refs/heads/dev ;;
     *compare/main...*) printf '%s\\n' "$COMPARISON" ;;
     *git/commits/*) echo "$DEV_TREE" ;;
     *pulls*) echo '[]' ;;
@@ -290,58 +306,116 @@ case "$*" in
 esac
 """)
         gh.chmod(0o700)
-        calls = tmp / "opened"
 
-        def run(status, main_sha, dev_tree=None, main_tree=None):
-            if dev_tree is None:
-                dev_tree = self.git("rev-parse", self.source + "^{tree}")
-            if main_tree is None:
-                main_tree = self.git("rev-parse", main_sha + "^{tree}")
-            comparison = {
-                "status": status,
-                "base_commit": {"commit": {"tree": {"sha": main_tree}}},
-            }
-            env = os.environ | {
-                "PATH": f"{tmp}:{os.environ['PATH']}",
-                "GITHUB_SHA": self.source,
-                "GH_TOKEN": "synthetic",
-                "GITHUB_REPOSITORY": REPO,
-                "GITHUB_REPOSITORY_OWNER": "owner",
-                "COMPARISON": json.dumps(comparison),
-                "DEV_TREE": dev_tree,
-                "CALLS": str(calls),
-            }
+    def run_promotion(self, main, dev, *, main_tree=None, dev_tree=None):
+        if main_tree is None:
+            main_tree = self.git("rev-parse", f"{main}^{{tree}}")
+        if dev_tree is None:
+            dev_tree = self.git("rev-parse", f"{dev}^{{tree}}")
+        behind, ahead = self.git("rev-list", "--left-right", "--count", f"{main}...{dev}").split()
+        statuses = {
+            (False, False): "identical",
+            (False, True): "ahead",
+            (True, False): "behind",
+            (True, True): "diverged",
+        }
+        comparison = {
+            "status": statuses[(behind != "0", ahead != "0")],
+            "base_commit": {"sha": main, "commit": {"tree": {"sha": main_tree}}},
+        }
+        self.promotion_output.write_text("")
+        env = os.environ | {
+            "PATH": f"{self.checkout.parent}:{os.environ['PATH']}",
+            "GITHUB_SHA": dev,
+            "GH_TOKEN": "synthetic",
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_REPOSITORY_OWNER": "owner",
+            "GITHUB_OUTPUT": str(self.promotion_output),
+            "REMOTE": self.remote,
+            "COMPARISON": json.dumps(comparison),
+            "DEV_TREE": dev_tree,
+            "CALLS": str(self.calls),
+        }
+        result = self.run_workflow_step(self.check_promotion, env)
+        if result.returncode == 0 and self.promotion_output.read_text() == "needed=true\n":
+            return self.run_workflow_step(self.open_promotion, env)
 
-            return subprocess.run(
-                ["bash", "-euo", "pipefail", "-c", command],
-                env=env,
-                text=True,
-                capture_output=True,
-                check=False,
-            )
+        return result
 
-        # A normal two-commit GitHub-style rebase creates new SHAs with identical content.
-        self.assertEqual(self.git("rev-list", "--count", "main..dev"), "2")
-        replay = run("diverged", self.result)
+    def run_workflow_step(self, step, env):
+        return subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", step["run"]],
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_promotion_opener_checks_current_revision_and_full_trees(self):
+        self.prepare_promotion_opener()
+        replay = self.run_promotion(self.result, self.source)
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertIn("same tree", replay.stdout)
-        self.assertFalse(calls.exists())
+
+        stale = self.run_promotion(self.result, self.first)
+        self.assertEqual(stale.returncode, 0, stale.stderr)
+        self.assertIn("newer dev revision", stale.stdout)
+        self.assertFalse(self.calls.exists())
 
         for malformed in ({"main_tree": "123"}, {"dev_tree": ""}, {"dev_tree": "g" * 40}):
             with self.subTest(malformed=malformed):
-                unproven = run("ahead", self.base, **malformed)
+                unproven = self.run_promotion(self.base, self.source, **malformed)
                 self.assertNotEqual(unproven.returncode, 0)
-                self.assertFalse(calls.exists())
+                self.assertFalse(self.calls.exists())
 
-        hotfix = self.commit("fix", "new", "urgent change")
-        divergent = run("diverged", hotfix)
+        fresh = self.run_promotion(self.base, self.source)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertEqual(self.calls.read_text(), "created\n")
+
+    def test_two_consecutive_promotions_after_rebase_without_synchronizing_dev(self):
+        self.prepare_promotion_opener()
+        for release in ("third", "fourth"):
+            with self.subTest(release=release):
+                self.git("checkout", "dev")
+                self.source = self.commit("feature", release, f"release {release}")
+                self.git("push", self.remote, "dev", "dev:refs/pull/7/head")
+
+                opened = self.run_promotion(self.result, self.source)
+                self.assertEqual(opened.returncode, 0, opened.stderr)
+                self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+
+                # Model the owner's rebase merge without changing the dev ref.
+                self.git("checkout", "-B", "release-result", "dev")
+                self.git("-c", "advice.skippedCherryPicks=false", "rebase", "main")
+                result = self.git("rev-parse", "HEAD")
+                self.assertEqual(self.git("rev-list", "--count", f"{self.result}..{result}"), "1")
+                self.git("push", self.remote, "HEAD:main")
+                self.git("branch", "-f", "main", "HEAD")
+                self.result = result
+                self.assertNotEqual(self.source, self.result)
+                self.assertEqual((self.tip("dev"), self.tip("main")), (self.source, self.result))
+                count = int(self.git("rev-list", "--count", "main..dev"))
+                self.assertIn("Verified promotion", self.verify(count))
+                no_changes = self.run_promotion(self.result, self.source)
+                self.assertEqual(no_changes.returncode, 0, no_changes.stderr)
+                self.assertIn("same tree", no_changes.stdout)
+
+        self.assertEqual(self.calls.read_text().splitlines(), ["created", "created"])
+
+    def test_promotion_opener_rejects_a_main_hotfix(self):
+        self.prepare_promotion_opener()
+        hotfix = self.commit("feature", "hotfix on main", "urgent change")
+        self.git("push", self.remote, "main")
+        self.git("checkout", "dev")
+        self.commit("feature", "new dev work", "next release")
+        dev = self.commit("notes", "release notes", "document the release")
+        self.git("push", self.remote, "dev")
+        divergent = self.run_promotion(hotfix, dev)
         self.assertNotEqual(divergent.returncode, 0)
         self.assertIn("Owner reconciliation", divergent.stdout)
-        self.assertFalse(calls.exists())
-
-        fresh = run("ahead", self.base)
-        self.assertEqual(fresh.returncode, 0, fresh.stderr)
-        self.assertEqual(calls.read_text().splitlines(), ["created"])
+        self.assertIn("main does not match the already-promoted dev commits", divergent.stderr)
+        self.assertFalse(self.calls.exists())
+        self.assertEqual((self.tip("dev"), self.tip("main")), (dev, hotfix))
 
     def test_deploy_launcher_rejects_stale_sha_before_checkout_or_compose(self):
         self.git("remote", "add", "origin", self.remote)
