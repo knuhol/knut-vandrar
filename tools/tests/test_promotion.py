@@ -1,5 +1,6 @@
 """Exercise the guarded dev reset and exact-revision deployment in disposable Git repositories."""
 
+import json
 import os
 import subprocess
 import tempfile
@@ -10,6 +11,75 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+RESET_WORKFLOW = ROOT / ".github/workflows/reset-dev-branch.yml"
+
+
+class PromotionTrigger(unittest.TestCase):
+    def setUp(self):
+        workflow = yaml.load(RESET_WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow["on"], {"push": {"branches": ["main"]}, "workflow_call": ""})
+        job = workflow["jobs"]["reset-dev"]
+        self.assertEqual(job["environment"], "dev-sync")
+        lookup, *sync = job["steps"]
+        self.assertTrue(all(step["if"] == "steps.promotion.outputs.result != ''" for step in sync))
+        self.lookup = lookup["run"]
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        gh = self.root / "gh"
+        gh.write_text(
+            """#!/bin/sh
+set -eu
+[ "$*" = "pr list --repo owner/repo --base main --head dev --state merged --json headRefOid,headRepository,mergedAt,mergeCommit" ]
+if [ "$DELAY" = yes ] && [ ! -f "$GITHUB_OUTPUT.polled" ]; then
+    touch "$GITHUB_OUTPUT.polled"
+    printf '[]\\n'
+else
+    printf '%s\\n' "$PROMOTIONS"
+fi
+"""
+        )
+        gh.chmod(0o700)
+        sleep = self.root / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o700)
+
+    def selected_promotion(self, branch, revision, promotions, delay="no"):
+        output = self.root / "output"
+        output.write_text("")
+        env = os.environ | {
+            "PATH": f"{self.root}:{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_REF": f"refs/heads/{branch}",
+            "GITHUB_SHA": revision,
+            "GITHUB_OUTPUT": str(output),
+            "PROMOTIONS": json.dumps(promotions),
+            "DELAY": delay,
+        }
+        subprocess.run(["bash", "-euo", "pipefail", "-c", self.lookup], env=env, check=True)
+
+        return output.read_text()
+
+    def test_main_push_matches_the_merged_revision_and_retries_the_lookup(self):
+        merged = {
+            "headRefOid": "reviewed-dev",
+            "headRepository": {"nameWithOwner": "owner/repo"},
+            "mergedAt": "2026-12-14T18:02:19Z",
+            "mergeCommit": {"oid": "released-main"},
+        }
+        later = merged | {
+            "headRefOid": "newer-dev",
+            "mergedAt": "2026-12-14T18:05:00Z",
+            "mergeCommit": {"oid": "newer-main"},
+        }
+        fork = merged | {"headRepository": {"nameWithOwner": "fork/repo"}}
+        self.assertEqual(
+            self.selected_promotion("main", "released-main", [later, merged], delay="yes"),
+            "source=reviewed-dev\nresult=released-main\n",
+        )
+        self.assertEqual(self.selected_promotion("main", "released-main", [later, fork]), "")
+        self.assertEqual(
+            self.selected_promotion("dev", "dev-tip", [merged, later]),
+            "source=newer-dev\nresult=newer-main\n",
+        )
 
 
 class ReleaseGit(unittest.TestCase):
@@ -53,8 +123,7 @@ class ReleaseGit(unittest.TestCase):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
 
     def synchronize(self, source, result):
-        path = ROOT / ".github/workflows/reset-dev-branch.yml"
-        workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        workflow = yaml.load(RESET_WORKFLOW.read_text(), Loader=yaml.BaseLoader)
         command = workflow["jobs"]["reset-dev"]["steps"][-1]["run"]
 
         return subprocess.run(
@@ -113,6 +182,12 @@ class ReleaseGit(unittest.TestCase):
         sync = self.synchronize(self.source, self.result)
         self.assertNotEqual(sync.returncode, 0)
         self.assertEqual((self.tip("main"), self.tip("dev")), (main, dev))
+
+    def test_already_synchronized_dev_does_not_need_the_old_source(self):
+        self.git("push", "origin", f"--force-with-lease=dev:{self.source}", f"{self.result}:dev")
+        sync = self.synchronize("1" * 40, self.result)
+        self.assertEqual(sync.returncode, 0, sync.stderr)
+        self.assertEqual(self.tip("dev"), self.tip("main"))
 
     def test_deploy_launcher_rejects_stale_sha_before_checkout_or_compose(self):
         tmp = self.checkout.parent

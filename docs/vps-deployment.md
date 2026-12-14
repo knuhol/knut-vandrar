@@ -237,8 +237,9 @@ credential for each synchronization run.
    after validation.
 2. The owner rebase-merges the promotion. CI deploys the validated `main`
    revision to production.
-3. GitHub resets `dev` onto `main` after checking the merged PR's source and
-   released trees match. `git rebase --onto` carries forward work added after
+3. The push to `main` also triggers the reset. The workflow matches the pushed
+   SHA to a merged same-repository `dev` → `main` PR and checks that its source
+   and released trees match. `git rebase --onto` carries forward work added after
    the promotion. The push uses an exact lease on `dev` and retries if the tip
    moves. A conflict or failed safety check leaves both remote branch tips
    intact. If a dev push sees a missed reset, it runs the same synchronization
