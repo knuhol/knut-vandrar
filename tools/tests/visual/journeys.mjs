@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 
+const TEMPLATE_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
+  <trk><name>Juniper trail</name><trkseg>
+  <trkpt lat="59" lon="15"><ele>20</ele></trkpt>
+  <trkpt lat="59.02" lon="15"><ele>30</ele></trkpt>
+  </trkseg></trk></gpx>`
+const RECORDED_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
+  <trk><name>Juniper recording</name><trkseg>
+  <trkpt lat="59" lon="15"><ele>20</ele><time>2026-06-07T08:00:00Z</time></trkpt>
+  <trkpt lat="59.01" lon="15"><ele>57</ele><time>2026-06-07T08:20:00Z</time></trkpt>
+  </trkseg></trk></gpx>`
+const PUBLISHED_TITLE = 'Juniper morning walk'
+const PUBLIC_PATH = '/en/hikes/juniper-morning-walk'
+
 export async function browseHikes(context, origin) {
   const page = await context.newPage()
   try {
@@ -39,8 +52,8 @@ export async function browseHikes(context, origin) {
   }
 }
 
-async function checkUploads(request, proxy, headers, draftId, image) {
-  const gallery = proxy + '/hikes/' + draftId + '/photos'
+async function checkUploads(request, proxy, headers, hikeId, image) {
+  const gallery = proxy + '/hikes/' + hikeId + '/photos'
   const proposed = Buffer.alloc(6_000_000)
   image.copy(proposed)
   const binaryHeaders = { ...headers, 'Content-Type': 'application/octet-stream' }
@@ -53,7 +66,165 @@ async function checkUploads(request, proxy, headers, draftId, image) {
   assert.equal(oversized.status(), 413, 'The gallery proxy must enforce its 25 MB limit')
 }
 
-export async function editAsAdmin(context, origin, password, draftId, output, image) {
+async function prepareRoute(request, proxy, headers, locationId) {
+  // The searchable location and its reusable trail are prerequisites for the editorial journey.
+  const created = await request.post(proxy + '/track-collections', {
+    headers,
+    data: {
+      location_id: locationId,
+      orientation: 'preserve',
+      file: {
+        filename: 'juniper-trail.gpx',
+        content: Buffer.from(TEMPLATE_GPX).toString('base64'),
+      },
+    },
+  })
+  assert.equal(created.status(), 201, await created.text())
+  const template = await created.json()
+  const route = proxy + '/track-collections/' + template.id
+  const stage = template.stages[0].id
+  const names = await request.patch(route, {
+    headers,
+    data: {
+      changes: [
+        { path: ['stages', stage, 'start'], before: null, value: 'North gate' },
+        { path: ['stages', stage, 'end'], before: null, value: 'South gate' },
+      ],
+    },
+  })
+  assert.ok(names.ok(), await names.text())
+  const published = await request.put(route + '/publication', {
+    headers,
+    data: { published: true },
+  })
+  assert.ok(published.ok(), await published.text())
+}
+
+async function documentHike(page, proxy) {
+  await page.locator('a[href="/admin/hikes/new"]').first().click()
+  await page.getByRole('button', { name: 'Document a past hike' }).click()
+  await page.getByRole('combobox', { name: 'Hiking location' }).click()
+  await page.getByRole('option', { name: 'Juniper ridge' }).click()
+  await page.getByRole('button', { name: 'Optional preparation' }).click()
+  await page.getByRole('combobox', { name: 'Route template source' }).click()
+  await page.getByRole('option', { name: 'Use an existing route template' }).click()
+  await page.getByRole('radio', { name: 'Forward · North gate → South gate' }).check()
+  await page.getByLabel('Actual route (GPX or ZIP)', { exact: true }).setInputFiles({
+    name: 'juniper-recording.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(RECORDED_GPX),
+  })
+  await page.getByText('juniper-recording.gpx · 2 points', { exact: true }).waitFor()
+  const [created] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url() === proxy + '/hike-imports' && response.request().method() === 'POST',
+    ),
+    page.getByRole('button', { name: 'Create hike', exact: true }).click(),
+  ])
+  assert.equal(created.status(), 201, await created.text())
+  const { id } = await created.json()
+  await page.waitForURL(new URL('/admin/hikes/' + id, proxy).href)
+  return id
+}
+
+async function editDraft(page, writeUrl) {
+  const general = page.getByRole('button', { name: 'General', exact: true })
+  if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
+  const title = page.getByRole('textbox', { name: 'Title · English' })
+  assert.equal(await title.inputValue(), 'Juniper recording')
+  await page.getByRole('button', { name: 'Add tags' }).click()
+  await page.getByRole('textbox', { name: 'Search tags' }).fill('Woodland')
+  await page.getByRole('button', { name: 'Add Woodland' }).click()
+  const swedish = page.getByRole('textbox', { name: 'Title · Swedish' })
+  const czech = page.getByRole('textbox', { name: 'Title · Czech' })
+  const swedishTitle = 'Morgonvandring vid Enåsen'
+  const czechTitle = 'Ranní výšlap u jalovců'
+  await title.fill(PUBLISHED_TITLE)
+  await swedish.fill(swedishTitle)
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url() === writeUrl &&
+        response.request().method() === 'PATCH' &&
+        response.request().postData()?.includes(czechTitle),
+    ),
+    czech.fill(czechTitle),
+  ])
+  assert.ok(saved.ok(), await saved.text())
+  await page.getByRole('heading', { name: PUBLISHED_TITLE, exact: true }).first().waitFor()
+  await page.reload()
+  if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
+  assert.equal(await title.inputValue(), PUBLISHED_TITLE, 'The draft edit did not survive reload')
+  assert.equal(await swedish.inputValue(), swedishTitle)
+  assert.equal(await czech.inputValue(), czechTitle)
+}
+
+async function publishHike(page, proxy, hikeId) {
+  await page.getByRole('button', { name: 'Publish hike', exact: true }).click()
+  const [published] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().startsWith(proxy + '/hike-imports/' + hikeId + '/publish?') &&
+        response.request().method() === 'POST',
+    ),
+    page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click(),
+  ])
+  assert.ok(published.ok(), await published.text())
+}
+
+async function verifyPublicHike(reader, origin) {
+  const page = await reader.newPage()
+  try {
+    await page.goto(origin + '/en/hikes')
+    await page.getByRole('link', { name: PUBLISHED_TITLE, exact: true }).click()
+    await page.waitForURL(origin + PUBLIC_PATH)
+    await page.getByRole('heading', { level: 1, name: PUBLISHED_TITLE }).waitFor()
+    await page.getByText('1 km', { exact: true }).first().waitFor()
+    await page.getByText('37 m', { exact: true }).first().waitFor()
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkProxyRoutes(request, proxy, headers, locationId) {
+  const unsupported = await request.get(proxy + '/not-an-api')
+  assert.equal(unsupported.status(), 404, 'The proxy must reject unlisted routes')
+  assert.equal(await unsupported.text(), '', 'The proxy must reject before forwarding upstream')
+  const unsupportedMethod = await request.post(proxy + '/hikes/collection', { headers, data: {} })
+  assert.equal(
+    unsupportedMethod.status(),
+    404,
+    'A read route must not gain an unlisted write method',
+  )
+
+  const logo = proxy + '/locations/' + locationId + '/logo'
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>'
+  const uploaded = await request.put(logo, {
+    headers: { ...headers, 'Content-Type': 'image/svg+xml' },
+    data: svg,
+  })
+  assert.ok(uploaded.ok(), await uploaded.text())
+  const response = await request.get(logo)
+  assert.equal(response.status(), 200)
+  assert.equal(response.headers()['content-type'], 'image/svg+xml')
+  assert.equal(
+    response.headers()['content-security-policy'],
+    "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'The SVG sandbox policy must survive the admin proxy',
+  )
+}
+
+export async function publishAsAdmin({
+  context,
+  reader,
+  origin,
+  password,
+  locationId,
+  output,
+  image,
+}) {
   const page = await context.newPage()
   const auth = origin + '/api/admin/auth'
   const proxy = origin + '/api/admin/backend'
@@ -61,6 +232,10 @@ export async function editAsAdmin(context, origin, password, draftId, output, im
   const headers = { Origin: origin }
   try {
     assert.equal((await context.request.get(listing)).status(), 401)
+    const malformed = await context.request.get(listing, {
+      headers: { Cookie: 'admin_session=malformed' },
+    })
+    assert.equal(malformed.status(), 401, 'A malformed session must fail closed')
     const crossOrigin = { Origin: 'https://other.invalid' }
     assert.equal(
       (
@@ -94,36 +269,19 @@ export async function editAsAdmin(context, origin, password, draftId, output, im
     assert.ok(cookie?.httpOnly, 'The admin session must be HTTP-only')
     assert.equal(cookie.sameSite, 'Strict')
 
-    const draft = '/admin/hikes/' + draftId
-    const write = proxy + '/hikes/' + draftId
+    await prepareRoute(context.request, proxy, headers, locationId)
+    const hikeId = await documentHike(page, proxy)
+    const write = proxy + '/hikes/' + hikeId
     assert.equal(
       (await context.request.patch(write, { headers: crossOrigin, data: {} })).status(),
       403,
     )
-    await page
-      .locator('a[href="' + draft + '"]')
-      .first()
-      .click()
-    await page.waitForURL(origin + draft)
-    const section = page.getByRole('button', { name: 'General', exact: true })
-    const title = page.getByRole('textbox', { name: 'Title · English' })
-    if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click()
-    const newTitle = 'Revised ridge notes'
-    const [save] = await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === '/api/admin/backend/hikes/' + draftId &&
-          response.request().method() === 'PATCH',
-      ),
-      title.fill(newTitle),
-    ])
-    assert.ok(save.ok(), 'Draft autosave failed through the production proxy: ' + save.status())
-    await page.getByRole('heading', { name: newTitle, exact: true }).first().waitFor()
-    await page.reload()
-    if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click()
-    assert.equal(await title.inputValue(), newTitle, 'The draft edit did not survive reload')
-
-    await checkUploads(context.request, proxy, headers, draftId, image)
+    await editDraft(page, write)
+    assert.equal((await reader.request.get(origin + PUBLIC_PATH)).status(), 404)
+    await publishHike(page, proxy, hikeId)
+    await verifyPublicHike(reader, origin)
+    await checkProxyRoutes(context.request, proxy, headers, locationId)
+    await checkUploads(context.request, proxy, headers, hikeId, image)
     assert.equal((await context.request.delete(auth, { headers: crossOrigin })).status(), 403)
     assert.equal((await context.request.get(listing)).status(), 200)
     assert.equal((await context.request.delete(auth, { headers })).status(), 200)

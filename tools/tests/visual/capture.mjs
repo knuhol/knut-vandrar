@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core'
 import { checkFieldGroups } from './field.mjs'
 import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
-import { browseHikes, editAsAdmin } from './journeys.mjs'
+import { browseHikes, publishAsAdmin } from './journeys.mjs'
 import { checkStreaming } from './streaming.mjs'
 import { measureNavigation } from './timing.mjs'
 
@@ -28,7 +28,6 @@ const [credentials] = await Promise.race([
 const { origin, password } = credentials
 const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
-const DRAFT_ID = 'a0000000-0000-4000-8000-000000000002'
 const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
 const states = {}
 const films = {}
@@ -469,10 +468,18 @@ try {
   }
   if (role === 'candidate') {
     const reader = await contextFor(390, false, 'en')
-    const editor = await contextFor(1440, false, 'en')
+    const context = await contextFor(1440, false, 'en')
     await browseHikes(reader, origin)
-    await editAsAdmin(editor, origin, password, DRAFT_ID, output, landscape)
-    console.log('Verified localized browsing, gallery keyboard controls and an authenticated edit')
+    await publishAsAdmin({
+      context,
+      reader,
+      origin,
+      password,
+      locationId: LOCATION_ID,
+      output,
+      image: landscape,
+    })
+    console.log('Verified localized browsing, editorial publication and the admin proxy')
   }
   await writeFile(
     path.join(output, 'capture.json'),

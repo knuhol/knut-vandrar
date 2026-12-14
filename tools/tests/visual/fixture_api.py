@@ -154,11 +154,13 @@ def serve(directory, source):
     from knut_vandrar_backend.database import dependencies
     from knut_vandrar_backend.database.base import Base
     from knut_vandrar_backend.database.session import create_database_engine
+    from knut_vandrar_backend.hikes import reconcile
     from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate
     from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
     from knut_vandrar_backend.models.page import PageDefinition, PageLocale
     from knut_vandrar_backend.models.reference import Language
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
         TranslationFieldPolicy,
@@ -169,6 +171,8 @@ def serve(directory, source):
         raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
 
     app = main.app
+    # Import the real recording without looking up names on an external map service.
+    reconcile.nearby_place = lambda *_: None
     engine = create_database_engine(f"sqlite:///{directory / 'fixture.sqlite'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, autoflush=False)
@@ -198,6 +202,13 @@ def serve(directory, source):
                 )
                 for code, name in TITLES.items()
             ]
+        )
+        tag = Tag(name_key="woodland", icon="tag", position=0)
+        db.add(tag)
+        db.flush()
+        db.add_all(
+            TagTranslation(tag_id=tag.id, locale_code=locale, name=name)
+            for locale, name in (("en", "Woodland"), ("sv", "Skog"), ("cs", "Les"))
         )
         db.add(
             Hike(
