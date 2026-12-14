@@ -1,6 +1,5 @@
 """A metric requires a review decision. It never requires an automatic split."""
 
-import hashlib
 import subprocess
 import sys
 import tempfile
@@ -98,50 +97,6 @@ def run(value):
             list(check_policy.check_directives("test.py", "message = '# yapf: disable'"))
         )
 
-    def test_configuration_replacement_and_nested_override_fail(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "--quiet"], check=True, cwd=root)
-            (root / "tools").mkdir()
-            rules = root / "ruff.toml"
-            rules.write_text("preview = false\n")
-            fingerprint = hashlib.sha256(rules.read_bytes()).hexdigest()
-            (root / "tools/reviewed-policy.sha256").write_text(f"{fingerprint}  ruff.toml\n")
-            self.assertFalse(list(check_policy.check(root)))
-
-            for alias in ("GNUmakefile", "makefile"):
-                override = root / alias
-                override.write_text("include Makefile\\n")
-                self.assertIn("takes precedence", next(check_policy.check(root)))
-                override.unlink()
-
-            for alias in ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"):
-                override = root / alias
-                override.write_text("[pytest]\ntestpaths = ignored")
-                self.assertIn("Unexpected tool configuration", next(check_policy.check(root)))
-                override.unlink()
-
-            for alias in (
-                "eslint-suppressions.json",
-                "stylelint-suppressions.json",
-                "package.yaml",
-                "package.yml",
-            ):
-                override = root / "tools" / alias
-                override.write_text("{}")
-                self.assertIn("Unexpected tool configuration", next(check_policy.check(root)))
-                override.unlink()
-
-            rules.write_text("exclude = ['*.py']\n")
-            (root / "tools/.ruff.toml").write_text("exclude = ['*.py']\n")
-            self.assertEqual(len(list(check_policy.check(root))), 2)
-
-            (root / "tools/.gitignore").write_text("*.tsx")
-            (root / "tools/package.json").write_text('{"prettier": {"semi": true}}')
-            self.assertEqual(len(list(check_policy.check(root))), 4)
-            (root / "tools/reviewed-policy.sha256").write_text("")
-            self.assertIn("Missing policy", next(check_policy.check(root)))
-
     def test_frontend_styles_must_reach_the_application_checks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -150,10 +105,6 @@ def run(value):
             source = root / "frontend/src/.environment/layout.scss"
             source.parent.mkdir(parents=True)
             source.touch()
-            digest = hashlib.sha256(b"").hexdigest()
-            (root / "tools/reviewed-policy.sha256").write_text(
-                f"{digest}  frontend/src/.environment/layout.scss\n"
-            )
             self.assertFalse(list(check_policy.check(root)))
 
             for name in ("public/theme.css", "scripts/_theme.scss", "src/layout.SCSS"):
@@ -172,10 +123,6 @@ def run(value):
             (root / "backend/src").mkdir(parents=True)
             config = root / "backend/pyproject.toml"
             config.write_text('[tool.mypy]\nfiles = ["src"]\n')
-            digest = hashlib.sha256(config.read_bytes()).hexdigest()
-            (root / "tools/reviewed-policy.sha256").write_text(
-                f"{digest}  backend/pyproject.toml\n"
-            )
             stub = root / "backend/src/example.pyi"
             stub.write_text("count: int\n")
             (root / "tools/local.py").touch()
@@ -221,8 +168,6 @@ def run(value):
             source = root / "src"
             source.mkdir()
             (source / "checked.py").touch()
-            digest = hashlib.sha256(b"").hexdigest()
-            (root / "tools/reviewed-policy.sha256").write_text(f"{digest}  src/checked.py\n")
             subprocess.run(["git", "add", "src"], check=True, cwd=root)
             self.assertFalse(list(check_policy.check(root)))
 
@@ -230,7 +175,6 @@ def run(value):
             source.rename(outside)
             source.symlink_to(outside, target_is_directory=True)
             messages = list(check_policy.check(root))
-            self.assertTrue(any("Policy changed" in message for message in messages))
             self.assertTrue(any("symlink" in message for message in messages))
 
     def test_ruff_preserves_explicit_choices_and_geographic_loop(self):

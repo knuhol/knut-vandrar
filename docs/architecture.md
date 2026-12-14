@@ -2,7 +2,7 @@
 
 A hiker plans a route, starts walking and later imports a recording. The plan describes the intended journey. The recording and live fixes describe what happened. An editor can correct the story without changing the original files. Keep those three responsibilities separate when you change a rule.
 
-[Next.js](../frontend/src/app/) renders the public site, admin and Field. [FastAPI](../backend/src/knut_vandrar_backend/main.py) owns the HTTP contract. The domain modules apply the rules, [SQLAlchemy](../backend/src/knut_vandrar_backend/models/) maps the records and PostgreSQL enforces relationships and uniqueness. Media files live outside the database. [Architecture decisions](decisions.md) explain the tradeoffs.
+[Next.js](../frontend/src/app/) renders the public site, admin and Field. [FastAPI](../backend/src/knut_vandrar_backend/main.py) owns the HTTP contract. The domain modules apply the rules, [SQLAlchemy](../backend/src/knut_vandrar_backend/models/) maps the records and PostgreSQL enforces relationships and uniqueness. Media files live outside the database. The [database generation](database-backups.md#database-generations) and [frontend style ownership](../frontend/README.md#public-interface) keep storage history and presentation responsibilities explicit.
 
 ## Find the record
 

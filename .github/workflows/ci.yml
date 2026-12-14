@@ -37,9 +37,9 @@ jobs:
       - name: Check formatting
         run: npm --workspace frontend run format:check
       - name: Lint
-        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py lint
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run lint
       - name: Type check
-        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py typecheck
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run typecheck
       - name: Test with Jest
         run: python scripts/config.py run test frontend-build -- npm --workspace frontend run test:ci
       - name: Test map and Plotaroute tools
@@ -87,7 +87,7 @@ jobs:
         run: python -I -m unittest discover -s tools/tests -t .
       - name: Check formatting
         run: python -I tools/check_readability.py --ruff format-check
-      - name: Check policy and source directives
+      - name: Check source directives and type-checker coverage
         run: python -I tools/check_policy.py
       - name: Check Python readability
         run: python -I tools/check_readability.py
@@ -162,26 +162,21 @@ jobs:
           python-version-file: .python-version
       - name: Prepare disposable configuration
         run: python tools/tests/config_artifacts.py prepare
-      - name: Bind isolated local storage
+      - name: Prepare local configuration and mount directories
         run: make -f Makefile setup
-      - name: Build and start services with raw Compose in a clean shell
-        run: env -i HOME="$HOME" PATH="$PATH" docker compose up --build --detach --wait --wait-timeout 240
+      - name: Build and start the local Compose stack
+        run: ./scripts/compose.sh up --build --detach --wait --wait-timeout 240
       - name: Verify container, image and build configuration boundaries
         run: python tools/tests/config_artifacts.py check
       - name: Verify backend and frontend reload mounted source
         run: python tools/tests/config_artifacts.py reload
       - name: Check application endpoints
         run: |
-          host_port() {
-            docker compose ps --format json "$1" | jq -er '
-              [.Publishers[] | select(.Protocol == "tcp" and .PublishedPort > 0) | .PublishedPort] |
-              unique | if length == 1 then .[0] else error("Expected one published service port") end'
-          }
-          frontend_port="$(host_port frontend)"
-          backend_port="$(host_port backend)"
-          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:$frontend_port/"
-          curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
-      - name: Verify storage isolation, persistence and matched restore
+          frontend="$(./scripts/compose.sh port frontend 3000)"
+          backend="$(./scripts/compose.sh port backend 8000)"
+          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://$frontend/"
+          curl --fail --silent --show-error --output /dev/null "http://$backend/health"
+      - name: Reuse existing volumes and verify matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Build production images and verify reproducible extension archives
         run: python scripts/check_builds.py

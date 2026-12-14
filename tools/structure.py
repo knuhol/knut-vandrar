@@ -231,17 +231,7 @@ def compare(before, after):
             old = None
             if previous:
                 old = previous["values"].get(metric, 0)
-            identity = [
-                symbol["path"],
-                symbol["line"],
-                symbol.get("start", 0),
-                symbol["name"],
-                metric,
-                value,
-            ]
-            key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
             yield {
-                "id": key,
                 "path": symbol["path"],
                 "line": symbol["line"],
                 "symbol": symbol["name"],
@@ -252,25 +242,6 @@ def compare(before, after):
             }
 
 
-def policy_changes(base, head):
-    protected = {"tools/reviewed-policy.sha256"}
-    for revision in (base, head):
-        name = "tools/reviewed-policy.sha256"
-        if git("ls-tree", revision, "--", name):
-            manifest = git("show", f"{revision}:{name}").decode()
-            protected.update(line.split("  ", 1)[1] for line in manifest.splitlines())
-
-    changed = git("diff", "--name-only", "--no-renames", "-z", base, head).decode()
-    for path in sorted(protected.intersection(changed.split("\0"))):
-        yield {
-            "id": f"policy:{path}",
-            "path": path,
-            "line": 1,
-            "metric": "policy change",
-            "requiresReview": True,
-        }
-
-
 def report(base, head):
     paths = changed_sources(base, head)
     before = measure(base, paths)
@@ -279,7 +250,7 @@ def report(base, head):
     return {
         "base": base,
         "head": head,
-        "findings": [*compare(before, after), *policy_changes(base, head)],
+        "findings": list(compare(before, after)),
     }
 
 

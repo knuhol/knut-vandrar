@@ -50,6 +50,7 @@ backups/
 .media-staging/
 
 # Docker
+/compose.local.override.yaml
 docker-compose.override.yml
 .kv-storage-checkout/
 .kv-binding-*

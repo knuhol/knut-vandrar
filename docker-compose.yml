@@ -1,66 +1,38 @@
-name: knut-vandrar-unbound
+name: ${KV_LOCAL_PROJECT:?Run make setup and use scripts/compose.sh}
+
+x-database: &database
+  DATABASE_SERVICE_HOST: postgres
+  POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:-5432}
+  POSTGRES_DATABASE: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+x-backend-runtime: &backend-runtime
+  <<: *database
+  API_HOST: ${API_HOST:-0.0.0.0}
+  API_PORT: ${API_PORT:-8000}
+  CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env}
+
+x-backend-build: &backend-build
+  context: .
+  dockerfile: backend/Dockerfile
+  target: development
+  args:
+    PYTHON_VERSION: ${PYTHON_VERSION:?Use scripts/compose.sh}
+    API_HOST: ${API_HOST:-0.0.0.0}
+    API_PORT: ${API_PORT:-8000}
 
 services:
-  # Setup binds local persistent stores. The checker mounts them read-only before PostgreSQL can start.
-  storage-check:
-    extends: { file: .kv-local-services.json, service: storage-check }
-    image: python:${PYTHON_VERSION:-setup-required}-slim
-    command: ["python", "-B", "/check.py", "check-mounted"]
-    network_mode: none
-    read_only: true
-    environment:
-      LOCAL_PROJECT: ${COMPOSE_PROJECT_NAME}
-      REQUESTED_MEDIA_ROOT: ${MEDIA_ROOT:-}
-    volumes:
-      - type: bind
-        source: ./docker-compose.override.yml
-        target: /binding.json
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: ./.env
-        target: /runtime/source
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: ./.kv-local-services.json
-        target: /runtime/services
-        read_only: true
-        bind: { create_host_path: false }
-      - ./scripts/local_storage.py:/check.py:ro
-      - ./.nvmrc:/runtime/node:ro
-      - ./.python-version:/runtime/python:ro
-      - type: bind
-        source: ./.kv-storage-checkout
-        target: /current-checkout
-        read_only: true
-        bind: { create_host_path: false }
-      - type: volume
-        source: postgres_data_v18
-        target: /stores/postgres
-        read_only: true
-        volume: { nocopy: true }
-      - type: volume
-        source: gallery_media
-        target: /stores/gallery
-        read_only: true
-        volume: { nocopy: true }
-      - type: volume
-        source: admin_sessions
-        target: /stores/sessions
-        read_only: true
-        volume: { nocopy: true }
-      - type: bind
-        source: ./frontend/.preview
-        target: /stores/preview
-        read_only: true
-        bind: { create_host_path: false }
   postgres:
-    extends: { file: .kv-local-services.json, service: postgres }
     image: postgres:18.6-alpine
-    depends_on:
-      storage-check:
-        condition: service_completed_successfully
+    command: ["postgres", "-p", "${POSTGRES_INTERNAL_PORT:-5432}"]
+    environment:
+      PGPORT: ${POSTGRES_INTERNAL_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DATABASE:?Set POSTGRES_DATABASE in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:${POSTGRES_INTERNAL_PORT:-5432}"
     volumes:
       - postgres_data_v18:/var/lib/postgresql
     healthcheck:
@@ -70,23 +42,39 @@ services:
       retries: 10
 
   migrate:
-    extends: { file: .kv-local-services.json, service: migrate }
-    build: &backend-build
-      context: .
-      dockerfile: backend/Dockerfile
+    build: *backend-build
+    environment:
+      <<: *backend-runtime
+      GARMIN_MAPSHARE_ENCRYPTION_KEY: ${GARMIN_MAPSHARE_ENCRYPTION_KEY:-}
+      MEDIA_ROOT: /media
     volumes: &backend-media-volumes
       - ./backend:/app
       - gallery_media:/media
+      - type: bind
+        source: ${KV_LOCAL_TRACKS:?Use scripts/compose.sh}
+        target: /media/tracks
+        bind: { create_host_path: false }
     command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
 
   backend:
-    extends: { file: .kv-local-services.json, service: backend }
     build: *backend-build
+    environment:
+      <<: *backend-runtime
+      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
+      DEPLOYMENT_ENVIRONMENT: local
+      GARMIN_MAPSHARE_ENCRYPTION_KEY: ${GARMIN_MAPSHARE_ENCRYPTION_KEY:-}
+      GARMIN_MAPSHARE_USERNAME: ${GARMIN_MAPSHARE_USERNAME:-}
+      GARMIN_POLL_SECONDS: ${GARMIN_POLL_SECONDS:-120}
+      MEDIA_ROOT: /media
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:${API_PORT:-8000}"
     volumes: *backend-media-volumes
-    command: sh -c "exec uvicorn knut_vandrar_backend.main:app --host $${API_HOST} --port $${API_PORT} --reload"
+    command: sh -c 'exec uvicorn knut_vandrar_backend.main:app --host "$$API_HOST" --port "$$API_PORT" --reload'
     healthcheck:
       test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['API_PORT'] + '/health', timeout=3)"]
       interval: 10s
@@ -98,9 +86,12 @@ services:
         condition: service_completed_successfully
 
   translation-worker:
-    extends: { file: .kv-local-services.json, service: translation-worker }
-    profiles: ["translations"]
+    profiles: [translations]
     build: *backend-build
+    environment:
+      <<: *backend-runtime
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
     volumes:
       - ./backend:/app
     command: ["python", "-m", "knut_vandrar_backend.translations.worker"]
@@ -110,13 +101,34 @@ services:
         condition: service_healthy
 
   frontend:
-    extends: { file: .kv-local-services.json, service: frontend }
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      target: development
+      args:
+        NODE_VERSION: ${NODE_VERSION:?Use scripts/compose.sh}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
+        NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:?Use scripts/compose.sh}
+        FRONTEND_HOST: ${FRONTEND_HOST:-0.0.0.0}
+        FRONTEND_INTERNAL_PORT: ${FRONTEND_INTERNAL_PORT:-3000}
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
+      NEXT_PUBLIC_SOURCE_REVISION: ${NEXT_PUBLIC_SOURCE_REVISION:?Use scripts/compose.sh}
+      INTERNAL_API_URL: http://backend:${API_PORT:-8000}
+      PORT: ${FRONTEND_INTERNAL_PORT:-3000}
+      FRONTEND_HOST: ${FRONTEND_HOST:-0.0.0.0}
+      DEPLOYMENT_ENVIRONMENT: local
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
+      ADMIN_SESSION_DATABASE: /admin-data/sessions.sqlite
+      DEV_GATE_DATABASE: /app/.preview/attempts.sqlite
+      SITE_URL: ${SITE_URL:-}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:${FRONTEND_INTERNAL_PORT:-3000}"
     volumes:
       - admin_sessions:/admin-data
-      # Mount development inputs individually so Next can never discover a host env file.
+      # Mount source and build inputs without exposing checkout-local env files to Next.
       - ./frontend/src:/app/src
       - ./frontend/public:/app/public
       - ./frontend/scripts:/app/scripts:ro
@@ -132,11 +144,7 @@ services:
       - frontend_next:/app/.next
     command: ["sh", "./scripts/docker-entrypoint.sh"]
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:' + process.env.PORT + '/').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -146,12 +154,8 @@ services:
         condition: service_healthy
 
 volumes:
-  # Setup supplies the exact physical names. External stores survive ordinary Compose cleanup.
-  gallery_media: { external: true }
-  admin_sessions: { external: true }
-  postgres_data_v18: { external: true }
+  gallery_media:
+  admin_sessions:
+  postgres_data_v18:
   frontend_node_modules:
   frontend_next:
-
-networks:
-  default:
