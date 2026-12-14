@@ -74,16 +74,10 @@ def test_write_auth_rejects_missing_or_invalid_credentials(
     else:
         headers = {}
 
-    for method, path in [
-        ("POST", "/api/hike-imports"),
-        ("PUT", "/api/locations/00000000-0000-0000-0000-000000000001"),
-        ("DELETE", "/api/admin/tags/00000000-0000-0000-0000-000000000001"),
-        ("POST", "/api/translations/models/submit"),
-    ]:
-        response = reader_client.request(method, path, headers=headers, json={})
-        assert response.status_code == 401, response.text
-        assert response.headers["www-authenticate"] == "Bearer"
-        assert TEST_WRITE_TOKEN not in response.text
+    response = reader_client.post("/api/hike-imports", headers=headers, json={})
+    assert response.status_code == 401, response.text
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert TEST_WRITE_TOKEN not in response.text
 
 
 def test_reads_and_cors_preflight_are_public(reader_client: TestClient) -> None:

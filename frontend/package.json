@@ -19,7 +19,6 @@
     "test:watch": "jest --watch",
     "test:ci": "jest --ci --maxWorkers=2",
     "test:admin": "jest tests/specs/admin",
-    "test:admin-theme": "node tests/browser/adminTheme.mjs",
     "typecheck": "next typegen && tsc --noEmit --incremental false"
   },
   "dependencies": {

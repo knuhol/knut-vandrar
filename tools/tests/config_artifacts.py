@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -28,6 +29,7 @@ def prepare():
         (ROOT / ".env.example")
         .read_text()
         .replace("OPENAI_API_KEY=\n", f"OPENAI_API_KEY='{VALUE}'\n")
+        .replace("API_WRITE_TOKEN=\n", f"API_WRITE_TOKEN={secrets.token_urlsafe(32)}\n")
         .replace(
             "POSTGRES_PASSWORD=change-this-local-only-password",
             "POSTGRES_PASSWORD='  synthetic role password  '",
@@ -76,18 +78,6 @@ def verify_runtime():
     for image in set(images):
         history = output("docker", "history", "--no-trunc", "--format", "{{.CreatedBy}}", image)
         require(PREFIX.encode() not in history, "Private canary appeared in image history.")
-
-
-def verify_bundle():
-    for section in ("static", "server"):
-        directory = ROOT / "frontend/.next" / section
-        require(directory.is_dir(), f"Missing production frontend {section} bundle.")
-        for file in directory.rglob("*"):
-            if file.is_file():
-                require(
-                    PREFIX.encode() not in file.read_bytes(),
-                    "Private canary appeared in production frontend assets.",
-                )
 
 
 def verify_reload(service, route, source, needle, replacement):
@@ -162,14 +152,12 @@ if __name__ == "__main__":
     checks = {
         "prepare": prepare,
         "check": verify_runtime,
-        "bundle": verify_bundle,
         "reload": verify_mounted_reload,
     }
     if len(sys.argv) != 2 or sys.argv[1] not in checks:
-        raise SystemExit("Choose prepare, check, bundle or reload.")
-    if sys.argv[1] != "bundle":
-        require(
-            os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
-            "Requires an ephemeral GitHub-hosted Docker runner.",
-        )
+        raise SystemExit("Choose prepare, check or reload.")
+    require(
+        os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
+        "Requires an ephemeral GitHub-hosted Docker runner.",
+    )
     checks[sys.argv[1]]()

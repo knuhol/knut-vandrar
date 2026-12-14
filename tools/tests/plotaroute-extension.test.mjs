@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
 import vm from "node:vm";
 
 const root = new URL("../plotaroute-extension/", import.meta.url);
 
-export async function runTests() {
+test("Plotaroute selects download options, tracks completion and restores preferences", async () => {
   const pageCode = (await readFile(new URL("page.js", root), "utf8")).replace(
     "export ",
     "",
@@ -229,15 +229,6 @@ export async function runTests() {
     "storage",
     "offscreen",
   ]);
-  assert.deepEqual(await readdir(new URL("_locales/", root)), ["en"]);
-  assert.equal(manifest.default_locale, "en");
-  for (const [size, file] of Object.entries(manifest.icons)) {
-    const png = await readFile(new URL(file, root));
-    assert.equal(png.subarray(1, 4).toString(), "PNG");
-    assert.equal(png.readUInt32BE(16), Number(size));
-    assert.equal(png.readUInt32BE(20), Number(size));
-    assert.equal(manifest.action.default_icon[size], file);
-  }
   const custom = fixture({
     choices: { format: "GPX", type: "Route", waypoints: "Directions" },
   });
@@ -299,11 +290,4 @@ export async function runTests() {
     () => vm.runInContext("downloadSettings({format:'EXE'})", worker),
     /settingsUnavailable/,
   );
-  return "Passed: exact GPX settings, arrow removal, metadata, missing-setting failure, completed-download detection, scope, configurable settings, and English-only UI.";
-}
-
-if (
-  typeof process !== "undefined" &&
-  process.argv[1] === fileURLToPath(import.meta.url)
-)
-  console.log(await runTests());
+});

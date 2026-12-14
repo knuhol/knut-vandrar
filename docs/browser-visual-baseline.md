@@ -1,33 +1,22 @@
-# Production visual comparisons
+# Production browser checks and visual comparison
 
-The visual check builds two immutable Git commits and captures both on the same Chromium installation. Public home, collection and hike detail use one synthetic multilingual hike, location and generated landscape. The scrolled film view also checks the entire home panel and local poster. Both the play icon and keyboard button must open the expected autoplay embed, close and restore focus. The browser intercepts the provider request locally. This checks the player handoff without testing third-party streaming. The authenticated locations list, editor, options dialog, failed read with keyboard focus, and Field workspace exercise each revision’s own FastAPI responses. Each side runs its exported backend in a fresh Python process with its own constrained dependencies, disposable SQLite database and media directory. Both receive equivalent localized records and identical generated image bytes. The sign-in uses production HTTPS and a new local session for each revision. Only authenticated contexts share this in-memory session. Capture files contain no session cookies.
+Use the repository's pinned Node and Python runtimes, run `make host-tools`, and install Chromium with `node node_modules/playwright-core/cli.js install chromium`. On Linux CI the installer also uses `--with-deps`.
 
-Run from the repository root with its pinned Node and Python runtimes, the locked workspace and backend development dependencies, OpenSSL and Playwright's Chromium installed. Builds can fetch the pinned Python and npm packages and the application’s public Google Fonts. During capture, fonts are served from each built frontend. Map fixtures and images are served locally. Browser traffic to other origins is blocked.
+```sh
+make test-browser
+make check-visual BASE=origin/dev
+```
+
+Both commands build the committed candidate, which defaults to `HEAD`. Set `CANDIDATE` to select another commit and `VISUAL_OUTPUT` to keep the report in a new directory of your choice. The runner prints its output path. Work on rendering can use the paired check to compare the base and candidate on the same Chromium installation. CI builds the base when production inputs change.
+
+The candidate browser follows a public hike in English, Swedish and Czech, opens its gallery with the keyboard, and checks browser history and localized navigation. The admin journey imports a GPX recording into a new hike, edits its titles and tags, reopens the saved draft and publishes it. A signed-out reader opens the published hike and sees the recorded statistics. The browser also checks session rejection, the admin proxy route allowlist and the SVG sandbox policy. The production build checks that the navigation provider was compiled and that a synthetic private value stays out of the bundle. Fixture services bind to loopback with temporary databases, media and authentication. The browser uses synthetic tiles, and the fixture starts without scheduled or paid workers.
+
+The regular captures cover a Czech phone viewport and an English desktop viewport, with representative public, editor and Field screens. Both sides use the same synthetic content and images. Compare the paired screenshots and the highlighted pixels in `differences/` when `report.json` flags a change. The comparison flags a region when more than 0.2% of its pixels change by more than 16 in any color channel. Browser assertions also check for horizontal clipping, theme isolation and a visible keyboard focus indicator.
+
+For a rendering change that needs more detail, run the underlying command with full commit IDs. `--matrix full` adds Swedish, extra widths, enlarged text, forced colors and navigation timings. Use `--breakpoint PX` to check the widths on either side of a specific breakpoint.
 
 ```sh
 backend/.venv/bin/python tools/tests/visual/compare.py \
-  --base "$REVIEWED_BASE_SHA" --candidate "$CANDIDATE_SHA" \
-  --output tmp/visual-comparison
+  --base "$BASE_SHA" --candidate "$CANDIDATE_SHA" \
+  --output tmp/visual-comparison --matrix full
 ```
-
-Pass full commit IDs. The output directory must be new. The PR matrix covers English at 390 and 1440 CSS pixels with separate anonymous and authenticated contexts, fixed browser and frontend server clocks, UTC, reduced motion and settled visible images and fonts. Use `--matrix full` for Swedish, English and Czech at 390, 700, 1024 and 1440 px, plus enlarged root text and forced-colour states. The check adds the widths immediately below and above changed breakpoint tokens. Pass `--breakpoint <px>` for changes to how an existing breakpoint is used.
-
-Keep `report.json`, both capture directories and any `differences/` images from the same run. The report records the shared input image hashes and identifies the commit and backend and frontend Git trees used for each side. Each viewport has independent budgets for its top, content and named target. A pixel counts when any RGB channel changes by more than 16. More than 0.2% changed pixels in any region requires review. Target regions cover both the old and new locations. Differences appear in pink. Geometry, missing targets, visible keyboard focus and public/admin stylesheet isolation also have direct assertions. The harness applies no pixel masks and never updates a reference image.
-
-## Intentional translation changes
-
-Preserve the original failing comparison and the owner's decision on the
-paired renders. A reviewed [reference rule](../tools/tests/visual/sources.py)
-can supply specific translation blobs to the disposable base build. It
-requires the exact base commit and a direct child of the pinned verification
-parent. Every build input must still match the approved render. The report
-records the parent, reviewed render and both object IDs in
-`baseSource.translationReference`. Verify those IDs against the approved
-source before accepting the result.
-
-The candidate always builds from its own Git archive. The original pair,
-other bases, changed build inputs and subsequent commits use the ordinary
-comparison. All views and regions retain the same checks and thresholds.
-Remove an expired rule when the reviewed change reaches its destination.
-
-CI takes the reviewed base and candidate IDs from the PR event. Changes to the harness, region budgets, or reference policy require independent review. The owner reviews perceptual changes against the paired images and records the decision with the PR. The fixtures exercise the application’s actual rendering with synthetic data. Record automated keyboard and simulated touch behavior, layout, accessible names, focus and computed contrast separately. Physical-phone Field use, human screen-reader use and manual marker contrast over terrain are deferred. They do not block Beta completion or release. The browser comparison complements the existing router, production theme and admin interaction tests.

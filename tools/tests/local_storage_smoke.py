@@ -27,6 +27,58 @@ def postgres(sql):
     )
 
 
+def backend_python(source, *arguments):
+    return run(
+        "./scripts/compose.sh",
+        "exec",
+        "-T",
+        "backend",
+        "python",
+        "-",
+        *arguments,
+        input_text=source,
+    )
+
+
+def upload_photo():
+    return backend_python(
+        """
+import hashlib
+import io
+import json
+import os
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+from PIL import Image
+
+def post(path, body, content_type="application/json"):
+    request = Request(
+        "http://127.0.0.1:8000" + path,
+        data=body,
+        headers={
+            "Authorization": "Bearer " + os.environ["API_WRITE_TOKEN"],
+            "Content-Type": content_type,
+        },
+    )
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+place = post("/api/locations", json.dumps({
+    "kind": "area", "english": {"name": "Restore test area"}, "country_codes": ["SE"],
+}).encode())
+hike = post("/api/hike-imports", json.dumps({
+    "request_id": str(uuid4()), "location_id": place["id"],
+}).encode())
+image = io.BytesIO()
+Image.new("RGB", (32, 24), color="#4d619a").save(image, format="PNG")
+raw = image.getvalue()
+photo = post(f"/api/hikes/{hike['id']}/photos", raw, "image/png")
+print(photo["id"], hashlib.sha256(raw).hexdigest())
+"""
+    ).split()
+
+
 def storage_mounts():
     paths = {
         "postgres": {"/var/lib/postgresql"},
@@ -82,6 +134,7 @@ def main():
     assert storage_mounts() == mounts
     assert postgres(query) == "stored before restart"
 
+    photo, digest = upload_photo()
     # Keep the backend container available for maintenance execs while the app is stopped.
     run("./scripts/compose.sh", "stop", "frontend")
     override["services"] = {
@@ -95,6 +148,21 @@ def main():
         media = str(Path(temporary) / "media.zip")
         run("./scripts/db-dump.sh", "--from", "local", "--to", database)
         run("./scripts/media-export.sh", "--from", "local", "--snapshot", database, "--to", media)
+        backend_python(
+            """
+import hashlib
+import sys
+
+from knut_vandrar_backend.media.storage import file_key, media_path
+from knut_vandrar_backend.settings import settings
+
+digest = sys.argv[1]
+original = media_path(settings.media_root, file_key(digest))
+assert hashlib.sha256(original.read_bytes()).hexdigest() == digest
+original.unlink()
+""",
+            digest,
+        )
         run("./scripts/media-import.sh", "--from", media, "--to", "local")
         run("./scripts/db-restore.sh", "--from", database, "--to", "local", "--dry-run")
         postgres("UPDATE kv_ci_storage_smoke SET marker = 'changed after backup'")
@@ -111,6 +179,28 @@ def main():
             print(run("./scripts/compose.sh", "logs", "--no-color", "--tail", "30", "postgres"))
             raise
         assert postgres(query) == "stored before restart"
+
+    del override["services"]
+    override_path.write_text(json.dumps(override))
+    run("make", "up")
+    backend_python(
+        """
+import hashlib
+import os
+import sys
+from urllib.request import Request, urlopen
+
+photo, digest = sys.argv[1:]
+request = Request(
+    f"http://127.0.0.1:8000/api/photos/{photo}/original",
+    headers={"Authorization": "Bearer " + os.environ["API_WRITE_TOKEN"]},
+)
+with urlopen(request, timeout=30) as response:
+    assert hashlib.sha256(response.read()).hexdigest() == digest, "Restore returned the wrong photo"
+""",
+        photo,
+        digest,
+    )
 
 
 if __name__ == "__main__":

@@ -127,52 +127,56 @@ def test_ordered_zip_preserves_optional_stage_numbers_and_expansion_limit(
 
 
 def test_assisted_creation_preserves_both_datasets_and_manual_source_choices(
-    editor_client: TestClient,
-    reader_client: TestClient,
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
 ) -> None:
-    place = location(editor_client)
+    place = location(postgres_editor_client)
     kml = file(_kml(_fix(0, 15), _fix(30, 15.01)), "tracker.kml")
-    created = draft(editor_client, place, status="completed", recorded=file(), mapshare=kml)
+    created = draft(
+        postgres_editor_client, place, status="completed", recorded=file(), mapshare=kml
+    )
     ident = created["id"]
     path = f"/api/hikes/{ident}"
-    assert reader_client.get(path).status_code == 404
-    assert editor_client.get(f"{IMPORTS}/{ident}/datasets").json() == {
+    assert postgres_reader_client.get(path).status_code == 404
+    assert postgres_editor_client.get(f"{IMPORTS}/{ident}/datasets").json() == {
         "recorded": True,
         "mapshare": True,
         "mapshare_locked": False,
         "recorded_original": True,
         "mapshare_original": True,
     }
-    hike = editor_client.get(path).json()
+    hike = postgres_editor_client.get(path).json()
     import_path = f"{IMPORTS}/{ident}/datasets/mapshare"
     update = {
         "request_id": str(uuid4()),
         "expected": hike["publication_revision"],
         "file": file(_kml(_fix(0, 15), _fix(0, 15), _fix(30, 15.01), _fix(60, 181)), "tracker.kml"),
     }
-    applied = editor_client.put(import_path, json=update)
+    applied = postgres_editor_client.put(import_path, json=update)
     assert applied.is_success, applied.text
     counts = applied.json()
     assert (counts["points"], counts["duplicates"], counts["excluded"]) == (2, 1, 1)
-    assert editor_client.put(import_path, json=update).json() == counts
-    hike = editor_client.get(path).json()
+    assert postgres_editor_client.put(import_path, json=update).json() == counts
+    hike = postgres_editor_client.get(path).json()
     assert hike["actual_start_at"] == "2026-06-01T08:00:00Z"
     assert hike["automation"]["actual_end"]["source"] == "recorded"
     assert set(hike["automation"]["actual_end"]["alternatives"]) == {"recorded", "mapshare"}
-    alternate = editor_client.put(path + "/automation/actual_end", json={"source": "mapshare"})
+    alternate = postgres_editor_client.put(
+        path + "/automation/actual_end", json={"source": "mapshare"}
+    )
     assert alternate.is_success, alternate.text
     assert alternate.json()["automation"]["actual_end"]["enabled"] is False
     assert datetime.fromisoformat(alternate.json()["actual_end_at"]) == _fix(30, 15.01).recorded_at
-    removed = editor_client.put(
+    removed = postgres_editor_client.put(
         import_path,
         json={
             "request_id": str(uuid4()),
             "file": None,
-            "expected": editor_client.get(path).json()["publication_revision"],
+            "expected": postgres_editor_client.get(path).json()["publication_revision"],
         },
     )
     assert removed.is_success, removed.text
-    after = editor_client.get(path).json()
+    after = postgres_editor_client.get(path).json()
     assert after["actual_end_at"] == alternate.json()["actual_end_at"]
     assert set(after["automation"]["actual_end"]["alternatives"]) == {"recorded"}
 

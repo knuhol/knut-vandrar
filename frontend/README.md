@@ -67,7 +67,7 @@ Tests live in `tests/specs`, outside the application routes. `jest.config.mjs` u
 Run these from the repository root using the Node runtime from `.nvmrc`:
 
 ```sh
-npm --workspace frontend test              # all specs, including admin integration
+npm --workspace frontend test              # all Jest specs
 npm --workspace frontend run test:watch    # rerun affected specs while editing
 npm --workspace frontend run test:ci       # noninteractive, at most two workers
 npm --workspace frontend run test:admin    # only the admin specs
@@ -77,4 +77,4 @@ Date/time tests run in `Europe/Stockholm` to cover winter, summer, and daylight-
 
 Scrolling regressions live in `tests/specs/navigation/motion.spec.ts` and use controlled animation frames to cover completion, cancellation, replacement, anchor navigation state, and reduced motion without real-time delays. Markdown chapter regressions live in `tests/specs/components/collapsibleSections.spec.ts`. These replace the former `scripts/test-page-motion.mjs` checks.
 
-The admin integration spec preserves the original HTTP checks. It starts temporary local Next.js and mock API servers with random credentials and throwaway SQLite session storage; it does not need Docker or a running backend. Keep this spec serial within its file and allow its server startup timeout. Use component tests for synchronous components and interactions; async server pages need integration or end-to-end coverage.
+Use component tests for editor interactions and synchronous components. Use the [production browser check](../docs/browser-visual-baseline.md) for server-rendered pages, sign-in and writes through the admin proxy.

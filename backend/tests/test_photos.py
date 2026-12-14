@@ -38,15 +38,21 @@ from tests.helpers import (
 )
 
 
-def test_gallery_upload_delivery_order_and_private_original(editor_client: TestClient) -> None:
-    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
+def test_gallery_upload_delivery_order_and_private_original(
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
+) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    editor, reader = postgres_editor_client, postgres_reader_client
+    hike_id, _, _ = publishable_plan(editor)
+    gallery = f"/api/hikes/{hike_id}/photos"
     content = _png_image((3000, 1500))
-    uploaded = editor_client.post(f"/api/hikes/{hike['id']}/photos", content=content)
+    uploaded = editor.post(gallery, content=content)
     assert uploaded.status_code == 201, uploaded.text
     photo = uploaded.json()
     assert (photo["width"], photo["height"]) == (2560, 1280)
     assert [source["width"] for source in photo["sources"]] == [640, 960, 1600, 2560]
-    with _db_session(editor_client) as db:
+    with _db_session(editor) as db:
         saved = db.get_one(Photo, UUID(photo["id"]))
         assert saved.digest == hashlib.sha256(content).hexdigest()
         kinds = ["thumbnail", "gallery-960", "gallery-1600", "fullscreen"]
@@ -54,14 +60,14 @@ def test_gallery_upload_delivery_order_and_private_original(editor_client: TestC
         for kind, source in zip(kinds, photo["sources"], strict=True):
             row = saved.derivatives[kind]
             assert source["url"] == f"/api/photos/{saved.id}/images/{kind}/{row.sha256}?locale=en"
-            data = editor_client.get(source["url"]).content
+            data = editor.get(source["url"]).content
             assert row.sha256 == hashlib.sha256(data).hexdigest()
             with Image.open(BytesIO(data)) as image:
                 assert row.width == source["width"] == image.width
                 assert image.height == image.width // 2
 
     for key, size in (("thumbnail_url", (640, 320)), ("image_url", (2560, 1280))):
-        response = editor_client.get(photo[key])
+        response = editor.get(photo[key])
         assert response.headers["content-type"] == "image/webp"
         assert response.headers["cache-control"] == "private, no-store"
         with Image.open(BytesIO(response.content)) as image:
@@ -69,47 +75,35 @@ def test_gallery_upload_delivery_order_and_private_original(editor_client: TestC
             assert not image.getexif()
 
     original = f"/api/photos/{photo['id']}/original"
-    assert editor_client.get(original).content == content
-    token = editor_client.headers.pop("Authorization")
-    assert editor_client.get(original).status_code == 401
-    public = editor_client.get(photo["thumbnail_url"])
+    assert editor.get(original).content == content
+    assert reader.get(original).status_code == 401
+    public = reader.get(photo["thumbnail_url"])
     assert public.status_code == 200
     assert public.headers["cache-control"] == PUBLIC_MEDIA_CACHE
-    assert editor_client.post(f"/api/hikes/{hike['id']}/photos", content=content).status_code == 401
-    editor_client.headers["Authorization"] = token
-    other = editor_client.post(f"/api/hikes/{hike['id']}/photos", content=content).json()
-    order_url = f"/api/hikes/{hike['id']}/photos/order"
-    assert editor_client.put(order_url, json={"ids": [other["id"], photo["id"]]}).status_code == 204
-    assert editor_client.put(order_url, json={"ids": [photo["id"], photo["id"]]}).status_code == 422
+    assert reader.post(gallery, content=content).status_code == 401
+    second = editor.post(gallery, content=_png_image((160, 320)))
+    assert second.status_code == 201, second.text
+    other = second.json()
+    order_url = gallery + "/order"
+    assert editor.put(order_url, json={"ids": [other["id"], photo["id"]]}).status_code == 204
+    assert editor.put(order_url, json={"ids": [photo["id"], photo["id"]]}).status_code == 422
     assert (
-        editor_client.put(
+        editor.put(
             order_url,
             json={"expected": [photo["id"], other["id"]], "ids": [photo["id"], other["id"]]},
         ).status_code
         == 412
     )
-    page = editor_client.get(f"/api/hikes/{hike['id']}/photos?limit=1").json()
+    page = editor.get(gallery + "?limit=1").json()
     assert page["total"] == 2 and page["items"][0]["id"] == other["id"]
-    assert (
-        editor_client.get(f"/api/hikes/{hike['id']}/photos?limit=1&offset=1").json()["items"][0][
-            "id"
-        ]
-        == photo["id"]
-    )
-    detail = f"/api/hikes/en/{hike['translation']['slug']}"
-    token = editor_client.headers.pop("Authorization")
-    assert editor_client.get(detail).json()["page_content"] is None
-    page_content = editor_client.get(detail, params={"include_page_content": True}).json()[
-        "page_content"
+    assert editor.get(gallery + "?limit=1&offset=1").json()["items"][0]["id"] == photo["id"]
+    assert [item["id"] for item in reader.get(gallery).json()["items"]] == [
+        other["id"],
+        photo["id"],
     ]
-    assert page_content == {
-        "gallery": editor_client.get(f"/api/hikes/{hike['id']}/photos").json(),
-        "neighbors": editor_client.get(f"/api/hikes/{hike['id']}/neighbors/en").json(),
-    }
-    editor_client.headers["Authorization"] = token
-    assert editor_client.delete(f"/api/photos/{photo['id']}").status_code == 204
-    assert editor_client.get(photo["image_url"]).status_code == 404
-    assert editor_client.delete(f"/api/hikes/{hike['id']}").status_code == 204
+    deleted = editor.delete(f"/api/photos/{photo['id']}")
+    assert deleted.status_code == 204, deleted.text
+    assert reader.get(photo["image_url"]).status_code == 404
 
 
 def test_gallery_and_cover_use_the_encoded_portrait_thumbnail_width(

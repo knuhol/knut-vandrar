@@ -15,6 +15,7 @@ from pathlib import Path
 from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
+DRAFT = UUID("a0000000-0000-4000-8000-000000000002")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
@@ -27,11 +28,27 @@ def landscape():
     image = Image.new("RGB", (1100, 620), "#bccfcf")
     canvas = ImageDraw.Draw(image)
     canvas.polygon(
-        [(0, 390), (290, 130), (600, 370), (940, 180), (1100, 290), (1100, 620), (0, 620)],
+        [
+            (0, 390),
+            (290, 130),
+            (600, 370),
+            (940, 180),
+            (1100, 290),
+            (1100, 620),
+            (0, 620),
+        ],
         fill="#647b75",
     )
     canvas.polygon(
-        [(0, 410), (260, 302), (670, 444), (950, 340), (1100, 370), (1100, 620), (0, 620)],
+        [
+            (0, 410),
+            (260, 302),
+            (670, 444),
+            (950, 340),
+            (1100, 370),
+            (1100, 620),
+            (0, 620),
+        ],
         fill="#344e44",
     )
     canvas.polygon([(320, 620), (545, 430), (580, 420), (478, 620)], fill="#d0bc93")
@@ -137,11 +154,13 @@ def serve(directory, source):
     from knut_vandrar_backend.database import dependencies
     from knut_vandrar_backend.database.base import Base
     from knut_vandrar_backend.database.session import create_database_engine
+    from knut_vandrar_backend.hikes import reconcile
     from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate
     from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
     from knut_vandrar_backend.models.page import PageDefinition, PageLocale
     from knut_vandrar_backend.models.reference import Language
+    from knut_vandrar_backend.models.tag import Tag, TagTranslation
     from knut_vandrar_backend.models.translation import (
         TranslationConfiguration,
         TranslationFieldPolicy,
@@ -152,6 +171,8 @@ def serve(directory, source):
         raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
 
     app = main.app
+    # Import the real recording without looking up names on an external map service.
+    reconcile.nearby_place = lambda *_: None
     engine = create_database_engine(f"sqlite:///{directory / 'fixture.sqlite'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, autoflush=False)
@@ -161,7 +182,11 @@ def serve(directory, source):
         db.add_all(
             [
                 Language(code=code, name=name, enabled=True, is_source=code == "en")
-                for code, name in (("en", "English"), ("sv", "Swedish"), ("cs", "Czech"))
+                for code, name in (
+                    ("en", "English"),
+                    ("sv", "Swedish"),
+                    ("cs", "Czech"),
+                )
             ]
         )
         db.add(HikingLocation(id=LOCATION, published=True, created_at=fixed, updated_at=fixed))
@@ -177,6 +202,13 @@ def serve(directory, source):
                 )
                 for code, name in TITLES.items()
             ]
+        )
+        tag = Tag(name_key="woodland", icon="tag", position=0)
+        db.add(tag)
+        db.flush()
+        db.add_all(
+            TagTranslation(tag_id=tag.id, locale_code=locale, name=name)
+            for locale, name in (("en", "Woodland"), ("sv", "Skog"), ("cs", "Les"))
         )
         db.add(
             Hike(
@@ -195,6 +227,8 @@ def serve(directory, source):
         db.flush()
         db.add(HikeSlugAlias(hike_id=HIKE, locale_code="en", slug="old-juniper"))
         draft = Hike(
+            id=DRAFT,
+            location_id=LOCATION,
             published=False,
             status=HikeStatus.PLANNED,
             initial_status=HikeStatus.PLANNED,
@@ -308,7 +342,6 @@ def serve(directory, source):
     sock.bind(("127.0.0.1", 0))
     origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
     # Authenticate and seed an actual cover. The router's scheduler and external workers stay off.
-    sealed = False
 
     # Test-only coordination lives in this disposable API, outside application code.
     reads = {
@@ -358,8 +391,6 @@ def serve(directory, source):
             if read == held or read == "combined":
                 blocked.set()
                 await asyncio.wait_for(release.wait(), timeout=20)
-        if sealed and request.method not in {"GET", "HEAD", "OPTIONS"}:
-            return Response(status_code=405)
         if request.url.path == "/visual-tile.png":
             return Response(tile, media_type="image/png")
         if request.url.path == "/visual-dem.png":
@@ -373,12 +404,11 @@ def serve(directory, source):
     photo = client.post(f"/api/hikes/{HIKE}/photos", params={"request_id": str(PHOTO)}, content=art)
     photo.raise_for_status()
     applied = client.put(
-        f"/api/hikes/{HIKE}/photos/cover", json={"photo_id": photo.json()["id"], "expected": None}
+        f"/api/hikes/{HIKE}/photos/cover",
+        json={"photo_id": photo.json()["id"], "expected": None},
     )
     applied.raise_for_status()
     client.close()
-
-    sealed = True
 
     server = uvicorn.Server(
         uvicorn.Config(app, lifespan="off", access_log=False, log_level="warning")
@@ -403,6 +433,9 @@ def serve(directory, source):
 
 if __name__ == "__main__":
     source, data, channel = sys.argv[1:]
-    with socket.socket(fileno=int(channel)) as parent, serve(Path(data), Path(source)) as port:
+    with (
+        socket.socket(fileno=int(channel)) as parent,
+        serve(Path(data), Path(source)) as port,
+    ):
         parent.sendall(f"{port}\n".encode("ascii"))
         parent.recv(1)

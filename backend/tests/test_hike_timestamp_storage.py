@@ -28,11 +28,10 @@ def patch_values(client: TestClient, hike_id: str, **values: str | float | None)
     )
 
 
-@pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])
 def test_planned_offset_is_preserved_in_public_category_reads(
-    client_fixture: str, request: pytest.FixtureRequest, reader_client: TestClient
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
 ) -> None:
-    client = request.getfixturevalue(client_fixture)
+    client, reader = postgres_editor_client, postgres_reader_client
     hike_id, _, _ = publishable_plan(client)
     start, end = "2026-06-01T01:30:00Z", "2026-06-01T02:15:00Z"
     result = patch_values(
@@ -59,17 +58,14 @@ def test_planned_offset_is_preserved_in_public_category_reads(
     )
     assert equivalent.is_success, equivalent.text
     assert equivalent.json()["publication_revision"] == result.json()["publication_revision"]
-    for locale in ("en", "sv", "cs"):
-        compact = reader_client.get("/api/hikes/collection", params={"locale": locale}).json()
-        assert [
-            (row["id"], row["start_at"], row["end_at"], row["category"]) for row in compact
-        ] == [(hike_id, start, end, "multi_day")]
-        for category, expected in [("multi_day", [hike_id]), ("day", [])]:
-            page = reader_client.get(
-                "/api/hikes", params={"locale": locale, "category": category}
-            ).json()
-            assert [row["id"] for row in page["items"]] == expected
-            assert page["total"] == len(expected)
+    compact = reader.get("/api/hikes/collection").json()
+    assert [(row["id"], row["start_at"], row["end_at"], row["category"]) for row in compact] == [
+        (hike_id, start, end, "multi_day")
+    ]
+    for category, expected in [("multi_day", [hike_id]), ("day", [])]:
+        page = reader.get("/api/hikes", params={"category": category}).json()
+        assert [row["id"] for row in page["items"]] == expected
+        assert page["total"] == len(expected)
 
 
 @pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])

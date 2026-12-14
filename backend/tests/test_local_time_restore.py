@@ -13,7 +13,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database import dependencies
-from knut_vandrar_backend.main import app
 from knut_vandrar_backend.media.presentation import Reporter
 from tests import test_media_transaction_recovery as media_recovery
 from tests.beta_schema import assert_beta_schema
@@ -146,7 +145,6 @@ def test_repeated_hour_edits_preserve_exact_instants_zone_and_protections_after_
         sessions = sessionmaker[Session](bind=restored, autoflush=False)
         with monkeypatch.context() as patch:
             patch.setattr(dependencies, "SessionLocal", sessions)
-            patch.setattr(app.state, "testing_session_local", sessions)
             assert_saved()
     finally:
         restored.dispose()

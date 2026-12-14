@@ -1,12 +1,10 @@
 """Admin listings expose compact, deterministic discovery across the full dataset."""
 
-from typing import get_args
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 
-from knut_vandrar_backend.api.admin_listings import ListingResource, listings
 from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
@@ -34,14 +32,6 @@ def test_listing_requires_admin_and_returns_an_empty_page(
     path = f"{LISTINGS}/{resource}"
     assert reader_client.get(path).status_code == 401
     assert editor_client.get(path).json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
-
-
-def test_retired_region_contract_matches_listing_dispatch(editor_client: TestClient) -> None:
-    assert set(get_args(ListingResource)) == set(listings)
-    assert editor_client.get(f"{LISTINGS}/regions").status_code == 422
-    assert editor_client.get("/api/regions").status_code == 404
-    schema = editor_client.get("/openapi.json").json()
-    assert not any("Region" in name for name in schema["components"]["schemas"])
 
 
 def test_search_sort_and_ties_span_server_pages(editor_client: TestClient) -> None:

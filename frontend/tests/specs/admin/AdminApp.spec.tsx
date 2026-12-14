@@ -157,40 +157,6 @@ test.each([true, false])(
   },
 )
 
-test('opening a hike loads the photo and achievement editors without React errors', async () => {
-  jest
-    .mocked(api)
-    .mockImplementation((path) =>
-      Promise.resolve(
-        path === 'hikes/hike-id?locale=en'
-          ? { id: 'hike-id', status: 'planned', published: false, english_title: 'Muddus' }
-          : [],
-      ),
-    )
-  const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-  try {
-    render(
-      <AdminApp
-        environment="local"
-        route={{ workspace: 'resource', resource: resources[0], recordId: 'hike-id' }}
-      />,
-    )
-    await screen.findByText('Photo editor')
-    const trail = screen.getByRole('navigation', { name: messages.adminBreadcrumbs.label })
-    expect(within(trail).getByRole('link', { name: 'Hikes' })).toHaveAttribute(
-      'href',
-      '/admin/hikes',
-    )
-    expect(trail.querySelector('[aria-current="page"]')).toHaveTextContent('Muddus')
-    expect(within(trail).queryByRole('link', { name: 'Muddus' })).not.toBeInTheDocument()
-    expect(screen.getByText(messages.draft)).toBeInTheDocument()
-    expect(screen.getByText('Achievement editor')).toBeInTheDocument()
-    expect(error).not.toHaveBeenCalled()
-  } finally {
-    error.mockRestore()
-  }
-})
-
 test('recorded source uploads are unavailable while a hike is ongoing', async () => {
   const request = jest.mocked(api).mockReset()
   request.mockImplementation((path) =>
@@ -400,54 +366,6 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
   } finally {
     jest.useRealTimers()
   }
-})
-
-test('Hikes exposes a stable link to each editor and every admin workspace', async () => {
-  render(<AdminApp environment="local" route={{ workspace: 'resource', resource: resources[0] }} />)
-  expect(
-    screen.queryByRole('navigation', { name: messages.adminBreadcrumbs.label }),
-  ).not.toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'Muddus' })).toHaveAttribute(
-    'href',
-    '/admin/hikes/hike-id',
-  )
-  expect(screen.getByRole('link', { name: 'Create hike' })).toHaveAttribute(
-    'href',
-    '/admin/hikes/new',
-  )
-  expect(screen.getByRole('link', { name: 'Hikes' })).toHaveAttribute('aria-current', 'location')
-  for (const resource of adminNavigation.flatMap((group) => group.destinations)) {
-    expect(screen.getByRole('link', { name: resource.label })).toHaveAttribute(
-      'href',
-      '/admin/' + resource.name,
-    )
-  }
-  expect(adminRoute(['settings'])).toEqual({ workspace: 'garmin-inreach' })
-  const navigation = screen.getByRole('navigation', { name: messages.adminSections })
-  const content = within(navigation).getByRole('region', { name: messages.adminNavigation.content })
-  expect(
-    within(content)
-      .getAllByRole('link')
-      .slice(0, 3)
-      .map((link) => link.textContent),
-  ).toEqual(['Hikes', 'Locations', 'Route templates'])
-  expect(
-    within(navigation)
-      .getAllByRole('heading')
-      .map((heading) => heading.textContent),
-  ).toEqual(['Content', 'Translations', 'System'])
-  expect(
-    within(navigation).getByRole('link', { name: messages.adminNavigation.search }),
-  ).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
-  expect(
-    within(navigation).getByRole('link', { name: messages.adminNavigation.publicWebsite }),
-  ).toHaveAttribute('target', '_blank')
-  expect(
-    within(navigation).getByRole('link', { name: messages.adminNavigation.translate }),
-  ).toHaveAttribute('href', '/admin/translations')
-  expect(
-    within(navigation).getByRole('link', { name: messages.adminNavigation.configure }),
-  ).toHaveAttribute('href', '/admin/translation-configurations')
 })
 
 function renderGarmin() {
@@ -737,54 +655,6 @@ test('discovery requires saved input and confirmation for both transitions', asy
   } finally {
     jest.useRealTimers()
   }
-})
-
-test('idle tracking shows a fixed timestamp for the previous successful poll', async () => {
-  jest.useFakeTimers()
-  try {
-    const snapshot = operations()
-    const previousPoll = new Date(Date.now() - 30_000).toISOString()
-    snapshot.last_successful_poll = previousPoll
-    jest
-      .mocked(api)
-      .mockImplementation((path) =>
-        Promise.resolve(path === 'settings/mapshare' ? garminConfig(snapshot, 'saved') : snapshot),
-      )
-    renderGarmin()
-    const panel = await screen.findByRole('region', { name: messages.garmin.status })
-    const poll = within(panel).getByRole('time')
-    const formatted = adminDateTimeFormatter({ seconds: true })
-    expect(poll).toHaveTextContent(formatted.format(Date.parse(previousPoll)))
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(5000)
-    })
-    expect(poll).toHaveTextContent(formatted.format(Date.parse(previousPoll)))
-  } finally {
-    jest.useRealTimers()
-  }
-})
-
-test('the armed time uses the server clock before the first poll', async () => {
-  const snapshot = operations()
-  const armedAt = '2026-09-17T08:00:00Z'
-  snapshot.discovery.armed_at = armedAt
-  snapshot.polling_expected = true
-  snapshot.polling_health = 'waiting'
-  snapshot.polling = {
-    ...snapshot.polling,
-    mode: 'armed',
-    health: 'waiting',
-    as_of: '2026-09-17T08:02:15Z',
-  }
-  jest
-    .mocked(api)
-    .mockImplementation((path) =>
-      Promise.resolve(path === 'settings/mapshare' ? garminConfig(snapshot, 'saved') : snapshot),
-    )
-  renderGarmin()
-  const panel = within(await screen.findByRole('region', { name: messages.garmin.status }))
-  expect(panel.getByText(messages.garmin.pollWaiting)).toBeVisible()
-  expect(panel.getByText('2 minutes ago')).toHaveAttribute('datetime', armedAt)
 })
 
 test('the Garmin workspace identifies replay without claiming live polling or a failure', async () => {

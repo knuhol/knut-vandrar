@@ -99,16 +99,47 @@ def archive(
         db.execute(text("INSERT INTO alembic_version VALUES (:rev)"), {"rev": HEAD})
 
 
-@pytest.mark.parametrize("dry_run", [True, False])
 @pytest.mark.parametrize(
-    ("revision", "declared", "active", "message"),
+    ("dry_run", "revision", "declared", "active", "message"),
     [
-        ("055_unified_tags", "055_unified_tags", HEAD, "is incompatible"),
-        ("065_hike_route_countries", "065_hike_route_countries", HEAD, "is incompatible"),
-        ("beta_future", "beta_future", HEAD, "is incompatible"),
-        ("055_unified_tags", HEAD, HEAD, "differs from PostgreSQL dump schema"),
-        ("", HEAD, HEAD, "exactly one valid Alembic revision"),
-        (HEAD, HEAD, "065_hike_route_countries", "Incompatible database revision"),
+        pytest.param(
+            True,
+            "065_hike_route_countries",
+            "065_hike_route_countries",
+            HEAD,
+            "is incompatible",
+            id="dry-run-alpha",
+        ),
+        pytest.param(
+            False,
+            "065_hike_route_countries",
+            "065_hike_route_countries",
+            HEAD,
+            "is incompatible",
+            id="restore-alpha",
+        ),
+        pytest.param(
+            True, "beta_future", "beta_future", HEAD, "is incompatible", id="future-archive"
+        ),
+        pytest.param(
+            False,
+            "055_unified_tags",
+            HEAD,
+            HEAD,
+            "differs from PostgreSQL dump schema",
+            id="wrong-manifest",
+        ),
+        pytest.param(
+            True, "", HEAD, HEAD, "exactly one valid Alembic revision", id="missing-revision"
+        ),
+        pytest.param(
+            False,
+            HEAD,
+            HEAD,
+            "065_hike_route_countries",
+            "Incompatible database revision",
+            id="wrong-destination-generation",
+        ),
     ],
 )
 def test_archive_schema_blocks_before_confirmation_or_staging(

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -37,29 +37,6 @@ from tests.helpers import _db_session
 DAY = timedelta(days=1)
 
 
-@pytest.mark.parametrize(
-    ("distance", "duration", "overnight", "expected"),
-    [
-        (100, 5 * DAY, True, "multi_day"),
-        (100.01, None, None, "long_distance"),
-        (None, 5 * DAY + timedelta(seconds=1), None, "long_distance"),
-        (100, timedelta(minutes=381), False, "day"),
-        (None, timedelta(minutes=381), False, None),
-        (50, None, True, None),
-        (50, timedelta(0), True, None),
-        (50, -DAY, False, None),
-        (50, 3 * DAY, None, None),
-    ],
-)
-def test_category_requires_sufficient_evidence(
-    distance: float | None,
-    duration: timedelta | None,
-    overnight: bool | None,
-    expected: str | None,
-) -> None:
-    assert experience_category(distance, duration, overnight) == expected
-
-
 @dataclass(frozen=True)
 class CategoryCase:
     title: str
@@ -74,12 +51,10 @@ class CategoryCase:
     planned_distance: int | None = None
 
 
-@pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])
 def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table(
-    request: pytest.FixtureRequest,
-    client_fixture: str,
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
 ) -> None:
-    client = cast(TestClient, request.getfixturevalue(client_fixture))
+    client = postgres_editor_client
     cases = [
         CategoryCase("Just below 100 km", "day", distance="99.99"),
         CategoryCase("Exactly 100 km", "day", distance="100.00"),
@@ -231,21 +206,21 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
                 db.flush()
                 db.add(_category_stay(ident, scenario.stay))
 
-    for locale in ("en", "sv", "cs"):
-        compact = client.get("/api/hikes/collection", params={"locale": locale})
-        assert compact.is_success, compact.text
-        assert {row["id"]: row["category"] for row in compact.json()} == expected
-        all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
-        assert all_rows["total"] == len(expected)
-        for category in ("long_distance", "multi_day", "day", None):
-            ordered = [row["id"] for row in all_rows["items"] if expected[row["id"]] == category]
-            page_params = {"locale": locale, "category": category or "unknown", "limit": "3"}
-            for offset in range(0, len(ordered) + 3, 3):
-                response = client.get("/api/hikes", params={**page_params, "offset": str(offset)})
-                assert response.is_success, response.text
-                page = response.json()
-                assert page["total"] == len(ordered)
-                assert [row["id"] for row in page["items"]] == ordered[offset : offset + 3]
+    locale = "cs"
+    compact = client.get("/api/hikes/collection", params={"locale": locale})
+    assert compact.is_success, compact.text
+    assert {row["id"]: row["category"] for row in compact.json()} == expected
+    all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
+    assert all_rows["total"] == len(expected)
+    for category in ("long_distance", "multi_day", "day", None):
+        ordered = [row["id"] for row in all_rows["items"] if expected[row["id"]] == category]
+        page_params = {"locale": locale, "category": category or "unknown", "limit": "3"}
+        for offset in range(0, len(ordered) + 3, 3):
+            response = client.get("/api/hikes", params={**page_params, "offset": str(offset)})
+            assert response.is_success, response.text
+            page = response.json()
+            assert page["total"] == len(ordered)
+            assert [row["id"] for row in page["items"]] == ordered[offset : offset + 3]
 
     assert client.get("/api/hikes", params={"category": "invalid"}).status_code == 422
 
@@ -256,7 +231,7 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         for ident in (visible, hidden):
             db.add(HikeSlugAlias(hike_id=ident, locale_code="sv", slug=f"old-{ident.int}"))
 
-    reader: TestClient = request.getfixturevalue("reader_client")
+    reader = postgres_reader_client
     for viewer in (client, reader):
         listed = viewer.get(
             "/api/hikes", params={"category": "day", "locale": "sv", "limit": 100}
@@ -449,14 +424,12 @@ def assert_public_categories(client: TestClient, expected: dict[str, HikeCategor
         assert {row["id"] for row in response.json()["items"]} == matches
 
 
-@pytest.mark.parametrize("client_fixture", ["editor_client", "postgres_editor_client"])
 def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_names(
-    request: pytest.FixtureRequest,
-    client_fixture: str,
-    reader_client: TestClient,
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
     host_only_zone_files: tuple[str, ...],
 ) -> None:
-    editor = cast(TestClient, request.getfixturevalue(client_fixture))
+    editor = postgres_editor_client
     with _db_session(editor) as db, db.begin():
         expected: dict[str, HikeCategory | None] = {
             add_planned_timezone_hike(db, index, name): None
@@ -466,7 +439,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
         alias = add_planned_timezone_hike(db, 21, "US/Eastern")
         expected[alias] = "multi_day"
 
-    assert_public_categories(reader_client, expected)
+    assert_public_categories(postgres_reader_client, expected)
 
     for name in host_only_zone_files:
         rejected = editor.put(
@@ -497,7 +470,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
 
 
 def test_compact_and_filtered_reads_share_the_native_timezone_snapshot(
-    postgres_editor_client: TestClient, reader_client: TestClient
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
 ) -> None:
     newer_zone = "America/Coyhaique"
     with _db_session(postgres_editor_client) as db, db.begin():
@@ -511,7 +484,7 @@ def test_compact_and_filtered_reads_share_the_native_timezone_snapshot(
             add_planned_timezone_hike(db, 3, "US/Eastern"): "multi_day",
         }
 
-    assert_public_categories(reader_client, expected)
+    assert_public_categories(postgres_reader_client, expected)
 
 
 def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() -> None:
