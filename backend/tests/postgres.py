@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -124,21 +124,34 @@ def migrated_postgres(empty_postgres: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=empty_postgres, autoflush=False)
 
 
-@pytest.fixture
-def alpha_postgres(empty_postgres: Engine) -> Engine:
-    """Load the historical schema independently of the active migration and ORM."""
-    fixture = Path(__file__).parent / "fixtures/alpha_065.sql"
+@pytest.fixture(params=["065_hike_route_countries", "beta_future"])
+def incompatible_postgres(
+    empty_postgres: Engine, request: pytest.FixtureRequest
+) -> Iterator[Engine]:
+    """A rejected revision must keep its original marker, rows and table set."""
     with empty_postgres.begin() as db:
-        db.exec_driver_sql(fixture.read_text())
-        db.exec_driver_sql("INSERT INTO alembic_version VALUES ('065_hike_route_countries')")
-        db.exec_driver_sql("INSERT INTO languages (code, name) VALUES ('sv', 'Swedish')")
-        db.exec_driver_sql("""
-            INSERT INTO legacy_translation_configuration_snapshots (profile_id, profile, glossary)
-            SELECT gen_random_uuid(), jsonb_build_object('seed', n), '[]'
-            FROM generate_series(1, 12) AS n
-        """)
+        db.exec_driver_sql("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)")
+        db.execute(
+            text("INSERT INTO alembic_version VALUES (:version)"), {"version": request.param}
+        )
+        db.exec_driver_sql("CREATE TABLE sentinel (id integer PRIMARY KEY)")
+        db.exec_driver_sql("INSERT INTO sentinel VALUES (42)")
+        db.exec_driver_sql("CREATE TABLE translation_jobs (id uuid PRIMARY KEY)")
+        db.exec_driver_sql("CREATE TABLE hike_photo_derivatives (photo_id uuid PRIMARY KEY)")
 
-    return empty_postgres
+    yield empty_postgres
+
+    with empty_postgres.connect() as db:
+        assert set(inspect(db).get_table_names()) == {
+            "alembic_version",
+            "sentinel",
+            "translation_jobs",
+            "hike_photo_derivatives",
+        }
+        assert db.scalars(text("SELECT version_num FROM alembic_version")).all() == [request.param]
+        assert db.scalars(text("SELECT id FROM sentinel")).all() == [42]
+        assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 0
+        assert db.scalar(text("SELECT count(*) FROM hike_photo_derivatives")) == 0
 
 
 @pytest.fixture

@@ -38,9 +38,38 @@ flowchart LR
     Live -->|Stop early| Stop[Aborted]
 ```
 
-Arming discovery records a trigger. The first eligible fix after activation creates one provisional, published hike and clears the trigger. A partial unique index allows at most one ongoing hike. The editor can also enter a historical hike directly. [Lifecycle rules](../backend/src/knut_vandrar_backend/hikes/lifecycle.py) prevent moving below the initial lifecycle level. Completed and aborted share a level. Reopening an eligible hike clears its tracking end.
+[Manual creation](../backend/src/knut_vandrar_backend/api/hike_imports.py) starts
+an unpublished planned, completed or aborted hike at an existing location.
+Only past hikes accept actual recordings at creation. A time zone suggestion
+uses a unique observed zone, then the route start and route evidence. Leave an
+unresolved choice for the editor. Retrying the same request ID and payload
+replays its outcome. Reusing the ID for different input conflicts.
 
-Store instants with offsets, compare elapsed time in UTC and use the hike’s named time zone for local nights. The two autumn occurrences of 02:30 in Stockholm are distinct. A changed tracking start, a new or earlier end, or a changed zone requires confirmation of the calendar reset because it can remove manual stage and stay corrections. [Restore coverage](../backend/tests/test_local_time_restore.py) checks both instants and their protections.
+Arming discovery records a trigger. The first eligible fix after activation creates one provisional, published hike and clears the trigger. Discovery uses the arming time for the tracking boundary and the first valid fix for the actual start. It attaches a location only when one area matches. A partial unique index allows at most one ongoing hike. Discovery uses provisional publication until the normal [publication requirements](../backend/src/knut_vandrar_backend/hikes/publication.py) are satisfied. Related entities keep their own publication actions. Field and the editor validate the resulting tracking interval and publication state before commit. The editor can also enter a historical hike directly. [Lifecycle rules](../backend/src/knut_vandrar_backend/hikes/lifecycle.py) prevent moving below the initial lifecycle level. Completed and aborted share a level. Reopening an eligible hike clears its tracking end.
+
+Use offset-aware instants at the API boundary, normalize to UTC for storage and elapsed time, and use the hike’s named time zone for local nights. The two autumn occurrences of 02:30 in Stockholm are distinct. A changed tracking start, a new or earlier end, or a changed zone requires confirmation of the calendar reset because it can remove manual stage and stay corrections. [Restore coverage](../backend/tests/test_local_time_restore.py) checks both instants and their protections.
+
+### Dates and publication
+
+| Editable field | When |
+| --- | --- |
+| Planned start | Planned |
+| Planned end | Planned or ongoing |
+| Actual start | Ongoing, completed or aborted |
+| Actual end | Completed or aborted |
+
+On start, a missing tracking start becomes the later of now and the planned
+start, or now without a plan. Finishing fills a missing tracking end with now.
+For duration, use the planned pair for planned hikes and ongoing hikes with
+both planned dates. Otherwise use actual start to now while ongoing and the
+actual pair when finished. A missing or nonpositive interval gives no duration.
+Public dates prefer actual values independently of that calculation.
+
+Ordinary publication requires the English title, published location and route
+template, direction, a valid zone, start and end dates, positive duration,
+complete start and end coordinate pairs, at least one tag and all required
+translations. Check the [publication predicate](../backend/src/knut_vandrar_backend/hikes/publication.py)
+after applying the proposed edits. Discovery has a provisional exception.
 
 ## Trace a public read
 
@@ -83,23 +112,51 @@ The [automation registry](../backend/src/knut_vandrar_backend/hikes/automation.p
 | Actual start and end times | Recorded GPX, then inReach. A planned start can bound tracking but cannot prove an actual start. |
 | Distance and ascent | Recorded GPX, planned route, then inReach. Each metric chooses independently. Convert planned metres to `distance_km` once. Keep ascent in metres and missing elevation unknown. |
 | Start and end coordinates | Recorded GPX, planned route, then inReach. For an aborted hike the intended end comes from the plan. The actual stopping point has its own fields. |
-| Start and end names | Planned route, then reverse geocoding when available. |
+| Start and end names | Oriented endpoint, then reverse geocoding. Reconcile names after pin edits. Keep the alternative for the same coordinates when a poll skips lookup. |
+| Stopping stage | First pending stage, then an unambiguous projection inside the selected scope. Retain protected stops within scope. |
+| Actual stopping coordinates | Recorded GPX, then inReach. Without a template, an aborted hike’s intended endpoint remains manual or blank, subject to publication checks. |
+| Overnight register and individual nights | Recorded GPX, then inReach. Protect membership separately from each stay’s coordinates, date range, arrival and departure. |
+| Accommodation type and name | Matching OpenStreetMap feature, then unnamed Tent. |
+| Stage status and completion date or time | Recorded GPX crossing, then inReach crossing. The completed lifecycle fixes status across the selected itinerary. |
+
+Copying an alternative protects its group, including an intentional blank.
+Re-enabling automation selects the best eligible candidate. Losing a source
+can leave a retained value without current backing. Keep conflicts inspectable
+and reject invalid combinations on save. See [distance and elevation](track-imports.md#distance-and-elevation)
+for the difference between a missing measurement and zero.
 
 [Observation selection](../backend/src/knut_vandrar_backend/tracking/store.py) chooses live inReach when the hike has a valid live fix, otherwise imported MapShare KML. Selection happens before filtering by the tracking window. Moving a boundary changes the eligible observations while preserving the original evidence. See [automation cases](../backend/tests/test_kv55_automation.py) and [stage results](../backend/tests/test_stage_completion.py).
 
+## Resolve overnight stays
+
+For a finished hike with a resolved zone, the [retrospective register](../backend/src/knut_vandrar_backend/overnights/retrospective.py)
+reserves each supported local night for its existing stay before allocating
+unclaimed dates. A date counts once. Preserve protected membership and grouping.
+An enabled register can recreate a deleted stay if its date is free.
+[Field review](../backend/src/knut_vandrar_backend/api/field_overnights.py) checks
+each night’s identity and revision. Rejecting one night separates it from
+its group and retains evidence to suppress overlapping detections.
+
+[Public markers](../backend/src/knut_vandrar_backend/overnights/service.py)
+require verified land. An automatic provisional stay also needs a successful
+matching accommodation lookup. A retained editing pin without effective dates
+stays off the public map. A [point-of-interest lookup](../backend/src/knut_vandrar_backend/overnights/poi.py)
+shares the durable cache with live processing. A failed lookup can retry
+after backoff. A successful search with no match keeps the Tent fallback.
+Respect manual accommodation and coordinate protection during background
+enrichment and land checks. See [overnight tests](../backend/tests/test_overnights.py).
+
 ## Diagnose a stopped trail
 
-The [poller](../backend/src/knut_vandrar_backend/tracking/worker.py) shares the tracking lease with editor operations. It reads at most seven days at a time and overlaps the last two days to recover delayed observations. MapShare queries start at whole seconds. Retention includes that second while respecting the exact activation or editorial boundary. The primary key of hike ID and provider source ID makes overlap safe.
-
-A successful empty response can advance coverage. A failed request keeps the last covered window. Raw fixes and coverage can survive failed derived edits because [ingestion](../backend/src/knut_vandrar_backend/tracking/ingest.py) uses a savepoint. Compare the last successful poll, feed coverage, latest valid point and retry time in Garmin or Field. Service health only establishes API and database readiness. The [final read](../backend/src/knut_vandrar_backend/tracking/completion.py) is bounded and best effort. Check catch-up before finishing a hike after a long outage. Expired observations remain gaps.
+Compare the last successful poll, feed coverage, latest valid point and retry time in Garmin or Field. A successful empty read can advance coverage. A failed request keeps the last confirmed window. API health alone cannot establish tracking continuity. The [poller](../backend/src/knut_vandrar_backend/tracking/worker.py) shares the tracking lease with editor operations. Follow [tracking and recovery](tracking-recovery.md#what-survives-a-restart) for overlap, transaction boundaries and the final read before finishing a hike.
 
 ## Distinguish the plan from the published hike
 
-A draft can release a slug that has never been public. Once a localized URL has been public, its history survives renaming and withdrawal. After republication, an old slug redirects to the current canonical URL. An alias equal to the current slug resolves directly. Follow [localized names](../backend/src/knut_vandrar_backend/translations/core.py), the [public reader](../backend/src/knut_vandrar_backend/api/hikes.py) and [slug history tests](../backend/tests/test_kv55_domain.py).
+A draft can release a slug that has never been public. Once a localized URL has been public, its history survives renaming and withdrawal. After republication, an old slug redirects to the current canonical URL. An alias equal to the current slug resolves directly. Each language reserves its own slug. This also applies from the first public URL of a provisional hike. Follow [localized names](../backend/src/knut_vandrar_backend/translations/core.py), the [public reader](../backend/src/knut_vandrar_backend/api/hikes.py) and [slug history tests](../backend/tests/test_kv55_domain.py).
 
-An aborted hike keeps its intended destination for editing. Readers see the effective range in travel order and the actual stop. The stopping stage identifies the correct pass through a repeated location. Stopping partway through a stage does not complete it. [Projection tests](../backend/tests/test_kv55_batch14.py) distinguish the two views.
+An aborted hike keeps its intended destination for editing. Readers see the effective range in travel order and the actual stop. The stopping stage identifies the correct pass through a repeated location. Stopping partway through a stage does not complete it. Label the unwalked destination as the planned finish. Use the actual stopping coordinates when the stop has no name. Show the first and last official identifiers in traversal order. Omit an incomplete range and an ordinary one-stage range. An aborted hike ending in its first stage can show that single identifier. [Projection tests](../backend/tests/test_kv55_batch14.py) distinguish the two views.
 
-Stage status and documented time have separate protections. A manual date can survive a status change. Pending documentation remains available to the editor. Bulk automation requires a clean section and a single conditional save. Consult the [admin guide](admin-ui.md), [stage rules](../backend/src/knut_vandrar_backend/stages/service.py) and [original verification record](kv-55-audit.md) for the applicable controls and their history.
+A [stage](../backend/src/knut_vandrar_backend/stages/service.py) keeps its documented date or instant when its status changes, including when completing a hike overrides a protected Pending status. The editor can inspect crossing evidence and pending documentation. Show public dates only on completed stages. See [automation in the editor](admin-ui.md#automation-in-the-hike-editor).
 
 ## Trace other side effects
 

@@ -16,6 +16,7 @@ from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.media.presentation import Reporter
 from tests import test_media_transaction_recovery as media_recovery
+from tests.beta_schema import assert_beta_schema
 from tests.test_database_restore_recovery import native_endpoint
 from tests.test_hike_imports import TEMPLATES, UNTIMED, draft
 from tests.test_kv55_automation import patch_fields, read
@@ -139,6 +140,9 @@ def test_repeated_hour_edits_preserve_exact_instants_zone_and_protections_after_
             )
     restored = create_engine(target.url.update_query_dict({"options": f"-csearch_path={schema}"}))
     try:
+        with restored.connect() as connection:
+            assert_beta_schema(connection)
+
         sessions = sessionmaker[Session](bind=restored, autoflush=False)
         with monkeypatch.context() as patch:
             patch.setattr(dependencies, "SessionLocal", sessions)

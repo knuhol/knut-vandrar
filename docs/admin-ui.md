@@ -210,7 +210,35 @@ Following a section link closes the other accordions and opens the destination w
 
 Keep field layout in `EditorFieldRow`, section state and fragment navigation in `EditorSections`, and data writes in the owning form or specialist editor. Use conditional section writes and field-level reconciliation in those write paths. Hike and other entity redesigns in KV-43 and KV-44 can change section contents while reusing the ordered structure, stable IDs and navigation.
 
-### Section saves and concurrent edits
+### Automation in the hike editor
+
+- Use the [source order for each group](architecture.md#understand-a-calculated-value).
+  Show applicable groups and available alternatives. Count distinct available
+  nights in the register summary and keep dates inspectable in the stay editor.
+- Stage General, Route and Geography wand choices with the section’s fields.
+  A preview rolls back. Derive pending provenance from the draft and acknowledged
+  values. A metric-only save keeps unaffected views mounted. After a source or
+  lifecycle change, refresh dependent stages and stays against the accepted
+  snapshot. Keep progress visible through the dependent reads.
+- In Actual route files, keep previews, reversible removals and tracking fields
+  in one dirty scope. Preserve the selected files on failure. Retry with the
+  same receipt identity. See [upload limits and ordering](track-imports.md#actual-evidence).
+- For Stages and Overnight stays, block bulk changes until pending edits are
+  saved or discarded. One confirmed conditional request saves the applicable
+  groups immediately and returns the canonical records. Include register and
+  individual stay groups. Preserve the selected stage. A completed hike still
+  permits date and time edits. Individual edits keep their normal save policy.
+- Wait for a valid saved hike time zone before accepting local timestamps.
+  Keep UTC instants visible when the zone is unresolved. Search for nearby
+  accommodation only for a saved stay. Invalidate stale results after moving
+  the pin or recalculating. Snapping to a land feature protects and saves both
+  the accommodation and coordinate groups, including unchanged members.
+- Distinguish an ordinary refresh from a confirmed calendar reset. The local
+  recalculation action requires settled edits and saves. On a draft or published
+  hike it can discard stage and stay corrections before rebuilding from eligible
+  evidence and checking publication.
+
+## Section saves and concurrent edits
 
 Existing draft hikes, locations and page locales autosave after 800 ms of inactivity. Creating a page draft requires its page identity and language. An incomplete draft may be saved and reopened when it meets the record's storage requirements. Use explicit section saves for published content, settings and other resources whose visibility is derived. Use explicit actions for imports, stage acceptance, publication, paid translation and consequential lifecycle changes.
 

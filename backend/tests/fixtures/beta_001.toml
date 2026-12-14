@@ -1,4 +1,9 @@
-# Native Alpha definitions, with the restored schema name removed from index targets.
+# Frozen Beta contract from the reviewed catalogue at 79014618a4c3ce57fd178b8916670febcc0161f0.
+# Review changes independently of the migration, ORM and live database.
+revision = "beta_001"
+sequence = "garmin_settings_id_seq"
+
+# Index definitions omit the disposable schema qualifier.
 indexes = [
   "CREATE INDEX ix_field_translation_history_owner ON field_translation_history USING btree (field_type, owner_id, target_locale)",
   "CREATE INDEX ix_garmin_points_hike_time ON garmin_points USING btree (hike_id, source, recorded_at)",
@@ -34,8 +39,8 @@ indexes = [
   "CREATE UNIQUE INDEX hike_geographic_labels_pkey ON hike_geographic_labels USING btree (id)",
   "CREATE UNIQUE INDEX hike_import_operations_pkey ON hike_import_operations USING btree (id)",
   "CREATE UNIQUE INDEX hike_info_cards_pkey ON hike_info_cards USING btree (id)",
-  "CREATE UNIQUE INDEX hike_legacy_evidence_pkey ON hike_legacy_evidence USING btree (hike_id, source)",
   "CREATE UNIQUE INDEX hike_mapshare_files_pkey ON hike_mapshare_files USING btree (hike_id)",
+  "CREATE UNIQUE INDEX hike_normalized_evidence_pkey ON hike_normalized_evidence USING btree (hike_id, source)",
   "CREATE UNIQUE INDEX hike_photo_derivatives_pkey ON hike_photo_derivatives USING btree (photo_id, kind)",
   "CREATE UNIQUE INDEX hike_photos_pkey ON hike_photos USING btree (id)",
   "CREATE UNIQUE INDEX hike_recorded_files_pkey ON hike_recorded_files USING btree (hike_id, \"position\")",
@@ -47,7 +52,6 @@ indexes = [
   "CREATE UNIQUE INDEX hikes_pkey ON hikes USING btree (id)",
   "CREATE UNIQUE INDEX info_card_types_pkey ON info_card_types USING btree (type)",
   "CREATE UNIQUE INDEX languages_pkey ON languages USING btree (code)",
-  "CREATE UNIQUE INDEX legacy_translation_configuration_snapshots_pkey ON legacy_translation_configuration_snapshots USING btree (profile_id)",
   "CREATE UNIQUE INDEX location_hiking_months_pkey ON location_hiking_months USING btree (location_id, month)",
   "CREATE UNIQUE INDEX location_overnight_options_pkey ON location_overnight_options USING btree (location_id, accommodation_type)",
   "CREATE UNIQUE INDEX location_overnight_restrictions_pkey ON location_overnight_restrictions USING btree (location_id, restriction_type)",
@@ -89,6 +93,526 @@ indexes = [
   "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))",
 ]
 
+[enums]
+accommodation_type = ["tent", "shelter", "mountain_hut", "other_paid_accommodation", "wilderness_hut", "rental_wilderness_hut"]
+hike_status = ["planned", "ongoing", "completed", "aborted"]
+information_status = ["unknown", "known"]
+location_kind = ["trail", "area"]
+restriction_type = ["camping_restricted", "advance_booking_required", "fees_apply"]
+route_direction = ["forward", "backward"]
+water_source_type = ["tap", "shop", "natural"]
+
+[primary_keys]
+achievement_translations = ["achievement_id", "locale_code"]
+field_translation_history = ["id"]
+field_translations = ["field_type", "owner_id", "target_locale"]
+garmin_points = ["hike_id", "source_id"]
+garmin_settings = ["id"]
+garmin_sync = ["hike_id"]
+hike_achievements = ["id"]
+hike_cover_derivatives = ["hike_id", "kind"]
+hike_covers = ["hike_id"]
+hike_geographic_label_translations = ["label_id", "locale_code"]
+hike_geographic_labels = ["id"]
+hike_import_operations = ["id"]
+hike_info_cards = ["id"]
+hike_mapshare_files = ["hike_id"]
+hike_normalized_evidence = ["hike_id", "source"]
+hike_photo_derivatives = ["photo_id", "kind"]
+hike_photos = ["id"]
+hike_recorded_files = ["hike_id", "position"]
+hike_replays = ["hike_id"]
+hike_route_countries = ["hike_id"]
+hike_slug_aliases = ["id"]
+hike_tags = ["hike_id", "tag_id"]
+hike_translations = ["id"]
+hikes = ["id"]
+hiking_locations = ["id"]
+info_card_types = ["type"]
+languages = ["code"]
+location_countries = ["location_id", "country_code"]
+location_hiking_months = ["location_id", "month"]
+location_logos = ["location_id"]
+location_overnight_options = ["location_id", "accommodation_type"]
+location_overnight_restrictions = ["location_id", "restriction_type"]
+location_ratings = ["location_id"]
+location_tags = ["location_id", "tag_id"]
+location_translations = ["location_id", "locale_code"]
+location_water_sources = ["location_id", "source_type"]
+overnight_osm_lookups = ["key"]
+overnight_stays = ["id"]
+page_locales = ["id"]
+pages = ["key"]
+photo_translations = ["photo_id", "locale_code"]
+stage_completions = ["hike_id", "track_id"]
+tag_groups = ["id"]
+tag_translations = ["tag_id", "locale_code"]
+tags = ["id"]
+track_collections = ["id"]
+track_routes = ["id"]
+translation_configurations = ["id"]
+translation_field_policies = ["field_type"]
+translation_jobs = ["id"]
+translation_source_revisions = ["field_type", "owner_id"]
+
+# Column entries list the native PostgreSQL type and whether NULL is allowed.
+
+[columns.achievement_translations]
+achievement_id = ["uuid", false]
+created_at = ["timestamp with time zone", false]
+description = ["text", true]
+locale_code = ["character varying(12)", false]
+title = ["character varying(200)", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.field_translation_history]
+action = ["character varying(40)", false]
+created_at = ["timestamp with time zone", false]
+field_type = ["character varying(100)", false]
+id = ["uuid", false]
+owner_id = ["uuid", false]
+snapshot = ["jsonb", false]
+target_locale = ["character varying(10)", false]
+
+[columns.field_translations]
+approved = ["boolean", false]
+configuration_fingerprint = ["character varying(64)", true]
+content_revision = ["uuid", false]
+field_type = ["character varying(100)", false]
+generated_at = ["timestamp with time zone", true]
+model = ["character varying(120)", true]
+owner_id = ["uuid", false]
+protected = ["boolean", false]
+provider = ["character varying(60)", true]
+retranslation_requested = ["boolean", false]
+revision = ["uuid", false]
+source_fingerprint = ["character varying(64)", true]
+target_locale = ["character varying(12)", false]
+text_changed_at = ["timestamp with time zone", true]
+
+[columns.garmin_points]
+data = ["json", false]
+hike_id = ["uuid", false]
+recorded_at = ["timestamp with time zone", false]
+retrieved_at = ["timestamp with time zone", false]
+source = ["character varying(10)", false]
+source_id = ["character varying(128)", false]
+
+[columns.garmin_settings]
+armed_at = ["timestamp with time zone", true]
+discovery_cursor = ["timestamp with time zone", true]
+discovery_next_poll = ["timestamp with time zone", true]
+id = ["integer", false]
+password_ciphertext = ["text", true]
+poll_attempted_at = ["timestamp with time zone", true]
+poll_error = ["character varying(256)", true]
+poll_succeeded_at = ["timestamp with time zone", true]
+poll_target = ["character varying(64)", true]
+tracking_interval_minutes = ["integer", false]
+verification = ["json", true]
+
+[columns.garmin_sync]
+attempted_at = ["timestamp with time zone", false]
+covered_until = ["timestamp with time zone", true]
+hike_id = ["uuid", false]
+retry_after = ["timestamp with time zone", true]
+started_at = ["timestamp with time zone", false]
+succeeded_at = ["timestamp with time zone", true]
+
+[columns.hike_achievements]
+created_at = ["timestamp with time zone", false]
+hike_id = ["uuid", false]
+icon = ["character varying(80)", false]
+id = ["uuid", false]
+sort_order = ["integer", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.hike_cover_derivatives]
+hike_id = ["uuid", false]
+kind = ["character varying(16)", false]
+sha256 = ["character varying(64)", false]
+
+[columns.hike_covers]
+content_type = ["character varying(100)", false]
+hike_id = ["uuid", false]
+photo_id = ["uuid", false]
+sha256 = ["character varying(64)", false]
+
+[columns.hike_geographic_label_translations]
+created_at = ["timestamp with time zone", false]
+geographic_label = ["character varying(160)", true]
+label_id = ["uuid", false]
+locale_code = ["character varying(12)", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.hike_geographic_labels]
+created_at = ["timestamp with time zone", false]
+id = ["uuid", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.hike_import_operations]
+fingerprint = ["character varying(64)", false]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+outcome = ["json", false]
+
+[columns.hike_info_cards]
+created_at = ["timestamp with time zone", false]
+data = ["jsonb", false]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+sort_order = ["integer", false]
+type = ["character varying(50)", false]
+
+[columns.hike_mapshare_files]
+digest = ["character varying(64)", false]
+duplicates = ["integer", false]
+evidence_origin = ["character varying(16)", false]
+filename = ["character varying(255)", false]
+hike_id = ["uuid", false]
+retrieved_at = ["timestamp with time zone", true]
+
+[columns.hike_normalized_evidence]
+digest = ["character varying(64)", false]
+hike_id = ["uuid", false]
+source = ["character varying(10)", false]
+
+[columns.hike_photo_derivatives]
+kind = ["character varying(24)", false]
+photo_id = ["uuid", false]
+sha256 = ["character varying(64)", false]
+width = ["integer", false]
+
+[columns.hike_photos]
+created_at = ["timestamp with time zone", false]
+digest = ["character varying(64)", false]
+featured_slot = ["integer", true]
+height = ["integer", false]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+original_type = ["character varying(100)", false]
+sort_order = ["integer", false]
+updated_at = ["timestamp with time zone", false]
+width = ["integer", false]
+
+[columns.hike_recorded_files]
+digest = ["character varying(64)", false]
+filename = ["character varying(255)", false]
+first_at = ["timestamp with time zone", true]
+hike_id = ["uuid", false]
+point_count = ["integer", true]
+position = ["integer", false]
+
+[columns.hike_replays]
+end_at = ["timestamp with time zone", true]
+fixture_id = ["uuid", false]
+fixture_revision = ["character varying(64)", true]
+hike_id = ["uuid", false]
+position = ["timestamp with time zone", true]
+running_since = ["timestamp with time zone", true]
+speed = ["integer", false]
+verified_at = ["timestamp with time zone", true]
+
+[columns.hike_route_countries]
+checked_at = ["timestamp with time zone", false]
+country_codes = ["json", false]
+hike_id = ["uuid", false]
+hike_updated_at = ["timestamp with time zone", false]
+status = ["character varying(12)", false]
+
+[columns.hike_slug_aliases]
+created_at = ["timestamp with time zone", false]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+locale_code = ["character varying(12)", false]
+slug = ["character varying(260)", false]
+
+[columns.hike_tags]
+hike_id = ["uuid", false]
+tag_id = ["uuid", false]
+
+[columns.hike_translations]
+created_at = ["timestamp with time zone", false]
+description_markdown = ["text", true]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+locale_code = ["character varying(12)", false]
+slug = ["character varying(260)", false]
+summary_markdown = ["text", false]
+tagline = ["character varying(500)", true]
+title = ["character varying(240)", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.hikes]
+actual_end_at = ["timestamp with time zone", true]
+actual_start_at = ["timestamp with time zone", true]
+ascent_m = ["integer", true]
+automation = ["jsonb", false]
+created_at = ["timestamp with time zone", false]
+discovery_naming = ["jsonb", false]
+distance_km = ["numeric(8,2)", true]
+end_latitude = ["numeric(9,6)", true]
+end_longitude = ["numeric(9,6)", true]
+end_point = ["character varying(300)", true]
+end_stage = ["uuid", true]
+id = ["uuid", false]
+imported_candidates = ["jsonb", false]
+initial_status = ["hike_status", false]
+location_id = ["uuid", true]
+named_route_name = ["character varying(200)", true]
+named_route_url = ["character varying(2048)", true]
+planned_end_at = ["timestamp with time zone", true]
+planned_start_at = ["timestamp with time zone", true]
+provisional = ["boolean", false]
+published = ["boolean", false]
+route_direction = ["route_direction", true]
+start_latitude = ["numeric(9,6)", true]
+start_longitude = ["numeric(9,6)", true]
+start_point = ["character varying(300)", true]
+start_stage = ["uuid", true]
+status = ["hike_status", false]
+stop_latitude = ["numeric(9,6)", true]
+stop_longitude = ["numeric(9,6)", true]
+stop_stage = ["uuid", true]
+time_zone = ["character varying(64)", true]
+track_collection_id = ["uuid", true]
+tracking_end_at = ["timestamp with time zone", true]
+tracking_start_at = ["timestamp with time zone", true]
+updated_at = ["timestamp with time zone", false]
+
+[columns.hiking_locations]
+created_at = ["timestamp with time zone", false]
+discovery_bounds = ["json", true]
+hiking_months_known = ["boolean", false]
+id = ["uuid", false]
+information_checked_at = ["date", true]
+kind = ["location_kind", false]
+official_url = ["character varying(2048)", true]
+overnight_options_status = ["information_status", false]
+overnight_restrictions_status = ["information_status", false]
+published = ["boolean", false]
+updated_at = ["timestamp with time zone", false]
+water_sources_status = ["information_status", false]
+
+[columns.info_card_types]
+data_structure = ["jsonb", false]
+sort_order_active = ["integer", false]
+sort_order_finished = ["integer", false]
+type = ["character varying(50)", false]
+
+[columns.languages]
+code = ["character varying(12)", false]
+enabled = ["boolean", false]
+is_source = ["boolean", false]
+name = ["character varying(80)", false]
+
+[columns.location_countries]
+country_code = ["character varying(2)", false]
+location_id = ["uuid", false]
+
+[columns.location_hiking_months]
+location_id = ["uuid", false]
+month = ["smallint", false]
+
+[columns.location_logos]
+content = ["bytea", false]
+content_type = ["character varying(100)", false]
+location_id = ["uuid", false]
+sha256 = ["character varying(64)", false]
+
+[columns.location_overnight_options]
+accommodation_type = ["accommodation_type", false]
+location_id = ["uuid", false]
+
+[columns.location_overnight_restrictions]
+location_id = ["uuid", false]
+restriction_type = ["restriction_type", false]
+
+[columns.location_ratings]
+assessed_at = ["date", true]
+created_at = ["timestamp with time zone", false]
+difficulty = ["smallint", true]
+facilities = ["smallint", true]
+location_id = ["uuid", false]
+maintenance = ["smallint", true]
+public_transport = ["smallint", true]
+resupplies = ["smallint", true]
+updated_at = ["timestamp with time zone", false]
+
+[columns.location_tags]
+location_id = ["uuid", false]
+tag_id = ["uuid", false]
+
+[columns.location_translations]
+created_at = ["timestamp with time zone", false]
+locale_code = ["character varying(12)", false]
+location_id = ["uuid", false]
+name = ["character varying(200)", false]
+overnight_restrictions_note = ["text", true]
+season_note = ["text", true]
+updated_at = ["timestamp with time zone", false]
+
+[columns.location_water_sources]
+location_id = ["uuid", false]
+source_type = ["water_source_type", false]
+
+[columns.overnight_osm_lookups]
+accommodation_type = ["character varying(40)", false]
+checked_at = ["timestamp with time zone", false]
+failed = ["boolean", false]
+key = ["character varying(50)", false]
+name = ["character varying(300)", true]
+
+[columns.overnight_stays]
+accommodation_type = ["character varying(40)", false]
+arrival_at = ["timestamp with time zone", true]
+automation = ["json", false]
+deleted = ["boolean", false]
+departure_at = ["timestamp with time zone", true]
+enrichment_key = ["character varying(50)", true]
+field_nights = ["json", true]
+hike_id = ["uuid", false]
+id = ["uuid", false]
+latitude = ["double precision", false]
+location_checked_at = ["timestamp with time zone", true]
+location_status = ["character varying(12)", false]
+longitude = ["double precision", false]
+manual = ["boolean", false]
+manual_dates = ["json", true]
+name = ["character varying(300)", true]
+overnight_dates = ["json", false]
+provisional_date = ["character varying(10)", true]
+retrospective_dates = ["json", true]
+stationary_since = ["timestamp with time zone", true]
+suppressed_dates = ["json", false]
+
+[columns.page_locales]
+content = ["json", false]
+id = ["uuid", false]
+indexable = ["boolean", false]
+locale = ["character varying(2)", false]
+page_key = ["character varying(23)", false]
+published = ["boolean", false]
+
+[columns.pages]
+key = ["character varying(23)", false]
+template = ["character varying(8)", false]
+
+[columns.photo_translations]
+alt = ["character varying(1000)", false]
+caption = ["text", true]
+created_at = ["timestamp with time zone", false]
+locale_code = ["character varying(12)", false]
+photo_id = ["uuid", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.stage_completions]
+automatic_at = ["timestamp with time zone", true]
+completion_documented = ["boolean", false]
+hike_id = ["uuid", false]
+inreach_crossing_at = ["timestamp with time zone", true]
+inreach_source = ["character varying(10)", true]
+override_at = ["timestamp with time zone", true]
+override_date = ["date", true]
+override_status = ["character varying(12)", true]
+recorded_crossing_at = ["timestamp with time zone", true]
+track_id = ["uuid", false]
+
+[columns.tag_groups]
+applies_to = ["json", true]
+created_at = ["timestamp with time zone", false]
+id = ["uuid", false]
+name = ["character varying(200)", false]
+position = ["integer", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.tag_translations]
+created_at = ["timestamp with time zone", false]
+locale_code = ["character varying(12)", false]
+name = ["character varying(200)", false]
+tag_id = ["uuid", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.tags]
+applies_to = ["json", true]
+created_at = ["timestamp with time zone", false]
+group_id = ["uuid", true]
+icon = ["character varying(80)", false]
+id = ["uuid", false]
+name_key = ["text", false]
+position = ["integer", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.track_collections]
+details = ["json", false]
+hike_id = ["uuid", true]
+id = ["uuid", false]
+location_id = ["uuid", true]
+name = ["character varying(300)", false]
+published = ["boolean", false]
+source_id = ["character varying(40)", false]
+
+[columns.track_routes]
+collection_id = ["uuid", false]
+details = ["json", false]
+digest = ["character varying(64)", false]
+id = ["uuid", false]
+overrides = ["json", false]
+position = ["integer", false]
+reverse_geometry = ["boolean", false]
+source_id = ["character varying(40)", false]
+
+[columns.translation_configurations]
+czech = ["jsonb", false]
+id = ["uuid", false]
+instructions = ["text", false]
+model = ["character varying(120)", false]
+name = ["character varying(120)", false]
+reasoning_effort = ["character varying(20)", false]
+swedish = ["jsonb", false]
+
+[columns.translation_field_policies]
+configuration_id = ["uuid", true]
+field_type = ["character varying(100)", false]
+missing = ["character varying(12)", false]
+
+[columns.translation_jobs]
+attempts = ["integer", false]
+available_at = ["timestamp with time zone", false]
+claim_expires_at = ["timestamp with time zone", true]
+claim_token = ["uuid", true]
+configuration = ["jsonb", true]
+configuration_id = ["uuid", true]
+created_at = ["timestamp with time zone", false]
+dispatched_at = ["timestamp with time zone", true]
+entity_id = ["uuid", false]
+entity_type = ["character varying(60)", false]
+failure_code = ["character varying(40)", true]
+field_type = ["character varying(100)", true]
+id = ["uuid", false]
+last_error = ["text", true]
+model = ["character varying(120)", true]
+profile_fingerprint = ["character varying(64)", false]
+provider_outcome = ["character varying(12)", true]
+reason = ["character varying(40)", false]
+retry_of = ["uuid", true]
+source_fingerprint = ["character varying(64)", true]
+source_revision = ["integer", true]
+source_token = ["uuid", true]
+status = ["character varying(20)", false]
+submission_id = ["uuid", true]
+target_content_token = ["uuid", true]
+target_locale = ["character varying(12)", false]
+target_token = ["uuid", true]
+updated_at = ["timestamp with time zone", false]
+usage = ["jsonb", true]
+
+[columns.translation_source_revisions]
+changed_at = ["timestamp with time zone", true]
+field_type = ["character varying(100)", false]
+owner_id = ["uuid", false]
+revision = ["uuid", false]
+
 [constraints]
 "achievement_translations.achievement_translations_achievement_id_fkey" = "FOREIGN KEY (achievement_id) REFERENCES hike_achievements(id) ON DELETE CASCADE"
 "achievement_translations.achievement_translations_locale_code_fkey" = "FOREIGN KEY (locale_code) REFERENCES languages(code) ON DELETE RESTRICT"
@@ -125,11 +649,12 @@ indexes = [
 "hike_info_cards.hike_info_cards_pkey" = "PRIMARY KEY (id)"
 "hike_info_cards.hike_info_cards_type_fkey" = "FOREIGN KEY (type) REFERENCES info_card_types(type) ON DELETE RESTRICT"
 "hike_info_cards.uq_hike_info_card_type" = "UNIQUE (hike_id, type)"
-"hike_legacy_evidence.ck_legacy_evidence_source" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
-"hike_legacy_evidence.hike_legacy_evidence_hike_id_fkey" = "FOREIGN KEY (hike_id) REFERENCES hikes(id) ON DELETE CASCADE"
-"hike_legacy_evidence.hike_legacy_evidence_pkey" = "PRIMARY KEY (hike_id, source)"
+"hike_mapshare_files.ck_hike_mapshare_files_evidence_origin" = "CHECK (evidence_origin::text = ANY (ARRAY['original-kml'::character varying, 'recovered-kml'::character varying]::text[]))"
 "hike_mapshare_files.hike_mapshare_files_hike_id_fkey" = "FOREIGN KEY (hike_id) REFERENCES hikes(id) ON DELETE CASCADE"
 "hike_mapshare_files.hike_mapshare_files_pkey" = "PRIMARY KEY (hike_id)"
+"hike_normalized_evidence.ck_normalized_evidence_source" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
+"hike_normalized_evidence.hike_normalized_evidence_hike_id_fkey" = "FOREIGN KEY (hike_id) REFERENCES hikes(id) ON DELETE CASCADE"
+"hike_normalized_evidence.hike_normalized_evidence_pkey" = "PRIMARY KEY (hike_id, source)"
 "hike_photo_derivatives.hike_photo_derivatives_photo_id_fkey" = "FOREIGN KEY (photo_id) REFERENCES hike_photos(id) ON DELETE CASCADE"
 "hike_photo_derivatives.hike_photo_derivatives_pkey" = "PRIMARY KEY (photo_id, kind)"
 "hike_photos.ck_hike_photos_featured_slot" = "CHECK (featured_slot >= 1 AND featured_slot <= 3)"
@@ -182,7 +707,6 @@ indexes = [
 "info_card_types.ck_info_card_type_order_finished" = "CHECK (sort_order_finished >= 0)"
 "info_card_types.info_card_types_pkey" = "PRIMARY KEY (type)"
 "languages.languages_pkey" = "PRIMARY KEY (code)"
-"legacy_translation_configuration_snapshots.legacy_translation_configuration_snapshots_pkey" = "PRIMARY KEY (profile_id)"
 "location_countries.trail_countries_country_code_check" = "CHECK (length(country_code::text) = 2)"
 "location_countries.trail_countries_pkey" = "PRIMARY KEY (location_id, country_code)"
 "location_countries.trail_countries_trail_id_fkey" = "FOREIGN KEY (location_id) REFERENCES hiking_locations(id) ON DELETE CASCADE"
@@ -325,12 +849,13 @@ indexes = [
 "translation_jobs.updated_at" = "now()"
 
 # PostgreSQL 18 may move an array cast to its individual literals during dump/restore.
-# Map only these exact restored definitions to their original catalogue text.
+# Normalize only the exact restored definitions below.
+
 [restored]
-"CHECK (kind::text = ANY (ARRAY['card'::character varying::text, 'mobile'::character varying::text, 'desktop'::character varying::text, 'wide'::character varying::text]))" = "CHECK (kind::text = ANY (ARRAY['card'::character varying, 'mobile'::character varying, 'desktop'::character varying, 'wide'::character varying]::text[]))"
-"CHECK (source::text = ANY (ARRAY['recorded'::character varying::text, 'mapshare'::character varying::text]))" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
-"CHECK (override_status::text = ANY (ARRAY['pending'::character varying::text, 'completed'::character varying::text]))" = "CHECK (override_status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying]::text[]))"
-"CHECK (missing::text = ANY (ARRAY['required'::character varying::text, 'fallback'::character varying::text, 'optional'::character varying::text]))" = "CHECK (missing::text = ANY (ARRAY['required'::character varying, 'fallback'::character varying, 'optional'::character varying]::text[]))"
-"CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying::text, 'uncertain'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text]))" = "CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying, 'uncertain'::character varying, 'succeeded'::character varying, 'failed'::character varying]::text[]))"
-"CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])))" = "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))"
 "CHECK (evidence_origin::text = ANY (ARRAY['original-kml'::character varying::text, 'recovered-kml'::character varying::text]))" = "CHECK (evidence_origin::text = ANY (ARRAY['original-kml'::character varying, 'recovered-kml'::character varying]::text[]))"
+"CHECK (kind::text = ANY (ARRAY['card'::character varying::text, 'mobile'::character varying::text, 'desktop'::character varying::text, 'wide'::character varying::text]))" = "CHECK (kind::text = ANY (ARRAY['card'::character varying, 'mobile'::character varying, 'desktop'::character varying, 'wide'::character varying]::text[]))"
+"CHECK (missing::text = ANY (ARRAY['required'::character varying::text, 'fallback'::character varying::text, 'optional'::character varying::text]))" = "CHECK (missing::text = ANY (ARRAY['required'::character varying, 'fallback'::character varying, 'optional'::character varying]::text[]))"
+"CHECK (override_status::text = ANY (ARRAY['pending'::character varying::text, 'completed'::character varying::text]))" = "CHECK (override_status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying]::text[]))"
+"CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying::text, 'uncertain'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text]))" = "CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying, 'uncertain'::character varying, 'succeeded'::character varying, 'failed'::character varying]::text[]))"
+"CHECK (source::text = ANY (ARRAY['recorded'::character varying::text, 'mapshare'::character varying::text]))" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
+"CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])))" = "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))"

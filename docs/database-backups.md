@@ -10,7 +10,7 @@ Keep the PostgreSQL backup ZIP and a media ZIP or another verified copy of the e
 ./scripts/db-restore.sh --from /private-backups/database.zip --to dev --ssh knut-1-vps
 ```
 
-The default path is `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip`, using UTC. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
+The default path `backups/knut-vandrar-ENV-YYYYMMDDTHHMMSSZ.zip` uses UTC. Treat this ignored checkout location as temporary staging. Retain the verified database and media together outside the checkout. If the output name lacks `.zip`, the command appends it. Existing output paths are protected from overwrite. The ZIP is published after verification. Archive paths are on the invoking machine. For local operations, omit `--ssh`. Git ignores `backup/` and `backups/`. Repository verification also checks tracked files for operational backup formats at custom paths.
 
 The database archive contains three members.
 
@@ -43,6 +43,25 @@ A restore requires a matching database revision, application, file inventory and
 The original database contains historical translation profiles and ordered glossaries. Preserve them in the matched private archive under the original profile IDs. Beta keeps the active configuration, field state, history, jobs and approvals. A fresh installation supplies reference rows only.
 
 For every recorded GPX, imported KML and normalized observation file, verify the digest and its owner. The database distinguishes `original-kml` from `recovered-kml`. Preserve the source evidence for each classification. A recovered file cannot prove the original upload bytes. Keep every normalized JSONL file at its established physical key. Retain staged files and all backup, incoming and rollback pins.
+
+## Verify a matched recovery
+
+Pause every writer and worker for a consistent snapshot. Rehearse on separate
+stores with the matching application, configuration and keys. Compare identities,
+original file digests, exact observation timestamps and fingerprints, live rows,
+candidate values, protections and the full inventory including pins. Compare
+stage results by hike and stage UUID, never by display number or row count.
+Check archive retrieval by original profile ID, including glossary order.
+A media warning or an unexplained difference leaves the recovery unverified.
+
+Before writes resume, a failed switch can return to the intact predecessor set.
+After any new writes, fence both generations and retain both sets. Account for
+every later fix, edit, upload and retry receipt by ID and digest. Restore the
+predecessor separately and reconcile all accepted changes before reopening it.
+If lossless recovery cannot be demonstrated, keep writes paused for an
+owner-controlled forward repair. Verify reads, [polling and recovery](tracking-recovery.md)
+and a fresh matched restore before releasing protections. Database compaction
+is a separate maintenance decision.
 
 ## Garmin MapShare credential recovery
 
