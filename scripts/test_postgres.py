@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    local_docker_context()
+    local_docker_context(os.environ)
     image = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["postgres"][
         "image"
     ]

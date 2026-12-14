@@ -53,8 +53,7 @@ python -m ruff format .
 python -m ruff check .
 python -m ruff check --fix .
 python -m mypy
-env -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS \
-  python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no-cov
+python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no-cov
 ```
 
 ### Test databases and request identities

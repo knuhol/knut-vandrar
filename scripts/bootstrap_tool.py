@@ -1,17 +1,14 @@
 """Install the approved, checksummed CLI tools inside this checkout."""
 
-import argparse
 import hashlib
 import os
 import platform
 import shutil
-import sys
 import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = {"dotenvx": "2.38.2", "gitleaks": "8.30.1"}
 # Each pair identifies the upstream release archive and the executable inside it.
 # The executable digest also lets offline starts verify an existing install.
@@ -115,13 +112,3 @@ def install(root, tool="dotenvx"):
         os.replace(candidate, executable)
 
     return executable
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tool", choices=sorted(VERSIONS))
-    args = parser.parse_args()
-    try:
-        print(install(ROOT, args.tool))
-    except (OSError, KeyError, ValueError, tarfile.TarError) as error:
-        sys.exit(f"Tool bootstrap: {error}")

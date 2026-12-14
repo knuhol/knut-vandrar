@@ -25,29 +25,10 @@ Sync compares actual destination checksums with the source inventory, then sends
 
 Use `--snapshot PATH.zip` with sync or export to select the exact media inventory from a database backup ZIP. Without it, each command takes the selected environment’s current database inventory. Photo captions and ordering only affect the database. A changed derivative or GPX file gets its own checksum key.
 
-## Portable ZIP contract
-
-The ZIP has a version 1 `manifest.json` and one regular file per listed path, relative to the media root. The manifest contains the application revision, schema revision, UTC creation time, and sorted file paths with exact byte sizes and SHA-256 checksums. The ZIP includes only physical media. Readers reject duplicate or unexpected entries, symlinks and unsafe paths, mismatched sizes and invalid checksums. The importer validates the entire local ZIP before sending the required files to the destination. It can run against an empty editorial database.
-
 ## Cleanup and integrity
 
-Cleanup verifies active database references and protected inventories and reports obsolete files, interrupted writes, and recoverable space. It requires the displayed confirmation phrase before deletion. A concurrent change to the inventory invalidates the plan and requires a fresh review.
+Archives list files relative to the media root with their sizes and SHA-256 digests. The importer validates paths and bytes before publishing. The database and volume locks keep cleanup from removing files from an in-flight write or a protected snapshot. Exit status 3 means referenced media is missing or corrupt. Recover it from a matching source, then verify again with `media-cleanup.sh --dry-run`.
 
-Each deployment uses one active database per private media volume. Photo upload, cover changes and GPX publication acquire the shared volume lock, then a shared PostgreSQL transaction advisory lock, then any editorial row locks needed for the write. Files are verified and published before their references commit. The volume lock coordinates live processes, and PostgreSQL holds the advisory lock through the actual commit or rollback even if the publisher disappears. After publication is interrupted, cleanup takes the volume lock exclusively, waits for the exclusive database barrier, and opens a fresh reference snapshot. It retains files from committed transactions and can reclaim unreferenced files from rolled-back transactions. Migration also acquires the volume lock before the database lock.
+Use `--verbose` to identify `incoming-`, `backup-` and `rollback-` protections. Use `--release PROTECTION` after accepting a cutover or verifying a retained replacement backup. Review the dry run before releasing protection or deleting files. `--retire-legacy` includes old gallery and route review copies after the rollback window.
 
-Database backup and media export take the shared volume lock before reading a consistent database snapshot. The database backup pins its inventory while the snapshot is still open. Sync and import use shared volume locks while working with file bytes and record the incoming inventory before publishing files. A live sync whose source inventory changes between planning and transfer can be retried from a fresh inventory, or run against a pinned database backup. Database cutover takes the volume lock exclusively, serializes the restore on the maintenance connection, and drains unresolved publishers before identifying and pinning the predecessor's media. It releases the database barrier connection before the rename and keeps the exclusive volume lock through cutover verification.
-
-A [gallery backfill](../backend/src/knut_vandrar_backend/media/backfill_gallery.py)
-dry run identifies missing or damaged profiles and required originals. It
-cannot establish that encoding will reproduce a saved digest. Backfill processes
-one photo at a time and can add absent responsive profiles. Repair a damaged
-referenced file only if the new bytes match its digest. Otherwise recover it
-from the matched media backup.
-
-An exact upload retry verifies the original, thumbnail and fullscreen against the saved SHA-256 keys. It repairs matching files from the original upload bytes when the saved encoding can be reproduced. If it cannot reproduce a stored version, restore those files from a verified media backup and retry the same upload. The saved photo and its editorial metadata remain available for recovery.
-
-An `incoming-…` protection stays in effect until the matching database becomes active or the operator releases the protection. A `backup-…` protection keeps files from a database dump available for later sync and export. A `rollback-…` protection covers the previous database’s files after cutover. Use `--verbose` to list protection identifiers. Pass the chosen identifier to `--release PROTECTION` when you have accepted the cutover or have another verified backup and can retire the protection. Review the counts with `--dry-run` before applying a release. Media still referenced by an active database or another protection stays available.
-
-Cleanup exits with status 3 if referenced files are missing or corrupt. Restore them from a matching source with sync, media import, or manual recovery. Rerun cleanup to verify the repair.
-
-Retain legacy gallery and route review copies throughout their rollback window. These are separate from referenced normalized observation files. The cleanup summary counts them separately. Include them with `--retire-legacy` only after closing the initial rollback window and verifying that the matched historical backup is available.
+`media-backfill-gallery.sh --dry-run` shows missing or damaged profiles and required originals. A backfill or upload retry can repair an existing digest only when the encoder reproduces the saved bytes. Use the matched media backup when the bytes differ.

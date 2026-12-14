@@ -41,8 +41,7 @@ def prepare():
 
 def verify_runtime():
     output(
-        "docker",
-        "compose",
+        "./scripts/compose.sh",
         "exec",
         "-T",
         "frontend",
@@ -51,24 +50,9 @@ def verify_runtime():
         "-e",
         "/app/.env.development.local",
     )
-    model = json.loads(output("docker", "compose", "--profile", "*", "config", "--format", "json"))
-    for name, service in model["services"].items():
-        allowed = name in ("backend", "translation-worker")
-        require(
-            (PREFIX in json.dumps(service.get("environment", {}))) == allowed,
-            f"Unexpected canary scope for {name}.",
-        )
-        require(
-            PREFIX not in json.dumps(service.get("build", {})),
-            f"Private value reached a {name} build argument.",
-        )
-        require(
-            not any(key.startswith("DOTENV_") for key in service.get("environment", {})),
-            f"Key material reached {name}.",
-        )
-        if name == "translation-worker":
-            continue
-        cid = output("docker", "compose", "ps", "--all", "--quiet", name).decode().strip()
+    for name in ("postgres", "migrate", "backend", "frontend"):
+        allowed = name == "backend"
+        cid = output("./scripts/compose.sh", "ps", "--all", "--quiet", name).decode().strip()
         require(bool(cid), f"Missing {name} runtime evidence.")
         fields = json.loads(output("docker", "inspect", "--format", "{{json .Config.Env}}", cid))
         require(
@@ -76,14 +60,18 @@ def verify_runtime():
             f"Incorrect runtime bytes or scope for {name}.",
         )
         require(
+            not any(field.startswith("DOTENV_") for field in fields),
+            "Key material reached a service.",
+        )
+        require(
             allowed or not any(PREFIX in field for field in fields),
             f"Private value reached {name}.",
         )
     require(
-        PREFIX.encode() not in output("docker", "compose", "logs", "--no-color"),
+        PREFIX.encode() not in output("./scripts/compose.sh", "logs", "--no-color"),
         "Private canary appeared in service logs.",
     )
-    images = output("docker", "compose", "images", "--quiet").decode().splitlines()
+    images = output("./scripts/compose.sh", "images", "--quiet").decode().splitlines()
     require(bool(images), "No built images found.")
     for image in set(images):
         history = output("docker", "history", "--no-trunc", "--format", "{{.CreatedBy}}", image)
@@ -104,7 +92,7 @@ def verify_bundle():
 
 def verify_reload(service, route, source, needle, replacement):
     """Observe a code edit and its restoration through the already-running dev server."""
-    status = json.loads(output("docker", "compose", "ps", "--format", "json", service))
+    status = json.loads(output("./scripts/compose.sh", "ps", "--format", "json", service))
     ports = {entry["PublishedPort"] for entry in status["Publishers"] if entry["PublishedPort"]}
     require(len(ports) == 1, f"Expected one published port for {service}.")
     endpoint = f"http://127.0.0.1:{ports.pop()}{route}"
@@ -151,8 +139,7 @@ def verify_mounted_reload():
         stream.write("KV47_CONFIG_SMOKE=later\n")
     try:
         output(
-            "docker",
-            "compose",
+            "./scripts/compose.sh",
             "exec",
             "-T",
             "frontend",

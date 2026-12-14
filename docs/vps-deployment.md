@@ -108,97 +108,13 @@ Responses from the gate are private/non-cacheable and non-indexable. The hostnam
 check on the ForwardAuth endpoint relies on Traefik's generated forwarded headers;
 the middleware explicitly uses `trustForwardHeader=false`.
 
-## Gallery media storage (`/media`)
+## Persistent stores
 
-Both environments mount a Docker volume inside the backend. Development
-requires an existing matched set of volumes. Production uses Compose-managed
-volumes, which Compose creates when absent. Verify the intended storage
-before startup to avoid initializing an empty installation.
+Development uses the `knut-vandrar-dev-beta-001` Compose project. Its external `postgres_data`, `gallery_media` and `admin_sessions` volumes must already contain a verified matched set. The production project `knut-vandrar-prod` uses Compose-managed volumes. Preserve these names across releases. Confirm the selected names before startup so Compose uses the intended data. [Development overlay](../docker-compose.vps.dev.yml)
 
-```yaml
-environment:
-  MEDIA_ROOT: /media
-volumes:
-  - gallery_media:/media
-```
+The development selector enables the routing overlay when a regular file named `knut-vandrar-dev-beta-001.routes-enabled` is present in `${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar`. Reapply Compose to change routing. Quiesce writers separately before a backup or restore. [Routing overlay](../docker-compose.vps.dev.routes.yml)
 
-The [VPS Compose selector](../scripts/vps-compose.sh) binds deployment, backup
-and media operations to the same project in each environment.
-
-| Environment | Docker volume                     | Path inside its backend container |
-| ----------- | --------------------------------- | --------------------------------- |
-| Dev         | `knut-vandrar-dev-beta-001_gallery_media` | `/media`                   |
-| Production  | `knut-vandrar-prod_gallery_media` | `/media`                          |
-
-Development uses the `knut-vandrar-dev-beta-001` project. Its
-[development overlay](../docker-compose.vps.dev.yml) requires three existing
-external volumes with that prefix and the suffixes `_postgres_data`,
-`_gallery_media` and `_admin_sessions`. Provision and verify the complete
-matched generation before deployment. Compose rejects missing volumes.
-An existing volume name alone cannot establish its contents or schema.
-
-Development routing stays off unless the deployment account has a regular,
-non-symlink file named `knut-vandrar-dev-beta-001.routes-enabled` in
-`${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar`. The selector adds the
-[routing overlay](../docker-compose.vps.dev.routes.yml) when applying that
-project. Changing the file alone leaves running containers unchanged.
-Reapplying Compose can recreate the API and frontend. Verify both routes
-and service health after a change. The routing hold only affects incoming
-Traefik traffic. Backend startup can migrate the database and run scheduled
-jobs even while routing is off. Quiesce writers separately for backups.
-
-`/media` is the container's view of the mounted volume. Reading or writing
-`/media/photos/...` reads or writes that volume's files directly; there is no second
-copy or synchronization step. Each container sees its own environment's files at
-the same container path. The VPS host's own `/media` directory is a separate path
-and has no connection to these volumes under the current configuration.
-
-Keep `MEDIA_ROOT=/media` in the VPS environment templates/files. Compose explicitly
-sets the backend's `MEDIA_ROOT` to `/media`, so editing that environment-file value
-alone does not change the container path or where Docker stores the volume. When
-running the backend directly on a host, outside Docker, `MEDIA_ROOT` instead selects
-an ordinary host directory. That host-run directory is independent of the Compose
-volume.
-
-Docker manages the volume's physical location on the VPS. If needed, the deployment
-account can inspect it manually without printing application credentials:
-
-```sh
-docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-dev-beta-001_gallery_media
-docker volume inspect --format '{{ .Mountpoint }}' knut-vandrar-prod_gallery_media
-```
-
-Use the application and media-transfer commands to manage image files. Do not serve
-the volume as a public static directory: gallery originals and import recovery
-journals are private. Public thumbnails/fullscreen images and authenticated original
-downloads are delivered through FastAPI. Ensure the Docker storage filesystem has
-space for originals, derivatives, and temporary import staging. The backend creates
-its photo and recovery subdirectories with private permissions.
-
-Volumes persist across normal container rebuilds and replacements. Include each
-`gallery_media` volume and its matching PostgreSQL volume in consistent backups;
-PostgreSQL dumps alone omit gallery file bytes. Preserve the Compose project names
-and volume declarations across deployments, and never use `docker compose down -v`
-unless deletion of that environment's persistent data has been explicitly authorized.
-Choosing a specific host directory instead would require a bind-mount configuration
-change and migration of existing volume contents; changing `MEDIA_ROOT` alone does
-not perform that migration.
-
-### Where media export and import read and write
-
-The operational scripts use the selected environment’s running backend and its
-private `/media` volume. For remote targets, the scripts require an explicit SSH
-host or alias. `MEDIA_REMOTE_CHECKOUTS_DIR` selects the parent of the remote
-`dev/` and `prod/` checkouts when it differs from `/srv/knut-vandrar`.
-
-The database ZIP contains the PostgreSQL dump and a matched media inventory.
-The separate media ZIP contains physical originals, image derivatives and GPX
-files. Import publishes verified physical files to the destination volume.
-Database restore switches the editorial snapshot.
-
-Archive paths refer to the invoking machine. Store archives in private storage
-outside the checkout. The default `backups/` directory is ignored by Git.
-[Database and media backups](database-backups.md) · [Media synchronization and backups](media-transfers.md)
+The backend reads each environment's private gallery volume at `/media`. Serve gallery files through the API. Back up PostgreSQL and the matching media inventory together. [Backups and restore](database-backups.md) · [Media transfer](media-transfers.md)
 
 ## GitHub setup
 
@@ -253,27 +169,6 @@ and the write fence before the owner merges the change that triggers each
 deployment. Production rollback requires matched code, configuration, database
 and media recovery.
 
-### Frontend content caching and languages
+### Frontend connections
 
-The public site uses Next.js server rendering and fetches API data on each
-server request with caching disabled. Content changes, including translations
-and direct SQL edits, are available on the next server request. Currently open
-browser tabs do not receive live updates.
-
-`INTERNAL_API_URL` is supplied by Compose as `http://backend-internal:${API_PORT}`.
-The `backend-internal` alias exists only on each deployment's private default
-network, which the frontend also joins. This keeps server-side API requests within
-the correct environment. Both deployments share the Traefik network for public
-routing, so the generic `backend` hostname on that network can resolve to either
-environment and must not be used for internal API requests.
-
-The `.env` equivalent of `INTERNAL_API_URL` is only for running the frontend on the
-host. Recreate services after changing environment variables or network membership;
-a restart alone does not apply those changes.
-
-Pages have explicit `/sv`, `/en` and `/cs` prefixes and localized hike paths/slugs.
-Unprefixed requests use the saved locale cookie, then browser language preferences,
-then Swedish. Explicit locale URLs take priority. No location permission or IP geolocation
-service is used. Missing hike translations are omitted from localized listings. Switching to a language without a translation opens that language’s homepage with a notice. Outdated translations stay visible.
-
-For admin routing, authentication, and environment settings, see the [Admin UI setup](local-development.md#editor-access).
+Next.js reads through the `backend-internal` alias on its project's private network. Traefik connects to the public frontend and API routes on a shared network. Keep the server-side alias private so requests reach the correct environment. Recreate services after changing runtime settings. [Locale URLs and public metadata](search-and-sharing.md)

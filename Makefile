@@ -2,8 +2,7 @@
 BACKEND_PYTHON ?= .venv/bin/python
 PYTHON := $(if $(filter /%,$(BACKEND_PYTHON)),$(BACKEND_PYTHON),$(abspath backend/$(BACKEND_PYTHON)))
 CONFIG := $(abspath scripts/config.py)
-NATIVE_INPUTS := -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS
-BACKEND_TEST := env $(NATIVE_INPUTS) python3 "$(CONFIG)" run test backend --
+BACKEND_TEST := python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
 export DECISIONS BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
@@ -13,20 +12,12 @@ BASE_ARG := $(if $(BASE),--base "$$BASE")
 help: ## Show commands, prerequisites and effects.
 	@awk '/^##@ / {print "\n" substr($$0,5)} /^[a-z][a-z-]*:.* ## / {split($$0,a,":"); sub(/^.* ## /,""); printf "  %-24s %s\n",a[1],$$0}' $(MAKEFILE_LIST)
 
-setup: setup-prerequisites ## Check prerequisites and prepare this checkout's local stores.
-	@python3 scripts/local_storage.py setup
-
-setup-new: setup-prerequisites ## Create separate empty stores or resume this checkout's fresh binding.
-	@python3 scripts/local_storage.py setup --new
-
-setup-prerequisites:
-	@python3 scripts/check_runtimes.py --docker
+setup: ## Create missing local configuration and directories, then validate Compose.
+	$(COMPOSE) setup
 
 host-tools: ## Install locked host tools and generate Next.js types for the editor.
-	@python3 scripts/check_runtimes.py
 	npm ci
 	@test -x backend/.venv/bin/python || python3 -m venv backend/.venv
-	@backend/.venv/bin/python scripts/check_runtimes.py
 	cd backend && .venv/bin/python -I -m pip install -c constraints.txt -e '.[dev]'
 	$(FRONTEND_TEST) npm --workspace frontend run typegen
 
@@ -71,11 +62,11 @@ lint: ## Check frontend, stylesheet and Python source against the repository rul
 	"$(PYTHON)" -I tools/check_readability.py
 	"$(PYTHON)" -I tools/check_policy.py
 	node tools/check_web_policy.mjs
-	$(FRONTEND_TEST) python3 scripts/frontend_check.py lint
+	$(FRONTEND_TEST) npm --workspace frontend run lint
 	"$(PYTHON)" -I tools/check_readability.py --ruff lint
 
 typecheck: ## Generate Next route types, run TypeScript, and check strict mypy.
-	$(FRONTEND_TEST) python3 scripts/frontend_check.py typecheck
+	$(FRONTEND_TEST) npm --workspace frontend run typecheck
 	cd backend && "$(PYTHON)" -I -m mypy
 
 test: ## Run isolated Jest, pytest and repository Node/Python tests. Native coverage is separate.
@@ -108,10 +99,12 @@ check-visual: ## Compare production screenshots on one runner. BASE defaults to 
 	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-visual-evidence.XXXXXXXX")/comparison}; \
 	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out"
 
-check: format-check lint typecheck test check-api check-backup-artifacts check-secrets ## Run everyday nonmutating checks with synthetic settings.
+check: format-check lint typecheck test check-api check-backup-artifacts check-secrets ## Run everyday checks with synthetic settings.
 
 check-all: check test-postgres check-visual ## Add native integration, visual comparison, image builds, browser navigation and extension packaging.
-	$(FRONTEND_TEST) python3 scripts/frontend_check.py browser
+	$(FRONTEND_TEST) npm --workspace frontend run build
+	node tools/check_compiler.mjs frontend
+	$(FRONTEND_TEST) node tools/tests/production_browser.mjs frontend
 	python3 scripts/check_builds.py
 
 analyze: ## Report advisory complexity, coverage and duplication evidence.
@@ -129,7 +122,7 @@ generate-api: ## Regenerate the tracked feTS schema from FastAPI.
 check-api: ## Check the tracked API schema without changing it.
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py --check
 
-generate-api-docker: ## Regenerate the schema using the bound, running backend.
+generate-api-docker: ## Regenerate the schema using the running local backend.
 	@set -eu; temp=$$(mktemp frontend/src/generated/openapi.ts.XXXXXX); \
 	trap 'rm -f "$$temp"' EXIT; \
 	$(COMPOSE) exec -T backend python scripts/export_openapi.py --stdout > "$$temp"; \
@@ -144,4 +137,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: help setup setup-new setup-prerequisites host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
