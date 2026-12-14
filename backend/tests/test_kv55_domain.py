@@ -234,27 +234,50 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
     return hike_id, str(template["id"]), tag
 
 
-def test_publication_dependencies_and_unpublish_hide_the_hike(
-    reader_client: TestClient, editor_client: TestClient
+def test_import_edit_publish_and_withdraw_a_multilingual_hike(
+    postgres_reader_client: TestClient, postgres_editor_client: TestClient
 ) -> None:
+    from tests.helpers import _save_translation
     from tests.test_tags import PATH, delete_confirmed
 
-    hike_id, template_id, tag_id = publishable_plan(editor_client)
+    reader, editor = postgres_reader_client, postgres_editor_client
+    hike_id, template_id, tag_id = publishable_plan(editor, publish=False)
+    titles = {"en": "Test route", "sv": "Testleden", "cs": "Zkušební trasa"}
+    for locale in ("sv", "cs"):
+        translated = _save_translation(editor, "hike", "title", hike_id, locale, titles[locale])
+        assert translated.is_success, translated.text
+
     path = f"/api/hikes/{hike_id}"
-    assert reader_client.get(path).is_success
+    publication = f"/api/hike-imports/{hike_id}"
+    assert reader.get(path).status_code == 404
+    assert reader.get("/api/hikes/collection").json() == []
+    published = editor.post(publication + "/publish")
+    assert published.is_success, published.text
+
+    for locale, title in titles.items():
+        listing = reader.get("/api/hikes/collection", params={"locale": locale})
+        assert listing.is_success, listing.text
+        (hike,) = listing.json()
+        assert hike["id"] == hike_id
+        assert hike["title"] == title
+        detail = reader.get(f"/api/hikes/{locale}/{hike['slug']}")
+        assert detail.is_success, detail.text
+        assert detail.json()["translation"]["locale"] == locale
+        assert detail.json()["distance_km"] == pytest.approx(1.11)
+        assert detail.json()["ascent_m"] == 10
+
     assert (
-        editor_client.put(
+        editor.put(
             f"/api/track-collections/{template_id}/publication", json={"published": False}
         ).status_code
         == 409
     )
-    assert delete_confirmed(editor_client, f"{PATH}/{tag_id}").status_code == 409
-    assert editor_client.post(f"/api/hike-imports/{hike_id}/unpublish").is_success
-    # The authentication dependency is bypassed by the isolated test fixture, but
-    # hike and route reads still enforce public publication on their own.
-    assert reader_client.get(path).status_code == 404
-    assert reader_client.get(path + "/route.gpx").status_code == 404
-    assert editor_client.post(f"/api/hike-imports/{hike_id}/publish").is_success
+    assert delete_confirmed(editor, f"{PATH}/{tag_id}").status_code == 409
+    assert editor.post(publication + "/unpublish").is_success
+    assert reader.get(path).status_code == 404
+    assert reader.get(path + "/route.gpx").status_code == 404
+    assert reader.get("/api/hikes/collection", params={"locale": "cs"}).json() == []
+    assert editor.get(path).is_success
 
 
 def test_discovery_normalizes_with_ready_dependencies_and_finishes_after_correction(

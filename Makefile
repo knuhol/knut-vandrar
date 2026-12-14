@@ -69,14 +69,20 @@ typecheck: ## Generate Next route types, run TypeScript, and check strict mypy.
 	$(FRONTEND_TEST) npm --workspace frontend run typecheck
 	cd backend && "$(PYTHON)" -I -m mypy
 
-test: ## Run isolated Jest, pytest and repository Node/Python tests. Native coverage is separate.
+test: test-frontend test-backend test-tools ## Run isolated host tests.
+
+test-frontend: ## Run Jest with synthetic frontend settings.
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci
+
+test-backend: ## Run pytest with disposable host fixtures.
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" -I -m pytest -c pyproject.toml --no-cov
+
+test-tools: ## Run the repository and extension checks.
 	"$(PYTHON)" -I -m unittest discover -s tools/tests -t .
 	node --test tools/tests/*.test.mjs
 
-test-postgres: ## Require a disposable loopback PostgreSQL cluster on local Docker for the native suite.
-	$(BACKEND_TEST) "$(PYTHON)" scripts/test_postgres.py
+test-postgres: ## Run the backend suite against disposable PostgreSQL. Optionally select PYTEST_ARGS.
+	$(BACKEND_TEST) "$(PYTHON)" scripts/test_postgres.py $(PYTEST_ARGS)
 
 coverage: ## Record backend and frontend coverage under coverage/<current commit>.
 	@set -eu; git diff --quiet HEAD && test -z "$$(git ls-files --others --exclude-standard)" || { echo "Coverage evidence requires a clean checkout at the measured commit." >&2; exit 1; }; \
@@ -99,12 +105,16 @@ check-visual: ## Compare production screenshots on one runner. BASE defaults to 
 	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-visual-evidence.XXXXXXXX")/comparison}; \
 	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out"
 
-check: format-check lint typecheck test check-api check-backup-artifacts check-secrets ## Run everyday checks with synthetic settings.
+test-browser: ## Exercise the production browser at the selected commit. CANDIDATE defaults to HEAD.
+	@set -eu; candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \
+	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-browser.XXXXXXXX")/screenshots}; \
+	"$(PYTHON)" tools/tests/visual/compare.py --candidate "$$candidate" --output "$$out"
 
-check-all: check test-postgres check-visual ## Add native integration, visual comparison, image builds, browser navigation and extension packaging.
-	$(FRONTEND_TEST) npm --workspace frontend run build
-	node tools/check_compiler.mjs frontend
-	$(FRONTEND_TEST) node tools/tests/production_browser.mjs frontend
+check check-all: format-check lint typecheck test-frontend test-tools check-api check-backup-artifacts check-secrets
+
+check: test-backend ## Run everyday checks with synthetic settings.
+
+check-all: test-postgres check-visual ## Use PostgreSQL and add the production browser, visual comparison and image builds.
 	python3 scripts/check_builds.py
 
 analyze: ## Report advisory complexity, coverage and duplication evidence.
@@ -137,4 +147,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate

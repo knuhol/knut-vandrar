@@ -9,15 +9,12 @@ from uuid import uuid4
 
 import pytest
 from alembic.config import Config
-from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from knut_vandrar_backend.database import dependencies
-from knut_vandrar_backend.main import app
 
 
 def native_url() -> str | None:
@@ -152,18 +149,3 @@ def incompatible_postgres(
         assert db.scalars(text("SELECT id FROM sentinel")).all() == [42]
         assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 0
         assert db.scalar(text("SELECT count(*) FROM hike_photo_derivatives")) == 0
-
-
-@pytest.fixture
-def postgres_editor_client(
-    editor_client: TestClient,
-    migrated_postgres: sessionmaker[Session],
-    monkeypatch: pytest.MonkeyPatch,
-) -> Iterator[TestClient]:
-    monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
-    previous = app.state.testing_session_local
-    app.state.testing_session_local = migrated_postgres
-    try:
-        yield editor_client
-    finally:
-        app.state.testing_session_local = previous

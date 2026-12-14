@@ -1,7 +1,7 @@
 """Isolated API database and media storage; never uses a running service."""
 
 from collections.abc import Iterator
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -130,10 +130,8 @@ def api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(dependencies, "settings", configured)
 
 
-@pytest.fixture()
-def api_database(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[sessionmaker[Session]]:
+@pytest.fixture
+def api_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     test_models = {"test-model", "another-model"}
     monkeypatch.setattr(
         model_catalog,
@@ -156,6 +154,33 @@ def api_database(
     for module in (hike_imports, hikes, photos, reconcile, routes, store, tracking, tracks):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
 
+
+@contextmanager
+def mounted_api_database(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> Iterator[sessionmaker[Session]]:
+    with monkeypatch.context() as patch:
+        patch.setattr(dependencies, "SessionLocal", sessions)
+        app.state.testing_session_local = sessions
+        app.add_api_route(
+            "/_test/published-hikes",
+            seed_published_hike,
+            methods=["POST"],
+            status_code=201,
+            include_in_schema=False,
+        )
+        seed_route = app.router.routes[-1]
+        try:
+            yield sessions
+        finally:
+            app.router.routes.remove(seed_route)
+            del app.state.testing_session_local
+
+
+@pytest.fixture
+def api_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_services: None
+) -> Iterator[sessionmaker[Session]]:
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
     # Command and worker tests use this disposable database as a current installation.
@@ -216,20 +241,10 @@ def api_database(
                 )
             )
 
-    monkeypatch.setattr(dependencies, "SessionLocal", testing_session_local)
-    app.add_api_route(
-        "/_test/published-hikes",
-        seed_published_hike,
-        methods=["POST"],
-        status_code=201,
-        include_in_schema=False,
-    )
-    seed_route = app.router.routes[-1]
     try:
-        yield testing_session_local
+        with mounted_api_database(testing_session_local, monkeypatch) as sessions:
+            yield sessions
     finally:
-        app.router.routes.remove(seed_route)
-        del app.state.testing_session_local
         engine.dispose()
 
 
@@ -243,6 +258,29 @@ def reader_client(api_database: sessionmaker[Session], api_auth: None) -> Iterat
 def editor_client(api_database: sessionmaker[Session], api_auth: None) -> Iterator[TestClient]:
     with TestClient(app, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}) as editor:
         yield editor
+
+
+@pytest.fixture
+def postgres_api(
+    migrated_postgres: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    api_auth: None,
+    api_services: None,
+) -> Iterator[sessionmaker[Session]]:
+    with mounted_api_database(migrated_postgres, monkeypatch) as sessions:
+        yield sessions
+
+
+@pytest.fixture
+def postgres_editor_client(postgres_api: sessionmaker[Session]) -> Iterator[TestClient]:
+    with TestClient(app, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}) as editor:
+        yield editor
+
+
+@pytest.fixture
+def postgres_reader_client(postgres_api: sessionmaker[Session]) -> Iterator[TestClient]:
+    with TestClient(app) as reader:
+        yield reader
 
 
 @pytest.fixture()

@@ -57,12 +57,6 @@ export default typescriptEslint.config(
   },
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   {
-    files: ['tests/browser/adminTheme.mjs'],
-    languageOptions: {
-      globals: { window: 'readonly', document: 'readonly', getComputedStyle: 'readonly' },
-    },
-  },
-  {
     files: ['tests/browser/adminRadioTransition.mjs'],
     languageOptions: {
       globals: {

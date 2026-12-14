@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Fields } from '@/app/admin/ui/Fields/Fields'
-import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
 import { SectionSave } from '@/app/admin/ui/SectionSave'
 import { RouteScope } from '@/app/admin/ui/RouteScope/RouteScope'
 import { editorFieldSections } from '@/admin/editorStructure'
@@ -15,28 +14,6 @@ test('a hike without a route template can remain route-less', () => {
   const value = { status: 'planned', time_zone: 'Europe/Stockholm', track_collection_id: null }
   const route = editorFieldSections(schema, value).find((section) => section.id === 'route')
   expect(route).toMatchObject({ progress: 'optional', missingFields: [] })
-})
-
-test('an unfinished stage range identifies the missing boundary', () => {
-  const schema = schemaFor('HikeWrite')
-  const value = { status: 'planned', track_collection_id: 'trail', start_stage: 5 }
-  const sections = editorFieldSections(schema, value).filter((section) => section.id === 'route')
-  expect(sections[0]).toMatchObject({ progress: 'missing', missingFields: ['end_stage'] })
-  const { container } = render(
-    <EditorSections structure={sections} initialSection="route">
-      <Fields
-        label="Hike"
-        schema={schema}
-        sections={sections}
-        context={{ schema: 'HikeWrite', value, draftStorage: true }}
-        value={value}
-        onChange={() => undefined}
-      />
-    </EditorSections>,
-  )
-  const input = container.querySelector<HTMLInputElement>('[data-field="end_stage"] input')
-  expect(input).toHaveAttribute('aria-invalid', 'false')
-  expect(input).toHaveAccessibleDescription(messages.persistence.missing)
 })
 
 test('the route scope highlights the missing boundary without flagging it as invalid', () => {
