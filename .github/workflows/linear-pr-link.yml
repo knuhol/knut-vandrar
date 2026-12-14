@@ -1,20 +1,27 @@
 name: Link Linear issue in PR description
 
 on:
-  pull_request_target:
-    types: [opened, reopened, edited]
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+    branches:
+      - '[kK][vV]-[0-9]+'
+      - '[kK][vV]-[0-9]+-**'
+      - '**/[kK][vV]-[0-9]+'
+      - '**/[kK][vV]-[0-9]+-**'
 
 permissions:
   pull-requests: write
 
 concurrency:
-  group: linear-pr-link-${{ github.event.pull_request.number }}
+  group: linear-pr-link-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
 
 jobs:
   link-issue:
     if: >-
-      github.base_ref != 'main' || github.head_ref != 'dev' ||
-      github.event.pull_request.head.repo.full_name != github.repository
+      github.event.workflow_run.event == 'pull_request' &&
+      (!github.event.workflow_run.pull_requests[0] ||
+        contains(github.event.workflow_run.pull_requests.*.base.ref, 'dev'))
     runs-on: ubuntu-latest
     steps:
       - name: Put the Linear reference at the end
@@ -22,7 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          branch="$(jq -r '.pull_request.head.ref' "$GITHUB_EVENT_PATH")"
+          branch="$(jq -r '.workflow_run.head_branch // empty' "$GITHUB_EVENT_PATH")"
           shopt -s nocasematch
           if [[ ! "$branch" =~ (^|/)(kv-[0-9]+)(-|$) ]]; then
             exit 0
@@ -30,11 +37,24 @@ jobs:
 
           issue="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:lower:]' '[:upper:]')"
           reference="x-ref Linear: [$issue](https://linear.app/knutvandrar/issue/$issue)"
-          number="$(jq -r '.number' "$GITHUB_EVENT_PATH")"
-          endpoint="repos/$GITHUB_REPOSITORY/pulls/$number"
+          head_repo="$(jq -r '.workflow_run.head_repository.full_name // empty' "$GITHUB_EVENT_PATH")"
+          head_sha="$(jq -r '.workflow_run.head_sha // empty' "$GITHUB_EVENT_PATH")"
+          if [[ -z "$head_repo" || -z "$head_sha" ]]; then
+            exit 0
+          fi
 
-          # Read the live body and replace metadata lines written by either version of this workflow.
-          payload="$(gh api "$endpoint" | jq -c --arg reference "$reference" '
+          # A fork's CI event can omit its PR number. Find the live PR from its exact head.
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          pr="$(gh api --method GET "$pulls" -f state=open -f base=dev \
+            -f "head=${head_repo%%/*}:$branch" |
+            jq -c --arg repo "$head_repo" --arg sha "$head_sha" '
+              first(.[] | select(.head.repo.full_name == $repo and .head.sha == $sha))')"
+          if [[ -z "$pr" ]]; then
+            exit 0
+          fi
+          number="$(jq -r '.number' <<< "$pr")"
+
+          payload="$(jq -c --arg reference "$reference" '
             def managed_reference:
               "(?:\\A|(?<=\\n))[\\t ]*(?:x-ref Linear: |\\*\\*Linear issue:\\*\\* )"
               + "\\[KV-[0-9]+\\]\\(https://linear\\.app/knutvandrar/issue/KV-[0-9]+\\)"
@@ -46,7 +66,7 @@ jobs:
             | (if $description | test("\\A[\\t ]*\\z") then $reference
                else $description + "\n\n" + $reference end) as $updated
             | if $updated == $body then empty else {body: $updated} end
-          ')"
+          ' <<< "$pr")"
           if [[ -n "$payload" ]]; then
-            printf '%s\n' "$payload" | gh api --method PATCH "$endpoint" --input - --silent
+            printf '%s\n' "$payload" | gh api --method PATCH "$pulls/$number" --input - --silent
           fi
