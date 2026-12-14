@@ -63,7 +63,8 @@ def main():
             "admin_sessions": {"external": True, "name": mounts["/admin-data"]},
         },
     }
-    (ROOT / "compose.local.override.yaml").write_text(json.dumps(override))
+    override_path = ROOT / "compose.local.override.yaml"
+    override_path.write_text(json.dumps(override))
     with (ROOT / ".env").open("a") as configuration:
         configuration.write("\nCOMPOSE_FILE=docker-compose.yml:compose.local.override.yaml\n")
 
@@ -81,6 +82,14 @@ def main():
     assert storage_mounts() == mounts
     assert postgres(query) == "stored before restart"
 
+    # Keep the backend container available for maintenance execs while the app is stopped.
+    run("./scripts/compose.sh", "stop", "frontend")
+    override["services"] = {
+        "backend": {"command": ["sleep", "infinity"], "healthcheck": {"test": ["NONE"]}},
+    }
+    override_path.write_text(json.dumps(override))
+    run("./scripts/compose.sh", "up", "--detach", "--no-deps", "--wait", "backend")
+
     with TemporaryDirectory(prefix="kv-storage-smoke-") as temporary:
         database = str(Path(temporary) / "database.zip")
         media = str(Path(temporary) / "media.zip")
@@ -89,14 +98,18 @@ def main():
         run("./scripts/media-import.sh", "--from", media, "--to", "local")
         run("./scripts/db-restore.sh", "--from", database, "--to", "local", "--dry-run")
         postgres("UPDATE kv_ci_storage_smoke SET marker = 'changed after backup'")
-        run(
-            "./scripts/db-restore.sh",
-            "--from",
-            database,
-            "--to",
-            "local",
-            input_text="restore local knut_vandrar\n",
-        )
+        try:
+            run(
+                "./scripts/db-restore.sh",
+                "--from",
+                database,
+                "--to",
+                "local",
+                input_text="restore local knut_vandrar\n",
+            )
+        except subprocess.CalledProcessError:
+            print(run("./scripts/compose.sh", "logs", "--no-color", "--tail", "30", "postgres"))
+            raise
         assert postgres(query) == "stored before restart"
 
 
