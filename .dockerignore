@@ -25,6 +25,7 @@ backend/dev-data
 tmp/
 frontend/tests/
 
+compose.local.override.yaml
 docker-compose.override.yml
 
 .kv-storage-checkout/

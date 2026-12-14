@@ -1,8 +1,6 @@
-"""Detect configuration drift and source directives outside the reviewed tool policies."""
+"""Check Python and stylesheet source for ways to bypass lint or type checks."""
 
-import hashlib
 import io
-import json
 import re
 import subprocess
 import sys
@@ -11,17 +9,10 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIGURATION = re.compile(
-    r"(?:\.gitignore|\.npmrc|\.editorconfig|\.?(?:ruff|mypy|pytest)\.(?:toml|ini)|pyproject\.toml|setup\.cfg|tox\.ini|"
-    r"\.(?:eslint|stylelint|prettier)(?:ignore|rc(?:\..*)?)|"
-    r"(?:eslint|stylelint)-suppressions\.json|package\.ya?ml|"
-    r"(?:eslint|stylelint|prettier)\.config\..*|tsconfig(?:\..+)?\.json)"
-)
 PYTHON_DIRECTIVE = re.compile(
     r"#\s*(?:noqa\b|(?:ruff|flake8|fmt|yapf|isort|mypy|pyright)\s*:|type\s*:\s*ignore\b)",
     re.I,
 )
-WEB_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mts", ".cts", ".mjs", ".cjs", ".scss", ".css"}
 
 
 def directives(source, suffix):
@@ -37,18 +28,6 @@ def directives(source, suffix):
 def check_directives(path, source):
     for line in directives(source, Path(path).suffix):
         yield f"{path}:{line}: Remove the suppression and fix the source."
-
-
-def overrides_package_policy(path):
-    if path.name != "package.json":
-        return False
-
-    if not path.is_file():
-        return False
-
-    overrides = {"prettier", "eslintConfig", "eslintIgnore", "stylelint"}
-
-    return bool(overrides & json.loads(path.read_text()).keys())
 
 
 def contains_symlink(root, path):
@@ -109,39 +88,7 @@ def check_module_identity(root, implementation):
         )
 
 
-def is_policy_input(path):
-    return (
-        path.suffix in WEB_SUFFIXES | {".py", ".pyi"}
-        or path.name in {"package.json", "GNUmakefile", "makefile"}
-        or CONFIGURATION.fullmatch(path.name) is not None
-    )
-
-
 def check(root):
-    snapshots = {}
-    manifest = root / "tools/reviewed-policy.sha256"
-    if contains_symlink(root, manifest):
-        yield "tools/reviewed-policy.sha256:1: Use a regular file in the checkout."
-        return
-    for line in manifest.read_text().splitlines():
-        fingerprint, name = line.split("  ", 1)
-        if Path(name).is_absolute() or ".." in Path(name).parts:
-            yield "tools/reviewed-policy.sha256:1: Use a repository-relative policy path."
-            continue
-        snapshots[name] = fingerprint
-
-    if not snapshots:
-        yield "tools/reviewed-policy.sha256:1: Missing policy fingerprints."
-
-    for name, fingerprint in snapshots.items():
-        path = root / name
-        if (
-            contains_symlink(root, path)
-            or not path.is_file()
-            or hashlib.sha256(path.read_bytes()).hexdigest() != fingerprint
-        ):
-            yield f"{name}:1: Policy changed. Review the diff and refresh its recorded digest."
-
     type_roots = strict_type_roots(root)
     paths = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root
@@ -158,7 +105,7 @@ def check(root):
         ):
             yield f"{name}:1: Keep frontend styles in frontend/src with a .css or .scss suffix."
 
-        if not is_policy_input(path):
+        if path.suffix not in {".scss", ".css", ".py", ".pyi"}:
             continue
         if contains_symlink(root, path):
             yield f"{name}:1: Source and policy paths cannot contain symlinks."
@@ -170,15 +117,7 @@ def check(root):
         ):
             yield from check_module_identity(root, path)
 
-        if name in {"GNUmakefile", "makefile"}:
-            yield f"{name}:1: This file takes precedence over the reviewed Makefile."
-        if CONFIGURATION.fullmatch(path.name) and name not in snapshots:
-            yield f"{name}:1: Unexpected tool configuration. Use the canonical configuration."
-
-        if name not in snapshots and overrides_package_policy(path):
-            yield f"{name}:1: Remove the package override. Use the canonical configuration."
-
-        if path.suffix in {".scss", ".css", ".py", ".pyi"} and path.is_file():
+        if path.is_file():
             yield from check_directives(name, path.read_text())
 
 

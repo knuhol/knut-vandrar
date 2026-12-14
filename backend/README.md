@@ -53,11 +53,12 @@ python -m ruff format .
 python -m ruff check .
 python -m ruff check --fix .
 python -m mypy
-env -u TEST_POSTGRES_URL -u REQUIRE_NATIVE_POSTGRES_TESTS \
-  python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no-cov
+python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no-cov
 ```
 
 ### Test databases and request identities
+
+The scoped test command passes an explicit loopback `TEST_POSTGRES_URL` and respects `REQUIRE_NATIVE_POSTGRES_TESTS=1`. Set both to exercise an existing disposable PostgreSQL cluster.
 
 Use `reader_client` for anonymous HTTP requests and `editor_client` for authenticated requests. Both use the production request dependency on the same per-test SQLite file with foreign keys enabled on each connection. Request tests create tables from ORM metadata. The shared SQLite fixture also identifies itself as the current revision for standalone command and worker tests. The PostgreSQL migration lane exercises native constraints, locking and database recovery.
 

@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from config import DOCKER_INPUTS, OS_INPUTS, PUBLIC, load, select
+from config import DOCKER_INPUTS, HOST_DEFAULTS, OS_INPUTS, select
 from local_storage import local_docker_context
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,13 +18,16 @@ def main():
     child_env = select(os.environ, OS_INPUTS | DOCKER_INPUTS)
     os.environ.clear()
     os.environ.update(child_env)
-    local_docker_context()
-    fixture = load(ROOT, "test", child_env)
+    local_docker_context(child_env)
     builds = {
-        "backend": select(fixture, {"API_PORT", "API_HOST"})
+        "backend": select(HOST_DEFAULTS, {"API_PORT", "API_HOST"})
         | {"PYTHON_VERSION": (ROOT / ".python-version").read_text().strip()},
-        "frontend": select(fixture, PUBLIC | {"FRONTEND_INTERNAL_PORT", "FRONTEND_HOST"})
-        | {"NODE_VERSION": (ROOT / ".nvmrc").read_text().strip()},
+        "frontend": select(HOST_DEFAULTS, {"FRONTEND_INTERNAL_PORT", "FRONTEND_HOST"})
+        | {
+            "NODE_VERSION": (ROOT / ".nvmrc").read_text().strip(),
+            "NEXT_PUBLIC_API_URL": "http://127.0.0.1:1",
+            "NEXT_PUBLIC_SOURCE_REVISION": "synthetic",
+        },
     }
     for component, arguments in builds.items():
         cmd = [
