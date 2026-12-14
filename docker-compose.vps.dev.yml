@@ -3,7 +3,7 @@ services:
     environment:
       DEPLOYMENT_ENVIRONMENT: dev
     labels:
-      - traefik.enable=true
+      - traefik.enable=false
       - traefik.docker.network=vandrar_web-net
       - traefik.http.routers.knut-vandrar-dev-api.rule=Host(`dev.vandrar.se`) && PathPrefix(`/api`) && !PathPrefix(`/api/admin`) && !Path(`/api/language`) && !PathPrefix(`/api/preview`)
       - traefik.http.routers.knut-vandrar-dev-api.entrypoints=websecure
@@ -23,7 +23,7 @@ services:
         aliases:
           - knut-vandrar-dev-preview
     labels:
-      - traefik.enable=true
+      - traefik.enable=false
       - traefik.docker.network=vandrar_web-net
       - traefik.http.routers.knut-vandrar-dev-web.rule=Host(`dev.vandrar.se`)
       - traefik.http.routers.knut-vandrar-dev-web.entrypoints=websecure
@@ -35,3 +35,14 @@ services:
       - traefik.http.middlewares.knut-vandrar-dev-access.forwardauth.trustForwardHeader=false
       - traefik.http.middlewares.knut-vandrar-dev-access.forwardauth.authRequestHeaders=Cookie
       - traefik.http.services.knut-vandrar-dev-web.loadbalancer.server.port=${FRONTEND_INTERNAL_PORT}
+
+volumes:
+  postgres_data:
+    external: true
+    name: knut-vandrar-dev-beta-001_postgres_data
+  gallery_media:
+    external: true
+    name: knut-vandrar-dev-beta-001_gallery_media
+  admin_sessions:
+    external: true
+    name: knut-vandrar-dev-beta-001_admin_sessions

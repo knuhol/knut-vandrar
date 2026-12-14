@@ -11,8 +11,8 @@ unset MEDIA_REMOTE_CHECKOUTS_DIR
 case "$environment" in
   local) compose=("$root/scripts/compose.sh") ;;
   dev|prod)
-    if [[ "$environment" == dev ]]; then name=development; else name=production; fi
-    compose=(python3 "$root/scripts/config.py" run "$name" compose -- docker compose --project-name "knut-vandrar-$environment" -f docker-compose.vps.yml -f "docker-compose.vps.$environment.yml")
+    source scripts/vps-compose.sh
+    select_vps_compose "$environment"
     ;;
   *) printf 'Invalid deployment environment.\n' >&2; exit 2 ;;
 esac
