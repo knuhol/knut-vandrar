@@ -1,53 +1,35 @@
 # Hike locator geography
 
-The locally hosted locator uses Natural Earth 5.1.1 [1:50m Admin 0 country
-polygons](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/)
-and [1:10m Admin 1 state and province
-polygons](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/).
-Natural Earth releases these datasets into the [public
-domain](https://www.naturalearthdata.com/about/terms-of-use/) and explicitly
-waives attribution. The boundaries are generalised and reflect Natural Earth's
-de facto conventions.
+Knut vandrar bundles separate geographic data for the homepage locator artwork and the backend
+route-country classification. [Interactive maps](dynamic-maps.md) use the configured basemap and its
+attribution independently.
 
-The preparation script reads the two original shapefile archives, checks their
-versions, and retains ISO country identifiers, localized administrative names,
-designations and polygon rings. It simplifies vertices with a maximum planar
-error of 0.075° for countries and 0.065° for
-regions, and rounds coordinates to 0.01°. It writes deterministic compact JSON
-under `frontend/src/maps/locator`. The app uses that data on the server to render
-the visible locator artwork inline. Regions are derived from known hike
-coordinates. The locator draws participating country silhouettes and highlights
-their full extent for long itineraries. Locator covers require no tiles, keys
-or geometry in the database.
+## Locator artwork
 
-The interactive overview uses the site's existing basemap and retains its
-OpenMapTiles and OpenStreetMap attribution.
+The server renders locator covers from compact JSON in `frontend/src/maps/locator`. The data comes
+from Natural Earth 5.1.1
+[1:50m country polygons](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/)
+and
+[1:10m regional polygons](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/).
+The artwork uses generalized boundaries and Natural Earth’s de facto conventions.
+[Dataset terms](https://www.naturalearthdata.com/about/terms-of-use/)
+
+Use [the preparation script](../scripts/prepare-locator-geography.py) with the original shapefile
+archives to regenerate the data. It validates their version and emits deterministic JSON containing
+identifiers, localized names, and polygon rings. The locator derives regions from known coordinates
+and highlights verified participating countries for long routes.
 
 ## Route-country flags
 
-Flag codes come from the selected planned GPX for a plan and original recorded
-GPX or eligible actual tracking observations after departure. Recorded
-positions use the hike's actual and tracking windows when timestamps are
-available. An ongoing hike can also include eligible tracking observations
-beyond its recording. The classifier tests observed positions and keeps
-distinct countries in evidence order. It does not interpolate over gaps or use
-the associated hiking area's country list.
+The classifier uses the selected planned GPX for planned hikes and original recorded GPX or eligible
+observations after departure. It applies the actual and tracking windows when timestamps are
+available. An ongoing hike can also include eligible tracking observations beyond its recording. The
+classifier checks observed positions in evidence order, omits ambiguous boundary positions, and
+leaves unsampled crossings unconfirmed.
 
-The backend uses a separate, gzip-compressed Natural Earth 5.1.1 1:10m Admin 0
-dataset for this test. The preparation script accepts the original 1:10m ZIP
-with an output filename when no region archive is supplied. It simplifies
-rings at 0.002° and rounds to 0.001°. The classifier omits ambiguous positions
-within approximately 650 m of a boundary. This leaves short or sparsely
-sampled border excursions unconfirmed. [Natural Earth 1:10m countries](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/)
-[Public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/)
-
-The refresh worker derives bounded batches from existing evidence and stores
-only ordered country codes and freshness metadata. Collection requests read
-the projection, and a pending refresh leaves country flags empty if the
-hike's recorded revision or lifecycle has changed. Locator covers use the
-same verified country list. Route files and observations remain in their
-existing sources.
-
-The initial Beta schema retains the route-country records, inputs and computation status.
-The refresh worker populates the projection after startup from the stored route
-evidence. The country boundary datasets ship with the application.
+The backend ships a separate gzip-compressed Natural Earth 5.1.1
+[1:10m country dataset](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/).
+To regenerate it, pass the original 1:10m archive and an output path to the preparation script
+without a region archive. The worker stores ordered country codes and freshness metadata. Flags
+remain empty while the route-country projection is stale after a change to the hike’s evidence or
+lifecycle. Locator covers use the same verified codes.

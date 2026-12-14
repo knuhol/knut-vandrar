@@ -1,19 +1,56 @@
-# Working on Knut vandrar
+# Repository instructions
 
-Start with the [developer guide](docs/README.md), [engineering standard](docs/engineering-checks.md) and instructions scoped to the files you touch. Frontend changes follow [frontend instructions](frontend/AGENTS.md). Admin and shared admin changes also follow the [admin instructions](frontend/src/app/admin/AGENTS.md) and [UI guide](docs/admin-ui.md).
+Read the [developer documentation](docs/README.md), the
+[engineering standards](docs/engineering-checks.md), and any instructions scoped to the files you
+change.
 
-Choose the simplest solution that meets the need. Preserve working mechanisms, prefer standard tools and count maintenance across code, tests, configuration, docs and operations. Before expanding infrastructure or replacing a working mechanism, explain the demonstrated problem, simpler options and maintenance trade-off. Keep strong application readability checks. Fix violations in source and exercise realistic failures. Keep reusable instructions in the repository and one-time operations in chat.
+## Engineering philosophy
+
+Knut vandrar is a single-maintainer personal project. Human maintainability, simplicity and
+correctness take precedence over engineering sophistication.
+
+- Choose the simplest solution that satisfies the actual requirements.
+- Preserve working solutions unless there is a concrete problem worth solving.
+- Prefer established tools and native platform functionality over custom implementations.
+- Introduce abstractions only when they reduce overall complexity.
+- Avoid speculative safeguards, redundant checks, unnecessary orchestration and disproportionate
+  engineering processes.
+- Consider the maintenance cost of code, tooling, tests, configuration and documentation together.
+- Prioritize meaningful tests and critical user journeys over test counts and coverage metrics.
+- Maintain strong application code readability, data integrity and security.
+- Review the entire solution, not just application code.
+- Ensure that a junior developer can understand and maintain the project without AI assistance.
+
+Do not introduce complexity to enforce simplicity.
 
 ## Authority
 
-- Agents may commit, push feature branches and open or update PRs to `dev`. The owner merges into `dev` and `main`. The deployment workflow owns post-promotion synchronization. Agents never connect to the VPS or deploy. Obtain authorization to publish elsewhere, message others or post to Linear.
-- Ask before local Docker verification. Preserve volumes and take a matched backup before changing PostgreSQL generations. Follow the [backup and recovery guide](docs/database-backups.md#database-generations) before using media operations. Never stamp existing data across generations.
-- Preserve the ignored root `.env`. Keep `.env.example` synthetic. Follow [configuration and key custody](docs/configuration.md) for deployment files. Keep plaintext secrets and private keys out of Git and tool output.
-- The design repository is read-only except during an explicitly authorized design task. Inspect and compare its files and report discrepancies.
-- Ask the owner before changing established product rules, designs or engineering standards, introducing a dependency or crossing an authority boundary. The [verification guide](docs/quality.md) explains how to check and review changes.
+- Commit and push authorized feature work on feature branches and open PRs against `dev`. The owner
+  merges into `dev` and `main`. Post-promotion synchronization belongs to the release workflow.
+- Get authorization before publishing elsewhere, messaging others, or posting to Linear. VPS access
+  and deployment belong to the owner.
+- Ask before running local Docker verification. Preserve volumes and back up matching data before
+  changing PostgreSQL generations. Follow the
+  [backup guide](docs/database-backups.md#database-generations) before using media tools. Never
+  stamp existing data across database generations.
+- Preserve the ignored root `.env`, keep `.env.example` synthetic, and follow the
+  [configuration guide](docs/configuration.md) for deployment files. Keep plaintext secrets and
+  private keys out of Git and tool output.
+- Treat the design repository as read-only unless the owner explicitly authorizes design work.
+  Report differences found during comparison.
+- Get owner approval for changes to established product rules, designs, or engineering standards,
+  for new dependencies, and for actions outside the granted authority.
 
-## Linear
+## Development workflow
 
-For a new issue, read its requirements and confirm it is in Todo and the working tree is clean. Fetch `origin`, branch from `origin/dev` using Linear's exact branch name and move the issue to In Progress. Continue active work on its existing branch and preserve unrelated edits. Run relevant checks and open a PR to `dev`. The integration handles subsequent status transitions.
+Before expanding infrastructure or replacing a working mechanism, explain the problem, simpler
+alternatives, and the maintenance trade-off. Keep reusable instructions in the repository and
+one-time operations in chat. [Verification and review](docs/quality.md)
 
-When CI starts for a ticketed feature PR to `dev`, the Linear link workflow keeps a single `x-ref Linear:` reference at the end of its description. Promotion PRs skip the workflow.
+For a new Linear issue, read its requirements and confirm the issue is in Todo and the working tree
+is clean. Fetch `origin`, branch from `origin/dev` using Linear’s exact branch name, and move the
+issue to In Progress. Continue active work on its feature branch and preserve unrelated edits. Run
+relevant checks and open a PR against `dev`. The integration handles subsequent status transitions.
+
+When CI starts for a ticketed feature PR against `dev`, the Linear link workflow keeps a single
+`x-ref Linear:` reference at the end of the description. Promotion PRs skip the link workflow.
