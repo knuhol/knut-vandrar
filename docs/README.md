@@ -1,18 +1,39 @@
-# Working on Knut vandrar
+# Knut vandrar developer documentation
 
-1. Start the stack using the [local development guide](local-development.md).
-2. Install host tools with `make host-tools` and see `make help` for verification commands. [Verification and review](quality.md)
-3. Follow the [engineering standard](engineering-checks.md) and the scope instructions in [AGENTS.md](../AGENTS.md).
+Knut vandrar is a multilingual publishing and tracking application for hiking trips. The public
+website presents hike reports, routes, photographs, and live progress. The authenticated admin
+interface manages content, and Field provides operational controls for hikes in progress.
 
-## Find a business rule
+The application uses Next.js, React, TypeScript, and SCSS Modules for the web frontend. FastAPI
+exposes the HTTP API, SQLAlchemy manages database access, Alembic manages schema revisions, and
+PostgreSQL stores application records. Docker Compose runs the local stack and the VPS deployments.
 
-| Area | Guide |
-| --- | --- |
-| Hike lifecycle, reads and writes | [Architecture](architecture.md) |
-| Route plans, recordings and distance | [Track imports](track-imports.md) |
-| Editor and Field | [Admin UI](admin-ui.md) |
-| Live hikes | [Tracking and recovery](tracking-recovery.md) |
-| Public presentation | [Frontend](../frontend/README.md), [maps](dynamic-maps.md), [search and sharing](search-and-sharing.md) and [analytics](analytics.md) |
-| Database and media | [Backups and restore](database-backups.md) and [media transfers](media-transfers.md) |
-| Configuration and release | [Configuration](configuration.md) and [VPS deployment](vps-deployment.md) |
-| Browser extensions and licensing | [Downloaders](../tools/downloader-extensions.md) and [licensing](licensing.md) |
+## Get started
+
+Follow [Local development](local-development.md) to start the application and install the
+development tools. Use the [engineering standards](engineering-checks.md) and
+[verification guide](quality.md) when preparing a change.
+
+## Application and domain
+
+| Guide                                                                                                                      | Coverage                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [Architecture](architecture.md)                                                                                            | Application components, data ownership, publication, editor writes, and derived hike data |
+| [Backend](../backend/README.md)                                                                                            | HTTP API, authorization, managed translations, media endpoints, and database tests        |
+| [Frontend](../frontend/README.md)                                                                                          | Routing, rendering, UI conventions, and frontend tests                                    |
+| [Admin and Field](admin-ui.md)                                                                                             | Editor layout, saves, validation, search, and field operations                            |
+| [Route imports and metrics](track-imports.md)                                                                              | Templates, GPX and KML imports, ordering, and distance and elevation calculations         |
+| [Maps](dynamic-maps.md), [locator geography](hike-locator-geography.md), and [accommodation icons](accommodation-icons.md) | Map rendering, live overlays, and geographic data                                         |
+| [Search and sharing](search-and-sharing.md) and [analytics](analytics.md)                                                  | Public metadata, indexing, social previews, and Umami                                     |
+
+## Operations
+
+| Guide                                                                             | Coverage                                                 |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [Configuration](configuration.md)                                                 | Environment files, public settings, and key custody      |
+| [VPS deployment](vps-deployment.md)                                               | Routing, deployment environments, and release workflow   |
+| [Database backups](database-backups.md) and [media transfers](media-transfers.md) | Matched snapshots, restore, synchronization, and cleanup |
+| [Tracking recovery](tracking-recovery.md)                                         | Diagnosing Garmin inReach polling and feed gaps          |
+
+The [browser downloader extensions](../tools/downloader-extensions.md) build and ship independently.
+See [licensing and attribution](licensing.md) for software, editorial content, and map assets.

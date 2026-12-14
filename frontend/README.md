@@ -1,64 +1,48 @@
 # Frontend
 
-Next.js 16 app using React 19, TypeScript and SCSS Modules. Use [local setup](../README.md#running-it-locally) from the repository root. Start the stack with `make up` for hot reload. Use `make rebuild` after image changes. `FRONTEND_HOST` and `FRONTEND_INTERNAL_PORT` control the container bind address and listen port. `FRONTEND_PORT` controls its host-published port.
+The web application uses Next.js App Router, React, TypeScript, and SCSS Modules. Next.js serves the localized public site, the authenticated admin interface, and Field. Run the application with Docker Compose using [local development](../docs/local-development.md).
 
-Use the Node runtime specified by the repository-root `.nvmrc` and the root Make targets for setup and verification. The configuration launcher supplies each process with its scoped environment. `src/config/public.ts` validates the browser-facing API URL and `src/config/server.ts` selects the server’s API address. Values prefixed with `NEXT_PUBLIC_` are public.
+| Area                                | Entry point                                        |
+| ----------------------------------- | -------------------------------------------------- |
+| Public routing and rendering        | `src/app` and `src/i18n`                           |
+| Shared public components and styles | `src/components` and `src/styles`                  |
+| Admin and Field                     | `src/app/admin` and `src/admin`                    |
+| Public metadata                     | `src/seo`                                          |
+| API contract                        | `src/generated/openapi.ts`, generated from FastAPI |
+
+The browser uses `NEXT_PUBLIC_API_URL`. The Next.js server uses a separate internal address for API calls, including authenticated requests. Keep credentials server-side. [Configuration](../docs/configuration.md)
 
 ## Public interface
 
-Read the [shared coding standard](../docs/engineering-checks.md#readability) for component flow, naming, typing, whitespace and SCSS. Use [the admin UI guide](../docs/admin-ui.md) for admin and Field, including portal content. Their MUI theme, text, dimensions and colours have a separate owner.
+Prefer server rendering and keep client-side state local to the interaction that needs it. Render the hike masthead before slower gallery, map, and neighbouring-hike content. The homepage and Hikes collection use the API’s localized compact collection and the category it returns. Unclassified hikes remain visible with neutral presentation. [Architecture](../docs/architecture.md#public-reads)
 
-- Maximize server rendering and keep page loading fast. On the public site, do not add page loading indicators, progress bars, spinners, or artificial delays. Requests for a page loading animation mean subtle entrance animations for content near the top of the screen, using CSS where possible without waiting for hydration and respecting reduced-motion preferences.
-- Add a subtle CSS entrance animation to the top content of every new public page. Reuse the shared `content-enter` utility or `PageHeader` entrance option and the `--duration-entrance` token so timing stays consistent across pages. Respect reduced-motion preferences and never wait for hydration or add artificial delays.
-- Keep public stylesheet entries limited to tokens, resets, typography, shared interactions and framework integration.
-- Use the frontend design-token CSS file as the source of truth for spacing, font sizes, colors, and other design values. Never hardcode these values when a token exists. If a needed token does not exist, add a reusable variable to the token file instead of introducing a one-off value.
-- Put component-specific styling in a colocated SCSS Module named after its React component, such as `Heading.tsx` and `Heading.module.scss`. Keep global selectors and styles out of component modules unless they are required for that component.
-- When a component has multiple files, such as its React file and CSS Module, place them together in a folder named after the component.
-- Name React component files with an uppercase initial letter.
-- Keep generic components in `frontend/src/components` limited to components shared across the site. Put site-specific components in the app directory near the `page.tsx` that uses them.
-- Never hardcode English UI text in components. Add UI strings to the locale message files and provide initial translations for every supported locale.
-- Keep the `heroEyebrow` brand line semantically aligned across Swedish, English, and Czech; it describes long-distance hiking.
-- Shared UI library components (such as buttons, headings, and headers) must own their styling to keep the site consistent. Do not expose or pass custom `className` or `style` props, including through inherited DOM props or prop spreads. `Heading` accepts a semantic `variant` for typography and `as` for its document level. Use explicit, reusable variants defined by the component for other supported visual differences, and native wrapper elements for surrounding layout and spacing.
-
-`Container` only supplies a centered content width and responsive horizontal gutters. Compose it inside native page sections, with child elements owning their layout and vertical spacing. The shared `main` stays full width; Hero and message pages manage their own layouts without `Container` or viewport-width escape rules.
-
-`Heading` takes the semantic level in `as` and an optional typography `variant` such as `section`, `page` or `hero`. A heading with `as="h2" variant="page"` keeps its place in the document outline while using page-title typography. Native wrappers own surrounding layout and spacing.
-
-`src/styles/tokens.css` is the ordinary CSS source for public design values. Next supplies its named breakpoints to Sass and to responsive pictures and prefetching. Use `@include viewport.from(tablet)` or `@include viewport.below(desktop)` inside an SCSS Module. The backend map and collage palette reader uses the same CSS file.
-
-Public pages, preview and the global 404 import [globals](src/app/globals.css) and the [public layout](src/styles/publicLayout.scss). The `base` layer resets native elements and supplies common focus and reading defaults. Keep the hidden attribute rule in this layer so the hike page can reveal completed server sections when scripting is disabled. Admin owns its separate stylesheet and MUI theme, including portal content.
-
-`Button` and `ButtonLink` share their base styling. Their `variant` controls only colors (`primary` for orange, `secondary` for forest), while `size` controls dimensions and text size (`small`, `medium`, or `large`, defaulting to `medium`). For example, use `<Button variant="secondary" size="small">`. Pill-shaped controls use the separate `Pill` and `PillLink` components, including pagination.
-
-Use `ButtonLink stretched` inside a positioned card to extend the link's click and hover area across the card while keeping a single navigation control. Hike cards use this with `size="small"`; keyboard focus also activates the button's highlighted color.
-
-Shared SCSS interaction mixins live in `src/styles/_public-interactions.scss`. Public layout entries apply the text-link treatment. Card components include the shared hover mixins in their own modules. The shared card treatment preserves HikeCard's lift-and-shadow hover effect for all interactive cards without changing background or border colors. Existing global focus outlines remain on their actual links and buttons. Text links share green text and a green underline on hover and keyboard focus while retaining their resting styles. `data-link-kind` identifies button, pill, brand, and whole-card links so the global text-link treatment does not decorate those entire controls; a card's `data-link-label` receives it instead. The common underline offset comes from `src/styles/tokens.css`.
-
-- Keep keyboard focus visible with the shared bright-orange `:focus-visible` outline. Use `focus-inset` where overflow would clip the outline. Chapter headers use their orange marker and arrow for keyboard focus, with a system-colored outline in forced-colors mode.
-- Use the shared `FocusIndicator` to suppress focus decoration after touch input, including when a modal opens or a menu restores focus. Preserve actual focus management for dialogs and menus, and restore the visible indicator when keyboard input resumes. Limit hover-only decoration to devices that support hover so it clears after touch interactions.
-- When a tap or click closes a chapter, release focus from its header after the closing animation finishes. Release it immediately if reduced motion skips the animation. Keep focus on the header when closing with the keyboard.
+- Keep shared components in `src/components` and route-specific components near their page. Colocate related files, use PascalCase component filenames, and store all interface copy in the locale message files. Keep the homepage brand line semantically aligned in Swedish, English, and Czech.
+- Use [public design tokens](src/styles/tokens.css) for spacing, type, colours, and breakpoints. Use the existing Sass viewport mixins in SCSS Modules. The public layout owns resets, typography, focus, and shared interactions. Admin and its portals use the separate [admin theme](../docs/admin-ui.md#styling-ownership).
+- Let shared components own their appearance through semantic props and supported variants. Use layout wrappers for placement and spacing. `Container` supplies horizontal gutters and a centered content width. `Heading` separates document level (`as`) from typography (`variant`). Use `ButtonLink stretched` for a single card link with a full-card hit area.
+- Preserve the visible keyboard focus outline, including when a container clips its edges. Use the shared input-modality handling for touch and keyboard. Preserve real focus management in menus and dialogs. On an accordion close by touch or pointer, release focus after the motion completes. Keyboard closure retains focus on the trigger.
+- Use subtle entrance motion for new public pages via `content-enter` or the `PageHeader` option. Respect reduced motion and render useful content before hydration. Keep spinners, progress bars, and artificial delays out of public page-level loading states. The interactive map has its own loading state. [Map rendering](../docs/dynamic-maps.md)
 
 ## Image delivery and motion
 
-- On a cold direct visit, measure image bounds and `scrollY` separately. Repeat reloads from the top and from an existing scroll position in the environment where the bug occurs. A stable image box or empty layout-shift trace can coexist with browser scroll anchoring. Keep About’s scroll-anchoring override scoped to its article.
-- Use `RevealImage` for intentional fades. Establish the initial opacity in CSS before any image pixels can paint and reveal once the image is ready. Keep reduced-motion and no-script visits immediately visible. Avoid document-wide load listeners that start a fade after an image has already appeared. Keep gallery slide motion independent of the image reveal.
-- Send the hike masthead before awaiting gallery, map, and adjacent-hike requests. Keep the displayed and prefetched responsive URLs identical. Prefer the stored mobile, desktop WebP, or wide AVIF variant for the viewport. Use content-versioned URLs for immutable browser caching. Keep background prefetch concurrency bounded and prioritize an explicitly selected hike.
-- Verify image changes with a cold direct browser visit, a deliberately delayed image, and reduced motion. Check the sequence of opacity and scroll positions instead of relying on a screenshot of the final state. Measure representative encoded files before changing quality or dimensions.
+Use stored responsive variants and content-versioned URLs. Keep the preload and rendered image URLs consistent, bound background prefetching, and prioritize the user’s selected image. Use `RevealImage` for a deliberate fade while keeping images visible in reduced-motion and no-script contexts. Keep image fades separate from gallery navigation motion.
 
-The homepage and Hikes page read the localized compact collection from `GET /api/hikes/collection`. Cards, the map chooser and the homepage selection use each hike’s returned category. Hikes with a null category remain in the archive and use the neutral presentation. Historical homepage links with `offset` or `multiDayOffset` redirect to the Hikes page.
+When changing image delivery or entrance effects, check first navigation, delayed images, loaded layout, and reduced motion. Check scroll position separately from image bounds when investigating scroll anchoring. [Browser verification](../docs/browser-visual-baseline.md)
+
+To preview a new homepage collage, install the host tools and use the local approved gallery. A separate output path preserves the checked-in image.
+
+```sh
+backend/.venv/bin/python backend/scripts/generate_hero_collage.py \
+  --api-url http://localhost:8000 --output /tmp/knut-vandrar-preview.webp
+```
 
 ## Tooling
 
-`@eslint/compat` preserves the React, accessibility, and import plugins while they migrate APIs removed in ESLint 10. The root `.npmrc` enables `legacy-peer-deps` for plugins whose peer declarations still exclude ESLint 10; the Docker build copies that configuration into the frontend image. Renamed Unicorn rules retain their configured severity and options.
-
-After changing dependencies, update both lockfiles from the repository root:
+After changing frontend dependencies, update the root workspace lockfile and the standalone frontend lockfile. The standalone command needs the repository’s npm configuration.
 
 ```sh
 npm install
 npm --prefix frontend --userconfig "$PWD/.npmrc" install --package-lock-only --workspaces=false
 ```
-
-The standalone lockfile command must load the root configuration explicitly because `--prefix frontend` does not inherit the root project's `.npmrc`.
 
 ## Tests
 

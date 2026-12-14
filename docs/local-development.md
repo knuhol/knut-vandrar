@@ -1,28 +1,78 @@
 # Local development
 
-Use Docker with Compose and the runtimes pinned in `.nvmrc` and `.python-version`.
+## Prerequisites
+
+Install Git, Make, Docker with the Compose plugin, and the Node.js (with npm) and Python versions
+listed in `.nvmrc` and `.python-version`. Use the repository root for the commands in this guide.
+The Compose wrapper uses a local Unix-socket Docker context.
+
+## Start the application
 
 ```sh
-make setup       # creates missing .env and local mount directories
-make up          # starts or recreates the stack
-make status      # lists ports and health
-make down        # removes containers and keeps persistent volumes
+make setup
+make up
+make status
 ```
 
-Compose gives each checkout path its own project and named database, gallery and session volumes. Keep the checkout path stable and take a [matched backup](database-backups.md) before moving it. Tracks and preview state are mounted from checkout-local directories. Set `MEDIA_ROOT` in `.env` to choose a checkout-local tracks parent. `make up` reads configuration changes. `make rebuild` rebuilds images and recreates containers. `make dev` stays in the foreground. `make logs SERVICE=backend` shows recent sanitized backend events. Use `make help` for the rest.
+`make setup` creates the root `.env` from the example when needed, generates a local database
+password, creates bind-mount directories, and validates the Compose configuration. `make up` starts
+the application and applies pending migrations through the `migrate` service. A fresh database
+contains reference data and starts with an empty hike collection.
 
-Use `./scripts/compose.sh` for direct Compose commands. It reads the runtime pins and loads the checkout's configuration. Edit `BACKEND_PORT`, `FRONTEND_PORT` and `POSTGRES_PORT` if another process uses the default loopback ports. [Configuration](configuration.md)
+The default website is [http://localhost:3000](http://localhost:3000), the admin interface is at
+`/admin`, and the API health endpoint is at
+[http://localhost:8000/health](http://localhost:8000/health). FastAPI serves interactive API
+documentation at [http://localhost:8000/docs](http://localhost:8000/docs). Use `make status` for the
+actual published ports.
 
-To use existing local stores, set `COMPOSE_FILE=docker-compose.yml:compose.local.override.yaml` in the root `.env`. In the ignored override, declare the existing `postgres_data_v18`, `gallery_media` and `admin_sessions` volumes with `external: true` and their exact Docker names. Compose requires those volumes to exist before startup. An override can set the project `name` too. Keep `MEDIA_ROOT` pointed at the checkout-local parent of the existing `tracks` directory and stop any other stack using the same stores before starting. [Compose external volumes](https://docs.docker.com/reference/compose-file/volumes/#external)
+| Command                     | Use                                                                       |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `make dev`                  | Run the stack in the foreground with source reload.                       |
+| `make rebuild`              | Rebuild images and recreate containers after image or dependency changes. |
+| `make logs SERVICE=backend` | View recent sanitized service events.                                     |
+| `make down`                 | Stop and remove containers while retaining persistent data.               |
+| `make help`                 | List available repository commands.                                       |
+
+Change `FRONTEND_PORT`, `BACKEND_PORT`, or `POSTGRES_PORT` in the root `.env` to resolve a local
+port conflict, then run `make up`. Use `./scripts/compose.sh` for direct Compose commands. The
+wrapper supplies runtime versions and the selected local configuration.
+[Runtime settings](configuration.md)
+
+## Local storage
+
+The Compose project name derives from the checkout path. PostgreSQL, gallery media, and admin
+sessions use named volumes. Tracks and preview state use bind mounts in the checkout. `MEDIA_ROOT`
+selects the checkout-local parent of the `tracks` directory. Keep the checkout path stable, or plan
+for the resulting project name before relocating it. Use [matched backups](database-backups.md) for
+data you need to retain.
+
+To attach existing volumes, set `COMPOSE_FILE=docker-compose.yml:compose.local.override.yaml` in the
+root `.env`. In the ignored override, declare the logical volume keys `postgres_data_v18`,
+`gallery_media`, and `admin_sessions` as `external: true` with their exact Docker names. The
+override can also supply the project `name`. Keep `MEDIA_ROOT` pointed at the existing tracks
+parent. Stop other containers that use the same stores before starting. Compose fails if a declared
+external volume is missing.
+[Compose external volumes](https://docs.docker.com/reference/compose-file/volumes/#external)
 
 ## Editor access
 
-Set a random 43–128 character URL-safe `API_WRITE_TOKEN` and the browser's exact `ADMIN_ORIGIN` in the root `.env`. Generate a separate admin password and run `node frontend/scripts/admin-password.mjs <private-output-path>`. Copy the resulting `ADMIN_PASSWORD_HASH` to `.env`, delete the temporary output and run `make up`. Check that the editor header shows **LOCAL** before editing. The session database is part of the local state.
+1. Set a cryptographically random, 43–128 character URL-safe `API_WRITE_TOKEN` in the root `.env`.
+   Set `ADMIN_ORIGIN` to the exact browser origin, including its scheme and port.
+2. Run `node frontend/scripts/admin-password.mjs <private-output-path>` and enter a separate admin
+   password of at least 24 characters. Copy the generated `ADMIN_PASSWORD_HASH` to the root `.env`
+   and delete the temporary output.
+3. Run `make up` and sign in at `/admin`. Confirm that the editor displays **LOCAL**.
+
+## Development tools
+
+Run `make host-tools` to install the locked Node and Python development dependencies and generate
+Next.js route types. Run `make check` before opening a PR. The host checks use synthetic settings
+and can run with the Compose stack stopped. [Verification and review](quality.md)
 
 ## Translations
 
-With a local provider key, start the optional worker using `./scripts/compose.sh --profile translations up -d translation-worker`. Stop it with `./scripts/compose.sh --profile translations stop translation-worker`. `make translations-retranslate` shows the paid submission options.
-
-## Homepage photo collage
-
-Use `backend/.venv/bin/python backend/scripts/generate_hero_collage.py --api-url http://localhost:8000 --output <new-preview.webp>` to render a preview from the local approved gallery. `--help` lists layout and seed controls. The default output replaces the tracked public collage.
+With a local provider key, start the worker with
+`./scripts/compose.sh --profile translations up -d translation-worker`. Stop it with
+`./scripts/compose.sh --profile translations stop translation-worker`. Run
+`make translations-retranslate` to see the paid submission options.
+[Translation processing](../backend/README.md#translation-processing)

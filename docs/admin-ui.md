@@ -1,279 +1,234 @@
-# Admin UI guidelines
+# Admin and Field interface
 
-The admin serves one editor who plans hikes, manages them on the trail and documents them after returning. Make structure, available actions and application state visible. Keep comparable information in predictable positions so the editor can recognise it at a glance. Reduce the number of decisions needed to do the work while preserving the full set of capabilities. Apply these rules to new features and refactors. Changes to a confirmed preference need an explicit owner decision.
+Admin provides authenticated content management. Field is the touch-oriented workspace for active
+hikes. Use this guide for shared UI and persistence contracts. Changes to agreed visual or
+interaction behavior require owner approval. [Frontend conventions](../frontend/README.md)
 
 ## Styling ownership
 
-Keep interface copy in `frontend/src/admin/messages/en.json`. Keep API metadata, schema helpers and the ordered section definitions under `frontend/src/admin`. Use the same required-field, validation, pending and keyboard behaviour in shared components, body-mounted portals and Field. Preserve forced colours, input modality and reduced motion. Verify direct visits, router transitions in both directions and browser history.
+The [admin theme](../frontend/src/app/admin/ui/AdminTheme/AdminTheme.tsx) and
+[admin stylesheet](../frontend/src/app/admin/admin.css) own dark surfaces, MUI variants, typography,
+focus, and portal styling, including in Field. Put component layout and visual states in colocated
+SCSS Modules. Use typed custom properties for values resolved during rendering. The shared field,
+panel, and comparison layouts own their container query thresholds.
 
-A save of content or review status must never enqueue paid translations. Require separate confirmation before submitting translation work.
+Use English interface copy from `frontend/src/admin/messages/en.json`, Roboto from the theme, and
+semantic Tabler icons. Use the existing scale for page, section, panel, and listing headings, as
+well as fields, metadata, and actions. Use the themed 44 px standalone actions and 30 px inline
+actions. Maintain text scaling and usable touch targets. Keep entity, lifecycle, provenance,
+readiness, persistence, validation, and interaction colours independent. Planned route evidence is
+amber, recorded GPX is blue, and Garmin evidence is red.
+[Admin palette](../frontend/src/admin/palette.ts)
 
-Keep each component’s layout and visual states in its colocated SCSS Module. The admin stylesheet scopes shared variables to the admin body so MUI portals inherit them. The dark theme owns MUI defaults, component slots and variants. Use the same theme and controls in Field. Obtain explicit owner approval before adding any visual variant.
+## Navigation
 
-Use typed CSS custom properties for values known only at render time, such as a selected entity’s accent, progress, column positions and measured widths. Keep the corresponding rules in the module. Three shared layouts use MUI `sx` for container queries because CSS custom properties cannot set a query threshold. `EditorFieldRow` uses the control’s usable width, `EditorPanels` uses the two panels’ minimum widths, and `EditorComparison` uses the active columns.
+Open on Hikes. The desktop sidebar and mobile drawer show navigation groups for Content,
+Translations, and System. Brand and Search sit in the header. Field, Public website, and Logout sit
+in the footer. The public website link opens the same deployment in a new tab. Use stable, native
+links for workspaces, resources, nested records, and section fragments so reload, history, and
+opening another window work.
 
-## Confirmed interaction choices
+Show LOCAL, DEV, or PROD on sign-in and in the standard admin shell. The mobile environment
+indicator can be repositioned within the viewport and keeps its position for the tab session. Field
+starts with the active hike and actions and omits the standard branding and deployment header. Keep
+the standard admin sections reachable on phones.
 
-| Choice | Design                                                                          | Reason                                                                                                                          |
-| ------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 1A     | Keep a persistent right-hand section index in desktop editors.                  | Seeing the complete structure frees the editor from keeping a mental list. Following links is a secondary use.                  |
-| 2A     | Put a tiny readiness dot beside each section in the index.                      | A scan reveals the overall pattern before reading individual statuses. Provide an accessible text equivalent.                   |
-| 3B     | Keep lifecycle-inapplicable sections visible and disabled, with a short reason. | The editor can learn where a capability lives and see when it will become relevant.                                             |
-| 4A     | Place validation beside the affected field.                                     | The editor can resolve the error in context without mapping a summary back to the form.                                         |
-| 5B     | Use compact visual rows with meaningful previews.                               | Recognising a trail thumbnail or familiar metadata is often faster than remembering a search term.                              |
-| 6B     | Align labels and values horizontally in compact fields.                         | Predictable columns allow more values to be seen and compared together.                                                         |
-| 7A     | State readiness explicitly in each accordion header.                            | The index gives orientation. The header tells the editor what the section needs.                                                |
-| 8B     | Keep search and filter controls minimal.                                        | Scanning is the usual starting point. Crowded controls slow it down and forgotten filters make missing results hard to explain. |
+## Listings and relationships
 
-## Workspaces and navigation
+Use the shared directory rows for top-level lists and global search. Put Create in the header where
+supported. Start with deterministic sort and filter defaults. Keep list options compact, search the
+full dataset, and show applied values, result counts, and reset controls. Append pages on demand in
+large directories.
 
-- Open directly on Hikes. Keep a persistent left navigation on desktop and a touch-friendly navigation control on phones. Put branding and Search in the navigation header. Keep Content (Hikes, Locations, Route templates, Tags, Pages), Translations (Translate, Configure), and System (Garmin inReach, Dev tools where permitted) visible in an independently scrolling middle. Keep Public website and Logout in a fixed footer. Open the public site of the same deployment in a new tab. Use stable links to workspaces, entities and sections so they can be reloaded, bookmarked and opened in parallel browser windows. Use ordinary browser history and links. Keep editors accessible as pages. Use the listing name typography for sidebar destinations. Give the 248 px desktop sidebar and 224 px mobile drawer the same opaque theme surface, branding, outlined Search control, navigation groups and footer. Use a subtle primary tint, label and leading border for the active destination. Keep the drawer close control and its modal behaviour.
-- Wide desktop is the primary setting for planning, historic documentation and finalising completed hikes. Keep the same actions within reach on a MacBook. Let the main column shrink, wrap action groups and scroll long navigation independently. Special portrait layouts are unnecessary.
-- Ongoing hike management needs a dedicated touch workspace built around tasks performed on the trail. Keep the rest of the admin reachable on phones. Place the Field workspace link with its Compass icon directly above Public website in both navigation footers. Use the same styling as the other footer items. On the authenticated Field workspace, start with operational content and omit the branding header, generic workspace heading and deployment indicator. Keep the active hike identity and action menu. Use the existing unnumbered accordion for verification and show its validity in the collapsed header.
-- In the Field workspace, preserve the hike headline and use the shared admin typography for panels, metrics, replay controls, and dialogs. Emphasise values through weight. Within each metric group, use centred accent icons for every metric or use text throughout. Keep the red Live tracking heading and use icon-free metric rows. Leave 32 px plus the bottom safe-area inset after the last panel. Require the hike name and an explicit confirmation to complete or cancel a field hike. Focus Go back when the confirmation opens. Show the current unconfirmed night first, then show unreviewed confirmed nights from newest to oldest. Number each night from the hike’s local start date. Leave gaps for missing dates and show the same number for multiple detections on one date. Show the age of an overnight arrival in local calendar days directly below the absolute date, aligned with the date text. Keep the divider above the date during review. Use spacing below the reviewed-night heading and before nearby accommodation and review actions. Offer Report overnight stay only when no stay is active and no night is pending review. Confirm before bypassing the inactivity threshold, then use the existing overnight review. Require confirmation to reject a detected night and keep it from reappearing. Hide the time since last departure while an overnight stay is active.
-- Place Hike overview, Overnight stays and Live tracking in that order below the hike headline and status. Use green for the informational Hike overview. Put Elapsed and Distance first as equal, icon-free rows. Display distance in whole kilometres and place a lightly rounded 12 px bar directly below the Distance row, using the unrounded recorded and planned distances. Above the full-width current stage name, show the number of completed stages plus one and the total stage count for the hike. Use this count for reverse hikes and stages without published numbers. Omit the stage group when there is no current stage. Keep the expedition statistics in the final group. When the progress bar is followed directly by expedition statistics, use spacing between the groups.
-- Show operational information where it supports an action, such as polling, armed auto-discovery or a missing MapShare password. Omit a dashboard, analytics, public-site statistics and decorative totals.
-- Support local search, sorting and filtering, and a keyboard-accessible global entity search. Keep rows and metadata in a consistent order. Start with filters inactive. When active, show their values, result count and a clear reset action. Make shortcuts discoverable, preserve browser and OS shortcuts, and keep destructive actions off shortcuts.
-- Use deterministic defaults on each visit. Do not store filter, sort, scroll, layout or accordion preferences. A URL may deliberately identify the entity and section to open.
+Give the primary native link one keyboard stop and stretch it across the row. Preserve independent
+targets for nested links and controls. Move relationship panels below the primary row when width is
+limited. Show actual counts. Collections with more than five entries add search with a results area
+limited to five visible rows. Follow the
+[shared listing components](../frontend/src/app/admin/ui/EntityList/).
 
-Keep the deployment visible throughout standard administration and sign-in. Use the explicit LOCAL (green), DEV (yellow) or PROD (red) label with contrasting text. Keep the environment label across the top edge of the sign-in card. Use the existing monochrome wordmark artwork in the admin primary colour on the navigation and sign-in surfaces, with a centred Administration subtitle. Use the same wordmark without a subtitle beside the mobile menu button. Centre the sign-in card horizontally. Leave one third of the vertical space remaining after the card and its environment label above the card and two thirds below it. Keep minimum vertical margins and allow scrolling on short screens. Place the masked password and visibility toggle above the full-width Log in button, private-area text and public website link. After sign-in, span the desktop sidebar footer with the label. On phones, size the circular indicator to the widest supported label plus horizontal padding. Keep that diameter for every environment, above drawers, dialogs and menus. Start at the safe top-right corner and let the editor drag it inside the visible viewport. Retain its relative position across admin navigation and viewport changes for the current tab session. Start fresh after sign-out or in a new session. Keep the area around the indicator available to underlying controls. Use subtle shadow changes on pickup and release. Follow the pointer directly and respect reduced motion. Keep the mobile menu button anchored with a generous touch target and pressed feedback.
-
-A resource list lives at `/admin/hikes`, its creation form at `/admin/hikes/new`, and an existing hike at `/admin/hikes/<id>`. For example, append `#route` to open its route section. A route template uses `/admin/track-collections/<id>` and an import review uses `/admin/track-collections/reviews/<id>`.
-
-## Visual language and field semantics
-
-Use the scoped dark MUI theme, Roboto and English interface messages. Preserve editing in each supported content language. Use compact neutral surfaces, consistent alignment, content-sized buttons and precise labels with units. Keep derived values visible as compact text. Reserve inputs for editable values and collapsibles for groups that benefit from them. Avoid oversized cards and repeated instructions.
-
-The admin root imports [its own stylesheet](../frontend/src/app/admin/admin.css). The [admin theme](../frontend/src/app/admin/ui/AdminTheme/AdminTheme.tsx) starts with MUI dark surfaces, dividers, text, Roboto typography, spacing and shape. Keep the public reset, document scroll offsets, font classes, branded links and interaction styles in the public root. The theme and stylesheet cover the admin body so menus, drawers and dialogs mounted through portals retain the same conventions.
-
-Use Tabler for general-purpose icons throughout admin and Field. Reuse the shared semantic definitions for entity identity, replay controls and other repeated roles. Use native icon variants and the established semantic colours and stroke weights. The shared admin icon scale increases visual size within the existing icon slots, preserving control dimensions and alignment.
-
-### Typography
-
-Use the scoped admin theme for text on every screen, including dialogs, menus, tooltips and other portal content. Use Roboto and keep the user’s browser text scaling available.
-
-| Role                                                             | Admin theme                                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Page titles                                                      | 24 px, medium, using `h5`                                                |
-| Section headings                                                 | 20 px, medium, using `h6`                                                |
-| Panel headings and listing names                                 | 18 px, medium, using `subtitle1` or `listingName`                        |
-| Body text, subtitles, field labels, field values, menus and tabs | 16 px                                                                    |
-| Secondary text, table headers, help text, metadata and tooltips  | 15 px, using the corresponding themed component or `body2` and `caption` |
-| Standalone and compact buttons                                   | 16 px and 15 px, respectively                                            |
-| Compact chip labels                                              | 14 px                                                                    |
-
-Apply the same shared typography roles in every admin workspace, including Field, at phone and desktop widths. Readability takes precedence over density. Give text room by adjusting layout, wrapping and spacing. Keep status text readable and distinguish secondary information through weight, colour and placement. Preserve touch-target dimensions independently of text size. Use monospace for technical values that require fixed-width alignment.
-
-Keep the header title, subtitle, spacing and action area stable across tabs. Show an action only when it applies and reserve its layout space across the workspace. Admin tabs stay in one horizontal row, keep each label, icon and count together, and scroll within the tab strip. Use the themed tabs for selection visibility, keyboard navigation and native swipe scrolling.
-
-The scoped MUI theme owns button typography, size and variants across the admin, including dialogs. Use sentence case and the standard 44 px minimum height for standalone actions. Use the shared 30 px small size for inline field and listing controls. Apply the same typography to action and toggle buttons of the same size. Button widths follow their labels, with full width available for sign-in. Use the shared `EditorActionRow` below content panels for its 16 px top inset, aligned controls and responsive wrapping. Use `PersistenceControls` for saves. Keep page-level styling focused on layout and use the shared field rows, fieldsets, panels, alerts and status components for their respective roles.
-
-| Dimension       | Ownership and treatment                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entity identity | The entity family owns Hikes (Footprints, #64B5F6), Trails (Route, #4DB6AC), Hiking areas (Polygon, #81C784), Tags (Tag, #C9DA73), Route templates (Map Route, #FFB74D), Pages (Document, #CE93D8) and Garmin inReach (Satellite, #C94F3D). Use the permanent icon, subtle tint and leading border in approved entity compositions.                                                          |
-| Hike lifecycle  | Planned blue #64B5F6, Ongoing amber #FFB74D, Completed green #81C784 and Aborted red #EF5350 belong to the lifecycle family. Use labelled text and distinct status icons.                                                                                                                                                                                                                    |
-| Publication     | Draft uses a neutral outlined badge. Approved listing compositions omit Published.                                                                                                                                                                                                                                                                                                           |
-| Provenance      | Planned route geometry and template uploads use amber (#FFB74D), actual recorded routes and GPX/ZIP recordings use blue (#64B5F6), and Garmin MapShare/inReach uses red (#C94F3D). Use the same provenance tokens for route geometry, legends and source indicators. Keep source labels distinct from validation and keyboard focus. Preserve planned-then-actual reading order, with units. |
-| Readiness       | Ready, incomplete, missing and optional have independent tokens. Provide an accessible dot in the section index and an explicit label in the header. Explain unavailable and inapplicable states.                                                                                                                                                                                            |
-| Validation      | Show the message and field border at the affected control. Keep the error visible during keyboard focus.                                                                                                                                                                                                                                                                                     |
-| Persistence     | Use neutral feedback for an untouched new record and persistence tokens for unsaved, saving, saved and failed states. A saved draft can still be incomplete.                                                                                                                                                                                                                                 |
-| Editability     | Keep manual and prefilled editable inputs distinguishable from derived, read-only label/value pairs.                                                                                                                                                                                                                                                                                         |
-| Interaction     | MUI dark primary and action states own focus, hover, selection, pressed and disabled feedback. Use one admin focus ring on the visible control and preserve the native link target, keyboard order, focus restoration, touch modality, reduced motion and system focus colours.                                                                                                              |
-
-The [admin colour definitions](../frontend/src/admin/palette.ts) give each meaning a separate token even when two values coincide. Changing an entity colour must leave lifecycle, source, field validation and interaction colours intact. Verify the boundary on direct visits, client navigation across roots and return to the public site.
-
-### Entity listings
-
-Use the Locations workspace as the reference for density and interactions. Compose listings with the shared header, directory rows, native links and relationship panels. Place Create in the upper-right header for listings that support creation. Keep search, filters and sorting in list options. Show each field label on one line. Use the same label and control column widths across list options dialogs at a given viewport width. Stack the labels above their controls in narrow dialogs. Show applied values, the result count and reset beside the results. Search the full dataset and append pages on demand in large directories. [Shared rows and links](../frontend/src/app/admin/ui/EntityList/DirectoryParts/DirectoryParts.tsx) · [Relationship panels](../frontend/src/app/admin/ui/EntityList/Relations/Relations.tsx) · [List options](../frontend/src/app/admin/ui/EntityList/ListOptions/ListOptions.tsx)
-
-The approved top-level entity listings have a fixed presentation. Keep their row styling, spacing, typography, thumbnails, relationship layout and options dialogs independent of editor collection styling. Use the same row presentation for global search results.
-
-- Place the primary entity and essential metadata first. Use a neutral row with a 64 px minimum height at the default theme spacing. Centre content vertically and allow rows to grow. Separate primary rows by one spacing unit below the desktop breakpoint and half a unit on desktop. Use the same 6 px inset on all sides of each row.
-- Use the admin listing typography variants for entity names (18 px, medium), relationship names (16 px) and secondary metadata (15 px). All use a 1.4 line height. Keep entity names and panel captions on one line with an ellipsis and preserve the full accessible name.
-- Stretch the primary native link across the preview, metadata and empty row space. Give it one keyboard stop. In listings and global search, hovering the primary link tints the whole row with the shared subtle primary blue. Hovering a nested control highlights only that control. Nested anchors, disclosure summaries and actions keep their own targets. Preserve Enter, keyboard focus, link context menus, Cmd/Ctrl-click and browser history.
-- Place relationship panels to the right when the row has room, below the primary content at intermediate widths and in a full-width stack on phones. Let relationship panels and disclosures fill their listing columns. Standalone relationship cards use the shared 18 rem width where space permits and fill the available width on phones. Truncate linked titles on one line and expose the full title through the title tooltip. Use the linked entity’s tint, leading border and icon. Use a short caption such as “Linked trail” or “Linked route templates”. Keep homogeneous primary rows and nested links free of repeated entity icons. Retain status icons and trailing navigation chevrons.
-- Align adjacent linked-entity cards at the top and let each use its natural height when a disclosure opens.
-- Show all entries directly in linked-entity collections of up to five. For larger collections, retain the original total in the header, show search across the full collection and limit the scrollable results area to five visible rows. Use the same threshold for listings, editors, global search, validation and confirmations.
-- Use the shared linked-entity card. A card with one entity shows its name as a native link with any applicable role. A card with multiple entities starts collapsed with a count and reveals compact native links when expanded. Show zero counts as neutral text where included. Place its name and any secondary metadata on the same line. Keep collapsed panels aligned and individual mobile link targets at least 44 px high.
-
-| Workspace               | Primary content and relationships                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hikes                   | Reserve a 72 × 56 px rounded thumbnail slot. Show a neutral placeholder with a muted image icon for a missing or failed cover. Put Draft immediately before the name. Align lifecycle and local date or date range in two metadata columns. Size lifecycle for the widest supported label plus icon and gap, including when filtered. Stack the two fields when space is tight. Keep distance in the editor. Group ongoing and upcoming hikes before historical years in descending order. Give the trail or hiking area and the route templates their own panels. Among several templates, “Selected” identifies the current choice. “Stage progress” identifies saved progress on another template. |
-| Locations               | Show all locations in alphabetical Trails and Hiking Areas groups. Identify the groups with their respective icons. Keep the name and stored countries together. Show independent counts for directly linked hikes, including drafts, and owned route templates.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Tags                    | List standalone tags and complete groups in one registry. Use the tag entity accent on icons, panels and required fields. Search includes member names and links to the group. Use linked-entity panels for assignment counts and usage by entity type.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Route templates         | Show the owning location or owning hike. For an ownerless template used by hikes, show each linked hike once. Leave unassigned templates without a relationship link. Use “Route template” and the amber Tabler Map Route icon throughout navigation, editors, selectors, import reviews and feedback. Colour a GPX or ZIP source according to its planned or recorded purpose.                                                                                                                                                                                                                                                                                                                       |
-| Pages                   | Group stored language variants by logical page. Place a circular flag before the page title in the primary link. Use equal-size flags with accessible language names and hover tooltips. Show the localised URL as secondary monospace text. Align the flag and URL to the same inset when stacked and truncate long paths with an ellipsis.                                                                                                                                                                                                                                                                                                                                                          |
-| Photos and achievements | Manage records within the owning hike. Preserve direct record bookmarks, manual translations and review actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-
-## Editing and persistence
-
-- Use a 2 px left border for required controls, following the rounded outline with the containing panel’s semantic accent or primary blue outside an entity panel. Use the full accent for empty values and the muted theme mix for populated values. Apply the hover, focus and validation colours to all four sides. Validation takes precedence over focus, followed by hover and the resting accent. Restore the semantic accent at rest. Measure padding from the inner border and preserve control dimensions and alignment.
-- At rest, use medium (500) primary text for required labels and regular (400) secondary text for optional labels. Use the same standard label size, sentence case, and the original spelling of proper nouns and abbreviations. Omit optional suffixes on field labels and preserve section-level Optional badges. Optional controls use the standard outline. Omit asterisks and badges.
-- Use standard field value typography for editable, disabled and read-only values, including Hike status within its select and timeline placeholders. Use the applicable semantic colour or the theme's disabled or secondary colour for state.
-- Use the native Tabler Wand in blue for enabled automation and Wand Off in grey for protected fields. Colour the value blue while an eligible automatic source backs it. Use the standard value colour for an empty field, a retained value without a source or a manual value. Reserve a shared grid slot for the wand immediately before its input, with an 8 px gap. Use the same slot and gap for comparison controls. Leave 8 px beside the stay-register heading. Section and panel headings put the wand before their grouped status badges. A section wand requires automation enabled for every applicable field in the scope. Use the shared source-priority popover with numbered, semantically coloured sources, an in-use marker and fixed value and action columns. Applying an alternative protects its value immediately. Use the native Wand Off for that action and show the effect alongside the wand switch. Anchor the popover to the input or register heading with the shared 8 px gap. Prefer the space below, place it above when needed and scroll its content within the available space. Show the alternative-source explanation only when an alternative can be applied.
-- Mark each edited control with the yellow persistence border until the server acknowledges its value or the user restores the baseline. Inline validation retains its red border and message. Use one operation indicator at the scope of the write. Keep section readiness separate from edits and persistence.
-- Name entity actions with their verb and entity. Align buttons at the top of wrapping action groups and put contextual explanations 8 px below their control in the shared secondary text. Present each validation message once at its control. Show draft publication blockers as red inline errors after an explicit failed publication attempt and clear them as the requirements are satisfied.
-- Keep 8 px inside an upload group and 16 px between consecutive groups or between fields and the first upload. Show a selected ZIP filename, GPX count and ordered filenames using the same preview that validates the archive. Keep the amber custom route upload panel above the Route section save controls. When replacement is unavailable, disable its source selector and show the reason with shared field helper text at full contrast.
-- Use the actual field requirement for both appearance and accessible semantics. Preserve native constraint validation where already used. Apply the same convention to Field admin, page editors and translations. Use the existing source requirement for English and the configured missing-translation policy for each target. Draw the validation colour around the entire outline, including the leading edge, during hover and focus. Restore the required accent when validation clears and keep control geometry stable.
-
-- Keep a predictable accordion order and a single line per section in the desktop index. Keep collapsed edits mounted. Show explicit readiness in the header and calculate requirements against the lifecycle. Distinguish optional, not yet available and not applicable.
-- Autosave valid drafts, including incomplete ones. Give published entities and settings an explicit save action, preferably per logical section, with a precise scope such as “Save tracking settings”. Keep publication, imports and paid translation requests explicit.
-- Preserve unsaved input when a request fails. Show the failure near the action, keep retry available and warn before leaving unsaved changes. Mark changed sections against their saved baseline. The Unsaved indicator tracks local edits. Background reads leave it alone. Track pending writes separately when guarding navigation. Edits made while a save is in flight remain pending against the acknowledged baseline. Clear the marker after a successful save or a full revert.
-- Validate when draft autosave cannot proceed, on explicit save and against all publication requirements at publication time. After explicit Save or Publish, open the relevant section and focus the invalid field. Confirm consequential or irreversible actions with specific effects, such as the tracking cutoff when completing a hike.
-
-## Garmin inReach
-
-In hike imports, group the route template source and its controls in an amber Route template panel. Use a separate neutral Time zone panel with a clock icon. Place actual route files and Garmin inReach KML uploads in separate panels, using the Garmin red entity accent for KML. Use neutral field labels and show source icons in the panel headings.
-
-Keep this workspace compact, fully expanded and readable on a phone. Use the shared numbered editor sections for Tracking status, MapShare connection and Tracking settings. Use the full-width editor layout and its section index. Open Tracking status by default. Keep the outer sections neutral. Use the shared editor content panels with Garmin red accents. Place MapShare setup and Connection test in sibling panels that stack on narrow screens. Place discovery and save actions below their content panels. Place the outlined Test MapShare connection action below the result in the Connection test panel. Use semantic colours and labelled chips for operational status, and alerts for connection test results. Mask the editable MapShare password in the monospace input by default. Keep the reveal, hide, and copy controls within the field. Show the server poll cadence and the device tracking interval in minutes in their respective panels.
-
-Lead with the tracking state and what it means. Link the ongoing hike in the tracking activity panel. Show elapsed times while polling is expected and fixed timestamps while idle. Show when discovery was armed as soon as the server confirms it, alongside the first-poll status. Include the last attempt and relevant diagnostics when the poller reports a problem. Mark point age independently from polling health at over 150% and over 200% of the inReach interval. Preserve the last known state with a stale indication if the workspace refresh fails. Keep background refreshes independent of worker polling, draft edits and focus.
-
-Save the password and tracking settings independently, with contextual feedback. Keep Save available when its scope is unchanged and skip the write. The standalone connection test checks the preceding 24 hours of the saved feed. A valid empty feed is a successful connection. Show the test timestamp alongside the result and any diagnostics. Running it leaves tracking points, polling and discovery unchanged. Verify the proposed feed before applying password changes during polling. Confirm arming, disarming and manual starts. Before arming or starting a hike, verify the saved MapShare feed in the backend while holding the same transaction lock used by the poller. Leave the lifecycle unchanged when verification fails. Polling follows an ongoing hike or armed discovery and retries automatically. Show the upstream failure beside the diagnostics.
-
-Developer-only controls use the shared electric-lime identity and flask icon. Show Dev tools under System in LOCAL administration. Use a subtle tint and leading border for developer panels and a dashed outline for inactive developer controls. Place the Field replay controls after the ongoing hike panels and use the same playback icons and `min/s` notation on the public map.
-
-## Review checklist
-
-- [ ] Verify Hikes entry, authentication, direct links, reload, browser history and opening the same entity in a second window.
-- [ ] Check wide desktop, MacBook and phone widths. Exercise keyboard navigation, visible focus, menu dismissal, readable labels and touch targets.
-- [ ] Compare planned and actual values side by side. Check source, editability, readiness and save state independently, including lifecycle-inapplicable sections.
-- [ ] Check listing defaults, active filter count and reset. Reopen the workspace and confirm predictable defaults.
-- [ ] Exercise incomplete drafts, explicit saves, inline errors, failed writes, retry, unsaved navigation and publication in the workflows affected by the change.
-- [ ] Preserve permissions, existing data, imports, publication rules, multilingual editing and separately confirmed translation requests. Production content can be managed directly. Local development and test fixtures must stay independent of production content.
-
-Keep unsaved translation text independent of review and protection changes. Use saved publication readiness to identify missing required fields, the owning record and the affected language.
-
-### Tags and tag groups
-
-Use the shared entity header to place tag and group relationships close to the title, with additional space before the first editing panel. Keep counts in the shared relationship cards and use the scrollable collections for larger sets. Place the green Tags panel below identity and timeline on hikes. Pair it with Location identity in the shared equal-width layout on desktop and stack it below identity on narrow screens. Keep it inside the existing section save.
-
-Use one tag selector for assignments and group membership. Match both tag and parent group names after three characters and clear the query independently of assignments. Put shared conflict messages and affected relationships beneath the results. Keep unavailable matches visible with subdued labels. Use an inline dark panel for member creation and edits, with equal, stable columns and the standard single-line translation fields. Keep an empty new member outside the ordering list. Show the selected icon and its monospace identifier inline beside the outlined Choose icon action.
-
-Place the shared entity type filter beside search in the Tags registry. Combine the two controls against effective applicability and keep results in global order. A matching group member returns its group.
-
-After a tag assignment, addition or move succeeds, close the shared selector and reset its search and feedback. Keep the staged tag visible with its unsaved state. If selection fails, keep the selector open, preserve its query and show the actionable error beside the results.
-
-Use the same 52 px ordering rows for global and member order. Apply the shared amber unsaved treatment to rows whose position differs from the last saved order. Clear the reorder treatment as positions are restored or the save succeeds. Keep the insertion preview during drag and announce the moved name and position to screen readers. Use the saved baseline for pending member changes and show all outstanding differences with applicable Undo actions. Align Move to position with the first ordering row when displayed beside the list. Show unsaved order in the workspace heading and persistence row. Keep the footer within the ordering list column, with the save action and status on the left and the position counter and paging on the right. Keep the global context around search matches and use the shared breadcrumb and unsaved navigation guard. Keep unavailable panels visible with their normal surfaces, heading colours and accents. Disable unavailable controls and show the reason in shared helper text.
-
-## Global search and keyboard shortcuts
-
-Place **Search** in the fixed desktop and mobile navigation header and show the shortcut there. Command/Ctrl + K navigates to `/admin/search` and focuses its field. Place the standalone label above the search input. Keep the field in an opaque sticky header at the top of the visible viewport, with safe-area padding. The mobile navigation scrolls away. Leave horizontal clearance for the floating environment indicator. Account for the visual viewport when the on-screen keyboard opens. Down from the field focuses the first primary row. Arrow keys advance one primary row across group boundaries and Up from the first returns to the field. Outline the full active row and keep it visible below the header. Enter follows the focused link. Tab reaches nested relationship links and other controls. The keyboard icon opens the shortcut reference on demand. Command/Ctrl + Enter invokes the existing Save action in the focused entity or Garmin settings form.
-
-During a search, announce loading, the result count, an empty result or a retryable failure in the same status line. Leave that line empty when the query is cleared.
-
-The global search query is the intentional exception to deterministic admin UI state. Store the last query in admin-scoped browser local storage. Restore it and fetch fresh results on return or reload. Clear search removes the stored query. Keep local listing filters, sorts and queries independent.
-
-Match existing searchable names and relationship names regardless of case or diacritics. Preserve their original spelling in the result row and relationship panel. Use English as the result title and display the matched translated spelling with its language flag when applicable. Order groups by their strongest result. Prefer exact names, partial names, then direct relationships. Search for photos and achievements by their own names and link them within their owning hike. Use the established directory groups, row links, entity icons and typography. Use the shared KV-39 relationship panel when a named relationship explains an indirect result or identifies the owner of a hike child. Stretch it through the row’s available height within the standard padding, with its entity caption, icon, tint, border and native link.
-
-The admin theme gives outlined fields a common surface, compact 40 px single-line height and standalone labels. Use the same dimensions for search, selects, password fields and editor forms. Use one theme spacing unit (8 px) between adjacent field rows in panels, schema forms and list options dialogs. Align neighbouring single-line editor fields in the shared label and control columns when space permits. Top-align controls when a horizontal label wraps and let the row grow to fit the label. Stack labels for full-width search, long-form text and narrow rows. Multiline controls grow with their content. The outlined fieldset carries keyboard focus. Preserve the error colour during focus, with a thicker border identifying the focused state. Other controls retain their shared admin focus outline.
-
-Choose a compact (160 px), standard (240 px), medium (320 px), wide (480 px) or editorial (full available width) input track for each `EditorFormGroup`. Align ordinary editable and read-only rows to the same 16 px gap and 40 px minimum field height. Choose the shared label track from the available group width. Use 160 px at 640 px and above, 128 px at 480–639 px and 112 px at 360–479 px. Stack labels above full-width controls when the available width cannot support the label and a usable input. Reserve field indicator space inside the label track and let long labels wrap. Nested object fields inherit their containing group’s tracks. Use `EditorComparison` with the same label tracks and column gap. Stack comparison groups under their own headings when two usable inputs cannot fit. Place each comparison automation indicator immediately before the input it describes, using a reserved slot beside it. Align helper text with the input and allow it to use the remaining group width. Keep standalone actions and self-labelled checkboxes at the panel content edge. Place actions tied to specific inputs at the input edge.
-
-Use the Achievements listing row as the shared presentation for collections inside editors. Place the outlined singular Add action above entries. Keep simple values in compact editable rows with accessible field labels and an adjacent Remove control. Their containing panel owns the unsaved treatment. Use the shared master-detail layout for records with several fields and preserve the original save scope.
-
-Keep single-line translation inputs in the shared three-language inline editor, including achievement titles and descriptions and photo captions and alt text. Use language switching and the English comparison for textarea fields. Page locales remain independently authored.
-
-Show content languages in English, Czech, Swedish order. Show Czech before Swedish in target-only controls, queues and configuration tabs. Use the shared [admin locale order](../frontend/src/admin/locales.ts) for editors, language lists, filters and grouped readiness messages.
-
-Count and navigate human review by one entity and field per queue. Keep individual language lifecycle states and AI request counts. Use Command + Enter on macOS and Ctrl + Enter on Windows and Linux to save and advance within the active human editorial workspace. The shortcut works from either target input, elsewhere in the workspace, or when the page itself has focus. Give menus, popovers and dialogs control of keyboard events while open. Plain Enter continues to insert newlines in textareas and operate focused controls. Put the shortcut hint inside the action button with the shared shortcut-capable button and hide the hint on touch-only devices. Keep the editorial workspace visible and locked with the horizontal save-progress bar through persistence and advancement. Preserve the draft on failure.
-
-Both human queues share a three-column status transition. Cap the saved-state track at 12.5 rem and divide the remaining space equally between the states when the track is constrained. Reserve 16 px for the arrow and 6 px on each side. Anchor the flags and arrow at the top and wrap status text at its regular size. Keep column positions stable across all saved and anticipated statuses, including long failure messages.
-
-Offer the shared Preview Markdown action for the English editor and each corresponding target editor, including editorial queues. Render the working text with the existing Markdown renderer. Keep input updates and edit guards immediate, and defer preview rendering while typing. Use native textarea content sizing when supported, retaining the existing row bounds and the previous sizing behavior on older browsers.
-
-Require explicit paid submission by model. The translation model catalog combines [OpenAI’s model list](https://developers.openai.com/api/reference/resources/models/methods/list) for project access with documented Responses and structured-output compatibility and [published shutdown dates](https://developers.openai.com/api/docs/deprecations). Update `translations/model_catalog.py` when adding models or when their documented capabilities change. Check each [model card](https://developers.openai.com/api/docs/models/all) for Responses, strict structured output and the exact supported reasoning efforts. Check the shutdown list separately. Verify catalog changes with controlled inventory responses. The configured key requires model-list read permission. A failed lookup leaves access unknown, preserves saved selections and blocks new paid submissions while checks are unavailable. A published deprecation excludes the model from new selections. Existing configurations may use a deprecated model while it remains available and supports its saved effort. Editing or duplicating a configuration requires a supported selection.
-
-Use the shared panel layouts for a 12 px gap between adjacent content panels, including when columns stack. Use the same subtle entity tint for semantic panels and linked entity cards. Keep the entity accent on panel headings, icons and leading borders. Use the existing entity token for hike-owned panels, including creation and nested editors. Keep specialised upload actions and staged filenames outside ordinary input width constraints.
-
-Use Route templates for reusable and hike-owned routes. Create a hike with the minimal form or the assisted import, then continue in the shared hike editor. Recover unfinished hikes from the Hikes listing.
-
-Review stages starts at the selected stage and temporarily replaces the regular metadata save with Save and previous and Save and next. Use Command or Ctrl + Enter for next and add Shift for previous within the review form. Use Save and finish on the last stage. Move after a successful metadata save or when there are no edits. Focus Stage name on entry and after a move. Keep the stage and draft on failure, and focus the first invalid field. Exit review keeps the draft open on the same stage and returns focus to Review stages.
+| Workspace               | Presentation                                                                                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hikes                   | Cover or placeholder, draft badge when applicable, lifecycle, and date or range. Group ongoing and upcoming hikes before historical years. Separate location and route relationships and identify the selected route. |
+| Locations               | Alphabetical Trails and Hiking Areas groups, stored countries, and independent counts of directly linked hikes and owned templates.                                                                                   |
+| Route templates         | Owning location or hike and applicable linked hikes. Keep the Route template label and entity icon consistent.                                                                                                        |
+| Tags                    | Standalone tags and groups in one registry. Member names match their group. Show usage by entity type.                                                                                                                |
+| Pages                   | Group variants by logical page, with language flags and localized URLs.                                                                                                                                               |
+| Photos and achievements | Manage within the owning hike and preserve direct record links.                                                                                                                                                       |
 
 ## Entity editor sections
 
-Use one entity-level `EditorSections` provider. Generate the numbered index and `EditorSection` panels from the same ordered definitions. An explicit section link overrides the deterministic default. Direct toggles, index links and validation share a single open panel.
+Generate the index and accordions from the same ordered section definitions. Keep one panel open at
+a time and keep collapsed forms mounted. Use the persistent desktop index and anchored section
+disclosure at narrower widths. Stable fragment links select the section and take precedence over
+defaults. Show a readiness dot with an accessible text equivalent in the index and an explicit state
+in each header. Explain unavailable sections in their headers.
 
-Use the shared section list with one theme spacing unit between accordions. Keep header padding and outer margins stable when a section opens. Allow the heading to wrap on narrow screens.
+Use the shared entity header and preserve saved relationship links while a selection is pending.
+Keep section layout, field rows, and accordion navigation in their shared components. Keep reads and
+writes with their owning form or specialist editor. The
+[hike workspace definitions](../frontend/src/admin/hikeWorkspace.ts) and
+[resource definitions](../frontend/src/admin/resources.ts) are the entry points.
 
-Keep the index compact enough to see the pattern across the whole record. When the workspace has at least 1,316 px after the left navigation and outer insets, the index stays beside the form and scrolls independently. Below that width use the shared 48 px anchored disclosure above the editor content. Attach it directly beneath the sticky mobile application header, or to the top of the editor track beside the sidebar. Use continuous opaque surfaces and square, full-width interactive rows for the strip and its scrolling list. Show the current section number, name and readiness on the trigger. When all sections are closed, show **Sections**. Open at the active row and return focus to the trigger on Escape. Give the index and each accordion the same concise section name. A section awaiting data carries **Not assessed**. Show the reason for an unavailable section in its collapsed header.
+The admin shell remains available during essential reads. Use the shared loading, error, and retry
+states. Key record reads by full identity, including the parent on nested routes. For a refresh of
+the same record, keep the last successful form and preserve edits until the new baseline is
+acknowledged. Ignore superseded responses.
 
-Use `hikeWorkspaceSections` in [hikeWorkspace.ts](../frontend/src/admin/hikeWorkspace.ts) for hike editors and [editorStructure.ts](../frontend/src/admin/editorStructure.ts) for other resource editors. [resources.ts](../frontend/src/admin/resources.ts) defines the schema field groups and the fallback for new fields. Specialist editors own their requests and report readiness from the same result used to render their contents. Preserve section fragments when changing labels. In Location editors, use General for multilingual content and tag assignments. The stopping point applies to aborted hikes. Stage completion depends on the saved route template. Keep the saved relationship link available while a selector holds a pending edit.
+### Fields and forms
 
-Use the main navigation and browser history to leave an entity editor. Use the shared entity header. Place the applicable publication and Unsaved badges above the entity icon and name. Place the saved lifecycle or other secondary status on its own row when applicable. Omit empty rows and align the icon to the first line of a wrapped name. Use the same small yellow persistence chip for header and accordion indicators. Place saved relationship cards directly beneath the identity and status. Reuse the entity accents, named links, and independent disclosures with the common header card sizing. Use the shared form panel gap between standalone relationship cards. Read the persisted listing projection after an entity save.
+Use shared field rows, standalone labels, and the standard 40 px height for single-line controls.
+Align labels and values when width permits and stack them when needed. Use the available content
+width to select shared field tracks. Keep field messages aligned with the control, use native
+required semantics, and apply application validation in admin forms. Required fields use the leading
+accent, with full-outline feedback for focus or validation. Preserve visible error feedback while
+the field has focus.
 
-Place entity-level actions in the header, with Delete using the shared confirmation dialog. Leave vertical space below the linked entities before the first accordion. Render one continuous numbered sequence from the same ordered sections as the form. In the index, align the number at the left, the name in the middle and the small readiness dot at the right. Use the shared row hover tint. Creation follows the hike pattern with an entity heading, numbered sections and shared action placement.
+Use distinct treatments for editable, derived, protected, disabled, missing, and invalid values.
+Required field state comes from the actual schema or missing-translation policy. Use the shared
+automation slot and source popover for enabled and protected fields. Show the selected candidate,
+alternatives, and the effect of applying one. Reserve consistent space for these indicators.
 
-Following a section link closes the other accordions and opens the destination when available. Keep all form controls mounted. Once expansion and collapse settle, position the heading below sticky controls within the natural scroll range. Highlight the entire destination surface with a stronger translucent primary blue that fades over 1.5 seconds. With reduced motion, hold the tint briefly and clear it. A repeated selection highlights the same surface in place. Unavailable sections stay closed and expose their reason. The phone disclosure stays sticky and closes on selection. Use the shared MUI alert styles for info, success, warning and error. Use the same neutral dark background for every alert severity in standard admin and Field. Use the full semantic colour on the icon and the original softer MUI severity colour on the title and message. Use the standard secondary text colour for metadata. The theme sets the body typography, icon alignment, spacing and action alignment.
-
-`AdminPage` keeps the shell visible and reveals the workspace together after its essential reads complete. Show the centered neutral spinner after 150 ms with accessible status and reduced-motion support. Save progress uses the horizontal bar. On-demand disclosures and unrelated background requests have independent loading. Include the initially open section in the essential reads. Initial failures use the shared alert and Retry action. `EditorRecord` owns the record read, refresh and retry. Key it by the complete record identity, including the owner on nested routes. Use stable read dependencies such as resource name and record ID. A new identity starts with an empty read. For the same identity, keep the last successful record and its form mounted through a pending or failed read. Show a retry beside the editor on failure. Ignore superseded responses. A refresh updates the saved baseline and retains edits made since that baseline. A supplemental import refreshes the current hike in place.
-
-Keep field layout in `EditorFieldRow`, section state and fragment navigation in `EditorSections`, and data writes in the owning form or specialist editor. Use conditional section writes and field-level reconciliation in those write paths. Hike and other entity redesigns in KV-43 and KV-44 can change section contents while reusing the ordered structure, stable IDs and navigation.
-
-### Automation in the hike editor
-
-- Use the [source order for each group](architecture.md#understand-a-calculated-value).
-  Show applicable groups and available alternatives. Count distinct available
-  nights in the register summary and keep dates inspectable in the stay editor.
-- Stage General, Route and Geography wand choices with the section’s fields.
-  A preview rolls back. Derive pending provenance from the draft and acknowledged
-  values. A metric-only save keeps unaffected views mounted. After a source or
-  lifecycle change, refresh dependent stages and stays against the accepted
-  snapshot. Keep progress visible through the dependent reads.
-- In Actual route files, keep previews, reversible removals and tracking fields
-  in one dirty scope. Preserve the selected files on failure. Retry with the
-  same receipt identity. See [upload limits and ordering](track-imports.md#actual-evidence).
-- For Stages and Overnight stays, block bulk changes until pending edits are
-  saved or discarded. One confirmed conditional request saves the applicable
-  groups immediately and returns the canonical records. Include register and
-  individual stay groups. Preserve the selected stage. A completed hike still
-  permits date and time edits. Individual edits keep their normal save policy.
-- Wait for a valid saved hike time zone before accepting local timestamps.
-  Keep UTC instants visible when the zone is unresolved. Search for nearby
-  accommodation only for a saved stay. Invalidate stale results after moving
-  the pin or recalculating. Snapping to a land feature protects and saves both
-  the accommodation and coordinate groups, including unchanged members.
-- Distinguish an ordinary refresh from a confirmed calendar reset. The local
-  recalculation action requires settled edits and saves. On a draft or published
-  hike it can discard stage and stay corrections before rebuilding from eligible
-  evidence and checking publication.
+Keep staged filenames, media upload controls, and preview results outside normal field width
+constraints. Show saved media until a replacement is acknowledged. Use the shared collection rows
+for simple values and master-detail editors for records with multiple fields. Create a child record
+after a user action and meaningful input.
 
 ## Section saves and concurrent edits
 
-Existing draft hikes, locations and page locales autosave after 800 ms of inactivity. Creating a page draft requires its page identity and language. An incomplete draft may be saved and reopened when it meets the record's storage requirements. Use explicit section saves for published content, settings and other resources whose visibility is derived. Use explicit actions for imports, stage acceptance, publication, paid translation and consequential lifecycle changes.
+Autosave existing draft hikes, locations, and page locales after 800 ms of inactivity once storage
+requirements are met. Published content and settings use explicit section saves. Imports,
+publication, paid translation, stage acceptance, and consequential lifecycle changes require
+explicit actions. Nested records use the owning resource’s save policy.
 
-Keep a canonical server baseline, working input and the submitted snapshot separately. The owner of a write compares editable field paths under the database lock. Objects merge by field. Ordered arrays are atomic unless their entries have an independent record identity. A late acknowledgement can normalize submitted values while newer typing remains pending. Preserve both sides of an overlapping change and identify the conflicting field. Keep a failed write retryable in its scope. Guard navigation for dirty inputs and outstanding writes, including child records and invalid working input.
+Keep the canonical baseline, working input, and submitted snapshot separate. Compare editable paths
+under the database lock. Objects merge by field. Ordered arrays are atomic unless entries have
+independent identities. A late acknowledgement can normalize submitted values while newer edits
+remain pending. Identify overlapping changes and retain both values for resolution. Guard navigation
+for dirty inputs, staged files, invalid drafts, and outstanding writes.
+[Transaction flow](architecture.md#editor-writes)
 
-Retain the content and interaction lock throughout a save. Keep an unavailable panel’s normal surface and accent, disable only affected controls and explain why in shared helper text. Show Check highlighted fields beside the corresponding save action and specific errors inline. Keep drafts on validation and write failures. Only explicit Save or Publish may move focus to a problem. Keep the current scroll, focus and open panel during background validation and autosave.
+Use `PersistenceControls` and the shared action row. Keep the form and action labels stable through
+submission, feedback, and dependent reads. Keep failures retryable in their original scope. A child
+save clears its own persistence state and preserves other pending changes. After an explicit
+submission, open the relevant section and focus the first invalid field. Background validation and
+autosave preserve scroll, focus, and the open panel.
 
-Use `PersistenceControls` for each editable scope. Use the shared editor action row for spacing, wrapping and button dimensions. Use the shared 16 px section footer spacing from Save route in the Hike editor. Group the action at the left with mode and status stacked immediately beside it. Use a scope-specific desktop label and “Save” on mobile. Keep its label and dimensions stable through submission and failure. Show Retry only after an autosave persistence failure. Put technical details below the controls. Keep Save available for explicit validation even when values are unchanged. Skip the write after validating unchanged input. Add space below the action row only while showing progress or supporting feedback. Show routine acknowledgements as Saved. Give uploads, import application and processing an action label and progress feedback while pending. Count acknowledged files when batch size is known.
+### Readiness and validation
 
-Photo metadata, achievements, overnight stays, stage overrides, translations and cover changes inherit the owning hike’s save policy, including when a photo or achievement is opened directly. Location translations and logos inherit their location’s save policy. Opening a section does not create a record. Begin creation through Add, text entry in a selected translation, or file selection. Keep the acknowledged image visible while a replacement or removal is pending. Place removal feedback and Cancel together in an amber status row beneath the image actions. Keep staged filenames in their own rows. In manual save mode, stage removal reversibly and confirm deletion on Save image. In autosave mode, confirm removal before scheduling the write. Manual target edits protect and approve the edited field. Review and protection actions keep unsaved text separate. Review, paid requests and acceptance of a provisional overnight stay have explicit actions.
+Derive readiness and field messages from the same missing-field paths. Keep storage validity,
+publication readiness, and persistence independent. A saved draft can be incomplete.
 
-A parent accordion aggregates unsaved child records in its header. Tint the collapsed parent and the modified panel or independently saved record. Keep the expanded aggregate accordion neutral and use one tint per persistence scope. Preserve other children’s badges, baselines and input when one save succeeds. Include staged files, malformed input and outstanding mutations in the navigation guard.
+| State                                        | Use                                                                                                                                                                   |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Optional**                                 | An empty optional section.                                                                                                                                            |
+| **Ready**                                    | Required inputs are complete, or an optional section has data and no unmet requirement.                                                                               |
+| **Missing**                                  | A required section or started entry has an unmet requirement.                                                                                                         |
+| **Missing translations**                     | An additional amber warning for missing optional translations in enabled languages when source content exists. Show **Missing** alone if a requirement is also unmet. |
+| **Not applicable** and **Not yet available** | The lifecycle excludes the section, or it is waiting for a prerequisite.                                                                                              |
+| **Not assessed**                             | The data needed to assess readiness is still loading.                                                                                                                 |
 
-Derive field messages and readiness from the same missing-field paths. Every Missing badge must have visible feedback at the affected fields when expanded. Required selectors keep existing selections and offer only valid choices. Keep publication requirements independent of storage validity. Backend field errors retain their paths and use plain language, units and meaningful bounds. Background validation preserves focus, scroll and the open accordion. Set `noValidate` on admin forms and retain required-field semantics. Use application field errors to open the relevant section and focus the first actionable error after an explicit submission.
-
-Use **Optional** for an empty optional section and **Ready** once it has data, even if independent optional fields remain blank. A started entry with an unmet requirement shows **Missing**. A required section shows **Missing** until its required fields and translations are complete, then **Ready**.
-
-When only optional translations are missing, add the amber **Missing translations** badge beside **Optional** for an optional section or beside **Ready** for a required section. If a requirement is also unmet, show only **Missing** as the readiness badge. Apply translation warnings to enabled languages and fields with source content. A recorded absence, a negative answer or zero can count as data when valid for the field. Ignore placeholders and untouched defaults.
-
-Distinguish **Not applicable** for sections excluded by applicability rules, **Not yet available** for pending prerequisites and **Not assessed** when prerequisite data for assessment has yet to load. Keep validation and persistence independent of readiness. Use the amber readiness colour on the outlines of missing fields, including translations. Keep the keyboard focus outline visible and use the error colour for explicit validation failures. Place collapsed section summaries directly after the readiness badges.
-
-Use the shared admin confirmation dialog for deletion, discarding changes, publication, paid requests and consequential lifecycle changes. Describe the consequence and use an action-specific button. Support Escape, keyboard focus and restoration to the initiating control. Keep the browser’s native unload guard for reloads and closing the tab.
-
-Choose the primary action within each editable scope and give it a solid blue button. Use outlined blue secondary actions and muted red outlined destructive actions. Group photo reorder controls as compact labelled icon buttons with tooltips and touch targets. Separate deletion from routine controls and keep downloads secondary. Use the shared editor action row spacing below save controls in nested editors. For scoped controls, explain unavailable actions beside the affected controls, including on mobile. Pending actions can use their visible operation status.
+Use amber for missing publication requirements and show specific validation errors in red at the
+affected field. Treat a recorded absence, a valid negative answer, or zero as data where the field
+allows it. Ignore unused placeholders.
 
 ### Entity actions
 
-Place entity actions in the shared `EntityHeader` action group beside the heading at supported widths. Keep the standard button sizes, semantic styles, spacing and responsive wrapping. A change in eligibility, an operation in progress or any amount of message text must preserve horizontal button positions and dimensions.
+Place entity actions in the shared header and keep button sizes and positions stable through state
+changes. Put restrictions below the action group and operation errors above it. Use the shared
+progress bar for asynchronous entity operations and keep scoped feedback near its save action.
 
-Give the whole group one left-aligned area below the buttons for restrictions and other information. Use the same muted helper text as fields. Use an equally sized red helper-text area above the buttons for operation errors. Align both areas to the first button, let each use the available width, and place distinct messages on separate lines using the shared spacing. Empty areas occupy no space. Keep field-specific validation beside the affected field. Entity-operation feedback uses text without an alert surface, border or background.
+Use the shared confirmation dialog for deletion, discarding changes, publication, paid requests, and
+consequential lifecycle changes. Name the affected record and describe the consequence. Focus Cancel
+initially and return focus to the initiating control on close. Deleting a hike requires typing its
+displayed name.
 
-Run asynchronous entity operations with the shared full-width progress bar at the top of the editor. Maintain the interaction lock and retain the labels and sizes through server acknowledgement and dependent readback. Show completion or errors in the action group. Retain the shared section and field save feedback for scoped operations.
+### Automation in the hike editor
 
-Confirmation dialogs use a solid blue action at the left and a neutral outlined Cancel at the right. Focus Cancel initially. Mark destructive consequences with a muted red warning icon. Name the affected entity and explain what will happen in the body. Require the displayed hike name and an explicit confirmation to delete a hike.
+- Apply the [candidate order](architecture.md#derived-hike-data) and show available alternatives.
+  Stage General, Route, and Geography automation changes with their fields. Previews roll back.
+  After a source or lifecycle change, keep progress visible until dependent stages and stays
+  refresh.
+- Treat actual GPX/KML files, reversible removals, and tracking fields as one dirty scope. Preserve
+  selections and reuse the receipt identity on retry.
+  [Recording imports](track-imports.md#actual-evidence)
+- Resolve pending edits before applying a bulk stage or overnight change. Apply each confirmed
+  operation through one conditional request and preserve selection. Completed hikes still allow
+  stage date and time corrections.
+- Require a saved time zone for local timestamp entry. Use saved stays for accommodation searches
+  and invalidate results after moving a pin or recalculating. Snapping to a land feature protects
+  both the location and accommodation groups.
+- Distinguish an ordinary refresh from a confirmed calendar reset. Settle pending edits before
+  resetting. The reset can discard stage and stay corrections before rebuilding from the available
+  observations.
 
-A new nested record starts as Not yet saved. A local edit makes it unsaved. Creation must receive server acknowledgement before the record can show Saved. Wait for meaningful input and the minimum storage requirements before scheduling autosave. This includes rows with a required selection, optional collections that need a first entry once enabled, and paired fields when one value is present. Show the missing step neutrally while waiting, including after focus leaves the control. An explicit save still validates the draft. After a dependency blocks editing, retain the working copy, explain the dependency at the top and restore editing when it clears. Keep language-specific loads associated with that language and preserve status information during refresh.
+## Global search and keyboard shortcuts
 
-Use amber readiness badges for missing publication requirements. Reserve inline red feedback for invalid input and failed validation, including an explicit publication attempt. A persisted incomplete draft still shows Saved in green. Preserve the normal panel surface, heading and icon colours in Not applicable sections. Optional sections use their regular styling.
+Command/Ctrl + K opens `/admin/search` and focuses its field. Keep the search header sticky and
+account for the mobile visual viewport. The Down key moves from the field to the first result.
+Arrows move across primary rows and groups, and Up from the first row returns to the field. Enter
+follows the active primary link and Tab reaches nested controls. Announce loading, count, empty
+results, and retryable failure in the same status region.
+
+Global search persists its last query and fetches fresh results after navigation or reload. Clear
+removes the saved query. Local list filters, sorts, and queries are independent and reset to their
+defaults. Search compares names and relationships without case or diacritics, preserves original
+spelling in results, and prioritizes exact names, partial names, then direct relationships. Display
+a matched translation with its language flag when applicable.
+
+Command/Ctrl + Enter invokes the active entity or Garmin save. In human translation queues it saves
+and advances. In the stage review form, adding Shift moves to the previous stage. Menus and dialogs
+own keyboard input while open. Keep action hints discoverable and leave destructive actions off
+shortcuts.
+
+## Tags and tag groups
+
+Use the shared tag selector for assignments and membership. Match tag and group names after three
+characters, show applicability conflicts near the results, and retain unavailable matches with their
+reason. Successful selection closes the selector and clears its query. A failed selection retains
+both. Keep staged assignments in the parent section’s save scope.
+
+Use the shared order rows for registry and member ordering. Mark changes relative to the saved
+order, announce drag results to screen readers, and provide undo or revert where available. Keep
+global ordering context around filtered results.
+
+## Translation editors
+
+Use English, Czech, Swedish order in source-and-target editors and Czech, Swedish order in
+target-only controls. Use the shared inline editor for single-line translations and a language
+switch with English comparison for longer text. Page locales are authored independently. Offer the
+shared Markdown preview where the field supports Markdown.
+
+Human review queues navigate by entity and field, while retaining individual language states. Save
+and advance only after acknowledgement, preserve the draft on failure, and keep saved and
+anticipated statuses aligned. Review and protection changes leave unsaved text independent. Paid
+model submissions are explicit, separate actions.
+[Translation processing](../backend/README.md#translation-processing)
+
+## Garmin inReach
+
+Use the shared sections for tracking status, MapShare connection, and tracking settings. Open
+tracking status by default. Show discovery state, current hike, polling cadence, device interval,
+last attempt, and useful failure diagnostics. Point age uses the device interval and is independent
+of poll health. Preserve the last successful view with a stale indication during refresh failures.
+
+Save connection and tracking settings separately. Keep the password masked by default. The explicit
+test checks the preceding 24 hours of the saved feed. A successful empty read counts as a working
+connection. Verify the proposed feed before applying a password change during polling. Confirm
+arming, disarming, and manual starts. Before arming or starting, verify the saved feed under the
+poller’s transaction lock. [Tracking recovery](tracking-recovery.md)
+
+## Field
+
+Field gives the active hike identity and action controls priority on phones. Place Hike overview,
+Overnight stays, and Live tracking below the hike status. Put elapsed time and distance first. Use
+unrounded distances for progress and whole kilometres for display. If a stage is active, show its
+position as completed stages plus one against the selected total, including on reverse itineraries.
+
+Show the current unconfirmed night first, then unreviewed confirmed nights from newest to oldest.
+Number by the hike’s local calendar dates and preserve gaps. Offer a manual overnight report only
+when there is no active stay or pending review. Confirm bypass of the inactivity threshold and
+rejection of a detected night. Hide departure age while a stay is active.
+
+Require the hike name and explicit confirmation to complete or cancel a field hike. Put
+developer-only replay controls after the live panels. Dev tools are available in LOCAL and share the
+Field and map playback conventions. [Tracking and replay](dynamic-maps.md#local-replay)
