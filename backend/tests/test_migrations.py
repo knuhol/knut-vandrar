@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,7 +16,6 @@ from alembic import command
 from knut_vandrar_backend import main
 from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.database import session
-from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.database.revision import IncompatibleSchema, require_current_schema
 from knut_vandrar_backend.media import backfill_gallery, endpoint
 from knut_vandrar_backend.media.inventory import media_references
@@ -26,8 +26,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.stages import cli as stages
 from knut_vandrar_backend.translations import cli as translate
 from knut_vandrar_backend.translations import worker
-from scripts.preservation.catalogue import DEFINITIONS, ENUMS, TABLES, native_definitions
-from scripts.preservation.rows import source_snapshot
+from tests.beta_schema import assert_beta_schema
 from tests.test_garmin_tracking import _fix, _kml
 
 
@@ -38,66 +37,40 @@ def test_single_beta_origin() -> None:
 
 
 def test_native_beta_catalogue(migrated_postgres: sessionmaker[Session]) -> None:
-    """Compare every native definition against the frozen map with only approved differences."""
-    archived = "legacy_translation_configuration_snapshots"
-    with migrated_postgres() as session:
-        db = session.connection()
-        assert require_current_schema(db) == "beta_001"
-        indexes, checks, defaults = native_definitions(db)
-        columns = db.execute(
-            text("""
-            SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull
-            FROM pg_class c JOIN pg_attribute a ON c.oid = a.attrelid
-            WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r'
-                AND c.relname <> 'alembic_version' AND a.attnum > 0 AND NOT a.attisdropped
-        """)
-        )
-        actual = {(t, c): (kind, nullable) for t, c, kind, nullable in columns}
-        enums = db.execute(
-            text("""
-            SELECT t.typname, array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
-            FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
-            WHERE t.typnamespace = current_schema()::regnamespace GROUP BY t.typname
-        """)
-        )
-        assert {name: labels for name, labels in enums} == ENUMS
+    with migrated_postgres() as db:
+        assert_beta_schema(db.connection())
 
-    expected = {
-        (table.destination, name): (field.native_type, field.nullable)
-        for table in TABLES.values()
-        if not table.archive
-        for name, field in table.fields.items()
-        if name not in table.derivatives
-    }
-    expected["field_translations", "target_locale"] = ("character varying(12)", False)
-    expected["hike_mapshare_files", "evidence_origin"] = ("character varying(16)", False)
-    assert actual == expected
-    assert {t for t, _ in actual} == set(Base.metadata.tables)
 
-    def renamed(value: str) -> str:
-        return value.replace("hike_legacy_evidence", "hike_normalized_evidence").replace(
-            "ck_legacy_evidence_source", "ck_normalized_evidence_source"
-        )
-
-    assert indexes == sorted(renamed(v) for v in DEFINITIONS["indexes"] if archived not in v)
-    expected_checks = {
-        renamed(k): v
-        for k, v in DEFINITIONS["constraints"].items()
-        if not k.startswith(archived + ".")
-    }
-    expected_checks["hike_mapshare_files.ck_hike_mapshare_files_evidence_origin"] = (
-        "CHECK (evidence_origin::text = ANY (ARRAY['original-kml'::character varying, "
-        "'recovered-kml'::character varying]::text[]))"
-    )
-    assert checks == expected_checks
-    assert defaults == DEFINITIONS["defaults"]
-    model_defaults = {
-        f"{table.name}.{col.name}"
-        for table in Base.metadata.tables.values()
-        for col in table.c
-        if col.server_default is not None
-    }
-    assert model_defaults == set(defaults) - {"garmin_settings.id"}
+@pytest.mark.parametrize(
+    ("mutation", "reason"),
+    [
+        ("ALTER SEQUENCE garmin_settings_id_seq INCREMENT BY 7", "Sequence drift"),
+        ("ALTER SEQUENCE garmin_settings_id_seq CACHE 2", "Sequence drift"),
+        ("ALTER SEQUENCE garmin_settings_id_seq OWNED BY NONE", "Sequence drift"),
+        (
+            "CREATE RULE extra AS ON DELETE TO languages DO INSTEAD NOTHING",
+            "Unexpected or invalid schema object",
+        ),
+        ("ALTER TABLE languages ALTER COLUMN name TYPE varchar(81)", "Column type"),
+        ("ALTER TABLE languages ALTER COLUMN name DROP NOT NULL", "nullability"),
+        ("ALTER TABLE languages ALTER COLUMN enabled SET DEFAULT false", "Default drift"),
+        ("ALTER TYPE hike_status ADD VALUE 'unknown'", "Enum drift"),
+        ("ALTER INDEX ix_hike_photos_order RENAME TO other", "Index drift"),
+        (
+            "ALTER TABLE hike_mapshare_files RENAME CONSTRAINT "
+            "ck_hike_mapshare_files_evidence_origin TO other",
+            "Constraint drift",
+        ),
+    ],
+)
+def test_beta_catalogue_detects_drift(
+    migrated_postgres: sessionmaker[Session], mutation: str, reason: str
+) -> None:
+    with migrated_postgres() as db:
+        connection = db.connection()
+        connection.exec_driver_sql(mutation)
+        with pytest.raises(AssertionError, match=reason):
+            assert_beta_schema(connection)
 
 
 def test_seed_content_and_database_defaults(migrated_postgres: sessionmaker[Session]) -> None:
@@ -139,36 +112,33 @@ def test_seed_content_and_database_defaults(migrated_postgres: sessionmaker[Sess
             db.execute(text("INSERT INTO garmin_settings DEFAULT VALUES"))
 
 
-def test_alpha_never_upgrades_or_runs_workers(
-    alpha_postgres: Engine,
+def test_unsupported_revision_blocks_upgrade_inventory_api_and_worker(
+    incompatible_postgres: Engine,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sessions = sessionmaker(bind=alpha_postgres)
+    sessions = sessionmaker(bind=incompatible_postgres)
     monkeypatch.setattr(main, "SessionLocal", sessions)
     monkeypatch.setattr(worker, "settings", replace(settings, openai_api_key="synthetic"))
-    with source_snapshot(alpha_postgres):
-        pass
-    with alpha_postgres.begin() as db:
+    monkeypatch.setattr(main.app.router, "lifespan_context", main.lifespan)
+
+    with incompatible_postgres.begin() as db:
         config = Config("alembic.ini")
         config.attributes["connection"] = db
         with pytest.raises(RuntimeError, match="Unsupported database revision"):
             command.upgrade(config, "head")
         with pytest.raises(IncompatibleSchema):
             media_references(db)
-    with pytest.raises(IncompatibleSchema):
-        main.validate_garmin_credential()
+
+    with pytest.raises(IncompatibleSchema), TestClient(main.app):
+        pass
     with pytest.raises(IncompatibleSchema):
         worker.run_once(factory=sessions)
-    with source_snapshot(alpha_postgres) as db:
-        assert (
-            db.scalar(text("SELECT count(*) FROM legacy_translation_configuration_snapshots")) == 12
-        )
 
 
-def test_standalone_writers_reject_alpha(
-    alpha_postgres: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_standalone_writers_reject_unsupported_revision(
+    incompatible_postgres: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    sessions = sessionmaker(bind=alpha_postgres)
+    sessions = sessionmaker(bind=incompatible_postgres)
     root = tmp_path / "media"
     local = replace(settings, deployment_environment="local", media_root=root)
     monkeypatch.setattr(config, "settings", local)
@@ -192,9 +162,6 @@ def test_standalone_writers_reject_alpha(
     with pytest.raises(IncompatibleSchema):
         backfill_gallery.backfill_photo(root, uuid4(), uuid4(), dry_run=False)
     assert not root.exists()
-    with source_snapshot(alpha_postgres) as db:
-        assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 0
-        assert db.scalar(text("SELECT count(*) FROM hike_photo_derivatives")) == 0
 
 
 def test_unversioned_data_is_never_adopted(empty_postgres: Engine) -> None:

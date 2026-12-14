@@ -1,20 +1,17 @@
 # Self-hosted Umami
 
-The public production site uses banner-free Umami at `https://umami.vandrar.se`,
-replacing GA4. Configure these runtime settings in
-the owner-provisioned encrypted `.env.production`:
+The public production site uses banner-free Umami at `https://umami.vandrar.se`.
+[Runtime configuration](configuration.md#what-git-may-disclose) supplies both public settings.
 
 ```dotenv
 UMAMI_SCRIPT_URL=https://umami.vandrar.se/script.js
 UMAMI_WEBSITE_ID=b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d
 ```
 
-Remove the old `GOOGLE_ANALYTICS_ID` entry. Compose passes the settings to the
-frontend; normal deployment recreates it. Both values are public and validated
+Compose passes the settings to the frontend. Both values are public and validated
 centrally on the server. An empty website ID disables collection, including when
 the template script URL is present. Only `DEPLOYMENT_ENVIRONMENT=prod` enables
-collection. Local/dev, preview and admin remain untracked. No new dependencies or
-backend API changes are required.
+collection. Local/dev, preview and admin remain untracked.
 
 ## Banner-free operation and privacy
 
@@ -29,12 +26,10 @@ claim that cookie-free tracking is exempt from all consent or data-protection
 requirements. The privacy text describes the actual collection without asserting
 that visitors granted consent or that cookies are needed for analytics.
 
-Migration `014_umami_privacy_policy` applies the supplied English, Swedish and
-Czech policy text, including titles, eyebrows and introductions. It changes only
-privacy-policy content; existing row IDs, publication/indexing flags and other
-pages are preserved. Downgrade restores the original default texts only where the
-new policy has not since been edited. The experimental local-only migrations were
-consolidated into this single revision before deployment.
+The [Beta reference data](../backend/alembic/beta/reference.json) supplies English,
+Swedish and Czech privacy pages for a fresh database. Treat the live titles,
+introductions and bodies as editorial content. Preserve custom text, row IDs,
+publication and indexing choices when changing the policy.
 
 Umami processes connection/browser information and derives session identifiers
 with a rotating salt. Analytics is stored in its separate database. Configure
@@ -83,7 +78,7 @@ any were already collected, are not converted or deleted.
 ## Verification
 
 Run frontend formatting, lint, TypeScript, analytics tests and build without
-Docker. Test migration upgrades/downgrades and preservation of customized policies.
+Docker. Check the fresh seed and preservation of customized policies on existing stores.
 After authorized deployment, confirm the tracker loads without a banner on public
 production pages; check one pageview per route and the three custom event types.
 Reload a public page, interact and navigate away or hide the tab, then check the

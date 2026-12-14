@@ -324,7 +324,7 @@ test('keeps a stale marker visible until a freshly recorded fix arrives', async 
     })
     expect(viewport).toHaveAttribute('data-stale', 'false')
     expect(viewport).toHaveTextContent('15.02,59')
-    expect(screen.getByText('Next expected update: 0 / 10 min')).toBeVisible()
+    expect(screen.getByText('Next update: 0 / 10 min')).toBeVisible()
     expect(screen.getByText('Walking speed')).toBeVisible()
     expect(screen.getByText('0.0 km/h')).toBeVisible()
   } finally {
@@ -398,7 +398,7 @@ test('shows the time estimate as soon as average progress is available', async (
       await jest.advanceTimersByTimeAsync(30_000)
     })
     expect(screen.getByText('1 km/day')).toBeInTheDocument()
-    expect(screen.getByText('2 h 30 m')).toBeInTheDocument()
+    expect(screen.getByText('2 h 30 min')).toBeInTheDocument()
     expect(screen.getByText('Walking time left')).toBeInTheDocument()
     expect(screen.queryByText('Estimated time left')).not.toBeInTheDocument()
   } finally {
@@ -422,7 +422,7 @@ test('updates the tracking interval readout as the latest point ages', async () 
       renderLive()
       return Promise.resolve()
     })
-    const normal = screen.getByText('Next expected update: 15 / 10 min')
+    const normal = screen.getByText('Next update: 15 / 10 min')
     expect(normal.closest('[data-freshness]')).toHaveAttribute('data-freshness', 'recent')
     expect(screen.queryByText('Tracking update overdue')).not.toBeInTheDocument()
 
@@ -573,7 +573,7 @@ describe('tracking and replay lifetimes', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
       return Promise.resolve()
     })
-    expect(screen.getByText('Sign in to administration to control playback.')).toBeVisible()
+    expect(screen.getByText('Sign in to the admin panel to control playback.')).toBeVisible()
     expect(requests.mock.calls.map(([, options]) => options?.method ?? 'GET')).toEqual([
       'GET',
       'POST',

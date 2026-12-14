@@ -2,7 +2,7 @@
 
 Start with the [business rules and owners](../docs/architecture.md), the [developer index](../docs/README.md#find-a-business-rule) and [local setup](../README.md#running-it-locally). Use [the quality guide](../docs/quality.md) to choose between fast tests and a disposable native database.
 
-FastAPI API with SQLAlchemy 2 and Alembic. The application package is `knut_vandrar_backend` under `src/`; API routes, schemas, database setup, models, translation adapters, and settings each have separate modules. Hikes and reusable trails are exposed through public CRUD routes. Hike localized content has English source text plus stored Swedish and Czech translations; optional information cards use a typed API union backed by PostgreSQL JSONB. From the repository root, start the full development stack with `./scripts/compose.sh up --build`. `src/knut_vandrar_backend/settings.py` validates and loads backend configuration. Compose builds its connection using `DATABASE_SERVICE_HOST`, `POSTGRES_INTERNAL_PORT`, and the PostgreSQL credentials; a host-run backend uses the existing `DATABASE_URL` and `POSTGRES_PORT` from the root `.env`. `API_HOST` and `API_PORT` control the API listener, while `BACKEND_PORT` selects its host-published port.
+FastAPI API with SQLAlchemy 2 and Alembic. The application package is `knut_vandrar_backend` under `src/`; API routes, schemas, database setup, models, translation adapters, and settings each have separate modules. Published hikes and trails have public reads. Editing and private reads require authorization. Hike localized content has English source text plus stored Swedish and Czech translations; optional information cards use a typed API union backed by PostgreSQL JSONB. From the repository root, start the full development stack with `./scripts/compose.sh up --build`. `src/knut_vandrar_backend/settings.py` validates and loads backend configuration. Compose builds its connection using `DATABASE_SERVICE_HOST`, `POSTGRES_INTERNAL_PORT`, and the PostgreSQL credentials; a host-run backend uses the existing `DATABASE_URL` and `POSTGRES_PORT` from the root `.env`. `API_HOST` and `API_PORT` control the API listener, while `BACKEND_PORT` selects its host-published port.
 
 ## Database generation
 
@@ -10,7 +10,7 @@ PostgreSQL owns the database schema. [The initial Beta revision](alembic/version
 
 The Alpha migration chain ends at `065_hike_route_countries`. A populated Alpha database must stay with its matching application, files and recovery keys. Starting the Beta application against that store fails before migration. Never stamp an existing installation with a different revision. Retain the private Alpha archive for historical translation profiles and ordered glossaries. See [backup compatibility](../docs/database-backups.md#database-generations).
 
-The [native contract tests](tests/test_migrations.py) compare the active schema with the frozen source map. The original 52 application tables become 51. The profile archive has no active table. The other changes are a wider target locale, a provenance check for imported KML, a renamed normalized evidence table and two photo digest columns represented by keyed derivatives. The catalogue keeps 58 foreign keys, the same seven enum types and all 66 physical defaults. Ten ORM declarations now also state their existing database defaults. Conditional uniqueness still limits ongoing hikes and active translation jobs.
+The [native contract tests](tests/test_migrations.py) compare the active schema with the [frozen Beta catalogue](tests/fixtures/beta_001.toml) and application models. The catalogue covers 51 application tables, seven enum types and 66 physical defaults. Conditional uniqueness still limits ongoing hikes and active translation jobs.
 
 Photo originals keep their own digest. Each photo requires thumbnail and fullscreen derivative rows with the encoded widths. The responsive variants keep their own keys. Selection of a cover preserves its separate byte history. An incomplete required pair blocks media inventory and cleanup.
 
@@ -20,15 +20,9 @@ Photo originals keep their own digest. Each photo requires thumbnail and fullscr
 
 A hike is `long_distance` when its evidence supports more than 100 km or more than 120 elapsed hours. Either threshold can establish the category on its own. At or below the thresholds, the hike needs a distance, a positive duration and overnight evidence. Planned and ongoing hikes use their planned window and distance. Their overnight boundary is the next 04:00 in the hike’s time zone. Completed and aborted hikes use actual times and distance. A confirmed stay establishes `multi_day`. A window ending before the next overnight boundary establishes `day`. A terminal hike crossing that boundary without a confirmed stay has an unknown category.
 
-Earlier clients used `multi_day` for the complement of the old long-distance filter. Callers selecting overnight hikes should keep `multi_day`. Callers showing every hike should omit the filter, and callers grouping the archive should use the compact collection’s category. The browser uses that collection for cards, map and homepage selection. The admin draft landing page uses the unfiltered listing. The CLI and packaging extensions do not submit a category filter.
+Use `multi_day` to select overnight hikes in that category. Callers showing every hike should omit the filter, and callers grouping the archive should use the compact collection’s category. The browser uses that collection for cards, map and homepage selection. The admin draft landing page uses the unfiltered listing. The CLI and packaging extensions do not submit a category filter.
 
-Trail logos are stored in PostgreSQL. `PUT /api/locations/{location_id}/logo` accepts a raw PNG, JPEG, GIF, WebP, or SVG body (`application/octet-stream`) up to 5 MiB. Trail responses include an absolute `logo_url`. Replace a logo with another upload or remove it through the matching `DELETE` endpoint. For example, after creating a trail and saving its ID:
-
-```sh
-curl --fail-with-body --request PUT "$API_URL/api/locations/$LOCATION_ID/logo" \
-  --header 'Content-Type: application/octet-stream' \
-  --data-binary @trail-logo.svg
-```
+Trail logos are stored in PostgreSQL. An authenticated `PUT /api/locations/{location_id}/logo` accepts a raw PNG, JPEG, GIF, WebP or SVG body (`application/octet-stream`) up to 5 MiB. Trail responses include an absolute `logo_url`. Replace a logo with another upload or remove it through the authenticated `DELETE` endpoint.
 
 Information-card display order is configured per type in `info_card_types`:
 `sort_order_active` applies to planned and ongoing hikes; `sort_order_finished`
@@ -41,11 +35,7 @@ uniqueness on `(hike_id, type)`. The admin editor offers only unused types.
 
 Hike records may also include optional `start_point` and `end_point` text. The `youtube_video` info card accepts YouTube URLs, including `youtube.com` and `youtu.be` links.
 
-```sh
-curl --fail-with-body --request PUT "$API_URL/api/hikes/$HIKE_ID/cover-image" \
-  --header 'Content-Type: application/octet-stream' \
-  --data-binary @hike-cover.webp
-```
+For [cover selection](#hike-covers), upload the image to the gallery first.
 
 Create and activate a virtual environment, then install the development extras for Ruff, mypy, and pytest:
 
@@ -73,7 +63,7 @@ Use `reader_client` for anonymous HTTP requests and `editor_client` for authenti
 
 Request fixtures leave the scheduler stopped and give migrations a temporary media directory. Worker tests call the worker entry point with a synthetic session and controlled provider. The access-contract test checks the reviewed public route set, the actual FastAPI dependencies, protected HTTP reads and the OpenAPI bearer declarations. A change to this surface also requires regenerating the checked-in feTS schema.
 
-The native lane uses one disposable PostgreSQL cluster. `make test-postgres` creates it using the repository image and streams archives through the matching client tools in that container. Direct pytest runs need compatible PostgreSQL client binaries on the host. `TEST_POSTGRES_URL` supplies an explicit account, IP loopback address, port and maintenance database named `kv_test`. The test account must be able to create databases and schemas. A private Unix socket uses the same URL with a single `host` query parameter containing its absolute, owner-only directory. Ambient libpq connection variables and additional query overrides are rejected. `REQUIRE_NATIVE_POSTGRES_TESTS=1` makes missing or unreachable native coverage fail before collection. Each native test owns a generated database or schema. The replay reconstruction fixture uses ORM-created tables. The migration fixture builds Beta from an empty schema and compares native definitions with the preservation catalogue and application models. A separate synthetic Alpha fixture retains the historical translation snapshots and tests rejection by the Beta application, standalone commands and migration runner.
+The native lane uses one disposable PostgreSQL cluster. `make test-postgres` creates it using the repository image and streams archives through the matching client tools in that container. Direct pytest runs need compatible PostgreSQL client binaries on the host. `TEST_POSTGRES_URL` supplies an explicit account, IP loopback address, port and maintenance database named `kv_test`. The test account must be able to create databases and schemas. A private Unix socket uses the same URL with a single `host` query parameter containing its absolute, owner-only directory. Ambient libpq connection variables and additional query overrides are rejected. `REQUIRE_NATIVE_POSTGRES_TESTS=1` makes missing or unreachable native coverage fail before collection. Each native test owns a generated database or schema. The replay reconstruction fixture uses ORM-created tables. The migration fixture builds Beta from an empty schema. Check the [native contract](tests/beta_schema.py) on both the migrated schema and a restored dump. A separate incompatible revision exercises rejection by the application, standalone commands and migration runner.
 
 ### Listing baselines
 
@@ -122,20 +112,22 @@ record nights. Public hike summaries derive their accommodation counts from thos
 Managed text belongs to a field type and owner. Each Swedish and Czech unit independently records the English content fingerprint, protection, approval and technical generation metadata. Field and target revisions are write preconditions. Existing text remains available when outdated. Required, Fallback and Optional policies apply when target text is missing. Pages retain independent locale authorship and publication.
 
 Fresh installations contain reference content and no hikes. Synthetic development fixtures belong in tests.
-The checked-in FastAPI OpenAPI export is the frontend contract; regenerate it with
-`python scripts/export_openapi.py` and verify with `--check` after API changes.
+The checked-in FastAPI OpenAPI export is the frontend contract. After API
+changes, run `make generate-api` and `make check-api` from the repository root.
 
 ### Following an editor save
 
-`ResourceEditor.save` sends the changed fields and their acknowledged values through the admin client and same-origin proxy. The PATCH handler in `api/hikes.py` reads the incoming section and builds the response. `hikes/editing.py` owns the edit transaction, acquires the tracking lock before the hike row, and applies the selected changes. Route selection, tag assignments and conditional translation writes use the same session. A staged media reference stays pinned through commit or rollback.
-
-`tags/service.py` checks registry scope and group exclusivity for hikes, locations and replay copies. `translations/editing.py` applies source and target revisions to the fields submitted by the editor. The HTTP boundary maps stale context to 412 and invalid controls to field-specific 422 responses. The editor keeps its draft on either failure and acknowledges saved fields after success.
+Follow the [section save](../docs/architecture.md#trace-a-section-save) from
+`ResourceEditor.save` through the same-origin proxy and `api/hikes.py`.
+`hikes/editing.py` takes the tracking lock before locking the hike row.
+See [related writes](../docs/architecture.md#trace-other-side-effects) for tag
+exclusivity and translation revisions.
 
 `tests/test_hike_imports.py` verifies that the first acknowledgement of a successful automation edit can immediately authorize a dependent dataset write. The native transaction tests in `tests/test_kv55_postgres.py` exercise rollback, original receipt replay and competing edits.
 
 ## Backend write authentication
 
-Content GET/HEAD reads are public. Translation editing, configuration, editorial queues and processing require admin authentication for reads. Every POST, PUT, PATCH and DELETE API operation inherits
+GET and HEAD requests for published content are public. Private reads, including import previews, translation editing, configuration, editorial queues and processing, require admin authentication. Every POST, PUT, PATCH and DELETE API operation inherits
 Bearer authentication through the application's global dependency, including image
 uploads, translation overrides, review-state changes and new routers. Browser CORS
 preflight remains available. Write operations advertise `AdminBearer` in OpenAPI;
@@ -144,15 +136,14 @@ public reads do not require it.
 Set `API_WRITE_TOKEN` in the root `.env` to a cryptographically random URL-safe token
 of 43–128 characters. Keep it server-only: never use `NEXT_PUBLIC_`, send it in a URL,
 embed it in the frontend, or log it. The setting is omitted from settings repr output.
-An absent/empty setting disables writes with HTTP 503 while reads and health checks
-continue working. Explicit invalid configuration prevents startup. Missing, malformed,
+A missing token disables protected operations with HTTP 503. Public reads and health checks remain available. Explicit invalid configuration prevents startup. Missing, malformed,
 or incorrect credentials return HTTP 401 and `WWW-Authenticate: Bearer`.
 
-Use `Authorization: Bearer <token>` over HTTPS in production. Rotate by updating the
-private environment value and recreating the backend service to load it; the old token
-then ceases to work. Compose forwards this secret only to the backend, including VPS
-configuration. Each environment should have a different token. This is a single shared
-credential for backend write access.
+Use `Authorization: Bearer <token>` over HTTPS in production. Each environment needs a distinct token.
+The backend validates it and the server-side frontend proxy uses it for
+authorized requests. Rotate the two together using the [configuration
+policy](../docs/configuration.md). Keep the previous pair recoverable until
+verification and confirm the old token no longer grants access.
 
 ## Translation processing
 
@@ -164,10 +155,13 @@ General content and Hike content have separate configuration and policy assignme
 
 ## Hike covers
 
-Hikes select a gallery photo as their cover through `PUT /api/hikes/{hike_id}/photos/cover`.
+After [uploading a photo](#hike-photo-galleries), select the cover with
+`PUT /api/hikes/{hike_id}/photos/cover`. Send `photo_id` and the acknowledged
+cover ID in `expected`. Use `null` for no cover in either field. A stale
+selection must be reconciled before retrying.
 The original is stored privately in the media volume and may contain EXIF or GPS metadata.
 Hike responses include `cover_image_url` and responsive URLs for the available cover variants.
-Public cover URLs serve the full cover by default and also accept the `card`, `mobile`,
+`GET /api/hikes/{hike_id}/cover-image` serves the full cover by default and also accepts the `thumbnail`, `card`, `mobile`,
 `desktop`, and `wide` variants. The database backup ZIP records the selected photo and
 the checksums of the referenced media. The media ZIP contains the original and derivatives.
 
@@ -182,13 +176,13 @@ protect partially transferred inventories for retry.
 
 Local macOS ARM64 measurements at the 64-megapixel cap used an 8,000 × 8,000 JPEG and a 16,000 × 4,000 WebP panorama with transparency. Gallery and cover encoding took 1–12 seconds per operation, with peak process RSS of approximately 473–1,301 MiB in those runs. Decoded memory dominates compressed file size. The pixel and edge limits, Pillow decompression guard and per-worker serialization bound the work each request can start.
 
-Upload processing applies orientation, strips metadata from public derivatives, and writes a 640 px thumbnail and a 2560 px fullscreen WebP (quality 82, no upscaling). The untouched original is retained privately. A photo becomes public only after all files and its metadata have been saved. Processing is synchronous; the UI allows up to two minutes per request. Configure any external reverse proxy to allow 25 MB uploads and sufficient processing time.
+Upload processing applies orientation, strips metadata from public derivatives, and produces [WebP variants](src/knut_vandrar_backend/media/photos.py) at quality 82 without upscaling. The thumbnail (640 px) and fullscreen (2560 px) are required. Responsive variants target 960 and 1600 px. The untouched original is retained privately. A photo becomes public only after all files and its metadata have been saved. Processing is synchronous; the UI allows up to two minutes per request. Configure any external reverse proxy to allow 25 MB uploads and sufficient processing time.
 
 `GET /api/hikes/{hike_id}/photos?locale=sv&limit=24&offset=0` returns ordered localized metadata and content-versioned public image URLs. Responses are paginated (maximum 100 entries); the frontend loads more metadata on demand, including during fullscreen navigation. `PUT /api/photos/{id}` edits English `alt` and optional `caption` inside `english`. Uploading and saving never request paid translations. Photo alt text and caption use independent managed translations and start with English fallback.
 
 `PUT /api/hikes/{hike_id}/photos/order` accepts `{"ids": [...]}` containing every photo exactly once; writes lock the parent hike to serialize changes to its gallery. Deleting a photo or hike removes its database references. The media cleanup script checks current references and protected inventories before reclaiming files.
 
-Gallery bytes live under centralized `MEDIA_ROOT` (`.media` by default for host development; set an absolute path in the root `.env` when needed). Both local and VPS Compose configurations mount a dedicated **gallery_media** volume at `/media`. Do not expose this directory through a web server or static mount. Only the two derivative endpoints are public; `GET /api/photos/{id}/original` requires admin authentication and returns `private, no-store`. Originals may contain GPS/EXIF data. Derived images use immutable cache URLs; removing an image cannot revoke copies already cached by visitors.
+Gallery bytes live under centralized `MEDIA_ROOT` (`.media` by default for host development; set an absolute path in the root `.env` when needed). Both local and VPS Compose configurations mount a dedicated **gallery_media** volume at `/media`. Do not expose this directory through a web server or static mount. Only derivatives of publicly visible photos are public. `GET /api/photos/{id}/original` requires admin authentication and returns `private, no-store`. Originals may contain GPS/EXIF data. Derived images use immutable cache URLs; removing an image cannot revoke copies already cached by visitors.
 
 Keep the database ZIP and a verified copy of its matched media inventory off the running system.
 Full VPS backups can serve the same purpose when they capture both volumes consistently.

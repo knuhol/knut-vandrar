@@ -78,7 +78,7 @@ export async function checkStreaming(browser, origin, api, signIn) {
       assert.deepEqual(reads.sort(), ['essential', 'gallery', 'map', 'neighbors'])
       await page.waitForLoadState('domcontentloaded')
       await page.locator('#photos').waitFor()
-      await page.locator('#map').getByText('The map couldn’t load').waitFor()
+      await page.locator('#map').getByText('Couldn’t load the map').waitFor()
       evidence[held] = reads
       console.log('Streamed masthead while holding', held)
     } finally {
@@ -92,7 +92,7 @@ export async function checkStreaming(browser, origin, api, signIn) {
       const response = await page.goto(detail)
       assert.equal(response.status(), 200)
       if (failed === 'gallery') {
-        await page.getByText('Could not load photos. Please try again.').waitFor()
+        await page.getByText('Couldn’t load the photos. Try again.').waitFor()
       } else {
         await page.locator('main #photos').waitFor()
       }

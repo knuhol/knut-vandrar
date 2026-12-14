@@ -8,6 +8,6 @@ export const englishHikingStatistics = {
   averageHikeProgress: '{kilometers} km/day',
   estimatedHikeHours: '{hours, plural, one {# hour} other {# hours}}',
   estimatedHikeMinutes: '{minutes, plural, one {# minute} other {# minutes}}',
-  estimatedHikeHoursAndMinutes: '{hours} h {minutes} m',
+  estimatedHikeHoursAndMinutes: '{hours} h {minutes} min',
   estimatedHikeDays: '{days, plural, one {# day} other {# days}}',
 }

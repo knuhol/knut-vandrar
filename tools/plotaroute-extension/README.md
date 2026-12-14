@@ -33,7 +33,7 @@ collection can still be resumed using its original settings.
 
 For route geometry in Knut vandrar, choose **GPX → Track**. Use the collection
 ZIP with JSON to import route associations and planned source metrics along
-with the geometry. For a single route, KV-55 accepts the route reference
+with the geometry. For a single route, the importer accepts the route reference
 alongside its GPX, including when both files are extracted from a ZIP. See
 [track imports](../../docs/track-imports.md).
 

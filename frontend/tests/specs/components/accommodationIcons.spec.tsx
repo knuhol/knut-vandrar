@@ -118,7 +118,7 @@ test('orders overnight tags from primitive to serviced accommodation regardless 
     '3×Rental wilderness hut',
     '2×Mountain hut (paid)',
     '5×Other paid accommodation',
-    '1×Unknown accommodation',
+    '1×Unknown accommodation type',
   ])
 })
 
