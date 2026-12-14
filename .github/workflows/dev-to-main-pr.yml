@@ -18,15 +18,18 @@ jobs:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
-      - name: Create promotion PR if needed
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Check whether dev can be promoted
+        id: promotion
         env:
-          GH_TOKEN: ${{ secrets.PROMOTION_PR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::The PROMOTION_PR_TOKEN repository secret is required."
-            exit 1
-          fi
-
           current_dev="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)"
           if [[ "$current_dev" != "$GITHUB_SHA" ]]; then
             echo "A newer dev revision owns promotion."
@@ -49,7 +52,22 @@ jobs:
             exit 0
           fi
           if [[ "$status" != ahead ]]; then
-            echo "::error::main and dev have divergent changes. Owner reconciliation is required."
+            main_revision="$(jq -er .base_commit.sha <<< "$comparison")"
+            if [[ "$status" != diverged ]] ||
+              ! python scripts/verify-promotion.py --check-replay "$main_revision" "$GITHUB_SHA"; then
+              echo "::error::main and dev have divergent changes. Owner reconciliation is required."
+              exit 1
+            fi
+          fi
+          printf 'needed=true\n' >> "$GITHUB_OUTPUT"
+
+      - name: Create promotion PR if needed
+        if: steps.promotion.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROMOTION_PR_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::The PROMOTION_PR_TOKEN repository secret is required."
             exit 1
           fi
           existing_pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \

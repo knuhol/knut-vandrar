@@ -1,4 +1,4 @@
-"""Report the reviewed feature history and observed branch tips after a promotion."""
+"""Check replayed feature history before or after a promotion."""
 
 import argparse
 import json
@@ -49,6 +49,26 @@ def feature_history(tip: str, count: int) -> list[str]:
     return history
 
 
+def check_replay(main: str, dev: str) -> None:
+    for revision in (main, dev):
+        require(bool(re.fullmatch(r"[a-f0-9]{40}", revision)), "Supply full 40-character SHAs.")
+    bases = output("git", "merge-base", "--all", main, dev).splitlines()
+    require(len(bases) == 1, "Expected one common base for main and dev.")
+    base = bases[0]
+    count = int(output("git", "rev-list", "--count", f"{base}..{main}"))
+    dev_range = f"{base}..{dev}"
+    dev_commits = output("git", "rev-list", "--first-parent", "--reverse", dev_range).splitlines()
+    require(0 < count < len(dev_commits), "Expected new dev commits after the replayed history.")
+    require(
+        not output("git", "rev-list", "--merges", "-1", dev_range),
+        "Expected linear feature commits on dev.",
+    )
+    require(
+        feature_history(dev_commits[count - 1], count) == feature_history(main, count),
+        "main does not match the already-promoted dev commits.",
+    )
+
+
 def check_tips(remote: str, source: str, result: str) -> bool:
     lines = output("git", "ls-remote", "--refs", remote, "refs/heads/dev", "refs/heads/main")
     tips = {ref: sha for sha, ref in (line.split() for line in lines.splitlines())}
@@ -86,11 +106,17 @@ def verify(remote: str, pr_number: int, source: str, result: str, count: int) ->
     if synchronized:
         return "Already synchronized."
 
-    return "Verified promotion. dev still identifies the reviewed source. Owner review required."
+    return "Verified promotion. dev still identifies the reviewed source."
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["--check-replay"]:
+        parser.add_argument("--check-replay", nargs=2, metavar=("MAIN", "DEV"), required=True)
+        check_replay(*parser.parse_args().check_replay)
+
+        return
+
     parser.add_argument("--repo", required=True, help="GitHub owner/repository")
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--source", required=True, help="Reviewed dev SHA")

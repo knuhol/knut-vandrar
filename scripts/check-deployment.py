@@ -1,4 +1,4 @@
-"""Verify an owner-gated deployment still corresponds to its live GitHub event."""
+"""Verify a deployment still corresponds to its live GitHub event."""
 
 import json
 import os
