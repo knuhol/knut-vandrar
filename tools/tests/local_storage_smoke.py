@@ -45,27 +45,36 @@ def upload_photo():
         """
 import hashlib
 import io
+import json
 import os
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
-from httpx2 import Client
 from PIL import Image
 
-with Client(
-    base_url="http://127.0.0.1:8000",
-    headers={"Authorization": "Bearer " + os.environ["API_WRITE_TOKEN"]},
-) as client:
-    place = client.post("/api/locations", json={
-        "kind": "area", "english": {"name": "Restore test area"}, "country_codes": ["SE"],
-    }).raise_for_status().json()
-    hike = client.post("/api/hike-imports", json={
-        "request_id": str(uuid4()), "location_id": place["id"],
-    }).raise_for_status().json()
-    image = io.BytesIO()
-    Image.new("RGB", (32, 24), color="#4d619a").save(image, format="PNG")
-    raw = image.getvalue()
-    photo = client.post(f"/api/hikes/{hike['id']}/photos", content=raw).raise_for_status().json()
-    print(photo["id"], hashlib.sha256(raw).hexdigest())
+def post(path, body, content_type="application/json"):
+    request = Request(
+        "http://127.0.0.1:8000" + path,
+        data=body,
+        headers={
+            "Authorization": "Bearer " + os.environ["API_WRITE_TOKEN"],
+            "Content-Type": content_type,
+        },
+    )
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+place = post("/api/locations", json.dumps({
+    "kind": "area", "english": {"name": "Restore test area"}, "country_codes": ["SE"],
+}).encode())
+hike = post("/api/hike-imports", json.dumps({
+    "request_id": str(uuid4()), "location_id": place["id"],
+}).encode())
+image = io.BytesIO()
+Image.new("RGB", (32, 24), color="#4d619a").save(image, format="PNG")
+raw = image.getvalue()
+photo = post(f"/api/hikes/{hike['id']}/photos", raw, "image/png")
+print(photo["id"], hashlib.sha256(raw).hexdigest())
 """
     ).split()
 
@@ -179,16 +188,15 @@ original.unlink()
 import hashlib
 import os
 import sys
-
-from httpx2 import get
+from urllib.request import Request, urlopen
 
 photo, digest = sys.argv[1:]
-response = get(
+request = Request(
     f"http://127.0.0.1:8000/api/photos/{photo}/original",
     headers={"Authorization": "Bearer " + os.environ["API_WRITE_TOKEN"]},
 )
-response.raise_for_status()
-assert hashlib.sha256(response.content).hexdigest() == digest, "Restore returned the wrong photo"
+with urlopen(request, timeout=30) as response:
+    assert hashlib.sha256(response.read()).hexdigest() == digest, "Restore returned the wrong photo"
 """,
         photo,
         digest,

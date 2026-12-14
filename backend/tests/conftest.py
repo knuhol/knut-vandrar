@@ -161,7 +161,7 @@ def mounted_api_database(
 ) -> Iterator[sessionmaker[Session]]:
     with monkeypatch.context() as patch:
         patch.setattr(dependencies, "SessionLocal", sessions)
-        app.state.testing_session_local = sessions
+        patch.setattr(app.state, "testing_session_local", sessions, raising=False)
         app.add_api_route(
             "/_test/published-hikes",
             seed_published_hike,
@@ -174,7 +174,6 @@ def mounted_api_database(
             yield sessions
         finally:
             app.router.routes.remove(seed_route)
-            del app.state.testing_session_local
 
 
 @pytest.fixture
@@ -189,7 +188,6 @@ def api_database(
         connection.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (supported_schema(),))
 
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
-    app.state.testing_session_local = testing_session_local
     with testing_session_local.begin() as db:
         db.add_all(
             [
