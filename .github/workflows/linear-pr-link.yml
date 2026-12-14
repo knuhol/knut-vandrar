@@ -12,6 +12,9 @@ concurrency:
 
 jobs:
   link-issue:
+    if: >-
+      github.base_ref != 'main' || github.head_ref != 'dev' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Put the Linear reference at the end

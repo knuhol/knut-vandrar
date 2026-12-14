@@ -19,7 +19,8 @@ DESCRIPTION = "## Summary\n\nSome `$(literal)` Markdown.  \n\nSee [KV-19](https:
 class LinearPRLink(unittest.TestCase):
     def setUp(self):
         workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
-        (step,) = workflow["jobs"]["link-issue"]["steps"]
+        self.job = workflow["jobs"]["link-issue"]
+        (step,) = self.job["steps"]
         self.command = step["run"]
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         gh = self.root / "gh"
@@ -71,3 +72,28 @@ esac
         expected = f"{DESCRIPTION}\n\nAfter an edit.\n\n{REFERENCE}"
         self.assertEqual(self.proposed_body("knut/kv-68-topic", body), expected)
         self.assertIsNone(self.proposed_body("knut/kv-68-topic", expected))
+
+    def test_only_same_repository_promotions_skip_the_job(self):
+        predicate = self.job["if"]
+        for context, name in (
+            ("github.event.pull_request.head.repo.full_name", "HEAD_REPO"),
+            ("github.base_ref", "BASE"),
+            ("github.head_ref", "HEAD"),
+            ("github.repository", "REPO"),
+        ):
+            predicate = predicate.replace(context, f'"${name}"')
+        for base, head, repo, status in (
+            ("main", "dev", "owner/repo", 1),
+            ("main", "dev", "fork/repo", 0),
+            ("main", "kv-68-topic", "owner/repo", 0),
+            ("dev", "kv-68-topic", "owner/repo", 0),
+        ):
+            with self.subTest(base=base, head=head, repo=repo):
+                env = os.environ | {
+                    "BASE": base,
+                    "HEAD": head,
+                    "HEAD_REPO": repo,
+                    "REPO": "owner/repo",
+                }
+                result = subprocess.run(["bash", "-c", f"[[ {predicate} ]]"], env=env, check=False)
+                self.assertEqual(result.returncode, status)
