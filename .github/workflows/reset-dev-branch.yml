@@ -1,0 +1,85 @@
+name: Reset dev to main after promotion
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: reset-dev-after-promotion
+  cancel-in-progress: false
+
+jobs:
+  reset-dev:
+    if: >-
+      (github.ref == 'refs/heads/dev' && github.event_name != 'pull_request') ||
+      (github.event.pull_request.merged && github.event.pull_request.head.ref == 'dev' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    environment: dev-sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the merged promotion
+        id: promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          if [[ -z "$PR_NUMBER" ]]; then
+            PR_NUMBER="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head dev --state merged \
+              --json number,mergedAt --jq 'max_by(.mergedAt).number')"
+          fi
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.merged and .base.ref == "main" and .head.ref == "dev" and .head.repo.full_name == $repo)
+            | "source=\(.head.sha)\nresult=\(.merge_commit_sha)"' >> "$GITHUB_OUTPUT"
+      - name: Get the dev synchronization credential
+        id: sync-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.DEV_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEV_SYNC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.sync-token.outputs.token }}
+      - name: Reset dev and keep commits added after the promotion
+        env:
+          SOURCE: ${{ steps.promotion.outputs.source }}
+          RESULT: ${{ steps.promotion.outputs.result }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        shell: bash
+        run: |
+          git diff --exit-code --quiet "$SOURCE" "$RESULT" -- || {
+            echo "::error::The promotion changed the released tree. Dev was preserved."
+            exit 1
+          }
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main' \
+              '+refs/heads/dev:refs/remotes/origin/dev'
+            main="$(git rev-parse origin/main)"
+            dev="$(git rev-parse origin/dev)"
+            if git merge-base --is-ancestor "$main" "$dev"; then
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor "$RESULT" "$main" ||
+               ! git merge-base --is-ancestor "$SOURCE" "$dev"; then
+              echo "::error::The branch tips do not contain the merged promotion. Dev was preserved."
+              exit 1
+            fi
+            git checkout --detach "$dev"
+            git rebase --empty=keep --onto "$main" "$SOURCE"
+            if git push --force-with-lease="refs/heads/dev:$dev" origin HEAD:refs/heads/dev; then
+              exit 0
+            fi
+          done
+          echo "::error::Dev synchronization could not push after three attempts."
+          exit 1

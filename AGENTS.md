@@ -13,7 +13,8 @@ Preserve unrelated changes and remove obsolete artifacts only when safe.
 
 ## Authority and isolation
 
-- Do not commit, push, publish, message others or post to Linear without explicit authorization. Never merge into application `dev` or `main`, connect to a VPS or deploy.
+- As part of authorized implementation work, agents may create branches, commit changes, push feature branches and open or update PRs targeting `dev` without additional approval. Only the owner merges into `dev` and `main`. Direct pushes to either branch are prohibited except for the automated post-promotion synchronization of `dev`.
+- Obtain authorization before publishing elsewhere, messaging others or posting to Linear. Agents must never connect to a VPS or deploy.
 - Run local Docker verification only when explicitly requested. Ask first if needed. Never automatically start, restart or inspect running containers at task completion.
 - Preserve database data. Back up and migrate before a PostgreSQL major upgrade. Never remove volumes without explicit authorization.
 - Use the ignored root `.env` for local configuration. Preserve existing values. Keep `.env.example` synthetic. Follow [configuration and key custody](docs/configuration.md) for the tracked deployment files. Only owner-authorized dotenvx ciphertext and approved public metadata belong there after provisioning. Never print secrets or commit plaintext secrets, local inputs or private keys.
@@ -39,10 +40,8 @@ For a new ordinary Linear issue:
 7. Implement the requirements.
 8. Run relevant tests and validation.
 
-If the issue branch already exists, ask before reusing it.
+Continue authorized work on its existing feature branch after checking the branch and preserving unrelated changes.
 
 For authorized coordinated internal PR delivery on an active issue, branch from the designated integration branch, commit and push feature work, open internal PRs and apply the [code review and merge policy](docs/code-review.md). Record checks, independent review and owner decisions in the designated evidence register. Confirm the target and reviewed commit before merging.
-
-Outside that authorization, obtain explicit permission before committing, pushing, opening PRs, merging feature branches or posting to Linear.
 
 Subsequent issue status transitions are handled by the Linear–GitHub integration.

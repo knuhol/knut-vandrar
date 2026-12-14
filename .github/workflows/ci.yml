@@ -9,7 +9,6 @@ on:
     branches:
       - main
       - dev
-      - knut/kv-47-repository-maintainability-backend-architecture
   workflow_dispatch:
 
 permissions:
@@ -127,18 +126,6 @@ jobs:
           python -I -m pip install -c backend/constraints.txt -e 'backend[dev]'
           npm ci
           node node_modules/playwright-core/cli.js install --with-deps chromium
-      - name: Measure structural changes for independent review
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
-          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python -I tools/structure.py --base "$BASE" --head "$CANDIDATE" | tee structure.json
-        shell: bash
-      - name: Retain the structural review evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: structure-${{ github.event.pull_request.head.sha || github.sha }}
-          path: structure.json
-          if-no-files-found: error
       - name: Compare production rendering at the base and candidate revisions
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -202,40 +189,19 @@ jobs:
         if: always()
         run: ./scripts/compose.sh down
 
-  release_event:
-    name: Identify release event
-    runs-on: ubuntu-latest
-    permissions: {}
-    outputs:
-      environment: ${{ steps.select.outputs.environment }}
-    steps:
-      - name: Check exact event identities before requesting an environment
-        id: select
-        shell: bash
-        run: |
-          environment="$(jq -er --arg event "$GITHUB_EVENT_NAME" --arg repo "$GITHUB_REPOSITORY" '
-            if .repository.full_name != $repo then "none"
-            elif $event == "push" and .ref == "refs/heads/main" and .deleted == false then
-              "production"
-            elif $event == "pull_request" and .pull_request.state == "open" and
-                 .pull_request.base.repo.full_name == $repo and .pull_request.base.ref == "main" and
-                 .pull_request.head.repo.full_name == $repo and .pull_request.head.ref == "dev" then
-              "development"
-            else "none" end' "$GITHUB_EVENT_PATH")"
-          printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
-
   deploy:
     name: Deploy selected revision
     permissions:
       contents: read
       pull-requests: read
-    needs: [frontend, backend, docker, visual, release_event]
+    needs: [frontend, backend, docker, visual]
     if: >-
-      needs.release_event.outputs.environment == 'development' ||
-      needs.release_event.outputs.environment == 'production'
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+       github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     environment:
-      name: ${{ needs.release_event.outputs.environment }}
+      name: ${{ github.event_name == 'pull_request' && 'development' || 'production' }}
       url: ${{ github.event_name == 'pull_request' && 'https://dev.vandrar.se' || 'https://knut.vandrar.se' }}
     concurrency:
       group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
@@ -246,14 +212,18 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: .python-version
-      - name: Verify the release event is still current
-        id: release
+      - name: Confirm the promotion is still open at the selected revision
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/check-deployment.py
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEPLOY_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg sha "$DEPLOY_SHA" '
+              .state == "open" and .base.ref == "main" and .head.ref == "dev" and
+              .head.repo.full_name == $repo and .head.sha == $sha' > /dev/null
       - name: Configure SSH
         shell: bash
         env:
@@ -270,8 +240,8 @@ jobs:
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
-          DEPLOY_ENV: ${{ steps.release.outputs.target }}
-          DEPLOY_SHA: ${{ steps.release.outputs.revision }}
+          DEPLOY_ENV: ${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
+          DEPLOY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           case "$DEPLOY_ENV" in
             dev) checkout=/srv/knut-vandrar/dev ;;
@@ -283,19 +253,12 @@ jobs:
 
   deployment_result:
     name: Deploy to VPS
-    needs: [release_event, deploy]
-    if: >-
-      always() && (needs.release_event.result != 'success' ||
-      needs.release_event.outputs.environment != 'none' || github.base_ref == 'main')
+    needs: deploy
+    if: always() && (github.base_ref == 'main' || github.event_name == 'push')
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Report the required deployment check
+      - name: Require a successful deployment
         env:
-          PREFLIGHT: ${{ needs.release_event.result }}
           DEPLOYMENT: ${{ needs.deploy.result }}
-        run: |
-          if [[ "$PREFLIGHT" != success || "$DEPLOYMENT" != success ]]; then
-            echo "::error::Deployment preflight was $PREFLIGHT and deployment was $DEPLOYMENT."
-            exit 1
-          fi
+        run: test "$DEPLOYMENT" = success

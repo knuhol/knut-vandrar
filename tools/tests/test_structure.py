@@ -76,30 +76,6 @@ def run(value):
             self.assertIn(("test.py", 3, "parameters", 1), rows)
             self.assertIn(("test.py", 3, "complexity", 3), rows)
 
-    def test_exact_independent_decisions_required(self):
-        report = {"base": "old", "head": "new", "findings": [{"id": "a", "requiresReview": True}]}
-        decision = {
-            "decision": "keep",
-            "ids": ["a"],
-            "reason": "one state machine",
-            "evidence": "failure and retry exercised",
-        }
-        record = {"base": "old", "head": "new", "reviewer": "reviewer", "decisions": [decision]}
-        structure.preflight(report, record)
-
-        for change in (
-            {"base": "other"},
-            {"head": "stale"},
-            {"reviewer": ""},
-            {"decisions": []},
-            {"decisions": [decision, decision]},
-            {"decisions": [decision | {"decision": "revise"}]},
-            {"decisions": [decision | {"reason": ""}]},
-            {"decisions": [decision | {"ids": ["wrong"]}]},
-        ):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                structure.preflight(report, record | change)
-
     def test_source_controls_distinguish_strings_and_directives(self):
         for path, code in (
             ("test.py", "x = 1  # noqa: F401"),

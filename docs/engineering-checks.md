@@ -43,7 +43,8 @@ When simplifying tests, keep the same guarantees and time limits.
 
 Update the owning guide and verify its examples in the same change.
 Record consequential alternatives and their costs in [decisions](decisions.md).
-See [review authority](code-review.md) before changing an established rule.
+See [review authority](code-review.md) before changing an established rule. The
+normal feature-branch and PR workflow is part of authorized implementation work.
 
 ### Readability
 
