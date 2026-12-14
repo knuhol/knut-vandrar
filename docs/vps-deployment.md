@@ -110,10 +110,10 @@ the middleware explicitly uses `trustForwardHeader=false`.
 
 ## Gallery media storage (`/media`)
 
-The current deployment uses a Docker-managed named volume for gallery files. No
-manual `mkdir /media`, host directory ownership changes, or additional server mount
-is required. During the normal deployment, Compose creates each environment's volume
-if it does not already exist and mounts it into the backend container:
+Both environments mount a Docker volume inside the backend. Development
+requires an existing matched set of volumes. Production uses Compose-managed
+volumes, which Compose creates when absent. Verify the intended storage
+before startup to avoid initializing an empty installation.
 
 ```yaml
 environment:
