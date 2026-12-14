@@ -13,6 +13,8 @@ Compose gives each checkout path its own project and named database, gallery and
 
 Use `./scripts/compose.sh` for direct Compose commands. It reads the runtime pins and loads the checkout's configuration. Edit `BACKEND_PORT`, `FRONTEND_PORT` and `POSTGRES_PORT` if another process uses the default loopback ports. [Configuration](configuration.md)
 
+To use existing local stores, set `COMPOSE_FILE=docker-compose.yml:compose.local.override.yaml` in the root `.env`. In the ignored override, declare the existing `postgres_data_v18`, `gallery_media` and `admin_sessions` volumes with `external: true` and their exact Docker names. Compose requires those volumes to exist before startup. An override can set the project `name` too. Keep `MEDIA_ROOT` pointed at the checkout-local parent of the existing `tracks` directory and stop any other stack using the same stores before starting. [Compose external volumes](https://docs.docker.com/reference/compose-file/volumes/#external)
+
 ## Editor access
 
 Set a random 43–128 character URL-safe `API_WRITE_TOKEN` and the browser's exact `ADMIN_ORIGIN` in the root `.env`. Generate a separate admin password and run `node frontend/scripts/admin-password.mjs <private-output-path>`. Copy the resulting `ADMIN_PASSWORD_HASH` to `.env`, delete the temporary output and run `make up`. Check that the editor header shows **LOCAL** before editing. The session database is part of the local state.

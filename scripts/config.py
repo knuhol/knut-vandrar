@@ -324,11 +324,12 @@ def local_compose(args):
     storage = local_storage(ROOT, values, setup=action == "setup")
     env.update(select(values, COMPOSE - {"COMPOSE_PROFILES", "DATABASE_URL", "MEDIA_ROOT"}))
     env.update(storage, NEXT_PUBLIC_SOURCE_REVISION=revision(ROOT))
+    env["COMPOSE_FILE"] = values.get("COMPOSE_FILE") or "docker-compose.yml"
     if action == "setup":
         args = ["config", "--quiet"]
 
     os.chdir(ROOT)
-    os.execvpe("docker", ["docker", "compose", "-f", "docker-compose.yml", *args], env)
+    os.execvpe("docker", ["docker", "compose", *args], env)
 
 
 def main():

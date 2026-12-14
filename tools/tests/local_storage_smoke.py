@@ -1,5 +1,6 @@
 """Exercise the running disposable CI stack through the same commands developers use."""
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -26,14 +27,58 @@ def postgres(sql):
     )
 
 
+def storage_mounts():
+    paths = {
+        "postgres": {"/var/lib/postgresql"},
+        "backend": {"/media", "/media/tracks"},
+        "frontend": {"/admin-data"},
+    }
+    sources = {}
+    for service, destinations in paths.items():
+        container = run("./scripts/compose.sh", "ps", "--quiet", service)
+        mounts = json.loads(run("docker", "inspect", "--format", "{{json .Mounts}}", container))
+        for mount in mounts:
+            if mount["Destination"] in destinations:
+                sources[mount["Destination"]] = mount.get("Name") or mount["Source"]
+
+    return sources
+
+
 def main():
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise SystemExit("Storage smoke requires a disposable GitHub-hosted Docker runner.")
 
     query = "SELECT marker FROM kv_ci_storage_smoke"
     postgres("CREATE TABLE kv_ci_storage_smoke AS SELECT 'stored before restart'::text AS marker")
+    mounts = storage_mounts()
+    assert "/media/tracks" in mounts
     run("make", "down")
+
+    # Use a different project to prove that the declared external names select the same volumes.
+    override = {
+        "name": "kv-storage-smoke",
+        "volumes": {
+            "postgres_data_v18": {"external": True, "name": mounts["/var/lib/postgresql"]},
+            "gallery_media": {"external": True, "name": mounts["/media"]},
+            "admin_sessions": {"external": True, "name": mounts["/admin-data"]},
+        },
+    }
+    (ROOT / "compose.local.override.yaml").write_text(json.dumps(override))
+    with (ROOT / ".env").open("a") as configuration:
+        configuration.write("\nCOMPOSE_FILE=docker-compose.yml:compose.local.override.yaml\n")
+
+    run("make", "setup")
     run("make", "up")
+    container = run("./scripts/compose.sh", "ps", "--quiet", "postgres")
+    project = run(
+        "docker",
+        "inspect",
+        "--format",
+        '{{index .Config.Labels "com.docker.compose.project"}}',
+        container,
+    )
+    assert project == "kv-storage-smoke"
+    assert storage_mounts() == mounts
     assert postgres(query) == "stored before restart"
 
     with TemporaryDirectory(prefix="kv-storage-smoke-") as temporary:

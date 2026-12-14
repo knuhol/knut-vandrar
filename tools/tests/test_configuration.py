@@ -104,7 +104,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(local.stat().st_mode & 0o777, 0o600)
         self.assertNotEqual(first["POSTGRES_PASSWORD"], "private-shell")
         self.assertNotEqual(first["POSTGRES_PASSWORD"], "change-this-local-only-password")
-        self.assertNotIn("COMPOSE_FILE", first)
+        self.assertEqual(first["COMPOSE_FILE"], "docker-compose.yml")
         self.assertFalse((self.root / ".kv-local-services.json").exists())
         self.assertEqual(first["NODE_VERSION"], (ROOT / ".nvmrc").read_text().strip())
 
@@ -112,6 +112,11 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(second["KV_LOCAL_PROJECT"], first["KV_LOCAL_PROJECT"])
         self.assertEqual(second["POSTGRES_PASSWORD"], first["POSTGRES_PASSWORD"])
         self.assertEqual(local.read_bytes(), original)
+
+        with local.open("a") as stream:
+            stream.write("\nCOMPOSE_FILE=docker-compose.yml:compose.local.override.yaml\n")
+        selected = json.loads(self.command(*command, env=env).stdout)
+        self.assertEqual(selected["COMPOSE_FILE"], "docker-compose.yml:compose.local.override.yaml")
 
     def encrypt(self, target):
         filename = f".env.{target}"

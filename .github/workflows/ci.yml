@@ -181,7 +181,7 @@ jobs:
           backend_port="$(host_port backend)"
           curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:$frontend_port/"
           curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
-      - name: Verify storage isolation, persistence and matched restore
+      - name: Reuse existing volumes and verify matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Build production images and verify reproducible extension archives
         run: python scripts/check_builds.py
