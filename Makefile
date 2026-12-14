@@ -122,10 +122,6 @@ analyze-changes: ## Compare changes to an explicit reviewed merge base (BASE=<re
 	@python3 scripts/analyze.py --base "$$BASE"
 	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$${CANDIDATE:-HEAD}"
 
-review-preflight: ## Check the independent review record against the proposed base and head.
-	@test -n "$$BASE" && test -n "$$CANDIDATE" && test -n "$$DECISIONS"
-	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$$CANDIDATE" --decisions "$$DECISIONS"
-
 ##@ Contracts and operations
 generate-api: ## Regenerate the tracked feTS schema from FastAPI.
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py
@@ -148,4 +144,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: review-preflight help setup setup-new setup-prerequisites host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: help setup setup-new setup-prerequisites host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-postgres coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate

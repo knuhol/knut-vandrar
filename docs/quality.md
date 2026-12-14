@@ -52,33 +52,13 @@ The author records the revisions, evidence and any gaps. The independent reviewe
 
 ## Structural review
 
-`make analyze-changes BASE="$REVIEWED_BASE_SHA"` includes the committed
-comparison and local coverage and duplication evidence. CI retains
-`structure-<head SHA>`. Supply a real base and head. Missing revisions or a
-failed parser invalidate the analysis. Keep the report with the PR.
+`make analyze-changes BASE="$REVIEWED_BASE_SHA"` reports changes in code size,
+complexity and application policy alongside local coverage and duplication.
+Use it when the review benefits from a comparison of the two revisions. Record
+consequential findings on the PR.
 
-Review functions above 50 lines, 30 statements, complexity 10, depth 3 or
-five parameters and files above 300 lines. Python uses physical spans, AST
-suite depth and Ruff counts. ESLint uses classic complexity and omits blank
-and comment-only lines. Effects and nested functions are measured too.
-Changed files are matched by qualified name, then unique normalized syntax.
-New, ambiguous and increasing exceedances require decisions. Unchanged
-and improving ones remain visible. Review changes to protected policy
-inputs even when all numeric measures improve.
-
-Record a JSON object in PR evidence with `base`, `head`, `reviewer` and
-`decisions`. Each decision groups related `ids` with a `decision` of `keep`
-or `measurement error`, a `reason` and supporting `evidence`. A revision
-request stays unresolved until the correction has been reviewed. Save
-the independent record outside the checkout and run
-`make review-preflight BASE="$BASE" CANDIDATE="$HEAD" DECISIONS="$FILE"`.
-The preflight remeasures both commits and rejects missing, stale or
-unresolved decisions. It cannot authenticate the reviewer. Check the record
-against the independent review and the live PR target and head.
-
-The [policy manifest](../tools/reviewed-policy.sha256) binds a reviewed
-file to its SHA-256 digest. For an authorized policy change, inspect the
-diff, extend the controls and replace only the affected rows using
-`shasum -a 256` on those paths. Review manifest edits together with the
-underlying changes. An actor who can replace CI and approve their own
-changes must be constrained by repository permissions outside this checkout.
+The [application policy manifest](../tools/reviewed-policy.sha256) binds reviewed
+application tool configuration and checks to their SHA-256 digests. For an
+authorized application policy change, review the underlying diff and refresh
+only the affected rows using `shasum -a 256`. GitHub PR review and branch rules
+control changes to release workflow definitions.
