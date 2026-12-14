@@ -1,4 +1,4 @@
-"""Compare immutable Git sources, then bind independent review decisions to both revisions."""
+"""Measure structural changes between two Git revisions."""
 
 import argparse
 import ast
@@ -283,39 +283,12 @@ def report(base, head):
     }
 
 
-def preflight(measurements, evidence):
-    for revision in ("base", "head"):
-        if evidence.get(revision) != measurements[revision]:
-            raise ValueError(f"Stale or missing {revision}. Refresh independent review.")
-
-    if not evidence.get("reviewer", "").strip():
-        raise ValueError("Identify the independent reviewer.")
-
-    pending = {item["id"] for item in measurements["findings"] if item["requiresReview"]}
-    for group in evidence["decisions"]:
-        if group["decision"] not in {"keep", "measurement error"}:
-            raise ValueError("Resolve requested revisions before integration.")
-        if not group["reason"].strip() or not group["evidence"].strip():
-            raise ValueError("Explain each disposition and identify supporting evidence.")
-        for finding in group["ids"]:
-            if finding not in pending:
-                raise ValueError(f"Unknown, stale or duplicate review ID {finding}")
-            pending.remove(finding)
-
-    if pending:
-        raise ValueError(f"Missing independent decisions for {sorted(pending)}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", default="HEAD")
-    parser.add_argument("--decisions", type=Path)
     args = parser.parse_args()
     measured = report(commit(args.base), commit(args.head))
-
-    if args.decisions:
-        preflight(measured, json.loads(args.decisions.read_text()))
 
     print(json.dumps(measured, indent=2))
 

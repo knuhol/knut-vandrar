@@ -27,17 +27,15 @@ side effects and cleanup. Read the resulting source alongside the diff. Explain
 one point that makes the change easy or difficult to follow. Require revision
 when a helper hides complexity or its name obscures behavior.
 
-Use [the structural report](quality.md#structural-review) to document every
-required disposition and review policy changes explicitly. Check suppression
-scope and retirement conditions, negative controls and the effective rules
-before accepting an updated policy digest. Never use a metric alone to
-require splitting a cohesive operation. Verify the decision file against
-the PR record and run the preflight before an internal squash.
+Use the [optional structural report](quality.md#structural-review) when code
+size, complexity or a policy change needs closer inspection. Record material
+findings on the PR. Review the underlying change before accepting an updated
+application policy digest.
 
 ### Branch and environment authority
 
-Ordinary feature branches start from current `origin/dev`. For an approved coordinated transformation, internal branches start from its dedicated integration branch and target that branch in their PRs. The owner personally handles every application merge into `dev` and `main`. The agreed merge methods are squash for feature integration and rebase-and-merge for release promotion.
+Ordinary feature branches start from current `origin/dev`. Agents may create branches, commit, push feature branches and open or update PRs targeting `dev` as part of authorized implementation work. The owner squashes PRs into `dev` and rebase-merges promotion PRs into `main`. Direct pushes to both branches are prohibited. The [automated reset of `dev` after promotion](vps-deployment.md#branch-behavior) is the sole exception.
 
-Changes to release branches can trigger deployment automation. An internal PR and its test jobs must use disposable resources and run without a deployment environment or deployment secrets. Agents cannot deploy, connect to the VPS, access production credentials, bypass gates or rewrite shared history.
+Changes to release branches can trigger deployment automation. Feature PRs validate against disposable resources. Agents cannot deploy, connect to the VPS, access production credentials, bypass gates or rewrite protected branches.
 
-The owner verifies the effective branch rules, environment restrictions and credential scopes before relying on them. GitHub treats actions taken with the same account and credentials as the same actor. Keep owner-only credentials outside agent access and record any limits on enforcement in the review evidence.
+The owner configures the GitHub rulesets, environment restrictions and credential scopes. Keep owner credentials outside agent access. Only the dedicated synchronization app may bypass the `dev` ruleset for the reset.

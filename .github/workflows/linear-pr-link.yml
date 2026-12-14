@@ -2,7 +2,7 @@ name: Link Linear issue in PR description
 
 on:
   pull_request_target:
-    types: [opened, reopened]
+    types: [opened, reopened, edited]
 
 permissions:
   pull-requests: write
@@ -12,9 +12,12 @@ concurrency:
 
 jobs:
   link-issue:
+    if: >-
+      github.base_ref != 'main' || github.head_ref != 'dev' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Prepend Linear issue link
+      - name: Put the Linear reference at the end
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -26,19 +29,23 @@ jobs:
           fi
 
           issue="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:lower:]' '[:upper:]')"
-          url="https://linear.app/knutvandrar/issue/$issue"
+          reference="x-ref Linear: [$issue](https://linear.app/knutvandrar/issue/$issue)"
           number="$(jq -r '.number' "$GITHUB_EVENT_PATH")"
           endpoint="repos/$GITHUB_REPOSITORY/pulls/$number"
 
-          # Read the current body in case it changed since the event was sent.
-          payload="$(gh api "$endpoint" | jq -c --arg issue "$issue" --arg url "$url" '
+          # Read the live body and replace metadata lines written by either version of this workflow.
+          payload="$(gh api "$endpoint" | jq -c --arg reference "$reference" '
+            def managed_reference:
+              "(?:\\A|(?<=\\n))[\\t ]*(?:x-ref Linear: |\\*\\*Linear issue:\\*\\* )"
+              + "\\[KV-[0-9]+\\]\\(https://linear\\.app/knutvandrar/issue/KV-[0-9]+\\)"
+              + "[\\t ]*\\r?(?:\\n[\\t ]*\\r?\\n|\\n|\\z)";
+
             (.body // "") as $body
-            | if $body | test($url + "(?=$|[/?#)<>[:space:]])"; "i") then
-                empty
-              else
-                {body: ("**Linear issue:** [\($issue)](\($url))"
-                  + (if $body == "" then "" else "\n\n" + $body end))}
-              end
+            | ($body | gsub(managed_reference; ""; "i")
+                | sub("(\\r?\\n[\\t ]*)+\\z"; "")) as $description
+            | (if $description | test("\\A[\\t ]*\\z") then $reference
+               else $description + "\n\n" + $reference end) as $updated
+            | if $updated == $body then empty else {body: $updated} end
           ')"
           if [[ -n "$payload" ]]; then
             printf '%s\n' "$payload" | gh api --method PATCH "$endpoint" --input - --silent
