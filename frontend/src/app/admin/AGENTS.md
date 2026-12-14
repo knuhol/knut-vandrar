@@ -1,11 +1,5 @@
-# Working on admin and Field
+# Admin and Field instructions
 
-Follow the [root](../../../../AGENTS.md) and [frontend](../../../AGENTS.md) instructions.
-Read the [admin UI guide](../../../../docs/admin-ui.md) before changing any admin
-interface or shared code. It owns the visual, interaction and editing contracts.
-Get an explicit owner decision before changing a confirmed principle.
+Follow the [repository instructions](../../../../AGENTS.md) and [frontend instructions](../../../AGENTS.md). Read the [admin UI guide](../../../../docs/admin-ui.md) before changing an admin interface or shared admin code. Changes to agreed visual, interaction, or editing behavior require explicit owner approval.
 
-Trace the affected resource from its metadata through the component and the save
-or read path. Verify keyboard interaction, validation, pending state, failure
-and retry using the [quality guide](../../../../docs/quality.md). Update the
-owning guide and regression coverage with any approved contract change.
+Trace the affected resource from its metadata through the component and the read or save path. Verify keyboard interaction, validation, pending state, failure, and retry. Update the owning guide and regression coverage for approved contract changes. [Verification and review](../../../../docs/quality.md)

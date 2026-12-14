@@ -1,8 +1,8 @@
-# Frontend work
+# Frontend instructions
 
-Follow the [project instructions](../AGENTS.md), [engineering standard](../docs/engineering-checks.md#readability) and [frontend conventions](README.md). Consult the [quality guide](../docs/quality.md) for the affected behavior and the [production comparison](../docs/browser-visual-baseline.md) for rendering changes. Keep public, preview and admin styles within their owners.
+Follow the [repository instructions](../AGENTS.md), the [engineering standards](../docs/engineering-checks.md), and the [frontend guide](README.md). Keep public, preview, and admin styles within their owning surfaces. Use the [browser verification guide](../docs/browser-visual-baseline.md) when changing rendering or interaction.
 
-For admin and Field work, including shared code, read the [scoped instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing. The design repository is read-only.
+For admin, Field, or shared admin changes, read the [scoped admin instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

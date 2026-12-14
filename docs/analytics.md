@@ -1,89 +1,50 @@
-# Self-hosted Umami
+# Production analytics
 
-The public production site uses banner-free Umami at `https://umami.vandrar.se`.
-[Runtime configuration](configuration.md#what-git-may-disclose) supplies both public settings.
+The public production website uses self-hosted Umami at `https://umami.vandrar.se`. Set
+`UMAMI_SCRIPT_URL` and `UMAMI_WEBSITE_ID` in the selected
+[deployment configuration](configuration.md). Both values are public. An empty website ID disables
+collection. Analytics is limited to the public frontend with `DEPLOYMENT_ENVIRONMENT=prod`.
 
-```dotenv
-UMAMI_SCRIPT_URL=https://umami.vandrar.se/script.js
-UMAMI_WEBSITE_ID=b5e90f9a-26ed-4dc7-a4eb-241b22c5ca5d
-```
+## Collection and privacy
 
-Compose passes the settings to the frontend. Both values are public and validated
-centrally on the server. An empty website ID disables collection, including when
-the template script URL is present. Only `DEPLOYMENT_ENVIRONMENT=prod` enables
-collection. Local/dev, preview and admin remain untracked.
+The tracker initializes after hydration and the site operates without an analytics banner or consent
+preference store. The localized privacy policy is editorial content and describes the collection.
+Preserve existing published policy records when changing defaults.
 
-## Banner-free operation and privacy
-
-The tracker loads after hydration without waiting for a consent choice. There is
-no analytics banner, cookie-settings button, consent polling or consent storage.
-Old `knut-analytics-consent` preferences are no longer read or written. Old GA
-cookies may remain in browsers but are not used by this integration. There is no
-on-site opt-out control. A localized privacy-policy link remains in the footer.
-
-Banner-free operation is the site owner's chosen configuration. This is not a
-claim that cookie-free tracking is exempt from all consent or data-protection
-requirements. The privacy text describes the actual collection without asserting
-that visitors granted consent or that cookies are needed for analytics.
-
-The [Beta reference data](../backend/alembic/beta/reference.json) supplies English,
-Swedish and Czech privacy pages for a fresh database. Treat the live titles,
-introductions and bodies as editorial content. Preserve custom text, row IDs,
-publication and indexing choices when changing the policy.
-
-Umami processes connection/browser information and derives session identifiers
-with a rotating salt. Analytics is stored in its separate database. Configure
-retention and backups for that service separately. Advertising, visitor account identification, replay,
-heatmaps and automatic error capture are not enabled by this integration.
+Umami processes connection and browser information, derives session identifiers with a rotating
+salt, and writes to its own database. Manage analytics retention and backups separately from
+application data. This integration collects pageviews, explicit interaction events, and native
+performance metrics.
 
 ## Pageviews and events
 
-The tracker uses `data-auto-pageview=false`; the application owns pageviews and
-custom events while Umami initializes its native performance collector. Its ready callback sends the current page once the script loads.
-It does not replay browsing or events from before the tracker was available.
-Path navigation, including back/forward and locale links, sends a single pageview
-per route. Query-only changes and fragments do not create pageviews. Page URLs
-retain only the five standard UTM query fields; referrers lose queries and
-fragments. Do not put personal information in paths, titles or UTM fields.
+The application sends one pageview when the tracker becomes ready and one per subsequent path
+navigation, including locale switches and browser history. Query-only changes and fragments are
+ignored. Page URLs retain only the five standard UTM fields. Referrers omit queries and fragments.
+Keep personal information out of public paths, titles, and UTM values.
 
-Custom events are `hike_resource_click`, `video_open` and `gallery_open`.
-Hike events include `hike_id`, `hike_title`, `locale`, sanitized `page_location`, and, for
-resource clicks, `resource_type`. Resource URLs, passwords, captions and video
-titles are excluded. Gallery next/previous and closing do not emit events.
-Opening a video does not confirm playback.
+| Event                 | Trigger                         |
+| --------------------- | ------------------------------- |
+| `hike_resource_click` | Opening a linked hike resource. |
+| `video_open`          | Opening a video player.         |
+| `gallery_open`        | Opening a photo gallery.        |
 
-In Umami, open Events → Properties and select `hike_title` for readable hike
-breakdowns. This is always the English source title, supplied by the existing
-hike-detail response regardless of the page language. `locale` still identifies
-the visitor's page language; `hike_id` remains stable across title edits. If the
-English source is missing, events retain the ID but omit `hike_title` rather than
-fall back to a translated title. Titles describe the hike at the time of the
-event. Previously recorded events are not backfilled or renamed.
+Hike events include the stable hike ID, page locale, sanitized page location, and the English source
+title when available. Resource events also include the resource type. Use `hike_id` for counts
+across title edits and `hike_title` for readable breakdowns. Event data excludes resource URLs,
+captions, video titles, and credentials.
 
-## Native performance monitoring
+## Performance monitoring
 
-`data-performance=true` enables Umami's native collection of LCP, INP, CLS, FCP
-and TTFB. View these measurements in Umami's Performance screen, not custom event
-reports. There is no Next.js Web Vitals reporter or custom `web_vital` event.
-The manual pageview setup requires Umami 3.2.0 or newer (the VPS uses 3.5.0).
+Use Umami’s Performance screen for LCP, INP, CLS, FCP, and TTFB. Keep automatic pageviews disabled
+with `data-auto-pageview=false` and native performance enabled with `data-performance=true`. Leave
+auto-track enabled so the native collector initializes. Manual pageviews with native performance
+require Umami 3.2.0 or later. Performance requests use the same URL sanitization as events. Browser
+support, page visibility, and blocking affect delivery.
 
-Keep auto-track enabled: `data-auto-track=false` would disable initialization of
-the native collector. Disable only automatic pageviews to avoid duplicating the
-application's pageviews. Native performance requests use the same before-send
-URL sanitization and active-instance guard as events. Umami owns metric timing,
-page attribution and reporting; delivery depends on browser support, interactions,
-page visibility and whether the tracker is blocked. Historical custom events, if
-any were already collected, are not converted or deleted.
+## Verify changes
 
-## Verification
-
-Run frontend formatting, lint, TypeScript, analytics tests and build without
-Docker. Check the fresh seed and preservation of customized policies on existing stores.
-After authorized deployment, confirm the tracker loads without a banner on public
-production pages; check one pageview per route and the three custom event types.
-Reload a public page, interact and navigate away or hide the tab, then check the
-Performance screen for available native metrics. Verify that no new custom
-`web_vital` events are sent.
-Confirm local/dev, preview and admin send no analytics. Verify the footer's localized
-privacy links and all three database-backed policy translations. Live delivery
-requires deployment and cannot be established by unit tests alone.
+Run the [frontend checks](../frontend/README.md#tests). After an authorized production deployment,
+verify a single pageview per path change, the three interaction events, native metrics in
+Performance, and localized footer privacy links. Verify that admin, preview, and local/development
+pages send no analytics.

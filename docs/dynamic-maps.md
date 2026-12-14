@@ -1,31 +1,50 @@
-# Dynamic hike maps and Garmin tracking
+# Maps and live progress
 
-Hike maps use MapLibre and show the selected GPX route when one is available. Garmin adds live progress on ongoing hikes. When importing an older media archive, the importer verifies and skips retired generated-map files.
+Knut vandrar uses MapLibre to render interactive hike maps and a collection overview. OpenFreeMap
+supplies the basemap. Mapterhorn supplies [terrain data](../maps/TOPOGRAPHY.md) for contours and
+hillshade. Locally rendered [locator artwork](hike-locator-geography.md) uses bundled geography.
 
-Dynamic maps use OpenFreeMap for the basemap and worldwide Mapterhorn terrain for contours and hillshade. Inline maps let visitors scroll the page and offer modifier-key zoom or two-finger panning. Fullscreen maps accept direct scroll and touch gestures. If the basemap fails, the warning and GPX download occupy the same space as the inline map. The map shows one Terrain sources link to the provider’s dataset and licensing credits.
+## Public maps
 
-The Hikes overview plots published hikes with known start coordinates. Nearby markers cluster at lower zoom levels, and selecting a hike highlights its card in the collection. Draft cards require an authenticated editor session and stay out of the overview map. Homepage locator covers use locally hosted vector artwork and fetch no map tiles.
+The hike map shows the selected GPX route and applicable stage, live position, and overnight
+overlays. Inline maps preserve page scrolling and use modifier-key zoom or two-finger panning.
+Fullscreen maps accept ordinary scroll and touch gestures. A basemap failure displays a warning and
+the GPX download in the inline map’s reserved space.
 
-The overview reserves its map space on the first render. Its branded loading layer stays visible until tiles, the initial camera, and markers are ready. Failed or stalled requests release the loading layer and leave the hike list available. On individual maps, stage overlays draw over the route, followed by the live position and overnight markers.
+The overview shows published hikes with known start coordinates. Markers cluster at low zoom and
+selection highlights the corresponding card. The map reserves its space before loading. An
+interactive loading state covers initial tiles, camera, and markers. Failed or stalled requests
+release that state and leave the collection usable.
 
-## Production
+## Live tracking
 
-Published ongoing hikes show live tracking on the hike map. The map reads eligible inReach observations already stored against the hike. It applies the hike's tracking window and uses only valid live fixes. Planned and finished hikes do not publish live progress. Published route maps and historical calculation results follow the existing route and evidence rules.
+Only published ongoing hikes show live progress. The backend polls Garmin when a hike is ongoing or
+discovery is armed. It uses stored, valid inReach fixes inside the hike’s tracking window for public
+progress. The browser refreshes progress every 30 seconds. After 30 minutes without a fresh fix, the
+marker shows a stale status and its last update time. [Tracking operations](tracking-recovery.md)
 
-The backend uses `GARMIN_MAPSHARE_USERNAME` for the upstream feed. The authenticated **Garmin inReach** workspace lets the editor change, reveal and test the saved password, and configure the expected device reporting interval. The password is masked when the field opens. The polling status response contains operational data and the settings revision. The browser refreshes the hike map independently of the Garmin integration.
+The matcher projects fixes onto the ordered route and evaluates candidates using distance along the
+route, elapsed time, prior matches, and available course. Ambiguous fixes, off-route points, and
+backtracking retain the last reliable public position. Disconnected segments contribute no distance
+across their gaps.
 
-The backend polls while a hike is ongoing or automatic discovery is armed. Arming discovery checks the saved connection. To arm discovery in Field, first pass a connection test for that configuration. [Starting a published plan](../backend/src/knut_vandrar_backend/tracking/discovery.py) requires a configured feed and password, no other ongoing hike and discovery disarmed. The first new valid point after arming starts a hike and transfers polling to that hike. Follow the [lifecycle rules](architecture.md#dates-and-publication) for tracking boundaries. Hikes with a selected GPX collection can match fixes to that route. Completing the hike stops live publication and preserves the retained fixes in PostgreSQL.
+Elapsed time begins at the first valid Garmin fix. Average progress is calculated at local midnight
+starting at least 72 hours after that fix, with a resolved hike time zone. The finish estimate
+begins after 72 hours. Its final-day estimate uses at least three eligible forward walking intervals
+and ignores gaps over 45 minutes. Insufficient qualifying intervals retain the day estimate. Route
+completion requires both the matched route position and the GPS fix to be within 50 m of the
+endpoint.
 
-The [Beta schema](../backend/alembic/beta/schema.sql) stores live fixes in `garmin_points` and coverage in `garmin_sync`. The default server poll interval is two minutes, controlled by `GARMIN_POLL_SECONDS`. The public API reads the local database and preserves prior progress during an outage. Follow [tracking and recovery](tracking-recovery.md) for lease ownership, overlap, rate limits and coverage. See [Garmin's feed format and limits](https://support.garmin.com/en-US/?faq=tdlDCyo1fJ5UxjUbA9rMY8).
+Overnight labels use local calendar days from the hike’s start. Multiple detections on one date
+share a label. Missing dates leave gaps.
 
-The API serves the planned map separately from tracking updates. The browser refreshes progress every 30 seconds and updates the map in place. After 30 minutes without a new fix, the marker turns steady orange and shows when the last update was recorded. A fresh fix restores the pulsing red marker. The header uses the same live status, and the hike card and cover show the Live badge while new fixes are coming in.
+## Local replay
 
-The matcher indexes GPX segments geographically and measures progress along the ordered route without adding distance between disconnected segments. Candidate projections are evaluated against route distance, elapsed time, previous matches, and course when available. Ambiguous and off-route fixes leave the last reliable position in place. Production also holds that position when the device backtracks. The overlay shows elapsed days and hours since the first valid Garmin fix. Average progress updates at midnight in the hike’s time zone, starting at the first local midnight at least 72 hours after the first valid Garmin fix. It rounds to whole kilometres per day. Without a resolved zone the average is unavailable. Live calculation includes fixes recorded and received by that midnight. Replay uses recording time. Starting at 72 hours, the finish estimate updates with current progress and elapsed time. Day-based estimates round to the nearest whole day. For the final day, the overlay estimates the remaining walking time from recent forward Garmin progress. It skips stationary fixes and gaps longer than 45 minutes and needs at least three qualifying intervals. If there is too little walking data, the estimate stays in days. A matched position within 50 metres of the route end and a GPS fix within 50 metres of the endpoint mark the route complete. At 100%, the entire planned geometry is drawn as completed.
+Local replay supports approved KML fixtures under `backend/dev-data/<hike-id>/` and synthetic
+recordings in tests. Compose mounts the workstation source into the backend. Build images and Python
+packages exclude these files.
 
-Overnight labels count calendar days from the hike’s start date in its local time zone. Multiple detections on one date share a number. Grouped labels show gaps when dates are missing.
-
-## Historical replay
-
-Local replay reads the four owner-approved KML fixtures under `backend/dev-data/<hike-id>/` when `DEPLOYMENT_ENVIRONMENT=local`. The local Compose backend accesses the fixtures through its workstation mount. Docker builds and Python packages exclude these files. The repository safeguard permits only the four approved paths and their original content. Automated replay tests can generate synthetic recordings. Read-only replay is available on the original hike map to signed-in administrators. The browser requests replay updates through the website origin. Operational replay uses the duplicate hike's map and shares its clock with the Field workspace. The signed-in hike map and Live indicators use that clock. Replay duplicates and their imported results require administrator access, including after the replay ends.
-
-Read-only replay reads the KML locally and uses the production parser, GPX route, matcher, progress calculations, and map. Every request passes only the fixes recorded by the selected time into matching and status calculations. It can show backward movement and does not write tracking records or change the public hike status.
+An authenticated read-only replay on the original map uses the same parser and matcher against fixes
+recorded before the selected replay time. It can show backward movement without writing tracking
+records. Operational replay uses a duplicate hike and shares its clock with Field. Replay duplicates
+and results require administrator access.
