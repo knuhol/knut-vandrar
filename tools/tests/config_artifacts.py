@@ -92,10 +92,9 @@ def verify_bundle():
 
 def verify_reload(service, route, source, needle, replacement):
     """Observe a code edit and its restoration through the already-running dev server."""
-    status = json.loads(output("./scripts/compose.sh", "ps", "--format", "json", service))
-    ports = {entry["PublishedPort"] for entry in status["Publishers"] if entry["PublishedPort"]}
-    require(len(ports) == 1, f"Expected one published port for {service}.")
-    endpoint = f"http://127.0.0.1:{ports.pop()}{route}"
+    port = {"backend": "8000", "frontend": "3000"}[service]
+    address = output("./scripts/compose.sh", "port", service, port).decode().strip()
+    endpoint = f"http://{address}{route}"
     with urllib.request.urlopen(endpoint, timeout=30) as response:
         original_body = response.read()
     marker = b"kv47-reload-probe"

@@ -9,8 +9,9 @@ import secrets
 import subprocess
 import sys
 import tempfile
+from ipaddress import ip_address
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from bootstrap_tool import install
 from local_storage import local_docker_context, local_storage
@@ -49,7 +50,6 @@ FRONTEND = PUBLIC | {
     "API_WRITE_TOKEN",
     "DEPLOYMENT_ENVIRONMENT",
     "FRONTEND_HOST",
-    "INTERNAL_API_URL",
     "SITE_URL",
     "UMAMI_SCRIPT_URL",
     "UMAMI_WEBSITE_ID",
@@ -245,6 +245,24 @@ def backend_environment(root, target, values):
     return env
 
 
+def native_test_inputs(parent):
+    inputs = {}
+    if parent.get("REQUIRE_NATIVE_POSTGRES_TESTS") == "1":
+        inputs["REQUIRE_NATIVE_POSTGRES_TESTS"] = "1"
+
+    target = parent.get("TEST_POSTGRES_URL")
+    if target:
+        try:
+            loopback = ip_address(urlsplit(target).hostname or "").is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ValueError("TEST_POSTGRES_URL must use a loopback IP address.")
+        inputs["TEST_POSTGRES_URL"] = target
+
+    return inputs
+
+
 def run_scope(root, target, scope, command, parent):
     values = {}
     if scope == "operations":
@@ -264,6 +282,7 @@ def run_scope(root, target, scope, command, parent):
     elif scope == "backend":
         env.update(backend_environment(root, target, values))
         if target == "test":
+            env.update(native_test_inputs(parent))
             with tempfile.TemporaryDirectory(prefix="kv-test-media-") as directory:
                 env["MEDIA_ROOT"] = directory
 

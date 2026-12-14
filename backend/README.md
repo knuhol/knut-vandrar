@@ -58,6 +58,8 @@ python3 ../scripts/config.py run test backend -- .venv/bin/python -m pytest --no
 
 ### Test databases and request identities
 
+The scoped test command passes an explicit loopback `TEST_POSTGRES_URL` and respects `REQUIRE_NATIVE_POSTGRES_TESTS=1`. Set both to exercise an existing disposable PostgreSQL cluster.
+
 Use `reader_client` for anonymous HTTP requests and `editor_client` for authenticated requests. Both use the production request dependency on the same per-test SQLite file with foreign keys enabled on each connection. Request tests create tables from ORM metadata. The shared SQLite fixture also identifies itself as the current revision for standalone command and worker tests. The PostgreSQL migration lane exercises native constraints, locking and database recovery.
 
 Request fixtures leave the scheduler stopped and give migrations a temporary media directory. Worker tests call the worker entry point with a synthetic session and controlled provider. The access-contract test checks the reviewed public route set, the actual FastAPI dependencies, protected HTTP reads and the OpenAPI bearer declarations. A change to this surface also requires regenerating the checked-in feTS schema.

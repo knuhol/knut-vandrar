@@ -5,7 +5,7 @@ CONFIG := $(abspath scripts/config.py)
 BACKEND_TEST := python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
-export DECISIONS BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+export BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
 BASE_ARG := $(if $(BASE),--base "$$BASE")
 
 ##@ Local development

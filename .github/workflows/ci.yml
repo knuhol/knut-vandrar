@@ -172,15 +172,10 @@ jobs:
         run: python tools/tests/config_artifacts.py reload
       - name: Check application endpoints
         run: |
-          host_port() {
-            ./scripts/compose.sh ps --format json "$1" | jq -er '
-              [.Publishers[] | select(.Protocol == "tcp" and .PublishedPort > 0) | .PublishedPort] |
-              unique | if length == 1 then .[0] else error("Expected one published service port") end'
-          }
-          frontend_port="$(host_port frontend)"
-          backend_port="$(host_port backend)"
-          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:$frontend_port/"
-          curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
+          frontend="$(./scripts/compose.sh port frontend 3000)"
+          backend="$(./scripts/compose.sh port backend 8000)"
+          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://$frontend/"
+          curl --fail --silent --show-error --output /dev/null "http://$backend/health"
       - name: Reuse existing volumes and verify matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Build production images and verify reproducible extension archives

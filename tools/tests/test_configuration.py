@@ -86,6 +86,26 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(public["NEXT_PUBLIC_API_URL"], "http://127.0.0.1:1")
         self.assertIn("127.0.0.1:1/kv_disposable_test", backend["DATABASE_URL"])
 
+    def test_scoped_backend_tests_preserve_required_native_inputs(self):
+        native = {
+            "REQUIRE_NATIVE_POSTGRES_TESTS": "1",
+            "TEST_POSTGRES_URL": "postgresql+psycopg2://fixture:fixture@[::1]:5432/kv_test",
+        }
+        backend = json.loads(self.settings("test", "backend", native).stdout)
+        self.assertEqual(backend["REQUIRE_NATIVE_POSTGRES_TESTS"], "1")
+        self.assertEqual(backend["TEST_POSTGRES_URL"], native["TEST_POSTGRES_URL"])
+
+        native["TEST_POSTGRES_URL"] = ""
+        backend = json.loads(self.settings("test", "backend", native).stdout)
+        self.assertEqual(backend["REQUIRE_NATIVE_POSTGRES_TESTS"], "1")
+        self.assertNotIn("TEST_POSTGRES_URL", backend)
+
+        native["TEST_POSTGRES_URL"] = "postgresql+psycopg2://fixture:fixture@192.0.2.1:5432/kv_test"
+        result = self.settings("test", "backend", native, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must use a loopback IP address", result.stderr)
+        self.assertEqual(result.stdout, "")
+
     def test_setup_preserves_inputs_and_passes_only_selected_compose_variables(self):
         stub = self.root / "docker"
         stub.write_text(

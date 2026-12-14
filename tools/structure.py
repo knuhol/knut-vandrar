@@ -231,17 +231,7 @@ def compare(before, after):
             old = None
             if previous:
                 old = previous["values"].get(metric, 0)
-            identity = [
-                symbol["path"],
-                symbol["line"],
-                symbol.get("start", 0),
-                symbol["name"],
-                metric,
-                value,
-            ]
-            key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
             yield {
-                "id": key,
                 "path": symbol["path"],
                 "line": symbol["line"],
                 "symbol": symbol["name"],
