@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.orm import Session
 
@@ -18,6 +17,11 @@ from knut_vandrar_backend.models.translation import (
 )
 from knut_vandrar_backend.translations.configuration import policy_for
 from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.errors import (
+    InvalidTranslation,
+    TranslationConflict,
+    TranslationContextChanged,
+)
 from knut_vandrar_backend.translations.fields import (
     FIELDS_BY_OWNER,
     SOURCE,
@@ -58,11 +62,17 @@ class Unit:
 
     @property
     def revision(self) -> UUID | None:
-        return self.state.revision if self.state else None
+        if self.state:
+            return self.state.revision
+
+        return None
 
     @property
     def content_revision(self) -> UUID | None:
-        return self.state.content_revision if self.state else None
+        if self.state:
+            return self.state.content_revision
+
+        return None
 
     @property
     def retranslation_requested(self) -> bool:
@@ -105,7 +115,7 @@ class Unit:
             source_fingerprint,
             target_revision,
         ):
-            raise HTTPException(412, {"code": "context_changed", "field": self.field.key})
+            raise TranslationContextChanged(self.field.key)
 
 
 @dataclass(frozen=True)
@@ -126,15 +136,21 @@ def read_unit(db: Session, field: TextField, owner_id: UUID, locale: TargetLocal
     target_row = store.read(db, owner_id, locale)
     rev = db.get(FieldSourceRevision, (field.key, owner_id), populate_existing=True)
     state = db.get(FieldTranslation, (field.key, owner_id, locale), populate_existing=True)
+    revision = None
+    changed_at = None
+    if rev:
+        revision = rev.revision
+        changed_at = rev.changed_at
+
     return Unit(
         field,
         owner_id,
         locale,
         getattr(source_row, field.name, None),
         getattr(target_row, field.name, None),
-        rev.revision if rev else None,
+        revision,
         state,
-        rev.changed_at if rev else None,
+        changed_at,
     )
 
 
@@ -146,6 +162,7 @@ def supersede(db: Session, field: TextField, owner_id: UUID, locale: str | None 
     )
     if locale is not None:
         query = query.where(TranslationJob.target_locale == locale)
+
     retire_writeback(db, query)
 
 
@@ -180,8 +197,7 @@ def active_unit(db: Session, unit: Unit) -> bool:
 
 def require_protection_editable(db: Session, unit: Unit) -> None:
     if active_unit(db, unit):
-        raise HTTPException(
-            409,
+        raise TranslationConflict(
             {
                 "code": "translation_work_active",
                 "message": "Wait for translation processing to finish before changing protection.",
@@ -204,19 +220,23 @@ def track_source_changes(
     for field in FIELDS_BY_OWNER[kind]:
         if field.name not in incoming:
             continue
+
         old = getattr(previous, field.name, None)
         new = incoming[field.name]
         if old == new:
             continue
         if not present(new):
             remove_targets(db, field, owner_id, (confirmed or {}).get(field.key, {}))
+
         state = db.get(FieldSourceRevision, (field.key, owner_id), populate_existing=True)
         if state is None:
             state = FieldSourceRevision(field_type=field.key, owner_id=owner_id)
             db.add(state)
+
         state.revision = uuid4()
         state.changed_at = datetime.now(UTC)
         supersede(db, field, owner_id)
+
     db.flush()
 
 
@@ -226,14 +246,14 @@ def remove_targets(
     units = [read_unit(db, field, owner_id, locale) for locale in TARGETS]
     protected = {unit.locale: unit.revision for unit in units if unit.protected}
     if protected != confirmation:
-        raise HTTPException(
-            409,
+        raise TranslationConflict(
             {
                 "code": "protected_translation_removal",
                 "field": field.key,
                 "targets": {locale: str(revision) for locale, revision in protected.items()},
             },
         )
+
     for unit in units:
         if present(unit.target):
             write_target(db, unit, field.empty, action="source_removed")
@@ -243,7 +263,7 @@ def normalize_text(field: TextField, value: str | None) -> str | None:
     try:
         return field.clean(value)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise InvalidTranslation(str(exc)) from exc
 
 
 def editorial_action(unit: Unit, value: str | None) -> Action | None:
@@ -255,6 +275,7 @@ def editorial_action(unit: Unit, value: str | None) -> Action | None:
         return "promote"
     if not unit.approved and not unit.retranslation_requested:
         return "approve"
+
     return None
 
 
@@ -262,7 +283,7 @@ def apply_action(
     db: Session, unit: Unit, action: Action, text: str | None = None, *, rebase_source: bool = False
 ) -> None:
     if not present(unit.source):
-        raise HTTPException(422, "Add English source text first")
+        raise InvalidTranslation("Add English source text first")
     if action == "save":
         value = normalize_text(unit.field, text)
         if (value == unit.target and not rebase_source) or not (
@@ -271,45 +292,51 @@ def apply_action(
             return
         if present(value) and not unit.protected:
             require_protection_editable(db, unit)
+
         write_target(db, unit, value, action="manual")
+
         return
     if not present(unit.target) or unit.state is None:
-        raise HTTPException(422, "This action requires an existing translation")
+        raise InvalidTranslation("This action requires an existing translation")
+
     state = unit.state
     match action:
         case "request_retranslation" | "cancel_retranslation":
             if active_unit(db, unit):
-                raise HTTPException(
-                    409,
+                raise TranslationConflict(
                     {
                         "code": "translation_work_active",
                         "message": "Wait for translation processing to finish before changing the request.",
                     },
                 )
+
             requested = action == "request_retranslation"
             if requested and (
                 unit.protected or policy_for(db, unit.field, lock=True).configuration_id is None
             ):
-                raise HTTPException(
-                    422,
+                raise InvalidTranslation(
                     "Only unprotected translations with an AI configuration can request retranslation",
                 )
             if requested == state.retranslation_requested:
                 return
+
             state.retranslation_requested = requested
         case "approve":
             if not unit.current:
-                raise HTTPException(422, "Promote the outdated translation to current first")
+                raise InvalidTranslation("Promote the outdated translation to current first")
+
             state.approved = True
         case "revoke_approval":
             state.approved = False
         case "protect":
             if not state.protected:
                 require_protection_editable(db, unit)
+
             state.protected = True
         case "remove_protection":
             if state.protected:
                 require_protection_editable(db, unit)
+
             state.protected = False
         case "promote":
             state.source_fingerprint = unit.source_fingerprint
@@ -317,6 +344,7 @@ def apply_action(
     state.revision = uuid4()
     if action == "promote" and not unit.retranslation_requested:
         supersede(db, unit.field, unit.owner_id, unit.locale)
+
     record_history(db, unit, state, action, unit.target)
     db.flush()
 
@@ -333,6 +361,7 @@ def write_target(
     field = unit.field
     if generation is not None and (unit.protected or not present(unit.source)):
         raise ValueError("The translation target is no longer eligible")
+
     store = STORES[field.owner]
     row = store.read(db, unit.owner_id, unit.locale)
     if row is None:
@@ -343,8 +372,14 @@ def write_target(
         )
         if field.owner == "hike":
             english = store.read(db, unit.owner_id, SOURCE)
-            title = value if field.name == "title" else getattr(english, "title", None)
+
+            if field.name == "title":
+                title = value
+            else:
+                title = getattr(english, "title", None)
+
             row.slug = unique_slug(db, unit.locale, title or str(unit.owner_id), unit.owner_id)
+
         db.add(row)
     elif field.key == "hike.title":
         if present(value):
@@ -352,6 +387,7 @@ def write_target(
             update_slug(db, row, value)
         else:
             preserve_public_slug(db, row)
+
     state = unit.state
     if state is None:
         state = FieldTranslation(
@@ -364,16 +400,29 @@ def write_target(
         state.content_revision = uuid4()
     if unit.target != value:
         state.text_changed_at = datetime.now(UTC)
+
     previous_request = unit.retranslation_requested
     state.revision = uuid4()
-    state.source_fingerprint = unit.source_fingerprint if present(value) else None
+
+    if present(value):
+        state.source_fingerprint = unit.source_fingerprint
+    else:
+        state.source_fingerprint = None
+
     state.protected = present(value) and generation is None
     state.approved = state.protected
     state.retranslation_requested = False
-    state.provider = generation.provider if generation else None
-    state.model = generation.model if generation else None
-    state.generated_at = generation.generated_at if generation else None
-    state.configuration_fingerprint = generation.configuration_fingerprint if generation else None
+    if generation:
+        state.provider = generation.provider
+        state.model = generation.model
+        state.generated_at = generation.generated_at
+        state.configuration_fingerprint = generation.configuration_fingerprint
+    else:
+        state.provider = None
+        state.model = None
+        state.generated_at = None
+        state.configuration_fingerprint = None
+
     if restored is not None:
         state.text_changed_at = restored["text_changed_at"]
     if restored is not None and present(value):
@@ -390,9 +439,11 @@ def write_target(
             "configuration_fingerprint",
         ):
             setattr(state, attribute, restored[attribute])
+
     setattr(row, field.name, value)
     if generation is None:
         supersede(db, field, unit.owner_id, unit.locale)
+
     record_history(db, unit, state, action, value)
     db.flush()
 
@@ -406,6 +457,7 @@ def preserve_public_slug(db: Session, row: HikeTranslation) -> None:
         is None
     ):
         return
+
     alias = db.scalar(
         select(HikeSlugAlias).where(
             HikeSlugAlias.locale_code == row.locale_code,
@@ -426,6 +478,10 @@ def update_slug(db: Session, row: HikeTranslation, title: str) -> None:
 def record_history(
     db: Session, unit: Unit, state: FieldTranslation, action: str, value: str | None
 ) -> None:
+    generated_at = None
+    if state.generated_at:
+        generated_at = state.generated_at.isoformat()
+
     db.add(
         FieldTranslationHistory(
             field_type=unit.field.key,
@@ -441,7 +497,7 @@ def record_history(
                 "provider": state.provider,
                 "model": state.model,
                 "configuration_fingerprint": state.configuration_fingerprint,
-                "generated_at": state.generated_at.isoformat() if state.generated_at else None,
+                "generated_at": generated_at,
             },
         )
     )
@@ -450,6 +506,7 @@ def record_history(
 def retire_units(db: Session, owner: str, owner_ids: list[UUID]) -> None:
     if not owner_ids:
         return
+
     fields = [field.key for field in FIELDS_BY_OWNER[owner]]
     retire_writeback(
         db,

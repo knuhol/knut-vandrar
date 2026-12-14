@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Stack } from '@mui/material'
-import { PanelStack } from './EditorPanels'
-import { PersistenceControls } from './PersistenceControls'
+import { PanelStack } from './EditorPanels/EditorPanels'
+import { PersistenceControls } from './PersistenceControls/PersistenceControls'
 import { ApiError } from '@/admin/client'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
@@ -89,16 +89,19 @@ export function useExplicitFieldErrors(
       explicit,
       prefix,
     )
+
     return true
   }
   function validate(form: HTMLFormElement | null, explicit: boolean) {
     const found = invalidFields(form)
     assign(found, explicit)
+
     return found.length === 0
   }
   function field(path: string) {
     return { 'data-field': path, error: Boolean(issues[path]), helperText: issues[path] }
   }
+
   return {
     issues,
     invalid: Object.keys(issues).length > 0,
@@ -127,15 +130,20 @@ function fieldIssue(target: EventTarget | null) {
   const key = field.split('.').at(-1) ?? ''
   const validity = target.validity
   const outside = validity.rangeOverflow || validity.rangeUnderflow
-  const message = validity.valid
-    ? ''
-    : outside && key.includes('longitude')
-      ? messages.validation.longitude
-      : outside && key.includes('latitude')
-        ? messages.validation.latitude
-        : validity.valueMissing
-          ? labels.required
-          : target.validationMessage
+
+  let message
+  if (validity.valid) {
+    message = ''
+  } else if (outside && key.includes('longitude')) {
+    message = messages.validation.longitude
+  } else if (outside && key.includes('latitude')) {
+    message = messages.validation.latitude
+  } else if (validity.valueMissing) {
+    message = labels.required
+  } else {
+    message = target.validationMessage
+  }
+
   return { path: field ? field.split('.') : [], message }
 }
 
@@ -150,6 +158,7 @@ export function invalidFields(form: HTMLElement | null) {
       issues.push(issue)
     }
   }
+
   return issues
 }
 
@@ -263,6 +272,7 @@ export function SectionSave({
       </Stack>
     )
   }
+
   return (
     <Stack
       data-save-scope

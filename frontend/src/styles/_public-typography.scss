@@ -1,0 +1,28 @@
+@use 'public-viewport' as viewport;
+
+@mixin heading {
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--tracking-tight);
+  overflow-wrap: anywhere;
+}
+
+@mixin trim-heading-start {
+  /* Align caps in browsers without text-box trimming. */
+  margin-block-start: -0.23em;
+  @supports (text-box-trim: trim-start) {
+    margin-block-start: 0;
+    text-box-trim: trim-start;
+    text-box-edge: cap alphabetic;
+  }
+}
+
+@mixin page-lead {
+  margin-block-start: var(--spacing-title-lead);
+  max-width: var(--container-reading);
+  font-size: var(--text-lg);
+  line-height: var(--leading-reading);
+  @include viewport.from(tablet) {
+    font-size: var(--text-xl);
+  }
+}

@@ -39,5 +39,6 @@ export async function boundedBody(request: Request, limit: number) {
     result.set(chunk, offset)
     offset += chunk.length
   }
+
   return result
 }

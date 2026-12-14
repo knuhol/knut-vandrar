@@ -1,7 +1,7 @@
 """Isolated API database and media storage; never uses a running service."""
 
-import os
-from collections.abc import Generator, Iterator
+from collections.abc import Iterator
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,24 +12,24 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
-from knut_vandrar_backend import main
+from knut_vandrar_backend import settings as config
 from knut_vandrar_backend.api import auth
 from knut_vandrar_backend.api.hikes import (
     DatabaseSession,
     _detail,
-    _replace_cards,
-    _set_source_label,
 )
-from knut_vandrar_backend.api.schemas.hike import (
+from knut_vandrar_backend.api.schemas.hike import HikeRead
+from knut_vandrar_backend.database import dependencies
+from knut_vandrar_backend.database.base import Base
+from knut_vandrar_backend.database.revision import supported_schema
+from knut_vandrar_backend.database.session import create_database_engine
+from knut_vandrar_backend.hikes.editing import _replace_cards, _set_source_label
+from knut_vandrar_backend.hikes.values import (
     GpxCollectionCard,
-    HikeRead,
     HikeWrite,
     RouteCard,
     YouTubeVideoCard,
 )
-from knut_vandrar_backend.database.base import Base
-from knut_vandrar_backend.database.dependencies import get_db
-from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -47,14 +47,15 @@ from knut_vandrar_backend.translations.core import unique_slug
 from knut_vandrar_backend.translations.fields import FIELDS
 from tests.helpers import TEST_WRITE_TOKEN
 
+pytest_plugins = ("tests.postgres",)
 
-def pytest_sessionstart(session: pytest.Session) -> None:
-    if os.getenv("REQUIRE_NATIVE_POSTGRES_TESTS") != "1":
-        return
-    variables = [f"KV{issue}_TEST_POSTGRES_URL" for issue in (45, 48, 54, 55, 56)]
-    missing = [name for name in variables if not os.getenv(name)]
-    if missing:
-        raise pytest.UsageError("Native PostgreSQL coverage requires " + ", ".join(missing))
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--profile-listings",
+        action="store_true",
+        help="Measure warmed list/detail latency and concurrent pool acquisition on the native catalogue.",
+    )
 
 
 def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSession) -> HikeRead:
@@ -64,11 +65,16 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
     values = payload.model_dump(exclude={"english", "cards", "tag_ids", "named_route_url"})
     if values["track_collection_id"] and values["route_direction"] is None:
         values["route_direction"] = RouteDirection.FORWARD
+
+    route_url = None
+    if payload.named_route_url:
+        route_url = str(payload.named_route_url)
+
     hike = Hike(
         **values,
         published=True,
         initial_status=payload.status,
-        named_route_url=str(payload.named_route_url) if payload.named_route_url else None,
+        named_route_url=route_url,
     )
     db.add(hike)
     db.flush()
@@ -85,15 +91,25 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
         _set_source_label(db, hike.id, payload.english.geographic_label, None)
     if payload.tag_ids:
         write_assignments(db, hike, payload.tag_ids)
+
     _replace_cards(db, hike, payload)
     db.flush()
     result = _detail(db, hike, translation, request, admin=True)
     db.commit()
+
     return result
 
 
 @pytest.fixture(autouse=True)
-def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+def isolate_migration_media(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Historical migrations import settings at execution, including in an Alembic subprocess.
+    media = tmp_path / "migration-media"
+    monkeypatch.setenv("MEDIA_ROOT", str(media))
+    monkeypatch.setattr(config, "settings", replace(settings, media_root=media))
+
+
+@pytest.fixture(autouse=True)
+def isolate_request_workers(monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.tracking import credentials
 
     monkeypatch.setattr(
@@ -101,17 +117,23 @@ def isolate_replay_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
         "settings",
         replace(settings, garmin_encryption_key=SecretStr(Fernet.generate_key().decode())),
     )
-    monkeypatch.setattr(main, "validate_garmin_credential", lambda: None)
-    # Request fixtures use test databases. Native replay tests drive the scheduler explicitly.
-    monkeypatch.setattr(main, "settings", replace(settings, deployment_environment="prod"))
+    # Ordinary requests use the production router and session policy without starting jobs.
+    # Scheduler and worker tests exercise their real entry points explicitly.
+    monkeypatch.setattr(app.router, "lifespan_context", lambda _: nullcontext())
     monkeypatch.setattr(worker, "fetch_fixes", lambda *_: [])
 
 
+@pytest.fixture
+def api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    configured = replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
+    monkeypatch.setattr(auth, "settings", configured)
+    monkeypatch.setattr(dependencies, "settings", configured)
+
+
 @pytest.fixture()
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    monkeypatch.setattr(
-        auth, "settings", replace(settings, api_write_token=SecretStr(TEST_WRITE_TOKEN))
-    )
+def api_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[sessionmaker[Session]]:
     test_models = {"test-model", "another-model"}
     monkeypatch.setattr(
         model_catalog,
@@ -133,8 +155,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
 
     for module in (hike_imports, hikes, photos, reconcile, routes, store, tracking, tracks):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path / "media"))
+
     engine = create_database_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(bind=engine)
+    # Command and worker tests use this disposable database as a current installation.
+    with engine.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
+        connection.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (supported_schema(),))
+
     testing_session_local = sessionmaker[Session](bind=engine, autoflush=False)
     app.state.testing_session_local = testing_session_local
     with testing_session_local.begin() as db:
@@ -176,21 +204,19 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         db.add(general)
         db.flush()
         for field in FIELDS.values():
+            configuration_id = None
+            if not field.manual_default:
+                configuration_id = general.id
+
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,
-                    configuration_id=None if field.manual_default else general.id,
+                    configuration_id=configuration_id,
                     missing=field.default_missing,
                 )
             )
 
-    def override_get_db() -> Generator[Session, None, None]:
-        db = testing_session_local()
-        try:
-            yield db
-        finally:
-            db.close()
-
+    monkeypatch.setattr(dependencies, "SessionLocal", testing_session_local)
     app.add_api_route(
         "/_test/published-hikes",
         seed_published_hike,
@@ -199,26 +225,35 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         include_in_schema=False,
     )
     seed_route = app.router.routes[-1]
-    app.dependency_overrides[get_db] = override_get_db
     try:
-        with TestClient(app) as test_client:
-            test_client.headers["Authorization"] = f"Bearer {TEST_WRITE_TOKEN}"
-            yield test_client
+        yield testing_session_local
     finally:
         app.router.routes.remove(seed_route)
-        app.dependency_overrides.pop(get_db, None)
         del app.state.testing_session_local
         engine.dispose()
 
 
+@pytest.fixture
+def reader_client(api_database: sessionmaker[Session], api_auth: None) -> Iterator[TestClient]:
+    with TestClient(app) as reader:
+        yield reader
+
+
+@pytest.fixture
+def editor_client(api_database: sessionmaker[Session], api_auth: None) -> Iterator[TestClient]:
+    with TestClient(app, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}) as editor:
+        yield editor
+
+
 @pytest.fixture()
-def mapshare_ready(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def mapshare_ready(editor_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from knut_vandrar_backend.api import field, mapshare
     from knut_vandrar_backend.tracking import discovery
 
     configured = replace(settings, garmin_mapshare_username="fixture")
     for module in (mapshare, discovery, field):
         monkeypatch.setattr(module, "settings", configured)
+
     monkeypatch.setattr(connection, "settings", configured)
     monkeypatch.setattr(connection, "fetch_fixes", lambda *_: [])
-    assert client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success
+    assert editor_client.put("/api/settings/mapshare", json={"password": "fixture"}).is_success

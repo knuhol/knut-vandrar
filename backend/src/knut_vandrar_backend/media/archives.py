@@ -36,6 +36,7 @@ def zip_members(archive: ZipFile) -> dict[str, ZipInfo]:
             or entry.flag_bits & 1
         ):
             raise ValueError("Unsupported ZIP member")
+
     return by_name
 
 

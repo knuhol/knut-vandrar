@@ -12,6 +12,7 @@ def ascent(heights: Iterable[float]) -> float:
     anchor = next(samples, None)
     if anchor is None:
         return 0.0
+
     peak = anchor
     climbing = False
     total = 0.0
@@ -27,7 +28,10 @@ def ascent(heights: Iterable[float]) -> float:
             if height - anchor >= HYSTERESIS_METRES:
                 peak = height
                 climbing = True
-    return total + (peak - anchor if climbing else 0)
+    if climbing:
+        total += peak - anchor
+
+    return total
 
 
 @dataclass
@@ -39,6 +43,7 @@ class ElevationTotals:
     def add_run(self, heights: Sequence[float]) -> None:
         if len(heights) < 2:
             return
+
         self.ascent += ascent(heights)
         self.descent += ascent(reversed(heights))
         self.pairs += len(heights) - 1
@@ -51,4 +56,5 @@ class ElevationTotals:
                 run.clear()
             else:
                 run.append(height)
+
         self.add_run(run)

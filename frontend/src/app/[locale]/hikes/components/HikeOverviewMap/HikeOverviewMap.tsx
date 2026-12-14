@@ -5,17 +5,18 @@ import { useTranslations } from 'next-intl'
 import { IconArrowDown, IconCheck, IconInfoCircle, IconPhotoOff } from '@tabler/icons-react'
 import Image from 'next/image'
 
-import styles from './HikeOverviewMap.module.css'
+import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
 import { MarkerPosition } from './MarkerPosition'
 import { MapZoomHint } from './MapZoomHint'
-import { useOverviewMap, type MapCluster } from './useOverviewMap'
+import { useOverviewMap } from './useOverviewMap'
+import type { MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
 
 import { mapAttribution } from '@/maps/publicMap'
-import mapStyles from '@/maps/PublicMap.module.css'
+import mapStyles from '@/maps/PublicMap.module.scss'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
-import { Button, ButtonLink } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button/Button'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { MapFrame } from '@/components/MapControls/MapFrame'
 import { MapLoading } from '@/components/MapControls/MapLoading/MapLoading'
@@ -61,7 +62,8 @@ function clusterPaint(hikes: MapHike[]) {
     hikes.some((hike) => hike.category === category),
   )
   const colors =
-    present.length > 0 ? present.map((category) => paints[category]) : [paints.long_distance]
+    present.length > 0 ? present.map((category) => paints[category]) : ['var(--color-ink)']
+
   return `conic-gradient(${colors
     .map(
       (color, index) =>
@@ -81,13 +83,13 @@ function MarkerContents({ hike }: { hike: MapHike }) {
       </span>
       <span className={styles.markerPicture}>
         {hike.photo ? (
-          <Image src={hike.photo} alt="" fill sizes="120px" className="object-cover" unoptimized />
+          <Image src={hike.photo} alt="" fill sizes="120px" className={styles.photo} unoptimized />
         ) : (
-          <IconPhotoOff className="size-5" aria-hidden="true" />
+          <IconPhotoOff aria-hidden="true" />
         )}
       </span>
       <span className={styles.markerCheck} aria-hidden="true">
-        <IconCheck className="size-full" stroke={2.25} />
+        <IconCheck stroke={2.25} />
       </span>
     </>
   )
@@ -185,6 +187,7 @@ export function HikeOverviewMap({
               const hike = cluster.items[0]
               const clustered = cluster.items.length > 1
               const { key } = cluster
+
               return (
                 <MarkerPosition
                   key={key}
@@ -269,15 +272,13 @@ export function HikeOverviewMap({
                 >
                   <CollageHero placement="map">
                     {introduction}
-                    <div className="mt-2">
+                    <div className={styles.browseAction}>
                       {fullscreen ? (
                         <>
                           <Button disabled size="small">
                             {t('browseAll')}
                           </Button>
-                          <p className="mt-2 text-left text-xs font-normal text-cream">
-                            {t('exitFullscreenFirst')}
-                          </p>
+                          <p className={styles.browseHint}>{t('exitFullscreenFirst')}</p>
                         </>
                       ) : (
                         <ButtonLink
@@ -286,7 +287,7 @@ export function HikeOverviewMap({
                           size="small"
                         >
                           {t('browseAll')}
-                          <IconArrowDown className="size-4 shrink-0" aria-hidden="true" />
+                          <IconArrowDown className={styles.browseIcon} aria-hidden="true" />
                         </ButtonLink>
                       )}
                     </div>
@@ -295,7 +296,7 @@ export function HikeOverviewMap({
               )}
             </div>
             <button
-              className={styles.panelControl}
+              className={`focus-inset ${styles.panelControl}`}
               ref={panelControl}
               type="button"
               aria-label={t(expanded ? 'collapsePanel' : 'expandPanel')}
@@ -308,7 +309,7 @@ export function HikeOverviewMap({
                 setExpanded(!expanded)
               }}
             >
-              <IconInfoCircle className="size-5" aria-hidden="true" />
+              <IconInfoCircle aria-hidden="true" />
             </button>
           </div>
           <div
@@ -376,7 +377,7 @@ export function HikeOverviewMap({
                 <li key={hike.id}>
                   <button
                     type="button"
-                    className={styles.chooserRow}
+                    className={`focus-inset ${styles.chooserRow}`}
                     data-hike-category={hike.category ?? 'unknown'}
                     aria-pressed={id === hike.id}
                     onClick={() => {
@@ -390,7 +391,7 @@ export function HikeOverviewMap({
                           alt=""
                           fill
                           sizes="72px"
-                          className="object-cover"
+                          className={styles.photo}
                           unoptimized
                         />
                       </span>

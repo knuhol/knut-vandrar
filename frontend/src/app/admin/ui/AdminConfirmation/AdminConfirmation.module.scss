@@ -1,0 +1,10 @@
+.description.description {
+  white-space: pre-line;
+  &[data-has-text] {
+    overflow-wrap: anywhere;
+  }
+}
+
+.confirmation.confirmation {
+  margin-top: calc(2 * var(--mui-spacing));
+}

@@ -1,0 +1,58 @@
+.video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-ink);
+  color: var(--color-cream);
+}
+.status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.loadingBar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: calc(var(--spacing) * 0.75);
+  overflow: hidden;
+  background-color: var(--color-sage);
+}
+.player {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 1;
+}
+.video[aria-busy='true'] .player {
+  opacity: 0;
+}
+
+.loadingBar::after {
+  display: block;
+  height: 100%;
+  width: calc(100% / 3);
+  background-color: var(--color-orange);
+  content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .player {
+    transition: opacity var(--duration-fast) ease;
+  }
+  .loadingBar::after {
+    animation: video-loading var(--duration-loading) ease-in-out infinite alternate;
+  }
+}
+
+@keyframes video-loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

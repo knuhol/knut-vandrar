@@ -1,14 +1,17 @@
 import { useCallback, useEffect } from 'react'
 import { useEditorRead } from './useEditorRead'
 import { api } from '@/admin/client'
-import { translationChanged } from '@/admin/managedTranslations'
+import { TRANSLATION_CHANGED } from '@/admin/managedTranslations'
 
 export function useTranslationPoll<T>(
   load?: (signal: AbortSignal) => Promise<T>,
   owner?: string,
   poll = true,
 ) {
-  const result = useEditorRead(load, poll ? (owner ? 5000 : 3500) : undefined)
+  const interval = owner ? 5000 : 3500
+  const pollInterval = poll ? interval : undefined
+
+  const result = useEditorRead(load, pollInterval)
   const { invalidate } = result
   useEffect(() => {
     if (!load) {
@@ -20,11 +23,13 @@ export function useTranslationPoll<T>(
         invalidate()
       }
     }
-    window.addEventListener(translationChanged, changed)
+    window.addEventListener(TRANSLATION_CHANGED, changed)
+
     return () => {
-      window.removeEventListener(translationChanged, changed)
+      window.removeEventListener(TRANSLATION_CHANGED, changed)
     }
   }, [load, owner, invalidate])
+
   return result
 }
 

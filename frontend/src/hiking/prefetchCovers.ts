@@ -1,7 +1,7 @@
 import type { CoverSources } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const avifSample =
+const AVIF_SAMPLE =
   'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAQAAAAEAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKW1kYXQSAAoIGAAGiAhoNCAyEx2Hh4Wd3HHHAsAAAJA1jjx+k8A='
 
 type PrefetchPriority = 'low' | 'high'
@@ -9,7 +9,7 @@ type PrefetchPriority = 'low' | 'high'
 const requested = new Set<string>()
 const pending: { source: string; priority: PrefetchPriority }[] = []
 const active = new Map<string, HTMLImageElement>()
-const parallelDownloads = 2
+const PARALLEL_DOWNLOADS = 2
 let supportsAvif: Promise<boolean> | undefined
 
 function canDecodeAvif() {
@@ -29,7 +29,7 @@ function canDecodeAvif() {
       },
       { once: true },
     )
-    image.src = avifSample
+    image.src = AVIF_SAMPLE
   })
   return supportsAvif
 }
@@ -46,7 +46,7 @@ async function coverSource(covers: CoverSources) {
 function downloadNext() {
   while (pending.length > 0) {
     const { source, priority } = pending[0]
-    const limit = priority === 'high' ? parallelDownloads + 1 : parallelDownloads
+    const limit = priority === 'high' ? PARALLEL_DOWNLOADS + 1 : PARALLEL_DOWNLOADS
     if (active.size >= limit) {
       return
     }

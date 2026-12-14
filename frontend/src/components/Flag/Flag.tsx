@@ -1,6 +1,6 @@
 import Image from 'next/image'
 
-import styles from './Flag.module.css'
+import styles from './Flag.module.scss'
 
 import type { Locale } from '@/i18n/routing'
 

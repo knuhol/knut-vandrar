@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { HikePagination } from '@/app/[locale]/hikes/[slug]/components/HikePagination'
+import { HikePagination } from '@/app/[locale]/hikes/[slug]/components/HikePagination/HikePagination'
 import { messages } from '@/i18n/messages'
 
 const mockPush = jest.fn()

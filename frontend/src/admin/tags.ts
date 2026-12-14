@@ -25,7 +25,7 @@ export type RegistryItem = FromSchema<Schemas['RegistryItem']>
 
 export const tagTypes = ['hike', 'trail', 'hiking_area'] as const
 const labels = messages.tags
-export const tagsEndpoint = 'admin/tags'
+export const TAGS_ENDPOINT = 'admin/tags'
 
 export async function tagApi<T>(
   path = '',
@@ -33,7 +33,7 @@ export async function tagApi<T>(
   body?: Json,
   signal?: AbortSignal,
 ): Promise<T> {
-  const result = await api(tagsEndpoint + path, method, body, signal)
+  const result = await api(TAGS_ENDPOINT + path, method, body, signal)
   return result as T
 }
 

@@ -4,7 +4,8 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from time import monotonic
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -39,32 +40,73 @@ from knut_vandrar_backend.api.translation_configurations import (
     router as translation_configurations_router,
 )
 from knut_vandrar_backend.api.translations import router as translations_router
+from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal, engine
+from knut_vandrar_backend.hikes.errors import (
+    HikeConflict,
+    HikeContextChanged,
+    HikeEditError,
+    HikeFieldError,
+    HikeMissing,
+    OversizedHikeFile,
+)
+from knut_vandrar_backend.hikes.publication import PublicationError
 from knut_vandrar_backend.hikes.route_countries import refresh_route_country_batch
 from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.overnights.osm import enrich_next
 from knut_vandrar_backend.overnights.worker import advance
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tags.service import TagViolation
 from knut_vandrar_backend.tracking.credentials import decrypt_password
+from knut_vandrar_backend.tracking.diagnostics import POLL_TICK_SECONDS
 from knut_vandrar_backend.tracking.discovery import enrich_discovery
+from knut_vandrar_backend.tracking.fixtures import ReplaySourceError, ReplayUnavailable
 from knut_vandrar_backend.tracking.replay import recover_replay, tick_replay
 from knut_vandrar_backend.tracking.worker import poll
+from knut_vandrar_backend.translations.errors import (
+    TranslationConflict,
+    TranslationContextChanged,
+    TranslationError,
+)
+
+type JobName = Literal[
+    "mapshare", "discovery", "overnights", "route_countries", "accommodation", "replay"
+]
+job_log = logging.getLogger("uvicorn.error.jobs")
 
 
-async def run_periodically(stop: asyncio.Event, job: Callable[[], None], interval: int) -> None:
+async def run_periodically(
+    stop: asyncio.Event, name: JobName, job: Callable[[], None], interval: int
+) -> None:
     while not stop.is_set():
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=interval)
         if stop.is_set():
             break
+
+        started = monotonic()
         try:
             await asyncio.to_thread(job)
         except Exception:
-            logging.getLogger(__name__).error("Background job %s failed", job.__name__)
+            # Exceptions may contain a request URL, provider content or private parameters.
+            result = "failed"
+            level = logging.ERROR
+        else:
+            result = "completed"
+            level = logging.INFO
+
+        job_log.log(
+            level,
+            "job=%s result=%s duration_ms=%d",
+            name,
+            result,
+            round((monotonic() - started) * 1000),
+        )
 
 
 def validate_garmin_credential() -> None:
     with SessionLocal() as db:
+        require_current_schema(db.connection())
         config = db.get(GarminSettings, 1)
         if config is not None:
             decrypt_password(config.password_ciphertext)
@@ -77,16 +119,22 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     local_replay = settings.deployment_environment == "local"
     if local_replay:
         await asyncio.to_thread(recover_replay)
+
     stop = asyncio.Event()
     workers = [
-        asyncio.create_task(run_periodically(stop, poll, interval=15)),
-        asyncio.create_task(run_periodically(stop, enrich_discovery, interval=60)),
-        asyncio.create_task(run_periodically(stop, advance, interval=30)),
-        asyncio.create_task(run_periodically(stop, refresh_route_country_batch, interval=15)),
-        asyncio.create_task(run_periodically(stop, enrich_next, interval=60)),
+        asyncio.create_task(run_periodically(stop, "mapshare", poll, interval=POLL_TICK_SECONDS)),
+        asyncio.create_task(run_periodically(stop, "discovery", enrich_discovery, interval=60)),
+        asyncio.create_task(run_periodically(stop, "overnights", advance, interval=30)),
+        asyncio.create_task(
+            run_periodically(stop, "route_countries", refresh_route_country_batch, interval=15)
+        ),
+        asyncio.create_task(run_periodically(stop, "accommodation", enrich_next, interval=60)),
     ]
     if local_replay:
-        workers.append(asyncio.create_task(run_periodically(stop, tick_replay, interval=1)))
+        workers.append(
+            asyncio.create_task(run_periodically(stop, "replay", tick_replay, interval=1))
+        )
+
     try:
         yield
     finally:
@@ -112,6 +160,7 @@ class BackendAPI(FastAPI):
                     responses.setdefault(
                         "503", {"description": "API write access is not configured"}
                     )
+
         return schema
 
 
@@ -130,12 +179,64 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(HikeEditError)
+async def hike_edit_error(_: Request, exc: HikeEditError) -> JSONResponse:
+    if isinstance(exc, HikeFieldError):
+        if isinstance(exc, OversizedHikeFile):
+            status = 413
+        else:
+            status = 422
+
+        return JSONResponse(
+            status_code=status, content={"detail": [{"loc": [exc.field], "msg": str(exc)}]}
+        )
+
+    status = {HikeMissing: 404, HikeConflict: 409, HikeContextChanged: 412}.get(type(exc), 422)
+
+    return JSONResponse(status_code=status, content={"detail": exc.detail})
+
+
+@app.exception_handler(PublicationError)
+async def publication_error(_: Request, exc: PublicationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.issues)})
+
+
+@app.exception_handler(ReplaySourceError)
+async def replay_source_error(_: Request, exc: ReplaySourceError) -> JSONResponse:
+    if isinstance(exc, ReplayUnavailable):
+        status = 404
+    else:
+        status = 503
+
+    return JSONResponse(status_code=status, content={"detail": str(exc)})
+
+
+@app.exception_handler(TagViolation)
+async def tag_validation_error(_: Request, exc: TagViolation) -> JSONResponse:
+    issue = {"loc": [exc.field], "msg": str(exc), **exc.context}
+
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder([issue])})
+
+
+@app.exception_handler(TranslationError)
+async def translation_error(_: Request, exc: TranslationError) -> JSONResponse:
+    if isinstance(exc, TranslationContextChanged):
+        return JSONResponse(
+            status_code=412, content={"detail": {"code": "context_changed", "field": exc.field}}
+        )
+    if isinstance(exc, TranslationConflict):
+        return JSONResponse(status_code=409, content={"detail": exc.reason})
+
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_errors(_: Request, exc: RequestValidationError) -> JSONResponse:
     # Form clients need the field paths and constraints. Input can contain credentials.
     issues = [
         {key: value for key, value in issue.items() if key != "input"} for issue in exc.errors()
     ]
+
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(issues)})
 
 
@@ -155,6 +256,7 @@ async def indexing_headers(
     # Public image responses remain indexable; JSON endpoints are data, not pages.
     if response.headers.get("content-type", "").startswith("application/json"):
         response.headers["X-Robots-Tag"] = "noindex"
+
     return response
 
 

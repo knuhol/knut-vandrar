@@ -1,16 +1,16 @@
 import { suffixName } from "./export-files.js";
 
-const databaseName = "route-export";
-const files = "active-files";
-const directories = "directories";
+const DATABASE_NAME = "route-export";
+const FILES = "active-files";
+const DIRECTORIES = "directories";
 let opening;
 
 function openDatabase() {
   opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1);
+    const request = indexedDB.open(DATABASE_NAME, 1);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(files);
-      request.result.createObjectStore(directories);
+      request.result.createObjectStore(FILES);
+      request.result.createObjectStore(DIRECTORIES);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -32,16 +32,16 @@ async function transaction(store, mode, perform) {
 }
 
 export const fileStore = {
-  read: (key) => transaction(files, "readonly", (store) => store.get(key)),
-  write: (key, blob) => transaction(files, "readwrite", (store) => store.put(blob, key)),
-  remove: (key) => transaction(files, "readwrite", (store) => store.delete(key)),
-  clear: () => transaction(files, "readwrite", (store) => store.clear()),
+  read: (key) => transaction(FILES, "readonly", (store) => store.get(key)),
+  write: (key, blob) => transaction(FILES, "readwrite", (store) => store.put(blob, key)),
+  remove: (key) => transaction(FILES, "readwrite", (store) => store.delete(key)),
+  clear: () => transaction(FILES, "readwrite", (store) => store.clear()),
 };
 
 export const directoryStore = {
-  read: (key) => transaction(directories, "readonly", (store) => store.get(key)),
-  write: (key, handle) => transaction(directories, "readwrite", (store) => store.put(handle, key)),
-  remove: (key) => transaction(directories, "readwrite", (store) => store.delete(key)),
+  read: (key) => transaction(DIRECTORIES, "readonly", (store) => store.get(key)),
+  write: (key, handle) => transaction(DIRECTORIES, "readwrite", (store) => store.put(handle, key)),
+  remove: (key) => transaction(DIRECTORIES, "readwrite", (store) => store.delete(key)),
 };
 
 export const writeAccess = { mode: "readwrite" };

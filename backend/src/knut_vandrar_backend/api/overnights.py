@@ -11,21 +11,23 @@ from sqlalchemy.orm import Session
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import SectionPatch, require_draft_owner
 from knut_vandrar_backend.api.hike_visibility import require_visible_hike
-from knut_vandrar_backend.api.hikes import (
-    DatabaseSession,
-    apply_hike_automation,
-    publication_revision,
-)
-from knut_vandrar_backend.api.schemas.hike import BulkWandChange, WandChange
+from knut_vandrar_backend.api.hikes import DatabaseSession
+from knut_vandrar_backend.api.schemas.hike import BulkWandChange
 from knut_vandrar_backend.api.schemas.overnight import (
     OvernightPoiRead,
     OvernightStayRead,
     OvernightStayWrite,
 )
 from knut_vandrar_backend.hikes.automation import GROUPS, apply_choice, protect, view_groups
+from knut_vandrar_backend.hikes.editing import apply_hike_automation
 from knut_vandrar_backend.hikes.lifecycle import TERMINAL, hike_zone, instant
-from knut_vandrar_backend.hikes.publication import PublicationError, validate_final_publication
+from knut_vandrar_backend.hikes.publication import (
+    PublicationError,
+    publication_revision,
+    validate_final_publication,
+)
 from knut_vandrar_backend.hikes.reconcile import HikeEvidence
+from knut_vandrar_backend.hikes.values import WandChange
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.location import check_location
@@ -50,6 +52,7 @@ def _hike(db: DatabaseSession, hike_id: UUID, *, write: bool = False) -> Hike:
     hike = db.get(Hike, hike_id, with_for_update=write)
     if hike is None:
         raise HTTPException(404, "Hike not found")
+
     return hike
 
 
@@ -61,16 +64,24 @@ def _stay(
         OvernightStay.id == stay_id,
         OvernightStay.deleted.is_(False),
     )
-    row = db.scalar(query.with_for_update() if write else query)
+    if write:
+        query = query.with_for_update()
+
+    row = db.scalar(query)
     if row is None:
         raise HTTPException(404, "Overnight stay not found")
+
     return row
 
 
 def _stay_read(row: OvernightStay, *, admin: bool = False) -> OvernightStayRead:
-    return OvernightStayRead.model_validate(row, from_attributes=True).model_copy(
-        update={"automation": view_groups(row, STAY_GROUPS) if admin else {}}
-    )
+    automation = {}
+    if admin:
+        automation = view_groups(row, STAY_GROUPS)
+
+    stay = OvernightStayRead.model_validate(row, from_attributes=True)
+
+    return stay.model_copy(update={"automation": automation})
 
 
 def _apply_fields(
@@ -85,15 +96,19 @@ def _apply_fields(
     for other in read_stays(db, hike.id):
         if other.id == row.id or not ((dates - source_dates(row)) & source_dates(other)):
             continue
+
         raise HTTPException(409, "Dates overlap another overnight stay")
+
     now = datetime.now(UTC)
     position_changed = (row.latitude, row.longitude) != (payload.latitude, payload.longitude)
     if position_changed or row.location_status != "land":
         location_status = check_location(payload.latitude, payload.longitude, now)
         if location_status == "water":
             raise HTTPException(422, "Select overnight coordinates on land")
+
         row.location_status = location_status
         row.location_checked_at = now
+
     current_dates = list(row.overnight_dates or [])
     values = {**payload.model_dump(exclude={"overnight_dates"}), "overnight_dates": sorted(dates)}
     finished = hike.status in TERMINAL
@@ -113,12 +128,15 @@ def _apply_fields(
         row.suppressed_dates = sorted(set(row.suppressed_dates or []) | set(current_dates))
         row.manual_dates = sorted(dates)
         row.manual = True
+
     for field in changed_fields:
         setattr(row, field, values[field])
+
     row.provisional_date = None
     row.stationary_since = None
     if position_changed or row.location_status != "land":
         row.enrichment_key = None
+
     kept = {
         day: evidence.copy() for day, evidence in (row.field_nights or {}).items() if day in dates
     }
@@ -128,6 +146,7 @@ def _apply_fields(
         if not finished or "departure_at" in changed_fields:
             evidence.pop("departure", None)
             evidence.pop("follow_departure", None)
+
     row.field_nights = kept or None
 
 
@@ -142,6 +161,7 @@ def _save(
     _apply_fields(payload, hike, row, db, asserted=asserted)
     db.commit()
     db.refresh(row)
+
     return _stay_read(row, admin=hike.status in TERMINAL)
 
 
@@ -151,6 +171,7 @@ def list_overnight_stays(
 ) -> list[OvernightStayRead]:
     require_visible_hike(db, hike_id, locale, admin)
     response.headers["Cache-Control"] = "no-store"
+
     return [_stay_read(row) for row in read_stays(db, hike_id, verified_only=True)]
 
 
@@ -165,6 +186,7 @@ def review_overnight_stays(
 ) -> list[OvernightStayRead]:
     hike = _hike(db, hike_id)
     response.headers["Cache-Control"] = "no-store"
+
     return [_stay_read(row, admin=hike.status in TERMINAL) for row in read_stays(db, hike_id)]
 
 
@@ -188,6 +210,7 @@ def set_overnight_automation(
         validate_final_publication(db, hike)
         result = _read_automation(db, hike)
         db.commit()
+
         return result
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
@@ -196,21 +219,23 @@ def set_overnight_automation(
 
 
 def _read_automation(db: DatabaseSession, hike: Hike) -> OvernightAutomationRead:
-    return OvernightAutomationRead(
-        stays=[_stay_read(row, admin=True) for row in read_stays(db, hike.id)],
-        overnight_register=view_groups(hike, ("overnight_register",))["overnight_register"]
-        if hike_zone(hike) is not None
-        else None,
-    )
+    stays = [_stay_read(row, admin=True) for row in read_stays(db, hike.id)]
+    register = None
+    if hike_zone(hike) is not None:
+        register = view_groups(hike, ("overnight_register",))["overnight_register"]
+
+    return OvernightAutomationRead(stays=stays, overnight_register=register)
 
 
 def _apply_bulk_wands(db: DatabaseSession, hike: Hike, enabled: bool) -> None:
     if hike.status not in TERMINAL:
         raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+
     rows = read_stays(db, hike.id, for_update=True)
     register = hike_zone(hike) is not None
     if register:
         apply_choice(hike, "overnight_register", enabled, None)
+
     for row in rows:
         for name in STAY_GROUPS:
             apply_choice(row, name, enabled, None)
@@ -224,9 +249,11 @@ def _apply_bulk_wands(db: DatabaseSession, hike: Hike, enabled: bool) -> None:
                 now,
                 keep_unmatched_dates=True,
             )
+
         for row in rows:
             if not row.field_nights and row.provisional_date is None:
                 reconcile_stay_accommodation(db, row, now)
+
     db.flush()
 
 
@@ -265,6 +292,7 @@ def save_automation_edit(
 ) -> OvernightAutomationRead:
     result = _apply_automation_edit(hike_id, body, db, validate_publication=True)
     db.commit()
+
     return result
 
 
@@ -279,6 +307,7 @@ def _apply_automation_edit(
     hike = _hike(db, hike_id, write=True)
     if hike.status not in TERMINAL:
         raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+
     previous = _read_automation(db, hike).stays
     if body.expected_revision != publication_revision(hike) or {
         row.id: row for row in body.expected_stays
@@ -291,6 +320,7 @@ def _apply_automation_edit(
         raise HTTPException(422, "Choose one overnight automation scope.")
     if body.stay_id is None and (body.choices or body.fields):
         raise HTTPException(422, "Select a stay to edit its fields or individual wands.")
+
     try:
         if body.enabled is not None:
             _apply_bulk_wands(db, hike, body.enabled)
@@ -304,6 +334,7 @@ def _apply_automation_edit(
                 _apply_field_patch(body.fields, hike, row, db)
             if body.choices:
                 _apply_stay_wands(db, hike, row, body.choices)
+
         db.flush()
         if validate_publication:
             validate_final_publication(db, hike)
@@ -311,6 +342,7 @@ def _apply_automation_edit(
         raise HTTPException(422, exc.issues) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
     return _read_automation(db, hike)
 
 
@@ -328,8 +360,10 @@ def list_nearby_overnight_pois(
         candidates = nearby_pois(row.latitude, row.longitude)
     except (OSError, ValueError, TypeError, IndexError, KeyError) as exc:
         raise HTTPException(503, "Nearby accommodation data is unavailable") from exc
+
     response.headers["Cache-Control"] = "no-store"
     now = datetime.now(UTC)
+
     return [
         OvernightPoiRead(
             latitude=poi.latitude,
@@ -366,9 +400,12 @@ def create_overnight_stay(
                 409,
                 "This creation request already saved different values. Reopen the saved stay to edit it.",
             )
+
         return _stay_read(existing, admin=hike.status in TERMINAL)
+
     row = OvernightStay(id=request_id, hike_id=hike.id, overnight_dates=[])
     db.add(row)
+
     return _save(payload, hike, row, db)
 
 
@@ -385,6 +422,7 @@ def patch_overnight(
     row = _stay(db, hike_id, stay_id)
     _apply_field_patch(patch, hike, row, db)
     db.commit()
+
     return _stay_read(row, admin=hike.status in TERMINAL)
 
 
@@ -402,6 +440,7 @@ def replace_overnight_stay(
     hike_id: UUID, stay_id: UUID, payload: OvernightStayWrite, db: DatabaseSession
 ) -> OvernightStayRead:
     hike = _hike(db, hike_id, write=True)
+
     return _save(payload, hike, _stay(db, hike.id, stay_id), db)
 
 
@@ -422,8 +461,10 @@ def set_stay_automation(
         raise HTTPException(422, exc.issues) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
     result = _stay_read(row, admin=True)
     db.commit()
+
     return result
 
 
@@ -432,11 +473,13 @@ def _apply_stay_wands(
 ) -> None:
     if any(group not in STAY_GROUPS for group in choices) or hike.status not in TERMINAL:
         raise HTTPException(409, "Retrospective automation is available for finished hikes.")
+
     before = row.latitude, row.longitude
     for group, payload in choices.items():
         apply_choice(row, group, payload.enabled, payload.source)
     if row.field_nights or row.provisional_date is not None:
         return
+
     now = datetime.now(UTC)
     enabled = frozenset(group for group, choice in choices.items() if choice.enabled)
     evidence = enabled & STAY_EVIDENCE_GROUPS
@@ -460,4 +503,5 @@ def delete_overnight_stay(hike_id: UUID, stay_id: UUID, db: DatabaseSession) -> 
     row.deleted = True
     row.enrichment_key = None
     db.commit()
+
     return Response(status_code=204)

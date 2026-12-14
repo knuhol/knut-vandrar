@@ -84,8 +84,18 @@ export function locationPresentation(location: Location): {
   details: TrailDetails
 } {
   const rating = location.ratings
-  const half = (value: number | null | undefined) =>
-    value == null ? null : value === -1 ? -1 : value / 2
+  const half = (value: number | null | undefined) => {
+    if (value == null) {
+      return null
+    }
+
+    if (value === -1) {
+      return -1
+    }
+
+    return value / 2
+  }
+
   return {
     ratings:
       rating &&

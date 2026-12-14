@@ -1,5 +1,6 @@
 import { fixupConfigRules, fixupPluginRules } from '@eslint/compat'
 import eslint from '@eslint/js'
+import stylistic from '@stylistic/eslint-plugin'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import globals from 'globals'
@@ -13,6 +14,7 @@ import unicornPlugin from 'eslint-plugin-unicorn'
 import promisePlugin from 'eslint-plugin-promise'
 import importPlugin from 'eslint-plugin-import'
 import nextPlugin from '@next/eslint-plugin-next'
+import { proceduralChoices, visibleCopy } from './scripts/expressions.mjs'
 
 // Preserve rules from plugins that still use APIs removed in ESLint 10.
 const reactPlugin = fixupPluginRules(reactPluginLegacy)
@@ -20,9 +22,55 @@ const jsxA11yPlugin = fixupPluginRules(jsxA11yPluginLegacy)
 
 const configDirectory = dirname(fileURLToPath(import.meta.url))
 
+const typeNames = [
+  'error',
+  {
+    selector: 'typeLike',
+    format: ['PascalCase'],
+  },
+]
+const restrictedSyntax = [
+  'error',
+  {
+    selector: 'ImportExpression[source.value=/^lucide-react(?:$|\\x2f)/]',
+    message: 'Use the approved Tabler icons and shared semantic definitions.',
+  },
+  {
+    selector: 'ForStatement[init=null][test=null][update=null]',
+    message:
+      'Avoid unbounded for (;;) loops. Prefer forEach for arrays or a loop with an explicit stopping condition.',
+  },
+  {
+    selector: 'JSXAttribute[name.name=/role/][value.value=/presentation/]',
+    message:
+      'Avoid using role="presentation". It\'s bad for accessibility. If you\'re using this to be able to add a click handler, then please try to use a semantic element that that is made for clicks instead, like a button or a button role.',
+  },
+  {
+    selector: 'ExportNamedDeclaration > ExportSpecifier',
+    message: 'Prefer inline exports instead.',
+  },
+]
+
 export default typescriptEslint.config(
   {
     ignores: ['**/node_modules/**', '**/.next/**', '**/eslint.config.*', 'next-env.d.ts'],
+  },
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
+  {
+    files: ['tests/browser/adminTheme.mjs'],
+    languageOptions: {
+      globals: { window: 'readonly', document: 'readonly', getComputedStyle: 'readonly' },
+    },
+  },
+  {
+    files: ['tests/browser/adminRadioTransition.mjs'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly',
+      },
+    },
   },
   eslint.configs.recommended,
   ...fixupConfigRules(importPlugin.flatConfigs.recommended),
@@ -187,27 +235,7 @@ export default typescriptEslint.config(
           ],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'ImportExpression[source.value=/^lucide-react(?:$|\\x2f)/]',
-          message: 'Use the approved Tabler icons and shared semantic definitions.',
-        },
-        {
-          selector: 'ForStatement[init=null][test=null][update=null]',
-          message:
-            'Avoid unbounded for (;;) loops. Prefer forEach for arrays or a loop with an explicit stopping condition.',
-        },
-        {
-          selector: 'JSXAttribute[name.name=/role/][value.value=/presentation/]',
-          message:
-            'Avoid using role="presentation". It\'s bad for accessibility. If you\'re using this to be able to add a click handler, then please try to use a semantic element that that is made for clicks instead, like a button or a button role.',
-        },
-        {
-          selector: 'ExportNamedDeclaration > ExportSpecifier',
-          message: 'Prefer inline exports instead.',
-        },
-      ],
+      'no-restricted-syntax': restrictedSyntax,
     },
   },
   {
@@ -235,13 +263,7 @@ export default typescriptEslint.config(
       '@typescript-eslint/adjacent-overload-signatures': ['error'],
       '@typescript-eslint/await-thenable': ['error'],
       '@typescript-eslint/ban-ts-comment': ['error'],
-      '@typescript-eslint/naming-convention': [
-        'error',
-        {
-          selector: 'typeLike',
-          format: ['PascalCase'],
-        },
-      ],
+      '@typescript-eslint/naming-convention': typeNames,
       '@typescript-eslint/no-restricted-types': ['error'],
       '@typescript-eslint/no-empty-object-type': ['error'],
       '@typescript-eslint/no-unsafe-function-type': ['error'],
@@ -319,7 +341,7 @@ export default typescriptEslint.config(
     },
   },
   {
-    files: ['**/*.{js,jsx,ts,tsx}'],
+    files: ['**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}'],
     ...reactPlugin.configs.flat.recommended,
     plugins: {
       react: reactPlugin,
@@ -501,7 +523,30 @@ export default typescriptEslint.config(
       'import/named': ['error'],
       'import/default': ['error'],
       'import/namespace': ['error'],
-      'import/no-restricted-paths': ['error'],
+      'import/no-restricted-paths': [
+        'error',
+        {
+          basePath: configDirectory,
+          zones: [
+            {
+              target: ['./src/admin', './src/app/admin'],
+              from: './src/styles',
+              except: ['./developerTokens.css'],
+              message: 'Keep public styling out of admin.',
+            },
+            {
+              target: ['./src/admin', './src/app/admin'],
+              from: './src/app/globals.css',
+              message: 'Admin owns its stylesheet entry.',
+            },
+            {
+              target: './src/config/public.ts',
+              from: ['./src/config/server.ts', './src/admin/config.ts', './src/preview/config.ts'],
+              message: 'Browser config may only depend on intentionally public values.',
+            },
+          ],
+        },
+      ],
       'import/no-absolute-path': ['error'],
       'import/no-dynamic-require': ['error'],
       'import/no-webpack-loader-syntax': ['error'],
@@ -530,7 +575,7 @@ export default typescriptEslint.config(
       'import/prefer-default-export': ['off'],
       'import/no-unassigned-import': [
         'error',
-        { allow: ['**/*.css', 'server-only', '@testing-library/jest-dom'] },
+        { allow: ['**/*.css', '**/*.scss', 'server-only', '@testing-library/jest-dom'] },
       ],
       'import/no-named-default': ['error'],
       'import/no-anonymous-default-export': ['error'],
@@ -575,4 +620,55 @@ export default typescriptEslint.config(
     rules: { 'unicorn/filename-case': 'off' },
   },
 
+  {
+    files: ['{src,tests}/**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}'],
+    plugins: {
+      '@stylistic': stylistic,
+      project: { rules: { 'procedural-choices': proceduralChoices, 'visible-copy': visibleCopy } },
+    },
+    rules: {
+      'project/procedural-choices': 'error',
+      '@stylistic/padding-line-between-statements': [
+        'error',
+        {
+          blankLine: 'always',
+          prev: '*',
+          next: {
+            selector:
+              ':matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type="FunctionDeclaration"]',
+          },
+        },
+        {
+          blankLine: 'always',
+          prev: '*',
+          next: { selector: 'BlockStatement[body.length>=3] > ReturnStatement' },
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx,mjs,cjs,tsx}'],
+    plugins: { react: reactPlugin },
+    rules: {
+      'project/visible-copy': 'error',
+      'react/jsx-pascal-case': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
+    // Ambient declarations mirror third-party spelling, including Tabler's __iconNode.
+    ignores: ['**/*.d.{ts,mts,cts}'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        ...typeNames,
+        { selector: 'variable', modifiers: ['destructured'], format: null },
+        {
+          selector: 'variable',
+          format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
+          leadingUnderscore: 'allow',
+        },
+        { selector: 'function', format: ['camelCase', 'PascalCase'] },
+      ],
+    },
+  },
 )

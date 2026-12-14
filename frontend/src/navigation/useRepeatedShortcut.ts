@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent } from 'react'
 
 import { allowsPageShortcut } from './keyboardShortcuts'
 
-const repeatWindowMs = 400
+const REPEAT_WINDOW_MS = 400
 
 export function useRepeatedShortcut(
   key: string,
@@ -37,6 +37,7 @@ export function useRepeatedShortcut(
       if (timeout !== undefined && shifted === event.shiftKey && page === window.location.href) {
         reset()
         repeat(shifted)
+
         return
       }
 
@@ -48,12 +49,13 @@ export function useRepeatedShortcut(
         if (!shifted && page === window.location.href) {
           single()
         }
-      }, repeatWindowMs)
+      }, REPEAT_WINDOW_MS)
     }
 
     window.addEventListener('keydown', keyDown)
     window.addEventListener('blur', reset)
     document.addEventListener('focusin', reset)
+
     return () => {
       reset()
       document.removeEventListener('focusin', reset)

@@ -1,0 +1,76 @@
+.workspace {
+  gap: calc(3 * var(--mui-spacing));
+  &[data-compact] {
+    gap: calc(2 * var(--mui-spacing));
+  }
+  min-width: 0;
+  @media (min-width: 900px) {
+    padding: var(--mui-spacing);
+  }
+}
+
+.tabs {
+  border-bottom: 1px solid var(--mui-palette-divider);
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 1lh;
+  color: var(--mui-palette-primary-main);
+  font: var(--mui-font-h5);
+
+  > svg {
+    width: 22px;
+    height: auto;
+  }
+
+  &[data-resource='translations'] > svg {
+    width: 26px;
+  }
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.hiddenActions {
+  visibility: hidden;
+}
+
+.surface.surface {
+  background-color: var(--admin-shell-surface);
+  min-width: 0;
+}
+
+.heading {
+  gap: calc(0.5 * var(--mui-spacing));
+  min-width: 0;
+}
+
+.header {
+  gap: calc(3 * var(--mui-spacing));
+  justify-content: space-between;
+  @media (min-width: 600px) {
+    align-items: start;
+  }
+}
+
+.summary {
+  align-items: flex-start;
+  gap: calc(0.75 * var(--mui-spacing));
+  min-width: 0;
+  &[data-supporting] {
+    gap: var(--mui-spacing);
+  }
+}
+
+.identity {
+  align-items: flex-start;
+  gap: var(--mui-spacing);
+  min-width: 0;
+  &[data-resource='translations'] {
+    gap: calc(1.5 * var(--mui-spacing));
+  }
+}

@@ -18,6 +18,7 @@ def supplied_endpoints(metadata: dict[str, str]) -> tuple[str | None, str | None
     start, end = endpoints(metadata.get("About", ""))
     explicit_start = metadata.get("StartName", "").strip()
     explicit_end = metadata.get("EndName", "").strip()
+
     return explicit_start or start, explicit_end or end
 
 
@@ -28,6 +29,7 @@ def _plotaroute_stage(
     number = metadata.get("StageNumber", "").strip() or official_stage_identifier(
         metadata["RouteName"]
     )
+
     return StageUpload(
         data,
         number,
@@ -62,6 +64,7 @@ def prepare_bundle(files: dict[str, bytes]) -> tuple[str, list[StageUpload]]:
             raise ValueError("Include exactly one GPX file with the single-route Plotaroute JSON.")
         name, data = next((name, data) for name, data in files.items() if name != manifest)
         title, stage = single_route_stage(name, data, single_route)
+
         return title or "", [stage]
 
     bundle = validate_export(BrowserBundle, metadata)
@@ -92,4 +95,5 @@ def prepare_bundle(files: dict[str, bytes]) -> tuple[str, list[StageUpload]]:
         )
     if errors:
         raise ValueError("; ".join(errors[:10]))
+
     return bundle.collection_title, stages

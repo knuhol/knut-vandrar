@@ -18,51 +18,69 @@ from knut_vandrar_backend.tracking.store import inreach_fixes
 
 
 def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[float]]:
+    """After completion a recording supersedes tracking. An ongoing hike can extend it with later fixes."""
     if hike.status == HikeStatus.PLANNED:
         if route := selected_route(db, hike):
-            yield from (point for line in route.lines for point in line)
+            for planned_line in route.lines:
+                yield from planned_line
+
         return
 
     start, end = tracking_window(hike)
     if hike.actual_start_at:
         actual_start = instant(hike.actual_start_at)
-        start = max(start, actual_start) if start else actual_start
+        if start is None or start < actual_start:
+            start = actual_start
+
     if hike.status in TERMINAL and hike.actual_end_at:
         actual_end = instant(hike.actual_end_at)
-        end = min(end, actual_end) if end else actual_end
-    until = min(end, now) if end else now
+        if end is None or end > actual_end:
+            end = actual_end
+
+    until = now
+    if end is not None:
+        until = min(end, now)
+
     original = ImportedEvidence(db, hike, "recorded", settings.media_root)
 
     try:
         parts = original.parts
     except (OSError, ValueError):
         parts = []
+
     has_recording = False
     last_recorded_at = None
     for part in parts:
-        for point in (point for line in part.segments for point in line):
-            if point.in_window(start, until):
+        for line in part.segments:
+            for point in line:
+                if not point.in_window(start, until):
+                    continue
+
                 has_recording = True
-                if point.recorded_at and (
-                    last_recorded_at is None or point.recorded_at > last_recorded_at
-                ):
-                    last_recorded_at = point.recorded_at
+                timestamp = point.recorded_at
+                if timestamp and (last_recorded_at is None or timestamp > last_recorded_at):
+                    last_recorded_at = timestamp
+
                 yield point.coordinates
+
     if has_recording and hike.status in TERMINAL:
         return
 
-    fixes = (
-        original.eligible(since=start, until=until)
-        if original.legacy is not None
-        else inreach_fixes(db, hike, until=until)
-    )
+    if original.normalized is not None:
+        fixes = original.eligible(since=start, until=until)
+    else:
+        fixes = inreach_fixes(db, hike, until=until)
+
     for fix in fixes:
-        if (
-            fix.data["valid"]
-            and (start is None or instant(fix.recorded_at) >= start)
-            and (last_recorded_at is None or instant(fix.recorded_at) > last_recorded_at)
-            and (coordinates := fix.data.get("coordinates"))
-        ):
+        if not fix.data["valid"]:
+            continue
+        if start is not None and instant(fix.recorded_at) < start:
+            continue
+        if last_recorded_at is not None and instant(fix.recorded_at) <= last_recorded_at:
+            continue
+
+        coordinates = fix.data.get("coordinates")
+        if coordinates:
             yield coordinates
 
 
@@ -92,12 +110,14 @@ def refresh_route_countries(db: Session, now: datetime, *, limit: int = 8) -> in
         except (OSError, ValueError):
             # A missing original or unusable template supplies no confirmed country.
             countries = []
+
         snapshot = previous or HikeRouteCountries(hike_id=hike.id)
         snapshot.status = hike.status
         snapshot.hike_updated_at = hike.updated_at
         snapshot.checked_at = now
         snapshot.country_codes = countries
         db.add(snapshot)
+
     return len(entries)
 
 

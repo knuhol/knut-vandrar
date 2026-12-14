@@ -34,6 +34,7 @@ def location_is_public(location_id: UUID | InstrumentedAttribute[UUID]) -> Colum
             .scalar_subquery()
             .is_(True)
         )
+
     return HikingLocation.published.is_(True)
 
 
@@ -72,6 +73,7 @@ def visibility_options() -> tuple[LoaderCriteriaOption, ...]:
                     entity, or_(column.is_(None), column.in_(location_ids)), include_aliases=True
                 )
             )
+
     return tuple(options)
 
 

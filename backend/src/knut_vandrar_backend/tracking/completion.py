@@ -41,11 +41,17 @@ def transition_hike(
         raise PublicationError(
             [{"loc": ["tracking_end_at"], "msg": "Tracking end must follow tracking start."}]
         )
+
     warning = None
     finishing = previous == HikeStatus.ONGOING and target in TERMINAL
     if finishing and not replay:
         _, end = tracking_window(hike)
-        warning = retrieve_final_points(db, hike, config, min(end, now) if end else now)
+        cutoff = now
+        if end:
+            cutoff = min(end, now)
+
+        warning = retrieve_final_points(db, hike, config, cutoff)
+
     reconcile_hike(
         db,
         hike,
@@ -54,4 +60,5 @@ def transition_hike(
         preserve_live_nights=finishing and not rebuild_calendar,
         rebuild_calendar=rebuild_calendar,
     )
+
     return warning

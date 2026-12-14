@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Fields } from '@/app/admin/ui/Fields'
+import { Fields } from '@/app/admin/ui/Fields/Fields'
 import { api } from '@/admin/client'
 import { fieldGroups, referencesFor, resources, schemaFor, type Json } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'

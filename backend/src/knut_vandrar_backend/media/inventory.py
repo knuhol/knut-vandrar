@@ -7,8 +7,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from sqlalchemy import Connection, inspect, text
+from sqlalchemy import Connection, text
 
+from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.media.manifest import MAX_MANIFEST_BYTES, Manifest, MediaFile
 from knut_vandrar_backend.media.progress import Meter, ProgressSink
 from knut_vandrar_backend.media.storage import (
@@ -31,46 +32,45 @@ LEGACY_KEY = re.compile(
 
 
 def media_references(db: Connection) -> tuple[str, set[str]]:
-    schema = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-    images = db.execute(
+    schema = require_current_schema(db)
+    # A missing standard digest makes the protected set unknowable. Never plan cleanup.
+    if db.scalar(
+        text("""
+        SELECT EXISTS (
+            SELECT FROM hike_photos AS p
+            LEFT JOIN hike_photo_derivatives AS d
+                ON d.photo_id = p.id AND d.kind IN ('thumbnail', 'fullscreen')
+            GROUP BY p.id HAVING count(d.kind) <> 2
+        )
+    """)
+    ):
+        raise ValueError("Incomplete standard photo derivative metadata")
+
+    images = db.scalars(
         text("""
         SELECT digest FROM hike_photos
-        UNION SELECT thumbnail_sha256 FROM hike_photos
-        UNION SELECT fullscreen_sha256 FROM hike_photos
+        UNION SELECT sha256 FROM hike_photo_derivatives
         UNION SELECT sha256 FROM hike_covers
         UNION SELECT sha256 FROM hike_cover_derivatives
     """)
-    ).scalars()
+    )
+    routes = db.scalars(
+        text("""
+        SELECT digest FROM track_routes
+        UNION SELECT digest FROM hike_recorded_files
+    """)
+    )
     keys = {file_key(digest) for digest in images}
-    if inspect(db).has_table("hike_photo_derivatives"):
-        keys.update(
-            file_key(digest)
-            for digest in db.execute(
-                text("SELECT DISTINCT sha256 FROM hike_photo_derivatives")
-            ).scalars()
-        )
-    if inspect(db).has_table("hike_mapshare_files"):
-        keys.update(
-            file_key(digest, kind="mapshare")
-            for digest in db.execute(
-                text("SELECT DISTINCT digest FROM hike_mapshare_files")
-            ).scalars()
-        )
-    if inspect(db).has_table("hike_legacy_evidence"):
-        keys.update(
-            file_key(digest, kind="legacy-evidence")
-            for digest in db.execute(
-                text("SELECT DISTINCT digest FROM hike_legacy_evidence")
-            ).scalars()
-        )
-    routes = set(db.execute(text("SELECT DISTINCT digest FROM track_routes")).scalars())
-    if inspect(db).has_table("hike_recorded_files"):
-        routes.update(db.execute(text("SELECT DISTINCT digest FROM hike_recorded_files")).scalars())
-    else:
-        # Alpha backup verification still runs before the offline transfer.
-        for data in db.execute(text("SELECT data FROM track_drafts")).scalars():
-            routes.update(route["digest"] for route in data.get("routes", {}).values())
     keys.update(file_key(digest, kind="tracks") for digest in routes)
+    keys.update(
+        file_key(digest, kind="mapshare")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_mapshare_files"))
+    )
+    keys.update(
+        file_key(digest, kind="legacy-evidence")
+        for digest in db.scalars(text("SELECT DISTINCT digest FROM hike_normalized_evidence"))
+    )
+
     return schema, keys
 
 
@@ -84,6 +84,7 @@ def check_references(
     ordered = sorted(keys)
     if not ordered:
         return [], [], []
+
     meter = Meter(label, send, files=len(ordered))
     valid: list[MediaFile] = []
     missing: list[str] = []
@@ -102,13 +103,20 @@ def check_references(
             missing.append(key)
         except (OSError, ValueError):
             corrupt.append(key)
+
         meter.advance(files=1)
+
     meter.total_data = sum(item[2] for item in readable)
     meter.emit("sample")
+
+    progress = None
+    if send:
+        progress = meter.advance
+
     for key, path, size in readable:
         try:
             expected = key_digest(key)
-            if file_digest(path, meter.advance if send else None) != expected:
+            if file_digest(path, progress) != expected:
                 corrupt.append(key)
             else:
                 valid.append(MediaFile(key, size, expected))
@@ -116,8 +124,11 @@ def check_references(
             missing.append(key)
         except (OSError, ValueError):
             corrupt.append(key)
+
         meter.advance(files=1)
+
     meter.finish()
+
     return valid, sorted(missing), sorted(corrupt)
 
 
@@ -129,6 +140,7 @@ def inspect_manifest(
 ) -> dict[str, list[str]]:
     sizes = {item.path: item.size for item in manifest.files}
     valid, missing, corrupt = check_references(root, sizes, sizes, send, label)
+
     return {"valid": [item.path for item in valid], "missing": missing, "corrupt": corrupt}
 
 
@@ -146,6 +158,7 @@ def pin_inventory(root: Path, kind: str, manifest: Manifest) -> str:
             sync_directory(pins)
         finally:
             path.unlink(missing_ok=True)
+
     return name
 
 
@@ -153,17 +166,21 @@ def pins_in(root: Path) -> dict[str, Manifest]:
     directory = root / PINS
     if directory.is_symlink():
         raise ValueError("Unsafe media protection directory")
+
     pins = {}
     for path in directory.glob("*.json"):
         if path.is_symlink():
             raise ValueError("Unsafe media protection file")
+
         with path.open("rb") as source:
             manifest = Manifest.decode(source.read(MAX_MANIFEST_BYTES + 1))
         if path.stem not in {
             kind + "-" + manifest.inventory_id for kind in ("incoming", "backup", "rollback")
         }:
             raise ValueError("Invalid media protection file")
+
         pins[path.stem] = manifest
+
     return pins
 
 
@@ -178,6 +195,7 @@ def cleanup_plan(
     pins = pins_in(root)
     if release - pins.keys():
         raise ValueError(f"Unknown protection: {', '.join(sorted(release - pins.keys()))}")
+
     protected = {
         item.path
         for name, manifest in pins.items()
@@ -187,10 +205,16 @@ def cleanup_plan(
     valid, missing, corrupt = check_references(
         root, keys, send=send, label="Checking referenced media"
     )
+
+    unreferenced = protected - keys
+    protection_progress = None
+    if unreferenced:
+        protection_progress = send
+
     incoming, waiting, damaged = check_references(
         root,
-        protected - keys,
-        send=send if protected - keys else None,
+        unreferenced,
+        send=protection_progress,
         label="Checking protected media",
     )
     scan = Meter("Scanning for reclaimable files", send)
@@ -200,6 +224,7 @@ def cleanup_plan(
         directory = root / kind
         if directory.is_symlink():
             raise ValueError(f"Unsafe media directory: {kind}")
+
         for path in directory.glob("*/*"):
             scan.advance(files=1)
             key = path.relative_to(root).as_posix()
@@ -213,12 +238,15 @@ def cleanup_plan(
                     key_digest(key)
                 except ValueError:
                     continue
+
                 obsolete[key] = path.stat().st_size
+
     legacy: dict[str, int] = {}
     for folder in ("photos", ".track-drafts"):
         parent = root / folder
         if parent.is_symlink():
             raise ValueError(f"Unsafe legacy directory: {folder}")
+
         for current_directory, _, filenames in os.walk(parent, followlinks=False):
             for name in filenames:
                 path = Path(current_directory) / name
@@ -228,7 +256,12 @@ def cleanup_plan(
                     legacy[key] = path.stat().st_size
     if retire_legacy:
         obsolete.update(legacy)
+        retained = 0
+    else:
+        retained = len(legacy)
+
     scan.finish()
+
     return {
         "valid": len(valid),
         "incoming": len(incoming),
@@ -239,5 +272,5 @@ def cleanup_plan(
         "obsolete": obsolete,
         "incomplete": incomplete,
         "protections": sorted(pins),
-        "legacy_retained": 0 if retire_legacy else len(legacy),
+        "legacy_retained": retained,
     }

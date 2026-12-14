@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import { Fields } from '@/app/admin/ui/Fields'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
+import { Fields } from '@/app/admin/ui/Fields/Fields'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
 import { editorPanelLayout } from '@/app/admin/ui/EntityEditorPanels'
 import { schemaFor, type Json } from '@/admin/resources'
 import messages from '@/admin/messages/en.json'

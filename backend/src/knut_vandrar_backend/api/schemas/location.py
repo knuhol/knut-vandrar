@@ -1,12 +1,12 @@
 """Typed contracts for destinations and manually authored achievements."""
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-from knut_vandrar_backend.api.editing import FieldProblem, SectionTranslations
+from knut_vandrar_backend.api.editing import SectionTranslations
 from knut_vandrar_backend.api.schemas.tag import PublishedTag
 from knut_vandrar_backend.api.schemas.translation import TranslatedSectionRead
 from knut_vandrar_backend.models.enums import (
@@ -17,9 +17,8 @@ from knut_vandrar_backend.models.enums import (
     WaterSourceType,
 )
 from knut_vandrar_backend.tags.icons import IconReference
-from knut_vandrar_backend.translations.fields import nonblank, source_schema
-
-IdentityText = Annotated[str, AfterValidator(nonblank)]
+from knut_vandrar_backend.translations.fields import source_schema
+from knut_vandrar_backend.validation import FieldProblem, IdentityText
 
 
 class LocationEnglish(BaseModel):
@@ -82,11 +81,12 @@ class DiscoveryBounds(BaseModel):
 
     @model_validator(mode="after")
     def validate_order(self) -> "DiscoveryBounds":
-        if self.south >= self.north or self.west == self.east:
-            raise FieldProblem(
-                "north" if self.south >= self.north else "east",
-                "Discovery bounds must enclose an area",
-            )
+        message = "Discovery bounds must enclose an area"
+        if self.south >= self.north:
+            raise FieldProblem("north", message)
+        if self.west == self.east:
+            raise FieldProblem("east", message)
+
         return self
 
 
@@ -115,6 +115,7 @@ class LocationWrite(BaseModel):
             for code in self.country_codes
         ):
             raise FieldProblem("country_codes", "Country codes must be two ASCII letters")
+
         collections: list[list[Any]] = [
             self.country_codes,
             self.water_sources,
@@ -126,9 +127,11 @@ class LocationWrite(BaseModel):
                 raise FieldProblem(
                     "hiking_months", "Known hiking months must contain values from 1 to 12"
                 )
+
             collections.append(self.hiking_months)
         if any(len(items) != len(set(items)) for items in collections):
             raise ValueError("Collection values must be unique")
+
         for status, values in [
             (self.water_sources_status, self.water_sources),
             (self.overnight_options_status, self.overnight_options),
@@ -136,6 +139,7 @@ class LocationWrite(BaseModel):
         ]:
             if status == InformationStatus.UNKNOWN and values:
                 raise ValueError("Unknown information cannot have recorded options")
+
         return self
 
 

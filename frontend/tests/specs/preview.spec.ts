@@ -22,9 +22,9 @@ jest.mock('@/config/server', () => ({
 }))
 
 const directory = mkdtempSync(path.join(tmpdir(), 'knut-preview-'))
-const password = 'temporary-preview-test-password'
+const PASSWORD = 'temporary-preview-test-password'
 const salt = 'a'.repeat(64)
-const hash = `scrypt:${salt}:${scryptSync(password, salt, 64).toString('hex')}`
+const hash = `scrypt:${salt}:${scryptSync(PASSWORD, salt, 64).toString('hex')}`
 let sequence = 0
 
 beforeEach(() => {
@@ -66,10 +66,10 @@ function submit(value: string, origin = previewConfig.origin, next = '/en') {
 }
 
 test('verifies the separate scrypt password and rejects invalid configuration', async () => {
-  expect(await verifyPreviewPassword(password)).toBe(true)
+  expect(await verifyPreviewPassword(PASSWORD)).toBe(true)
   expect(await verifyPreviewPassword('wrong')).toBe(false)
   previewConfig.passwordHash = 'invalid'
-  expect(await verifyPreviewPassword(password)).toBe(false)
+  expect(await verifyPreviewPassword(PASSWORD)).toBe(false)
 })
 
 test('sessions expire, reject tampering, and stop working after password rotation', () => {
@@ -116,11 +116,11 @@ test('is confined to the dev hostname and dev environment', async () => {
   expect((await check('/', undefined, 'GET', 'localhost:3000')).status).toBe(404)
   previewConfig.enabled = false
   expect((await check('/')).status).toBe(404)
-  expect((await submit(password)).status).toBe(404)
+  expect((await submit(PASSWORD)).status).toBe(404)
 })
 
 test('login sets a secure host-only cookie and returns to the requested page', async () => {
-  const response = await submit(password, previewConfig.origin, '/cs/hiky/trail')
+  const response = await submit(PASSWORD, previewConfig.origin, '/cs/hiky/trail')
   expect(response.status).toBe(303)
   expect(response.headers.get('location')).toBe('https://dev.vandrar.se/cs/hiky/trail')
   const cookie = response.headers.get('set-cookie') || ''
@@ -129,17 +129,17 @@ test('login sets a secure host-only cookie and returns to the requested page', a
   expect(cookie).toContain('Secure')
   expect(cookie).toContain('SameSite=strict')
   expect(cookie).not.toContain('Domain=')
-  expect(cookie).not.toContain(password)
+  expect(cookie).not.toContain(PASSWORD)
 })
 
 test('denies invalid passwords, cross-origin requests, oversized bodies, and missing credentials', async () => {
   const wrong = await submit('wrong')
   expect(wrong.headers.get('set-cookie')).toBeNull()
   expect(wrong.headers.get('location')).toContain('error=password')
-  expect((await submit(password, 'https://elsewhere.example')).status).toBe(403)
+  expect((await submit(PASSWORD, 'https://elsewhere.example')).status).toBe(403)
   expect((await submit('a'.repeat(5000))).status).toBe(400)
   previewConfig.passwordHash = ''
-  expect((await submit(password)).headers.get('location')).toContain('error=unavailable')
+  expect((await submit(PASSWORD)).headers.get('location')).toContain('error=unavailable')
   expect((await check('/')).status).toBe(303)
 })
 
@@ -148,7 +148,7 @@ test('successful logins reset the counter, including earlier incorrect attempts'
     await submit('wrong')
   }
   for (let index = 0; index < 12; index++) {
-    const response = await submit(password)
+    const response = await submit(PASSWORD)
     expect(response.headers.get('set-cookie')).toContain('__Host-dev_access=')
   }
 })

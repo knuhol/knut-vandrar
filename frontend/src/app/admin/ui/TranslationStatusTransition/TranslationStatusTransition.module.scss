@@ -1,0 +1,22 @@
+.transition.transition {
+  display: grid;
+  grid-template-columns: min(12.5rem, calc((100% - 28px) / 2)) 16px minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: start;
+}
+
+.arrow.arrow {
+  margin-top: 6px;
+  color: var(--mui-palette-text-secondary);
+}
+
+.status.status {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.identity {
+  gap: calc(0.25 * var(--mui-spacing));
+  align-items: flex-start;
+  min-width: 0;
+}

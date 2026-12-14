@@ -1,6 +1,5 @@
 import { collectActivities, dateRange, referenceSummary, summaryText } from "./activities.js";
 
-export const garminOrigin = "https://connect.garmin.com";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Runs once per user-authorised request in the Connect tab. Only activity data

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
 import type { Hike } from '@/api/hikes'
-import { HikeJourney } from '@/app/[locale]/hikes/[slug]/components/HikeJourney'
+import { HikeJourney } from '@/app/[locale]/hikes/[slug]/components/HikeJourney/HikeJourney'
 import { hikePresentation } from '@/hiking/presentation'
 import { messages } from '@/i18n/messages'
 

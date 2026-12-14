@@ -38,6 +38,7 @@ export function transitionMarkers<Item extends { id: string }>(
     }
     // On a split, the old cluster fades in place while its members fan out.
     const anchor = destinations.size === 1 ? [...destinations][0].center : group.center
+
     return [{ ...group, motion: { phase: 'leaving', center: group.center, anchor } }]
   })
 
@@ -52,6 +53,7 @@ export function transitionMarkers<Item extends { id: string }>(
     }
     // On a merge, the old members travel to the new cluster as it fades in.
     const anchor = sources.size === 1 ? [...sources][0].center : group.center
+
     return { ...group, motion: { phase: 'entering', center: group.center, anchor } }
   })
 

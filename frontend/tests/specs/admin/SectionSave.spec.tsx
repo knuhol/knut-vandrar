@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { PersistenceControls } from '@/app/admin/ui/PersistenceControls'
+import { PersistenceControls } from '@/app/admin/ui/PersistenceControls/PersistenceControls'
 import { SectionSave } from '@/app/admin/ui/SectionSave'
 
 test('debounces the latest draft edit and reports invalid input without navigation or focus changes', async () => {

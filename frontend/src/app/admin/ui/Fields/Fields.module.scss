@@ -1,0 +1,15 @@
+.change.change {
+  display: contents;
+}
+
+.field {
+  min-width: 0;
+}
+.field[data-missing-helper] :global(.MuiFormHelperText-root),
+.missing.missing :global(.MuiFormHelperText-root) {
+  color: var(--mui-admin-readiness-missing);
+}
+
+.fieldset {
+  gap: var(--mui-spacing);
+}

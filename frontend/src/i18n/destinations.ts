@@ -2,7 +2,7 @@ import 'server-only'
 
 import type { getPathname } from './navigation'
 import type { routing, Locale } from './routing'
-import { languageNoticeParameter, missingHikeTranslation } from './languageNotice'
+import { LANGUAGE_NOTICE_PARAMETER, MISSING_HIKE_TRANSLATION } from './languageNotice'
 
 import { PageKey, staticPages } from '@/content/staticPages'
 import { getPage } from '@/api/pages'
@@ -28,9 +28,10 @@ function hikeDestination(pathname: '/hikes/[slug]'): ResolveDestination {
     }
 
     const alternative = hike.available_translations.find((item) => item.locale === target)
+
     return alternative
       ? { pathname, params: { slug: alternative.slug } }
-      : { pathname: '/', query: { [languageNoticeParameter]: missingHikeTranslation } }
+      : { pathname: '/', query: { [LANGUAGE_NOTICE_PARAMETER]: MISSING_HIKE_TRANSLATION } }
   }
 }
 

@@ -1,8 +1,8 @@
 # Media synchronization and backups
 
-The private media volume stores raster originals, gallery and cover derivatives, and GPX files for route templates and imported recordings. The database owns photo UUIDs, hike ownership, cover selection, gallery order, translations, and route records. Trail logos stay in PostgreSQL.
+The private media volume stores raster originals, gallery and cover derivatives, GPX files for templates and recordings, imported MapShare KML and normalized observations. The database owns photo UUIDs, hike ownership, cover selection, gallery order, translations, and route records. Trail logos stay in PostgreSQL.
 
-Image files use `images/<first two SHA-256 characters>/<SHA-256>`. GPX files use `tracks/<first two SHA-256 characters>/<SHA-256>.gpx`. The app and the operational tools share these keys. A destination can hold multiple versions at once. Originals are available through the authenticated download route.
+Image files use `images/<first two SHA-256 characters>/<SHA-256>`. GPX files use `tracks/<first two SHA-256 characters>/<SHA-256>.gpx`. [Media keys](../backend/src/knut_vandrar_backend/media/storage.py) use the same digest layout for `mapshare` files ending in `.kml` and private `legacy-evidence` files ending in `.jsonl`. A normalized file preserves timed observations when the original cannot reproduce them. It cannot supply missing original geometry. Include these files in [matched recovery](database-backups.md#database-generations). The app and the operational tools share these keys. A destination can hold multiple versions at once. Originals are available through the authenticated download route.
 
 ## Commands
 
@@ -16,9 +16,10 @@ Run commands from the application checkout. The invoking machine needs the Pytho
 ./scripts/media-import.sh --from /private-backups/media.zip --to dev --ssh knut-1-vps
 ./scripts/media-import.sh --from /private-backups/media.zip --to local
 ./scripts/media-cleanup.sh --target dev --ssh knut-1-vps --dry-run
+./scripts/media-backfill-gallery.sh --target local --dry-run
 ```
 
-All commands support `--help` and `--verbose`. The latter shows exact byte counts in summaries, file-level integrity diagnostics, and protection identifiers. Interactive output updates in place. Redirected output records periodic progress. Set `NO_COLOR=1` to turn off color. Sync and cleanup have dry runs. A local export defaults to `backups/media-local-YYYYMMDDTHHMMSSZ.zip`, using UTC. Existing output paths are protected from overwrite.
+All commands support `--help` and `--verbose`. The latter shows exact byte counts in summaries, file-level integrity diagnostics, and protection identifiers. Interactive output updates in place. Redirected output records periodic progress. Set `NO_COLOR=1` to turn off color. Sync, cleanup and gallery backfill have dry runs. A local export defaults to `backups/media-local-YYYYMMDDTHHMMSSZ.zip`, using UTC. Treat ignored checkout output as temporary. Retain the verified pair in private storage outside the checkout. Existing output paths are protected from overwrite.
 
 Sync compares actual destination checksums with the source inventory, then sends a tar stream of the required individual files through the existing Docker and SSH transport. The comparison works when the media volume is private to Docker. Files already at the destination with matching size and checksum are reused. The destination records the incoming inventory before it publishes any transfer files. Retry an interrupted transfer with the same snapshot to reuse completed files. The process leaves the source and both databases untouched.
 
@@ -36,10 +37,17 @@ Each deployment uses one active database per private media volume. Photo upload,
 
 Database backup and media export take the shared volume lock before reading a consistent database snapshot. The database backup pins its inventory while the snapshot is still open. Sync and import use shared volume locks while working with file bytes and record the incoming inventory before publishing files. A live sync whose source inventory changes between planning and transfer can be retried from a fresh inventory, or run against a pinned database backup. Database cutover takes the volume lock exclusively, serializes the restore on the maintenance connection, and drains unresolved publishers before identifying and pinning the predecessor's media. It releases the database barrier connection before the rename and keeps the exclusive volume lock through cutover verification.
 
+A [gallery backfill](../backend/src/knut_vandrar_backend/media/backfill_gallery.py)
+dry run identifies missing or damaged profiles and required originals. It
+cannot establish that encoding will reproduce a saved digest. Backfill processes
+one photo at a time and can add absent responsive profiles. Repair a damaged
+referenced file only if the new bytes match its digest. Otherwise recover it
+from the matched media backup.
+
 An exact upload retry verifies the original, thumbnail and fullscreen against the saved SHA-256 keys. It repairs matching files from the original upload bytes when the saved encoding can be reproduced. If it cannot reproduce a stored version, restore those files from a verified media backup and retry the same upload. The saved photo and its editorial metadata remain available for recovery.
 
 An `incoming-…` protection stays in effect until the matching database becomes active or the operator releases the protection. A `backup-…` protection keeps files from a database dump available for later sync and export. A `rollback-…` protection covers the previous database’s files after cutover. Use `--verbose` to list protection identifiers. Pass the chosen identifier to `--release PROTECTION` when you have accepted the cutover or have another verified backup and can retire the protection. Review the counts with `--dry-run` before applying a release. Media still referenced by an active database or another protection stays available.
 
 Cleanup exits with status 3 if referenced files are missing or corrupt. Restore them from a matching source with sync, media import, or manual recovery. Rerun cleanup to verify the repair.
 
-Legacy gallery and route review copies are retained through the initial migration. The cleanup summary counts them separately. Include them with `--retire-legacy` only after closing the initial rollback window and verifying that the matched historical backup is available.
+Retain legacy gallery and route review copies throughout their rollback window. These are separate from referenced normalized observation files. The cleanup summary counts them separately. Include them with `--retire-legacy` only after closing the initial rollback window and verifying that the matched historical backup is available.

@@ -25,6 +25,7 @@ function load(loader: Asset) {
       }
       const geometry = (await response.json()) as Geometry
       cache.set(loader, geometry)
+
       return geometry
     } finally {
       pending.delete(loader)
@@ -32,6 +33,7 @@ function load(loader: Asset) {
   }
   const request = read()
   pending.set(loader, request)
+
   return request
 }
 
@@ -60,6 +62,7 @@ export function AdminSupportedIcon({ icon, size }: { icon: string; size: number 
       }
     }
     void refresh()
+
     return () => {
       active = false
     }
@@ -70,6 +73,7 @@ export function AdminSupportedIcon({ icon, size }: { icon: string; size: number 
   if (!paths && (!loader || geometry || (result?.loader === loader && result.failed))) {
     return <IconTag aria-hidden="true" size={size} />
   }
+
   return (
     <svg
       aria-hidden="true"

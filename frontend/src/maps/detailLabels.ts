@@ -11,10 +11,10 @@ import type {
 
 import type { PlannedMap } from '@/api/tracking'
 
-const detailZoom = 11
-const tileBudget = 24
-const requestBatchSize = 4
-const peakBudget = 6
+const DETAIL_ZOOM = 11
+const TILE_BUDGET = 24
+const REQUEST_BATCH_SIZE = 4
+const PEAK_BUDGET = 6
 const picnicTypes = ['picnic_site', 'picnic_table']
 const accommodationTypes = [
   'alpine_hut',
@@ -62,15 +62,15 @@ const standardZoomOnly = [
 ]
 const labelLayers = ['park', 'water_name', 'waterway', 'mountain_peak'] as const
 type LabelLayer = (typeof labelLayers)[number] | 'poi'
-const facilityTileZoom = 14
-const facilityOverviewZoom = 11
-const facilityDistanceMetres = 500
-const immediateTrailDistanceMetres = 100
-const busShelterDistanceMetres = 20
-const metresPerDegree = 111_195
-const routeIndexCellDegrees = 0.02
+const FACILITY_TILE_ZOOM = 14
+const FACILITY_OVERVIEW_ZOOM = 11
+const FACILITY_DISTANCE_METRES = 500
+const IMMEDIATE_TRAIL_DISTANCE_METRES = 100
+const BUS_SHELTER_DISTANCE_METRES = 20
+const METRES_PER_DEGREE = 111_195
+const ROUTE_INDEX_CELL_DEGREES = 0.02
 
-const detailLabelSource = 'hike-context'
+const DETAIL_LABEL_SOURCE = 'hike-context'
 
 function tileMetadata(map: MapInstance) {
   // A URL-based vector source exists before it has resolved its TileJSON.
@@ -94,6 +94,7 @@ function tileRange([[west, south], [east, north]]: Bounds, z: number, pad: boole
   }
   const xPadding = pad ? Math.max(0.2, (x(east) - x(west)) * 0.15) : 0
   const yPadding = pad ? Math.max(0.2, (y(south) - y(north)) * 0.15) : 0
+
   return {
     left: Math.floor(x(west) - xPadding),
     right: Math.floor(x(east) + xPadding),
@@ -105,7 +106,7 @@ function tileRange([[west, south], [east, north]]: Bounds, z: number, pad: boole
 function tilesInRange(
   { left, right, top, bottom }: ReturnType<typeof tileRange>,
   z: number,
-  budget = tileBudget,
+  budget = TILE_BUDGET,
 ) {
   const world = 2 ** z
   const tiles: Tile[] = []
@@ -116,6 +117,7 @@ function tilesInRange(
   }
   const centerX = (left + right) / 2
   const centerY = (top + bottom) / 2
+
   return tiles
     .sort(
       (a, b) => Math.hypot(a.x - centerX, a.y - centerY) - Math.hypot(b.x - centerX, b.y - centerY),
@@ -125,9 +127,9 @@ function tilesInRange(
 }
 
 function contextTiles(bounds: Bounds, maxZoom: number) {
-  for (let z = Math.min(maxZoom, detailZoom); z >= 8; z--) {
+  for (let z = Math.min(maxZoom, DETAIL_ZOOM); z >= 8; z--) {
     const range = tileRange(bounds, z, true)
-    if ((range.right - range.left + 1) * (range.bottom - range.top + 1) <= tileBudget) {
+    if ((range.right - range.left + 1) * (range.bottom - range.top + 1) <= TILE_BUDGET) {
       return tilesInRange(range, z)
     }
   }
@@ -143,7 +145,7 @@ function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
   const normalizeLongitude = routeLongitude(route.bounds)
   const world = 2 ** z
   const tiles = new Map<string, Tile>()
-  const latitudePadding = facilityDistanceMetres / metresPerDegree
+  const latitudePadding = FACILITY_DISTANCE_METRES / METRES_PER_DEGREE
 
   function addSegment(a: number[], b: number[]) {
     const west = Math.min(a[0], b[0])
@@ -162,6 +164,7 @@ function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
       const midpoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
       addSegment(a, midpoint)
       addSegment(midpoint, b)
+
       return
     }
     const latitude = Math.min(85, Math.max(Math.abs(south), Math.abs(north)) + latitudePadding)
@@ -197,6 +200,7 @@ function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
     const dx = (((tile.x - centerX) % world) + world) % world
     return Math.hypot(Math.min(dx, world - dx), tile.y - centerY)
   }
+
   return [...tiles.values()].sort((a, b) => distanceFromView(a) - distanceFromView(b))
 }
 
@@ -252,12 +256,14 @@ async function readLabels(
         continue
       }
       const { geometry } = feature.toGeoJSON(x, y, z)
-      const coordinates =
-        geometry.type === 'Point'
-          ? geometry.coordinates
-          : geometry.type === 'LineString'
-            ? geometry.coordinates[Math.floor(geometry.coordinates.length / 2)]
-            : undefined
+
+      let coordinates
+      if (geometry.type === 'Point') {
+        coordinates = geometry.coordinates
+      } else if (geometry.type === 'LineString') {
+        coordinates = geometry.coordinates[Math.floor(geometry.coordinates.length / 2)]
+      }
+
       if (!coordinates) {
         continue
       }
@@ -277,6 +283,7 @@ async function readLabels(
       })
     }
   }
+
   return labels.filter(({ properties, geometry }) => {
     if (
       properties?.kind !== 'poi' ||
@@ -287,11 +294,12 @@ async function readLabels(
     }
     const [lon, lat] = geometry.coordinates
     const longitudeScale = Math.cos((lat * Math.PI) / 180)
+
     return !busStops.some(([stopLon, stopLat]) => {
       const deltaLon = ((((stopLon - lon + 180) % 360) + 360) % 360) - 180
       return (
-        Math.hypot(deltaLon * longitudeScale, stopLat - lat) * metresPerDegree <=
-        busShelterDistanceMetres
+        Math.hypot(deltaLon * longitudeScale, stopLat - lat) * METRES_PER_DEGREE <=
+        BUS_SHELTER_DISTANCE_METRES
       )
     })
   })
@@ -305,10 +313,10 @@ async function readTiles(
   onBatch?: (features: GeoJSON.Feature<GeoJSON.Point>[]) => void,
 ) {
   const labels = new Map<string, GeoJSON.Feature<GeoJSON.Point>>()
-  for (let index = 0; index < tiles.length && !signal.aborted; index += requestBatchSize) {
+  for (let index = 0; index < tiles.length && !signal.aborted; index += REQUEST_BATCH_SIZE) {
     const batch = await Promise.allSettled(
       tiles
-        .slice(index, index + requestBatchSize)
+        .slice(index, index + REQUEST_BATCH_SIZE)
         .map((tile) => readLabels(template, tile, signal, kinds)),
     )
     const fresh: GeoJSON.Feature<GeoJSON.Point>[] = []
@@ -337,6 +345,7 @@ async function readTiles(
       onBatch?.(fresh)
     }
   }
+
   return [...labels.values()]
 }
 
@@ -350,8 +359,9 @@ export async function loadDetailLabels(
   const peaks = features
     .filter((feature) => feature.properties?.kind === 'mountain_peak')
     .sort((a, b) => Number(b.properties?.ele) - Number(a.properties?.ele))
-    .slice(0, peakBudget)
+    .slice(0, PEAK_BUDGET)
   const context = features.filter((feature) => feature.properties?.kind !== 'mountain_peak')
+
   return { type: 'FeatureCollection', features: [...context, ...peaks] }
 }
 
@@ -382,7 +392,16 @@ export function selectOverviewLabels(
       return []
     }
     const kind = String(feature.properties?.kind ?? '')
-    const priority = kind === 'park' || kind === 'water_name' ? 0 : kind === 'mountain_peak' ? 1 : 2
+
+    let priority
+    if (kind === 'park' || kind === 'water_name') {
+      priority = 0
+    } else if (kind === 'mountain_peak') {
+      priority = 1
+    } else {
+      priority = 2
+    }
+
     return [{ feature, name, x, y, priority }]
   })
   const crowded = candidates.length > budget
@@ -407,6 +426,7 @@ export function selectOverviewLabels(
       shown.push(candidate.feature)
     }
   }
+
   return shown
 }
 
@@ -429,13 +449,13 @@ export function addDetailLabelLayer(
       ]
     : []
 
-  map.addSource(detailLabelSource, {
+  map.addSource(DETAIL_LABEL_SOURCE, {
     type: 'geojson',
     data: { type: 'FeatureCollection', features: areaFeatures },
   })
   map.addLayer({
-    id: detailLabelSource,
-    source: detailLabelSource,
+    id: DETAIL_LABEL_SOURCE,
+    source: DETAIL_LABEL_SOURCE,
     type: 'symbol',
     minzoom: 8,
     maxzoom: 12,
@@ -480,7 +500,7 @@ export function addDetailLabelLayer(
   if (areaName) {
     map.addLayer({
       id: 'hike-area-label',
-      source: detailLabelSource,
+      source: DETAIL_LABEL_SOURCE,
       type: 'symbol',
       minzoom: 5,
       maxzoom: 14,
@@ -518,7 +538,7 @@ export function addDetailLabelLayer(
       (coordinates) => nearTrail(coordinates, 4000),
       areaName,
     )
-    void map.getSource<GeoJSONSource>(detailLabelSource)?.setData({
+    void map.getSource<GeoJSONSource>(DETAIL_LABEL_SOURCE)?.setData({
       type: 'FeatureCollection',
       features: [...areaFeatures, ...features],
     })
@@ -549,7 +569,7 @@ export function addDetailLabelLayer(
   )
 }
 
-export const outdoorPoiLabelSize = 14
+export const OUTDOOR_POI_LABEL_SIZE = 14
 
 export function prepareOutdoorFacilities(style: StyleSpecification) {
   // The separate facility layer replaces these categories, with a distance filter.
@@ -586,8 +606,9 @@ export function prepareOutdoorFacilities(style: StyleSpecification) {
       layer.filter = withEarlyFacilities
     }
   }
+
   return (map: MapInstance, visible: boolean) => {
-    map.setLayoutProperty(outdoorFacilityLayer, 'visibility', visible ? 'visible' : 'none')
+    map.setLayoutProperty(OUTDOOR_FACILITY_LAYER, 'visibility', visible ? 'visible' : 'none')
     for (const { id, original, withEarlyFacilities } of poiFilters) {
       map.setFilter(id, visible ? withEarlyFacilities : (original ?? null))
     }
@@ -597,7 +618,7 @@ export function prepareOutdoorFacilities(style: StyleSpecification) {
 export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
   type Segment = [number[], number[]]
   const normalizeLongitude = routeLongitude(route.bounds)
-  const cell = (coordinate: number) => Math.floor(coordinate / routeIndexCellDegrees)
+  const cell = (coordinate: number) => Math.floor(coordinate / ROUTE_INDEX_CELL_DEGREES)
   const cells = new Map<string, Segment[]>()
   const longSegments: Segment[] = []
 
@@ -626,17 +647,18 @@ export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
     }
   }
 
-  return ([longitude, latitude]: number[], distanceMetres = facilityDistanceMetres) => {
+  return ([longitude, latitude]: number[], distanceMetres = FACILITY_DISTANCE_METRES) => {
     const lon = normalizeLongitude(longitude)
-    const metresPerLongitude = metresPerDegree * Math.cos((latitude * Math.PI) / 180)
+    const metresPerLongitude = METRES_PER_DEGREE * Math.cos((latitude * Math.PI) / 180)
     const lonRadius = distanceMetres / metresPerLongitude
-    const latRadius = distanceMetres / metresPerDegree
+    const latRadius = distanceMetres / METRES_PER_DEGREE
     function isNear([a, b]: Segment) {
       const ax = (a[0] - lon) * metresPerLongitude
-      const ay = (a[1] - latitude) * metresPerDegree
+      const ay = (a[1] - latitude) * METRES_PER_DEGREE
       const dx = (b[0] - a[0]) * metresPerLongitude
-      const dy = (b[1] - a[1]) * metresPerDegree
+      const dy = (b[1] - a[1]) * METRES_PER_DEGREE
       const fraction = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
+
       return Math.hypot(ax + fraction * dx, ay + fraction * dy) <= distanceMetres
     }
 
@@ -647,14 +669,15 @@ export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
         }
       }
     }
+
     return longSegments.some((segment) => isNear(segment))
   }
 }
 
-const outdoorFacilityLayer = 'hike-outdoor-facilities'
+const OUTDOOR_FACILITY_LAYER = 'hike-outdoor-facilities'
 
 export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
-  const source = outdoorFacilityLayer
+  const source = OUTDOOR_FACILITY_LAYER
   const nearRoute = routeProximity(route)
   const layout: SymbolLayerSpecification['layout'] = {
     'icon-image': [
@@ -687,7 +710,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     'text-optional': true,
     'text-field': ['coalesce', ['get', 'name'], ['get', 'name:latin'], ''],
     'text-font': ['Noto Sans Bold'],
-    'text-size': outdoorPoiLabelSize,
+    'text-size': OUTDOOR_POI_LABEL_SIZE,
     'text-padding': 5,
     'text-max-width': 12,
     'text-anchor': 'top',
@@ -703,7 +726,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     id: source,
     source,
     type: 'symbol',
-    minzoom: facilityOverviewZoom,
+    minzoom: FACILITY_OVERVIEW_ZOOM,
     layout,
     paint,
   })
@@ -716,7 +739,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     }
     started = true
     map.off('sourcedata', preload)
-    const z = Math.min(facilityTileZoom, basemap.maxZoom)
+    const z = Math.min(FACILITY_TILE_ZOOM, basemap.maxZoom)
     const tiles = facilityRouteTiles(route, z, map.getBounds().toArray())
     const facilities: GeoJSON.Feature<GeoJSON.Point>[] = []
     void readTiles(basemap.template, tiles, request.signal, ['poi'], (features) => {
@@ -725,11 +748,12 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
           (type): type is string => typeof type === 'string',
         )
         const isPicnic = types.some((type) => picnicTypes.includes(type))
+
         return nearRoute(
           geometry.coordinates,
           isPicnic || properties?.genericShelter === true
-            ? immediateTrailDistanceMetres
-            : facilityDistanceMetres,
+            ? IMMEDIATE_TRAIL_DISTANCE_METRES
+            : FACILITY_DISTANCE_METRES,
         )
       })
       if (!request.signal.aborted && nearby.length > 0) {
@@ -743,6 +767,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
   }
   map.on('sourcedata', preload)
   preload()
+
   return () => {
     map.off('sourcedata', preload)
     request.abort()

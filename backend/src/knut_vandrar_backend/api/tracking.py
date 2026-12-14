@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any, Literal
@@ -143,8 +144,19 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
     from knut_vandrar_backend.tracks.recorded_route import visual_connections
 
     itinerary = public_itinerary(hike, route, stages)
+    if len(stages) <= 1:
+        itinerary = []
+
+    connections = []
+    if route.optimized_recording:
+        connections = visual_connections(route.lines)
+
+    stop = None
+    if route.stop:
+        stop = RoutePoint.model_validate(route.stop)
+
     return PlannedMap(
-        connections=visual_connections(route.lines) if route.optimized_recording else [],
+        connections=connections,
         revision=route.revision,
         hike_status=hike.status,
         lines=route.lines,
@@ -154,11 +166,11 @@ def _planned(hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]) -> 
         labels=route.labels,
         circular=route.circular,
         total=route.index.total,
-        stop=RoutePoint.model_validate(route.stop) if route.stop else None,
+        stop=stop,
         style=style,
         overlay=MapOverlay.model_validate(config["overlay"]),
         tokens=tokens,
-        stages=itinerary if len(stages) > 1 else [],
+        stages=itinerary,
     )
 
 
@@ -166,6 +178,7 @@ def _hike(db: DatabaseSession, hike_id: UUID, *, for_update: bool = False) -> Hi
     hike = db.get(Hike, hike_id, with_for_update=for_update)
     if hike is None:
         raise HTTPException(404, "Dynamic map unavailable")
+
     return hike
 
 
@@ -179,9 +192,17 @@ def _route(db: DatabaseSession, hike: Hike) -> CompiledRoute:
 
 def live_map_points(hike: Hike, sync: GarminSync | None, now: datetime) -> Select[GarminPoint]:
     start, _ = tracking_window(hike)
-    since = utc(sync.started_at) if start is None and sync else None
+
+    since = None
+    if start is None and sync:
+        since = utc(sync.started_at)
+
     query = eligible_live_points(hike, since=since, until=now)
-    return query.where(false()) if start is None and since is None else query
+
+    if start is None and since is None:
+        return query.where(false())
+
+    return query
 
 
 def _fix(row: GarminPoint) -> Fix:
@@ -190,6 +211,7 @@ def _fix(row: GarminPoint) -> Fix:
 
 def _geometry_revision(count: int, latest: Fix) -> str:
     value = f"{count}:{latest.recorded_at.isoformat()}:{latest.data['coordinates']}"
+
     return hashlib.sha256(value.encode()).hexdigest()
 
 
@@ -206,6 +228,7 @@ def _position(route: CompiledRoute, projection: Projection) -> Position:
             offset=offset,
             recorded_at=projection.fix.recorded_at,
         )
+
     return Position(
         coordinates=projection.coordinates,
         line=projection.edge.line,
@@ -218,6 +241,7 @@ def _position(route: CompiledRoute, projection: Projection) -> Position:
 
 def _local_midnight(now: datetime, time_zone: ZoneInfo = TRACKING_TIME_ZONE) -> datetime:
     local = now.astimezone(time_zone)
+
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
@@ -232,7 +256,11 @@ def _daily_distance(
         and (replay or fix.retrieved_at is None or fix.retrieved_at <= cutoff)
     ]
     projection, _ = match(route.index, checkpoint, backtracking=replay)
-    return _position(route, projection).distance if projection else 0.0
+
+    if projection:
+        return _position(route, projection).distance
+
+    return 0.0
 
 
 def _current_walking_metres_per_hour(
@@ -240,20 +268,27 @@ def _current_walking_metres_per_hour(
 ) -> float | None:
     if len(accepted) < 2 or accepted[-1].fix != latest:
         return None
+
     previous, current = accepted[-2:]
     hours = (current.fix.recorded_at - previous.fix.recorded_at) / timedelta(hours=1)
-    return abs(current.distance - previous.distance) / hours if hours > 0 else None
+
+    if hours > 0:
+        return abs(current.distance - previous.distance) / hours
+
+    return None
 
 
 def _walking_metres_per_hour(accepted: list[Projection]) -> float | None:
     if len(accepted) < 4:
         return None
+
     cutoff = accepted[-1].fix.recorded_at - timedelta(days=2)
     speeds = []
     for index in range(len(accepted) - 1, 0, -1):
         previous, current = accepted[index - 1], accepted[index]
         if previous.fix.recorded_at < cutoff:
             break
+
         hours = (current.fix.recorded_at - previous.fix.recorded_at) / timedelta(hours=1)
         forward_metres = current.distance - previous.distance
         # Ignore jitter and long gaps that could include an overnight stop.
@@ -261,7 +296,11 @@ def _walking_metres_per_hour(accepted: list[Projection]) -> float | None:
             speeds.append(forward_metres / hours)
             if len(speeds) == 6:
                 break
-    return median(speeds) if len(speeds) >= 3 else None
+
+    if len(speeds) >= 3:
+        return median(speeds)
+
+    return None
 
 
 def _progress(
@@ -279,75 +318,114 @@ def _progress(
     projection, furthest = match(route.index, fixes, backtracking=replay, accepted=accepted)
     first = next((fix for fix in fixes if fix.data["valid"]), None)
     latest = next((fix for fix in reversed(fixes) if fix.data["valid"]), None)
-    event = next(
-        (
-            fix.data["event"].lower()
-            for fix in reversed(fixes)
-            if "tracking turned" in fix.data["event"].lower()
-        ),
-        "",
-    )
-    status: TrackStatus = "notStarted"
-    if event and "turned off" in event:
-        status = "stopped"
-    elif latest:
-        status = "active" if now - latest.recorded_at < FRESH_FIX_WINDOW else "awaiting"
-    elif event:
-        status = "awaiting"
+    status = _tracking_status(fixes, latest, now)
+    position = None
+    completed = 0.0
+    if projection:
+        position = _position(route, projection)
+        completed = position.distance
 
-    position = _position(route, projection) if projection else None
-    completed = position.distance if position else 0.0
     total = route.index.total
     average = None
-    cutoff = _local_midnight(now, time_zone) if time_zone else None
+
+    cutoff = None
+    if time_zone:
+        cutoff = _local_midnight(now, time_zone)
     if first and cutoff and cutoff - first.recorded_at >= MINIMUM_ESTIMATE_AGE:
         days = (cutoff - first.recorded_at) / timedelta(days=1)
         daily_distance = _daily_distance(route, fixes, cutoff, replay=replay)
         average = daily_distance / days
+
+    current_speed = None
+    if status in ("active", "awaiting"):
+        current_speed = _current_walking_metres_per_hour(accepted, latest)
+    else:
+        tracking_interval_minutes = None
+
+    first_recorded_at = None
+    if first:
+        first_recorded_at = first.recorded_at
+
+    latest_recorded_at = None
+    latest_retrieved_at = None
+    if latest:
+        latest_recorded_at = latest.recorded_at
+        latest_retrieved_at = latest.retrieved_at
+
+    percentage = 100.0
+    if completed != total:
+        percentage = 100 * completed / total
+
     return Progress(
         revision=route.revision,
         status=status,
-        tracking_interval_minutes=tracking_interval_minutes
-        if status in ("active", "awaiting")
-        else None,
+        tracking_interval_minutes=tracking_interval_minutes,
         position=position,
-        first_recorded_at=first.recorded_at if first else None,
-        latest_recorded_at=latest.recorded_at if latest else None,
-        latest_retrieved_at=latest.retrieved_at if latest else None,
+        first_recorded_at=first_recorded_at,
+        latest_recorded_at=latest_recorded_at,
+        latest_retrieved_at=latest_retrieved_at,
         average_metres_per_day=average,
         walking_metres_per_hour=_walking_metres_per_hour(accepted),
-        current_walking_metres_per_hour=_current_walking_metres_per_hour(accepted, latest)
-        if status in ("active", "awaiting")
-        else None,
+        current_walking_metres_per_hour=current_speed,
         completed=completed,
         remaining=total - completed,
-        percentage=100 if completed == total else 100 * completed / total,
+        percentage=percentage,
         backtracked=max(0.0, furthest - completed),
     )
+
+
+def _tracking_status(fixes: list[Fix], latest: Fix | None, now: datetime) -> TrackStatus:
+    """The last switch event can stop tracking even when it carries no valid GPS fix."""
+    for fix in reversed(fixes):
+        event = fix.data["event"].lower()
+        if "tracking turned" not in event:
+            continue
+        if "turned off" in event:
+            return "stopped"
+        if not latest:
+            return "awaiting"
+
+        break
+
+    if not latest:
+        return "notStarted"
+    if now - latest.recorded_at < FRESH_FIX_WINDOW:
+        return "active"
+
+    return "awaiting"
 
 
 def public_stage_result(stage: AdminStageRead) -> AdminStageRead:
     if stage.status == "pending":
         return stage.model_copy(update={"completion_date": None, "completion_at": None})
+
     return stage
 
 
 def public_itinerary(
     hike: Hike, route: CompiledRoute, stages: list[AdminStageRead]
 ) -> list[StageRead]:
-    stop = route.stop if hike.status == HikeStatus.ABORTED else None
+    if hike.status == HikeStatus.ABORTED:
+        stop = route.stop
+    else:
+        stop = None
     if stop is None:
         return [public_stage_result(stage) for stage in stages]
+
     result: list[StageRead] = []
     for stage in stages:
         if stage.first_line > stop["line"]:
             break
         if stage.last_line >= stop["line"]:
+            final_stage = stage
             if not route.stop_at_stage_end:
-                stage = stage.model_copy(update={"status": "pending"})
-            result.append(public_stage_result(stage))
+                final_stage = stage.model_copy(update={"status": "pending"})
+
+            result.append(public_stage_result(final_stage))
             break
+
         result.append(public_stage_result(stage))
+
     return result
 
 
@@ -375,18 +453,20 @@ def get_planned_map(
 ) -> PlannedMap | Response:
     response.headers["Cache-Control"] = "no-store"
     hike = require_visible_hike(db, hike_id, locale, admin)
-    playback = _map_playback(db, hike_id) if hike.status == HikeStatus.ONGOING else None
+
+    if hike.status == HikeStatus.ONGOING:
+        playback = _map_playback(db, hike_id)
+    else:
+        playback = None
     if not hike.track_collection_id:
         now = datetime.now(UTC)
         if hike.status == HikeStatus.ONGOING:
-            fixes = [
-                _fix(row)
-                for row in db.scalars(
-                    live_map_points(
-                        hike, db.get(GarminSync, hike_id), playback.time if playback else now
-                    )
-                )
-            ]
+            effective_time = now
+            if playback:
+                effective_time = playback.time
+
+            query = live_map_points(hike, db.get(GarminSync, hike_id), effective_time)
+            fixes = [_fix(row) for row in db.scalars(query)]
             if not fixes:
                 return Response(status_code=204, headers={"Cache-Control": "no-store"})
         elif hike.status in TERMINAL:
@@ -396,20 +476,29 @@ def get_planned_map(
             fixes = []
         if not fixes:
             raise HTTPException(404, "Tracking geometry unavailable")
+
         points = [fix.data["coordinates"] for fix in fixes]
         xs, ys = zip(*points, strict=True)
         config, style, tokens = presentation()
+        line = points
+        if len(points) == 1:
+            line = [points[0], points[0]]
+
+        finish = None
+        if hike.status != HikeStatus.ABORTED:
+            finish = hike.end_point
+
         return PlannedMap(
             tracking_only=True,
             revision=_geometry_revision(len(fixes), fixes[-1]),
             hike_status=hike.status,
-            lines=[points] if len(points) > 1 else [[points[0], points[0]]],
+            lines=[line],
             bounds=[[min(xs), min(ys)], [max(xs), max(ys)]],
             start=points[0],
             finish=points[-1],
             labels={
                 "start": hike.start_point,
-                "finish": None if hike.status == HikeStatus.ABORTED else hike.end_point,
+                "finish": finish,
             },
             circular=False,
             total=0,
@@ -417,7 +506,9 @@ def get_planned_map(
             overlay=MapOverlay.model_validate({**config["overlay"], "routeColorToken": "error"}),
             tokens=tokens,
         )
+
     route = _route(db, hike)
+
     return _planned(hike, route, read_stages(db, hike, route))
 
 
@@ -431,6 +522,7 @@ def get_admin_stages(hike_id: UUID, db: DatabaseSession) -> list[AdminStageRead]
     hike = _hike(db, hike_id)
     if hike.track_collection_id is None:
         return []
+
     return read_stages(db, hike, _route(db, hike))
 
 
@@ -468,27 +560,36 @@ def itinerary_automation(
     if hike.track_collection_id is None:
         if body.expected:
             raise HTTPException(412, {"code": "context_changed"})
+
         return []
+
     route = _route(db, hike)
     stages = read_stages(db, hike, route)
     if body.expected is not None and body.expected != {
         stage.track_id: stage.override for stage in stages
     }:
         raise HTTPException(412, {"code": "context_changed"})
+
     updates = []
     for stage in stages:
         override = bulk_override(stage, body.enabled)
         if override != stage.override:
             updates.append((stage, override))
-    savepoint = db.begin_nested() if preview else None
+
+    savepoint = None
+    if preview:
+        savepoint = db.begin_nested()
+
     try:
         apply_stage_overrides(db, hike, updates)
         db.flush()
         if not preview:
             validate_final_publication(db, hike)
+
         result = read_stages(db, hike, route)
         if not preview:
             db.commit()
+
         return result
     except PublicationError as exc:
         raise HTTPException(422, exc.issues) from exc
@@ -526,6 +627,7 @@ def patch_stage_override(
 ) -> AdminStageRead:
     result = apply_stage_patch(hike_id, track_id, patch, db, draft_owner)
     db.commit()
+
     return result
 
 
@@ -547,7 +649,9 @@ def apply_stage_patch(
         name in fields and values[name] is not None for name in ("completion_date", "completion_at")
     ):
         values["completion_documented"] = True
+
     override = patch.validate_values(StageOverride, values)
+
     return apply_stage_override(db, hike, route, stage, override)
 
 
@@ -571,12 +675,15 @@ def put_stage_override(
     if changes.get("completion_documented") is False:
         changes.setdefault("completion_at", None)
         changes.setdefault("completion_date", None)
+
     try:
         override = StageOverride.model_validate({**stage.override.model_dump(), **changes})
     except ValidationError as exc:
         raise validation_response(exc) from exc
+
     result = apply_stage_override(db, hike, route, stage, override)
     db.commit()
+
     return result
 
 
@@ -586,6 +693,7 @@ def stage_to_edit(db: Session, hike: Hike, route: CompiledRoute, track_id: UUID)
     )
     if stage is None:
         raise HTTPException(404, "Stage unavailable")
+
     return stage
 
 
@@ -613,7 +721,9 @@ def apply_stage_override(
                     }
                 ],
             ) from exc
+
     apply_stage_overrides(db, hike, [(stage, override)])
+
     return stage_to_edit(db, hike, route, stage.track_id)
 
 
@@ -626,6 +736,7 @@ def download_route(
     hike_id: UUID, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
 ) -> Response:
     route = _route(db, require_visible_hike(db, hike_id, locale, admin))
+
     return Response(
         download_gpx(route.files, settings.media_root),
         media_type="application/gpx+xml",
@@ -652,26 +763,39 @@ def _live_progress(
 ) -> Progress:
     global _live_snapshot
     start, end = tracking_window(hike)
+    started_at = succeeded_at = None
+    if sync:
+        started_at = sync.started_at
+        succeeded_at = sync.succeeded_at
+
+    midnight = None
+    if time_zone:
+        midnight = _local_midnight(now, time_zone)
+
+    replay_time = None
+    if replaying:
+        replay_time = now
+
     key = (
         hike.id,
         route.revision,
         start,
         end,
-        sync.started_at if sync else None,
-        sync.succeeded_at if sync else None,
-        _local_midnight(now, time_zone) if time_zone else None,
+        started_at,
+        succeeded_at,
+        midnight,
         live_only,
-        now if replaying else None,
+        replay_time,
     )
     snapshot = _live_snapshot
     if sync and snapshot and snapshot[0] == key:
         progress = snapshot[1]
     else:
-        fixes = (
-            [_fix(row) for row in db.scalars(live_map_points(hike, sync, now))]
-            if live_only
-            else inreach_fixes(db, hike, until=now)
-        )
+        if live_only:
+            fixes = [_fix(row) for row in db.scalars(live_map_points(hike, sync, now))]
+        else:
+            fixes = inreach_fixes(db, hike, until=now)
+
         progress = _progress(route, fixes, now, time_zone=time_zone)
         if sync:
             _live_snapshot = (key, progress)
@@ -687,15 +811,20 @@ def _live_progress(
         and now - progress.latest_recorded_at >= FRESH_FIX_WINDOW
     ):
         status = "awaiting"
+
+    current_speed = None
+    if tracking_interval_minutes is not None:
+        current_speed = progress.current_walking_metres_per_hour
+
+    # Cadence follows the matched fixes, independently of a later sync failure.
+    if progress.status not in ("active", "awaiting"):
+        tracking_interval_minutes = None
+
     return progress.model_copy(
         update={
             "status": status,
-            "current_walking_metres_per_hour": progress.current_walking_metres_per_hour
-            if tracking_interval_minutes is not None
-            else None,
-            "tracking_interval_minutes": tracking_interval_minutes
-            if progress.status in ("active", "awaiting")
-            else None,
+            "current_walking_metres_per_hour": current_speed,
+            "tracking_interval_minutes": tracking_interval_minutes,
         }
     )
 
@@ -703,9 +832,11 @@ def _live_progress(
 def _map_playback(db: DatabaseSession, hike_id: UUID) -> ReplayState | None:
     if settings.deployment_environment != "local":
         return None
+
     session = db.get(HikeReplay, hike_id)
     if session is None:
         return None
+
     return replay_state(session)
 
 
@@ -725,12 +856,21 @@ def get_tracking_progress(
     requested = require_visible_hike(db, hike_id, locale, admin)
     if requested.status not in (HikeStatus.PLANNED, HikeStatus.ONGOING):
         raise HTTPException(404, "Live tracking unavailable")
-    playback = _map_playback(db, hike_id) if requested.status == HikeStatus.ONGOING else None
+
+    if requested.status == HikeStatus.ONGOING:
+        playback = _map_playback(db, hike_id)
+    else:
+        playback = None
+
     now = datetime.now(UTC)
+    effective_time = now
+    if playback:
+        effective_time = playback.time
+
     progress = read_tracking_progress(
         db,
         requested,
-        playback.time if playback else now,
+        effective_time,
         replaying=playback is not None,
         include_stages=True,
         live_only=True,
@@ -740,6 +880,7 @@ def get_tracking_progress(
     if not playback and tracking_end is not None and tracking_end <= now:
         progress.status = "stopped"
         progress.tracking_interval_minutes = None
+
     return progress
 
 
@@ -754,83 +895,15 @@ def read_tracking_progress(
 ) -> Progress:
     sync = db.get(GarminSync, requested.id)
     if not requested.track_collection_id:
-        if requested.status != HikeStatus.ONGOING:
-            return Progress(
-                revision="",
-                status="notStarted",
-                completed=0,
-                remaining=0,
-                percentage=0,
-                backtracked=0,
-            )
-        if live_only or inreach_source(db, requested) == "live":
-            query = (
-                live_map_points(requested, sync, now)
-                if live_only
-                else eligible_live_points(requested, until=now)
-            ).order_by(None)
-            # Keep the latest fix and the geometry revision's count in one database snapshot.
-            snapshot = db.execute(
-                query.add_columns(func.count().over(), func.min(GarminPoint.recorded_at).over())
-                .order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc())
-                .limit(1)
-            ).one_or_none()
-            if snapshot:
-                row, count, first = snapshot
-                latest = _fix(row)
-            else:
-                if not live_only:
-                    raise HTTPException(404, "Tracking geometry unavailable")
-                return Progress(
-                    revision="",
-                    status="unavailable",
-                    completed=None,
-                    remaining=0,
-                    percentage=0,
-                    backtracked=0,
-                )
-        else:
-            fixes = inreach_fixes(db, requested, until=now)
-            if not fixes:
-                raise HTTPException(404, "Tracking geometry unavailable")
-            latest, count, first = fixes[-1], len(fixes), fixes[0].recorded_at
-        config = db.get(GarminSettings, 1)
-        status: TrackStatus = "notStarted"
-        active = (
-            replaying
-            or live_only
-            or bool(config and config.password_ciphertext and settings.garmin_feed_url)
+        return _tracking_only_progress(
+            db, requested, sync, now, replaying=replaying, live_only=live_only
         )
-        if active:
-            status = "awaiting" if now - utc(latest.recorded_at) >= FRESH_FIX_WINDOW else "active"
-        else:
-            status = "stopped"
-        metres = float(requested.distance_km or 0) * 1000
-        return Progress(
-            revision=_geometry_revision(count, latest),
-            status=status,
-            position=Position(
-                coordinates=latest.data["coordinates"],
-                line=0,
-                edge=max(0, count - 2),
-                distance=metres,
-                offset=0,
-                recorded_at=latest.recorded_at,
-            ),
-            completed=metres if requested.distance_km is not None else None,
-            remaining=0,
-            percentage=0,
-            backtracked=0,
-            first_recorded_at=first,
-            latest_recorded_at=latest.recorded_at,
-            latest_retrieved_at=latest.retrieved_at,
-            tracking_interval_minutes=(
-                config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
-            )
-            if active
-            else None,
-        )
+
     route = _route(db, requested)
+    statuses = {}
+    if include_stages:
+        statuses = _stage_statuses(read_stages(db, requested, route))
+
     blank = Progress(
         revision=route.revision,
         remaining=route.index.total,
@@ -838,39 +911,170 @@ def read_tracking_progress(
         completed=0,
         percentage=0,
         backtracked=0,
-        stage_statuses=_stage_statuses(read_stages(db, requested, route)) if include_stages else {},
+        stage_statuses=statuses,
     )
     if requested.status != HikeStatus.ONGOING:
         return blank
+
     hikes = ongoing_hikes(db)
     if len(hikes) != 1:
         return blank.model_copy(update={"status": "conflict"})
+
     config = db.get(GarminSettings, 1)
     if sync is None and not live_only:
         return blank.model_copy(update={"status": "unavailable"})
+
     active = (
         replaying
         or live_only
         or bool(settings.garmin_feed_url and config and config.password_ciphertext)
     )
-    interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+    interval = None
+    if active:
+        interval = _tracking_interval(config)
+
     progress = _live_progress(
         db,
         requested,
         sync,
         route,
         now,
-        interval if active else None,
+        interval,
         hike_zone(requested),
         live_only=live_only,
         replaying=replaying,
     )
+    status = progress.status
+    if not active:
+        status = "stopped"
+
     return progress.model_copy(
         update={
-            "status": progress.status if active else "stopped",
+            "status": status,
             "stage_statuses": blank.stage_statuses,
         }
     )
+
+
+def _tracking_interval(config: GarminSettings | None) -> int:
+    if config:
+        return config.tracking_interval_minutes
+
+    return DEFAULT_TRACKING_INTERVAL_MINUTES
+
+
+@dataclass(frozen=True)
+class _TrackSnapshot:
+    latest: Fix
+    count: int
+    first_at: datetime
+
+
+def _tracking_only_progress(
+    db: DatabaseSession,
+    requested: Hike,
+    sync: GarminSync | None,
+    now: datetime,
+    *,
+    replaying: bool,
+    live_only: bool,
+) -> Progress:
+    """No route template. Report a point and measured distance without inferring completion."""
+    if requested.status != HikeStatus.ONGOING:
+        return Progress(
+            revision="",
+            status="notStarted",
+            completed=0,
+            remaining=0,
+            percentage=0,
+            backtracked=0,
+        )
+
+    snapshot = _track_snapshot(db, requested, sync, now, live_only=live_only)
+    if snapshot is None:
+        if not live_only:
+            raise HTTPException(404, "Tracking geometry unavailable")
+
+        return Progress(
+            revision="",
+            status="unavailable",
+            completed=None,
+            remaining=0,
+            percentage=0,
+            backtracked=0,
+        )
+
+    latest = snapshot.latest
+    config = db.get(GarminSettings, 1)
+    active = (
+        replaying
+        or live_only
+        or bool(config and config.password_ciphertext and settings.garmin_feed_url)
+    )
+    status: TrackStatus = "stopped"
+    interval = None
+    if active:
+        interval = _tracking_interval(config)
+        if now - utc(latest.recorded_at) >= FRESH_FIX_WINDOW:
+            status = "awaiting"
+        else:
+            status = "active"
+
+    metres = float(requested.distance_km or 0) * 1000
+    completed = None
+    if requested.distance_km is not None:
+        completed = metres
+
+    return Progress(
+        revision=_geometry_revision(snapshot.count, latest),
+        status=status,
+        position=Position(
+            coordinates=latest.data["coordinates"],
+            line=0,
+            edge=max(0, snapshot.count - 2),
+            distance=metres,
+            offset=0,
+            recorded_at=latest.recorded_at,
+        ),
+        completed=completed,
+        remaining=0,
+        percentage=0,
+        backtracked=0,
+        first_recorded_at=snapshot.first_at,
+        latest_recorded_at=latest.recorded_at,
+        latest_retrieved_at=latest.retrieved_at,
+        tracking_interval_minutes=interval,
+    )
+
+
+def _track_snapshot(
+    db: Session, requested: Hike, sync: GarminSync | None, now: datetime, *, live_only: bool
+) -> _TrackSnapshot | None:
+    if not live_only and inreach_source(db, requested) != "live":
+        fixes = inreach_fixes(db, requested, until=now)
+        if not fixes:
+            return None
+
+        return _TrackSnapshot(fixes[-1], len(fixes), fixes[0].recorded_at)
+
+    if live_only:
+        query = live_map_points(requested, sync, now)
+    else:
+        query = eligible_live_points(requested, until=now)
+
+    # Keep the latest fix, first timestamp and revision count in one database snapshot.
+    row = db.execute(
+        query.order_by(None)
+        .add_columns(func.count().over(), func.min(GarminPoint.recorded_at).over())
+        .order_by(GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc())
+        .limit(1)
+    ).one_or_none()
+    if row is None:
+        return None
+
+    point, count, first_at = row
+
+    return _TrackSnapshot(_fix(point), count, first_at)
 
 
 @router.get(
@@ -890,13 +1094,14 @@ def get_tracking_replay(
     response.headers["Cache-Control"] = "no-store"
     if settings.deployment_environment != "local" or db.get(HikeReplay, hike_id) is not None:
         raise HTTPException(404, "Historical replay is unavailable")
+
     hike = require_visible_hike(db, hike_id, locale, admin)
     recording = load_recording(settings.replay_root, hike_id)
     fixes = list(recording.fixes)
     route = _route(db, hike)
     start, end = recording.start, recording.end
     config = db.get(GarminSettings, 1)
-    interval = config.tracking_interval_minutes if config else DEFAULT_TRACKING_INTERVAL_MINUTES
+    interval = _tracking_interval(config)
     now = min(at or start, end)
     stages = read_stages(
         db,
@@ -905,7 +1110,12 @@ def get_tracking_replay(
         replay_crossings=project_crossings(route, [fix for fix in fixes if fix.recorded_at <= now]),
     )
     zone = hike_zone(hike)
-    stays = group(candidates(fixes, now, zone, live=now < end)) if zone else []
+
+    if zone:
+        stays = group(candidates(fixes, now, zone, live=now < end))
+    else:
+        stays = []
+
     clock = datetime.now(UTC)
     mapped_stays = []
     for stay in stays:
@@ -917,10 +1127,18 @@ def get_tracking_replay(
                 point, status = land, "land"
         if status != "land":
             continue
+
         match = resolve_accommodation(point[1], point[0], int(clock.timestamp() // 60))
         if stay.provisional and match is None:
             continue
+
         kind, name = match or DEFAULT
+        provisional_date = None
+        stationary_since = None
+        if stay.provisional:
+            provisional_date = stay.provisional.day
+            stationary_since = stay.provisional.arrival
+
         mapped_stays.append(
             OvernightStayRead(
                 id=None,
@@ -933,12 +1151,17 @@ def get_tracking_replay(
                 departure_at=stay.departure,
                 overnight_dates=stay.dates,
                 night_count=len(stay.dates),
-                provisional_date=stay.provisional.day if stay.provisional else None,
-                stationary_since=stay.provisional.arrival if stay.provisional else None,
+                provisional_date=provisional_date,
+                stationary_since=stationary_since,
             )
         )
+
+    planned = None
+    if at is None:
+        planned = _planned(hike, route, read_stages(db, hike, route))
+
     return Replay(
-        route=_planned(hike, route, read_stages(db, hike, route)) if at is None else None,
+        route=planned,
         start=start,
         end=end,
         progress=_progress(

@@ -11,6 +11,13 @@ import type {
 import messages from './messages/en.json'
 import { record, text, type Json } from './resources'
 
+const validationLimits = new Map([
+  ['greater_than_equal', messages.validation.minimum],
+  ['less_than_equal', messages.validation.maximum],
+  ['greater_than', messages.validation.above],
+  ['less_than', messages.validation.below],
+])
+
 function validationMessage(path: string[], item: Record<string, Json>) {
   const key = path.at(-1) ?? ''
   const type = text(item.type)
@@ -19,23 +26,18 @@ function validationMessage(path: string[], item: Record<string, Json>) {
   if (type === 'missing' || (type === 'string_too_short' && context.min_length === 1)) {
     return messages.persistence.required
   }
-  if (['greater_than_equal', 'less_than_equal', 'greater_than', 'less_than'].includes(type)) {
+  const limitLabel = validationLimits.get(type)
+  if (limitLabel !== undefined) {
     if (key.includes('longitude')) {
       return labels.longitude
     }
     if (key.includes('latitude')) {
       return labels.latitude
     }
+
     const limit = context.ge ?? context.le ?? context.gt ?? context.lt
-    return (
-      type === 'greater_than_equal'
-        ? labels.minimum
-        : type === 'less_than_equal'
-          ? labels.maximum
-          : type === 'greater_than'
-            ? labels.above
-            : labels.below
-    ).replace('{limit}', text(limit))
+
+    return limitLabel.replace('{limit}', text(limit))
   }
   if (key === 'time_zone') {
     return messages.persistence.zone
@@ -58,6 +60,7 @@ function validationMessage(path: string[], item: Record<string, Json>) {
   if (type && type !== 'value_error') {
     return labels.invalid
   }
+
   return text(item.msg).replace(/^Value error,\s*/i, '')
 }
 
@@ -78,6 +81,21 @@ export function imageValidationError(error: unknown): string | undefined {
     : undefined
 }
 
+function responseErrorMessage(status: number) {
+  const labels = messages.apiErrors
+  if (status === 413) {
+    return labels.oversized
+  }
+  if ([502, 503, 504].includes(status)) {
+    return labels.unavailable
+  }
+  if (status >= 500) {
+    return labels.server
+  }
+
+  return labels.rejected.replace('{status}', String(status))
+}
+
 export async function api(
   path: string,
   method = 'GET',
@@ -86,6 +104,11 @@ export async function api(
 ): Promise<Json> {
   let response: Response
   try {
+    let requestBody: File | string | undefined
+    if (body !== undefined) {
+      requestBody = body instanceof File ? body : JSON.stringify(body)
+    }
+
     response = await fetch(`/api/admin/backend/${path}`, {
       method,
       signal,
@@ -93,7 +116,7 @@ export async function api(
         body instanceof File
           ? { 'Content-Type': 'application/octet-stream' }
           : { 'Content-Type': 'application/json' },
-      body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
+      body: requestBody,
     })
   } catch (error) {
     if (signal?.aborted) {
@@ -141,6 +164,7 @@ export async function api(
         if (typeof affected === 'string') {
           path.push(affected)
         }
+
         return [
           {
             path,
@@ -150,24 +174,21 @@ export async function api(
         ]
       })
     : []
-  const message =
-    Array.isArray(detail) && detail.every((item) => typeof item === 'string')
-      ? detail.map((item) => `• ${item}`).join('\n')
-      : typeof detail === 'string'
-        ? detail
-        : issues.length > 0
-          ? issues.map((issue) => issue.message).join('\n')
-          : text(record(detail).message) ||
-            text(
-              value && typeof value === 'object' && !Array.isArray(value) ? value.error : null,
-            ) ||
-            (response.status === 413
-              ? messages.apiErrors.oversized
-              : [502, 503, 504].includes(response.status)
-                ? messages.apiErrors.unavailable
-                : response.status >= 500
-                  ? messages.apiErrors.server
-                  : messages.apiErrors.rejected.replace('{status}', String(response.status)))
+
+  let message
+  if (Array.isArray(detail) && detail.every((item) => typeof item === 'string')) {
+    message = detail.map((item) => `• ${item}`).join('\n')
+  } else if (typeof detail === 'string') {
+    message = detail
+  } else if (issues.length > 0) {
+    message = issues.map((issue) => issue.message).join('\n')
+  } else {
+    message =
+      text(record(detail).message) ||
+      text(value && typeof value === 'object' && !Array.isArray(value) ? value.error : null) ||
+      responseErrorMessage(response.status)
+  }
+
   if (
     response.status === 412 &&
     typeof window !== 'undefined' &&
@@ -215,6 +236,7 @@ export const dataProvider: DataProvider = {
       items: BaseRecord[]
       total: number
     }
+
     return { data: value.items as TData[], total: value.total }
   },
   getOne: async <TData extends BaseRecord>({ resource, id }: GetOneParams) => ({

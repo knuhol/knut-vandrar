@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { FieldHikeOverview, LiveTracking } from '@/app/admin/field/FieldReadings'
+import { FieldHikeOverview, LiveTracking } from '@/app/admin/field/FieldReadings/FieldReadings'
 import { fieldHikingStatistics, relativeNightDate } from '@/app/admin/field/fieldPresentation'
-import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace'
-import { OvernightOverview } from '@/app/admin/field/OvernightOverview'
-import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation'
+import { FieldWorkspace } from '@/app/admin/field/FieldWorkspace/FieldWorkspace'
+import { OvernightOverview } from '@/app/admin/field/OvernightOverview/OvernightOverview'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
+import { adminDateTimeFormatter } from '@/admin/dateTime'
 import { ApiError, api } from '@/admin/client'
 import type * as AdminClient from '@/admin/client'
 import type { FieldNight, FieldPoi, FieldWorkspaceRead, OngoingFieldHike } from '@/admin/field'
@@ -58,12 +59,112 @@ const poi: FieldPoi = {
 }
 const snapshot = {
   ongoing: hike,
+  polling: {
+    as_of: '2026-09-18T02:05:10Z',
+    mode: 'ongoing',
+    health: 'healthy',
+    outcome: 'empty',
+    attempt_age_seconds: 10,
+    success_age_seconds: 10,
+    interval_seconds: 120,
+    covered_until: '2026-09-18T02:05:00Z',
+    next_attempt_at: '2026-09-18T02:07:00Z',
+  },
   planned: [],
   discovery: { ongoing: true, armed_at: null, can_arm: false },
   test: {},
   configuration_revision: 'configuration',
   connection_revision: 'connection',
 } satisfies FieldWorkspaceRead
+
+test('armed discovery identifies a rate limit and keeps aging the last success while offline', async () => {
+  jest.useFakeTimers()
+  try {
+    const retry = '2026-09-18T03:05:00Z'
+    const armed = {
+      ...snapshot,
+      ongoing: null,
+      discovery: { ongoing: false, armed_at: night.arrival_at, can_arm: true },
+      polling: {
+        ...snapshot.polling,
+        mode: 'armed',
+        health: 'failed',
+        outcome: 'backoff',
+        success_age_seconds: 300,
+        next_attempt_at: retry,
+      },
+    } satisfies FieldWorkspaceRead
+    jest.mocked(api).mockResolvedValueOnce(armed).mockRejectedValue(new Error('Offline'))
+    render(<FieldWorkspace onDirtyChange={jest.fn()} />)
+    const panel = within(await screen.findByRole('region', { name: labels.discovery }))
+    expect(panel.getByText(messages.garmin.armed)).toBeVisible()
+    expect(panel.getByText(labels.failed)).toBeVisible()
+    expect(panel.getByText(messages.garmin.pollResults.backoff)).toBeVisible()
+    expect(panel.getByText('2 min')).toBeVisible()
+    expect(panel.getByText('5 minutes ago')).toBeVisible()
+    expect(panel.getByText(messages.garmin.retryDue)).toBeVisible()
+    const formatted = adminDateTimeFormatter({ seconds: true })
+    expect(panel.getByText(formatted.format(Date.parse(retry)))).toBeVisible()
+    expect(
+      panel.getByText(formatted.format(Date.parse(snapshot.polling.covered_until))),
+    ).toBeVisible()
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(61_000)
+    })
+    expect(screen.getByText('Offline')).toBeVisible()
+    expect(panel.getByText('6 minutes ago')).toBeVisible()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('live point age uses elapsed time from the server snapshot on a slow device clock', () => {
+  const readAt = Date.parse('2026-09-18T02:01:00Z')
+  const polling = { ...snapshot.polling, as_of: '2026-09-18T02:16:00Z', readAt }
+  const view = render(<LiveTracking tracking={hike.tracking} now={readAt} polling={polling} />)
+  expect(screen.getByText('16 / 10 min · Point overdue')).toBeVisible()
+  view.rerender(
+    <LiveTracking tracking={hike.tracking} now={readAt + 5 * 60_000} polling={polling} />,
+  )
+  expect(screen.getByText('21 / 10 min · Point stale')).toBeVisible()
+})
+
+test('stale polling keeps the previous result separate from the health warning', () => {
+  const now = Date.parse(snapshot.polling.covered_until)
+  const polling = { ...snapshot.polling, health: 'stale' as const, readAt: now }
+  render(
+    <LiveTracking
+      tracking={{ ...hike.tracking, polling_health: 'stale' }}
+      polling={polling}
+      now={now}
+    />,
+  )
+  expect(screen.getByText(messages.garmin.pollStale)).toBeVisible()
+  expect(screen.getByText(messages.garmin.pollResults.empty)).toBeVisible()
+  expect(screen.getByText(labels.stale)).toBeVisible()
+  expect(screen.getByRole('link', { name: labels.settings })).toBeVisible()
+})
+
+test.each(['authentication_failed', 'feed_failed', 'internal_failed'] as const)(
+  'Field distinguishes %s from a successful poll without new points',
+  (outcome) => {
+    const now = Date.parse(snapshot.polling.covered_until)
+    const polling = { ...snapshot.polling, readAt: now }
+    const tracking = { ...hike.tracking, polling_health: 'failed' as const }
+    const view = render(
+      <LiveTracking
+        tracking={tracking}
+        now={now}
+        polling={{ ...polling, health: 'failed', outcome, success_age_seconds: null }}
+      />,
+    )
+    expect(screen.getByText(messages.garmin.pollResults[outcome])).toBeVisible()
+    expect(screen.getByText('—')).toBeVisible()
+    view.rerender(<LiveTracking tracking={hike.tracking} now={now} polling={polling} />)
+    expect(screen.getByText(messages.garmin.pollResults.empty)).toBeVisible()
+    expect(screen.queryByText(messages.garmin.pollResults[outcome])).not.toBeInTheDocument()
+  },
+)
 
 test('a failed connection retest blocks discovery without preventing a planned start', async () => {
   const verified = {
@@ -106,6 +207,7 @@ test('a rejected snap refreshes nearby results and keeps the overnight draft', a
         return Promise.resolve(null)
       }
       stale = true
+
       return Promise.reject(
         new ApiError('Choose an accommodation from the current nearby results.', 422),
       )
@@ -150,6 +252,7 @@ test.each([
   async function openDialog() {
     fireEvent.click(await screen.findByRole('button', { name: labels.actions }))
     fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+
     return within(await screen.findByRole('dialog'))
   }
 
@@ -199,6 +302,7 @@ test('confirmation runs early detection and opens the standard overnight review'
       if (path.endsWith('/pois')) {
         return Promise.resolve([])
       }
+
       return Promise.resolve({
         ...snapshot,
         ongoing: {
@@ -255,6 +359,7 @@ test('rejecting a night requires confirmation and only then makes reporting avai
     if (path.endsWith('/pois')) {
       return Promise.resolve([])
     }
+
     return Promise.resolve({
       ...snapshot,
       ongoing: {
@@ -354,6 +459,7 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
     if (path.endsWith('/pois')) {
       return Promise.resolve([])
     }
+
     return Promise.resolve({
       ...snapshot,
       ongoing: { ...hike, attention: reviewed ? [] : [night] },
@@ -361,8 +467,10 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
   })
   render(<FieldWorkspace onDirtyChange={jest.fn()} />)
   await screen.findByText(labels.noMatches)
-  const timingGroup = () => screen.getByText(/18 Sept? 2026/).parentElement?.parentElement
-  expect(timingGroup()).toHaveStyle({ borderTopWidth: '1px' })
+  const timingGroup = () =>
+    within(screen.getByRole('region', { name: labels.overnights })).getByText(/18 Sept? 2026/)
+      .parentElement?.parentElement
+  expect(timingGroup()).toHaveAttribute('data-separated')
   expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: labels.reviewNight }))
   expect(request).toHaveBeenCalledWith(
@@ -374,10 +482,10 @@ test('ongoing confirmed nights can be reviewed before departure', async () => {
   const overnightPanel = screen.getByRole('region', { name: labels.overnights })
   expect(within(overnightPanel).getByRole('status')).toHaveTextContent(labels.saved)
   const accommodationGroup = timingGroup()?.nextElementSibling
-  expect(timingGroup()).toHaveStyle({ paddingTop: '12px' })
-  expect(accommodationGroup).toHaveStyle({ paddingTop: '12px' })
-  expect(timingGroup()).not.toHaveStyle({ borderTopWidth: '1px' })
-  expect(accommodationGroup).not.toHaveStyle({ borderTopWidth: '1px' })
+  expect(timingGroup()).toHaveAttribute('data-spaced')
+  expect(accommodationGroup).toHaveAttribute('data-spaced')
+  expect(timingGroup()).not.toHaveAttribute('data-separated')
+  expect(accommodationGroup).not.toHaveAttribute('data-separated')
   expect(screen.getByText(new RegExp(labels.ongoingStay))).toBeVisible()
 })
 
@@ -417,6 +525,7 @@ test('a replay updates the relative date at local midnight and keeps unsaved acc
     )
     render(<FieldWorkspace onDirtyChange={jest.fn()} />)
     expect(await screen.findByText('Today')).toBeVisible()
+    expect(screen.queryByText(messages.garmin.lastResult)).not.toBeInTheDocument()
     const panels = screen.getAllByRole('region')
     expect(panels.map((panel) => panel.getAttribute('aria-label'))).toEqual([
       labels.overview,
@@ -459,6 +568,7 @@ test('selecting the same POI again and polling preserve accommodation edits and 
       if (method === 'PUT') {
         return Promise.resolve(null)
       }
+
       return Promise.resolve({
         ...snapshot,
         ongoing: { ...hike, attention: [activeNight], last_night: activeNight },
@@ -672,9 +782,9 @@ test('the overview rounds distances for display and tracks their unrounded ratio
   expect(bar.firstElementChild).toHaveStyle({
     transform: `translateX(${String((124.4 / 286.6) * 100 - 100)}%)`,
   })
-  expect(overview.getByText(labels.averageProgress).closest('dl')?.parentElement).toHaveStyle({
-    borderTopWidth: '1px',
-  })
+  expect(overview.getByText(labels.averageProgress).closest('dl')?.parentElement).toHaveAttribute(
+    'data-separated',
+  )
 })
 
 test('the overview shows full progress once tracking reaches the end of the planned route', () => {
@@ -706,8 +816,8 @@ test('the overview shows full progress once tracking reaches the end of the plan
   expect(bar.firstElementChild).toHaveStyle({ transform: 'translateX(0%)' })
   const statistics = bar.parentElement?.nextElementSibling
   expect(statistics).toHaveTextContent('20 km/day')
-  expect(statistics).toHaveStyle({ paddingTop: '12px' })
-  expect(statistics).not.toHaveStyle({ borderTopWidth: '1px' })
+  expect(statistics).toHaveAttribute('data-spaced')
+  expect(statistics).not.toHaveAttribute('data-separated')
 })
 
 test('a stageless route shows distance progress up to the planned distance', () => {

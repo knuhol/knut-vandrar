@@ -22,6 +22,7 @@ export function useAdminNavigate() {
       mounted.current = false
     }
   }, [])
+
   return useCallback<AdminNavigation>(
     (path, options) => {
       if (mounted.current) {

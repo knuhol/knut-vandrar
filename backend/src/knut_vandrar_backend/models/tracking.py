@@ -33,25 +33,32 @@ class HikeRecordedFile(Base):
 
 
 class HikeMapShareFile(Base):
-    """The original KML for the current imported inReach dataset."""
+    """The stored KML and its provenance for the current imported inReach dataset."""
 
     __tablename__ = "hike_mapshare_files"
+    __table_args__ = (
+        CheckConstraint(
+            "evidence_origin IN ('original-kml', 'recovered-kml')",
+            name="ck_hike_mapshare_files_evidence_origin",
+        ),
+    )
 
     hike_id: Mapped[UUID] = mapped_column(
         ForeignKey("hikes.id", ondelete="CASCADE"), primary_key=True
     )
     filename: Mapped[str] = mapped_column(String(255))
     digest: Mapped[str] = mapped_column(String(64))
+    evidence_origin: Mapped[Literal["original-kml", "recovered-kml"]] = mapped_column(String(16))
     retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duplicates: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
-class HikeLegacyEvidence(Base):
+class HikeNormalizedEvidence(Base):
     """Private lossless evidence when an original cannot reproduce historical fixes."""
 
-    __tablename__ = "hike_legacy_evidence"
+    __tablename__ = "hike_normalized_evidence"
     __table_args__ = (
-        CheckConstraint("source IN ('recorded', 'mapshare')", name="ck_legacy_evidence_source"),
+        CheckConstraint("source IN ('recorded', 'mapshare')", name="ck_normalized_evidence_source"),
     )
 
     hike_id: Mapped[UUID] = mapped_column(
@@ -106,6 +113,7 @@ class GarminSync(Base):
 
 class GarminSettings(Base):
     __tablename__ = "garmin_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_garmin_settings_singleton"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     password_ciphertext: Mapped[str | None] = mapped_column(Text)

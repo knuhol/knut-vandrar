@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 
-import { disclosureExpansionEvent } from './disclosureState'
+import { DISCLOSURE_EXPANSION_EVENT } from './disclosureState'
 
 import { cancelPageScroll, motionDuration, scrollToElement } from '@/navigation/motion'
 
@@ -156,10 +156,11 @@ export function useDisclosure({ scrollBeforeClosing = false, blurOnPointerClose 
         setExpanded(next)
       }
     }
-    details.addEventListener(disclosureExpansionEvent, expandFromControl)
+    details.addEventListener(DISCLOSURE_EXPANSION_EVENT, expandFromControl)
     summary.addEventListener('mousedown', pointerDown)
     summary.addEventListener('click', toggle)
     details.addEventListener('toggle', sync)
+
     return () => {
       operation += 1
       if (pending) {
@@ -170,7 +171,7 @@ export function useDisclosure({ scrollBeforeClosing = false, blurOnPointerClose 
       summary.removeEventListener('mousedown', pointerDown)
       summary.removeEventListener('click', toggle)
       details.removeEventListener('toggle', sync)
-      details.removeEventListener(disclosureExpansionEvent, expandFromControl)
+      details.removeEventListener(DISCLOSURE_EXPANSION_EVENT, expandFromControl)
     }
   }, [blurOnPointerClose, scrollBeforeClosing])
 

@@ -2,7 +2,7 @@ import { hasLocale } from 'next-intl'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { adminApiHeaders, client } from '@/api/client'
-import { draftHikesSectionId } from '@/hiking/collection'
+import { DRAFT_HIKES_SECTION_ID } from '@/hiking/collection'
 import { getPathname } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
 
@@ -27,5 +27,6 @@ export async function GET(request: NextRequest) {
   }
 
   const path = getPathname({ locale, href: '/hikes' })
-  return new NextResponse(`${path}#${draftHikesSectionId}`, { headers })
+
+  return new NextResponse(`${path}#${DRAFT_HIKES_SECTION_ID}`, { headers })
 }

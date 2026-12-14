@@ -20,6 +20,7 @@ export function incompleteHikeCoordinates(hike: Record<string, Json>) {
   return points.flatMap((point) => {
     const pair = [point + '_latitude', point + '_longitude']
     const missing = pair.filter((key) => hike[key] == null)
+
     return missing.length === 1 ? missing : []
   })
 }
@@ -48,6 +49,7 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
       const status = journey[text(hike.status)]
       const dates = status?.dates.map((field) => text(hike[field])).filter(Boolean) || []
       const ready = Boolean(hike.location_id && status && dates.length === status.dates.length)
+
       return {
         missingFields: ['status', 'location_id', ...(status?.dates ?? [])].filter(
           (key) => !hike[key],
@@ -64,15 +66,21 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
     }
     case 'route': {
       const pairIncomplete = (hike.start_stage == null) !== (hike.end_stage == null)
+
+      let routeProgress
+      if (pairIncomplete) {
+        routeProgress = 'missing' as const
+      } else if (hike.track_collection_id) {
+        routeProgress = 'ready' as const
+      } else {
+        routeProgress = 'optional' as const
+      }
+
       return {
         missingFields: pairIncomplete
           ? [hike.start_stage == null ? 'start_stage' : 'end_stage']
           : [],
-        progress: pairIncomplete
-          ? ('missing' as const)
-          : hike.track_collection_id
-            ? ('ready' as const)
-            : ('optional' as const),
+        progress: routeProgress,
         summary: [
           [text(hike.start_point), text(hike.end_point)].filter(Boolean).join(' → ') ||
             (hike.track_collection_id ? labels.routeSelected : ''),
@@ -132,6 +140,7 @@ export function initialHikeSection(hike: Json, saved: Json) {
     ['journey', 'route', 'englishContent'].find(
       (section) => hikeSectionState(section, record(hike))?.progress === 'missing',
     ) ?? missing.at(0)
+
   // English titles are edited in General.
   return next === 'englishContent' ? 'journey' : (next ?? 'publish')
 }

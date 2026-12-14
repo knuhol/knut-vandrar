@@ -1,0 +1,26 @@
+@use '../../styles/public-interactions' as interaction;
+
+.trigger {
+  @include interaction.header-control;
+  margin-inline-start: auto;
+  cursor: pointer;
+  @include viewport.from(desktop) {
+    margin-inline-start: 0;
+  }
+}
+.full {
+  display: none;
+  @include viewport.from(tablet) {
+    display: inline;
+  }
+}
+.compact {
+  @include viewport.from(tablet) {
+    display: none;
+  }
+}
+.icon {
+  inline-size: calc(var(--spacing) * 3.5);
+  block-size: calc(var(--spacing) * 3.5);
+  flex-shrink: 0;
+}

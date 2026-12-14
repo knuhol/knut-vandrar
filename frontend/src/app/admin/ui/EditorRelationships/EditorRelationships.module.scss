@@ -1,0 +1,9 @@
+.relationships {
+  gap: var(--mui-spacing);
+  min-width: 0;
+}
+
+.panels {
+  flex-wrap: wrap;
+  gap: var(--admin-panel-gap);
+}

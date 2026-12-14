@@ -1,0 +1,48 @@
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: calc(var(--spacing) * 3);
+  font-family: var(--font-statistic);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--spacing) * 2);
+    white-space: nowrap;
+  }
+
+  svg {
+    width: calc(var(--spacing) * 4.5);
+    height: calc(var(--spacing) * 4.5);
+    flex-shrink: 0;
+  }
+
+  &[data-variant='card'] {
+    column-gap: calc(var(--spacing) * 5);
+    color: var(--color-forest);
+    font-size: var(--text-base);
+
+    span {
+      gap: calc(var(--spacing) * 1.75);
+    }
+  }
+
+  &[data-variant='cover'] {
+    column-gap: calc(var(--spacing) * 6);
+    font-size: var(--text-xl);
+  }
+
+  &[data-variant='overview'] {
+    column-gap: calc(var(--spacing) * 3);
+    color: var(--color-forest);
+    font-size: var(--text-lg);
+
+    @include viewport.from(tablet) {
+      column-gap: calc(var(--spacing) * 4);
+    }
+    @include viewport.from(wide) {
+      font-size: var(--text-xl);
+    }
+  }
+}

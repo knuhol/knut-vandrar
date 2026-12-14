@@ -18,11 +18,11 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react'
 
-import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow'
+import { EditorFieldStack, EditorFormGroup } from './EditorFieldRow/EditorFieldRow'
 import type { FormWidth } from './adminFormLayout'
-import { monthRowWidth } from './MonthField'
-import { Panel, Panels, PanelStack } from './EditorPanels'
-import type { FieldLayout } from './Fields'
+import { monthRowWidth } from './MonthField/MonthField'
+import { Panel, Panels, PanelStack } from './EditorPanels/EditorPanels'
+import type { FieldLayout } from './Fields/Fields'
 import type { Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 import { fieldAt } from '@/admin/persistence'
@@ -271,11 +271,13 @@ export function editorPanelLayout({
     ),
   )
   const parent = nestedFields[sectionId]
+
   return function renderPanels(controls) {
     const fields = { ...controls, ...additionalFields }
     const renderFields = (names: string[]) =>
       names.map((name) => <Fragment key={name}>{fields[name]}</Fragment>)
     const remainingFields = Object.keys(fields).filter((name) => !knownFields.has(name))
+
     return (
       <PanelStack>
         {panelRows.map((row) => {
@@ -289,6 +291,7 @@ export function editorPanelLayout({
               return <Fragment key={panel.control}>{fields[panel.control]}</Fragment>
             }
             const { title, icon, fields: names, caption, width, splitAfter } = panel
+
             return (
               <Panel
                 key={title}
@@ -324,6 +327,7 @@ export function editorPanelLayout({
           const [left, right] = panels
           const definitionPair =
             panels.length === 2 && !('control' in left) && !('control' in right)
+
           return panels.length > 1 ? (
             <Panels
               key={panelFields(definitions[0])[0]}

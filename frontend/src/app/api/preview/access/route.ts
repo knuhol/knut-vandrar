@@ -25,5 +25,6 @@ export function GET(request: NextRequest) {
   }
   const gate = new URL('/preview', previewConfig.origin)
   gate.searchParams.set('next', previewDestination(uri))
+
   return NextResponse.redirect(gate, { status: 303, headers: previewHeaders })
 }

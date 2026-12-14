@@ -2,10 +2,11 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { Chapter } from '../Chapter/Chapter'
+import { ChapterSummary } from '../Chapter/ChapterSummary'
 
 import type { UIComponentProps } from '../uiComponentProps'
 
-import styles from './Markdown.module.css'
+import styles from './Markdown.module.scss'
 import { collapsibleSections } from './collapsibleSections'
 
 const variants = {
@@ -27,12 +28,7 @@ export function Markdown({
         rehypePlugins={[[collapsibleSections, { chapterLevel: variant === 'article' ? 3 : 2 }]]}
         components={{
           details: ({ children: content }) => <Chapter>{content}</Chapter>,
-          summary: ({ children: content }) => (
-            <summary>
-              {content}
-              <span className={styles.chapterArrow} data-disclosure-arrow aria-hidden="true" />
-            </summary>
-          ),
+          summary: ({ children: content }) => <ChapterSummary>{content}</ChapterSummary>,
           table: ({ children: content }) => (
             <div className={styles.tableScroll}>
               <table>{content}</table>

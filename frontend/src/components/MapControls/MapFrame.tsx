@@ -1,5 +1,7 @@
 import type { ReactNode, Ref } from 'react'
 
+import styles from './MapFrame.module.scss'
+
 export function MapFrame({
   children,
   ref,
@@ -16,7 +18,7 @@ export function MapFrame({
       ref={ref}
       id={id}
       data-header-backdrop={layout === 'viewport' ? '' : undefined}
-      className={`relative isolate w-full ${layout === 'viewport' ? 'h-[calc(100svh-var(--header-height))]' : 'aspect-square tablet:aspect-video'}`}
+      className={`${styles.frame} ${styles[layout]}`}
     >
       {children}
     </div>

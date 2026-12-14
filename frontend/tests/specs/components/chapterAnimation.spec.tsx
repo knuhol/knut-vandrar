@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
 import { Chapter } from '@/components/Chapter/Chapter'
+import { ChapterSummary } from '@/components/Chapter/ChapterSummary'
 import { setDisclosureExpanded } from '@/components/Disclosure/disclosureState'
-import { TrailRatings } from '@/app/[locale]/hikes/[slug]/components/TrailRatings'
+import { TrailRatings } from '@/app/[locale]/hikes/[slug]/components/TrailRatings/TrailRatings'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/navigation/motion', () => ({
@@ -29,6 +30,7 @@ const animate = jest.fn<ReturnType<HTMLElement['animate']>, Parameters<HTMLEleme
       play: jest.fn(),
     }
     animations.push(animation)
+
     return animation as unknown as Animation
   },
 )
@@ -53,10 +55,7 @@ afterEach(() => {
 test('starts closing the disclosure indicator with the content rather than after it finishes', () => {
   const { container } = render(
     <Chapter>
-      <summary>
-        Preparation
-        <span data-disclosure-arrow aria-hidden="true" />
-      </summary>
+      <ChapterSummary>Preparation</ChapterSummary>
       <p>Chapter text</p>
     </Chapter>,
   )
@@ -92,10 +91,7 @@ test('starts closing the disclosure indicator with the content rather than after
 test('an explicit chapter toggle uses the same height and arrow animation', () => {
   const { container } = render(
     <Chapter>
-      <summary>
-        Preparation
-        <span data-disclosure-arrow aria-hidden="true" />
-      </summary>
+      <ChapterSummary>Preparation</ChapterSummary>
       <p>Chapter text</p>
     </Chapter>,
   )

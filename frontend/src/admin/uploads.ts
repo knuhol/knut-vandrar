@@ -14,9 +14,9 @@ export const uploadLimits = {
   logo: 5 * 1024 * 1024,
 } as const
 
-export const photoAccept =
+export const PHOTO_ACCEPT =
   'image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,.heic,.heif'
-export const logoAccept = 'image/jpeg,image/png,image/webp,image/svg+xml,.svg'
+export const LOGO_ACCEPT = 'image/jpeg,image/png,image/webp,image/svg+xml,.svg'
 
 export function uploadSizeMessage(actual: number, limit: number) {
   const format = new Intl.NumberFormat('en', { maximumFractionDigits: 0 })
@@ -31,5 +31,6 @@ export function routeFileSizeError(file: File): string | undefined {
     extension && Object.hasOwn(routeFileLimits, extension)
       ? routeFileLimits[extension as keyof typeof routeFileLimits]
       : routeFileLimits.zip
+
   return file.size > limit ? uploadSizeMessage(file.size, limit) : undefined
 }

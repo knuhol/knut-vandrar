@@ -1,0 +1,12 @@
+.option.option {
+  gap: var(--mui-spacing);
+}
+
+.listbox.listbox {
+  max-height: min(40vh, 32rem);
+}
+
+.selection {
+  align-items: center;
+  gap: var(--mui-spacing);
+}

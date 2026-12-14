@@ -1,7 +1,12 @@
 import nextJest from 'next/jest.js'
 
+import { readPublicTokens } from './src/styles/publicTokens.mjs'
+
 // Set this in the runner, before Jest creates workers and their environment copies.
 process.env.TZ = 'Europe/Stockholm'
+const { breakpoints, featuredCoverSizes } = readPublicTokens()
+process.env.NEXT_PUBLIC_BREAKPOINTS = JSON.stringify(breakpoints)
+process.env.NEXT_PUBLIC_FEATURED_COVER_SIZES = JSON.stringify(featuredCoverSizes)
 
 const createJestConfig = nextJest({ dir: './' })
 

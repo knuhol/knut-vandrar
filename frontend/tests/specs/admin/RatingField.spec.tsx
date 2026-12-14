@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { RatingField } from '@/app/admin/ui/RatingField'
+import { RatingField } from '@/app/admin/ui/RatingField/RatingField'
 
 test('the rating control preserves half stars, zero, N/A and unrated values', () => {
   const change = jest.fn()

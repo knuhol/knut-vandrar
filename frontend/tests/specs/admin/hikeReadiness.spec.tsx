@@ -3,10 +3,10 @@ import { translationFixtures } from '../../support/managedTranslation'
 import { api } from '@/admin/client'
 import messages from '@/admin/messages/en.json'
 import { resources, type Json } from '@/admin/resources'
-import { AdminPage } from '@/app/admin/ui/AdminPage'
-import { EditorSection } from '@/app/admin/ui/EditorSection'
-import { EditorSections } from '@/app/admin/ui/EditorSections'
-import { ResourceEditor } from '@/app/admin/ui/ResourceEditor'
+import { AdminPage } from '@/app/admin/ui/AdminPage/AdminPage'
+import { EditorSection } from '@/app/admin/ui/EditorSection/EditorSection'
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { ResourceEditor } from '@/app/admin/ui/ResourceEditor/ResourceEditor'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
 
@@ -74,6 +74,7 @@ test('hike readiness highlights blocked relationships and missing required and o
     if (path === 'translations/fields/hike/tagline/hike') {
       return Promise.resolve(translationFixtures('hike', 'hike.tagline', 'A day in Dalarna'))
     }
+
     return Promise.resolve([])
   })
   render(

@@ -26,6 +26,7 @@ export function analyticsUrl(input: string, keepCampaign = false) {
     }
   }
   url.search = query.toString()
+
   return url.href
 }
 

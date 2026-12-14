@@ -1,0 +1,59 @@
+.notice {
+  margin-bottom: var(--spacing-section-content);
+}
+
+.summary {
+  margin-bottom: var(--spacing-prose-section);
+}
+
+.portrait {
+  width: calc(var(--spacing) * 7.5);
+  height: calc(var(--spacing) * 7.5);
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.signature {
+  width: var(--spacing-signature-signoff);
+}
+
+.article {
+  --sign-off-column: var(--container-prose);
+
+  &:has([data-chapter]) {
+    @include viewport.from(tablet) {
+      --sign-off-column: calc(var(--container-prose) + var(--spacing-chapter-indent));
+    }
+  }
+}
+
+.chapterControls {
+  margin-bottom: calc(var(--spacing) * 4);
+}
+
+.article:not(:has(details[data-chapter])) .chapterControls {
+  display: none;
+}
+
+.signOff {
+  margin-top: calc(var(--spacing) * 2);
+  display: flex;
+  justify-content: flex-end;
+  max-inline-size: var(--article-max-inline-size, var(--sign-off-column));
+}
+
+.link {
+  display: flex;
+  height: calc(var(--spacing) * 14);
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  border-radius: var(--radius-sm);
+  padding-inline: calc(var(--spacing) * 2);
+  color: var(--color-ink);
+  --focus-outline-offset: calc(-1 * var(--focus-outline-width));
+  &:hover {
+    @media (hover: hover) {
+      color: var(--color-forest);
+    }
+  }
+}

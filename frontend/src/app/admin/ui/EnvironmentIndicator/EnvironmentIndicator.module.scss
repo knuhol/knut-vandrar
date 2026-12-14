@@ -1,0 +1,88 @@
+.viewport.viewport {
+  @media (min-width: 900px) {
+    display: none;
+  }
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  border: 0px solid;
+  background-color: transparent;
+  overflow: visible;
+  right: auto;
+  bottom: auto;
+  &::backdrop {
+    pointer-events: none;
+    background: transparent;
+  }
+  z-index: calc(var(--mui-zIndex-tooltip) + 1);
+  pointer-events: none;
+  left: var(--viewport-left, 0px);
+  top: var(--viewport-top, 0px);
+  width: var(--viewport-width, 100%);
+  height: var(--viewport-height, 100dvh);
+}
+
+.safeArea.safeArea {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+}
+
+.markerLabel.markerLabel {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+
+.banner,
+.marker.marker {
+  background-color: var(--admin-environment-color);
+  color: #000;
+  font: var(--mui-font-body2);
+  font-weight: 700;
+  &[data-environment='local'] {
+    --admin-environment-color: var(--mui-admin-environment-local);
+  }
+  &[data-environment='dev'] {
+    --admin-environment-color: var(--mui-admin-environment-dev);
+  }
+  &[data-environment='prod'] {
+    --admin-environment-color: var(--mui-admin-environment-prod);
+  }
+}
+.banner {
+  text-align: center;
+  padding: calc(0.75 * var(--mui-spacing)) calc(1.5 * var(--mui-spacing));
+}
+.marker.marker {
+  position: absolute;
+  left: var(--indicator-x, 100%);
+  top: var(--indicator-y, 0%);
+  transform: translate(calc(0% - var(--indicator-x, 100%)), calc(0% - var(--indicator-y, 0%)));
+  width: max-content;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  padding: var(--mui-spacing) calc(1.5 * var(--mui-spacing));
+  border-radius: 50%;
+  &::before {
+    content: attr(data-labels);
+    grid-area: 1/1;
+    white-space: pre;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  display: grid;
+  place-items: center;
+  box-shadow: var(--mui-shadows-1);
+  transition: box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+  &[data-dragging] {
+    cursor: grabbing;
+    box-shadow: var(--mui-shadows-4);
+  }
+}

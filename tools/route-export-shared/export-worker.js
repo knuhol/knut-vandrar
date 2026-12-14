@@ -5,8 +5,8 @@ import { makeZip } from "./zip.js";
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const working = new Set(["exporting", "packing", "saving"]);
-const archiveKey = "archive";
-const metadataKey = "metadata";
+const ARCHIVE_KEY = "archive";
+const METADATA_KEY = "metadata";
 const keyFor = (id) => "source:" + id;
 const getState = async () => (await chrome.storage.session.get("exportState")).exportState ?? {};
 const setState = (exportState) => chrome.storage.session.set({ exportState });
@@ -35,12 +35,12 @@ export function installExportWorker(adapter) {
     try {
       const base = job.archive?.filename ? archiveBasename(job.archive.filename) : job.basename;
       const filename = `${base}.${kind}`;
-      await fileStore.write(metadataKey, metadataBlob(kind, context));
-      return { kind, ...(await saveFile(job, metadataKey, filename, signal)) };
+      await fileStore.write(METADATA_KEY, metadataBlob(kind, context));
+      return { kind, ...(await saveFile(job, METADATA_KEY, filename, signal)) };
     } catch (error) {
       return { kind, error: error.message };
     } finally {
-      await fileStore.remove(metadataKey);
+      await fileStore.remove(METADATA_KEY);
     }
   }
 
@@ -133,15 +133,15 @@ export function installExportWorker(adapter) {
     }
     const delivery = { members: candidates.map(({ id }) => id), filenames: entries.map((entry) => entry.filename), jsonMember };
     const reserved = placement === "separate" ? [filename, jsonName] : [filename];
-    await fileStore.write(archiveKey, zipped);
+    await fileStore.write(ARCHIVE_KEY, zipped);
     try {
       await mark(job, { phase: "saving" });
-      const saved = await saveFile(job, archiveKey, filename, signal, reserved, async (id) => {
+      const saved = await saveFile(job, ARCHIVE_KEY, filename, signal, reserved, async (id) => {
         await mark(job, { archiveDelivery: { ...delivery, id } });
       });
       await recordArchive(job, saved, delivery);
     } finally {
-      await fileStore.remove(archiveKey);
+      await fileStore.remove(ARCHIVE_KEY);
     }
   }
 

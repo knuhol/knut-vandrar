@@ -1,0 +1,7 @@
+services:
+  backend:
+    labels:
+      traefik.enable: "true"
+  frontend:
+    labels:
+      traefik.enable: "true"

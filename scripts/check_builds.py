@@ -1,0 +1,64 @@
+"""Build both production images with synthetic public settings and verify repeatable extension ZIPs."""
+
+import filecmp
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from config import DOCKER_INPUTS, OS_INPUTS, PUBLIC, load, select
+from local_storage import local_docker_context
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    # Only the public build settings and pinned runtimes enter the image build commands.
+    child_env = select(os.environ, OS_INPUTS | DOCKER_INPUTS)
+    os.environ.clear()
+    os.environ.update(child_env)
+    local_docker_context()
+    fixture = load(ROOT, "test", child_env)
+    builds = {
+        "backend": select(fixture, {"API_PORT", "API_HOST"})
+        | {"PYTHON_VERSION": (ROOT / ".python-version").read_text().strip()},
+        "frontend": select(fixture, PUBLIC | {"FRONTEND_INTERNAL_PORT", "FRONTEND_HOST"})
+        | {"NODE_VERSION": (ROOT / ".nvmrc").read_text().strip()},
+    }
+    for component, arguments in builds.items():
+        cmd = [
+            "docker",
+            "build",
+            "--target",
+            "production",
+            "-f",
+            f"{component}/Dockerfile",
+        ]
+        for key, value in arguments.items():
+            cmd.extend(["--build-arg", f"{key}={value}"])
+        subprocess.run([*cmd, "."], cwd=ROOT, check=True)
+
+    with tempfile.TemporaryDirectory(prefix="kv-extensions-") as directory:
+        first, second = (Path(directory) / name for name in ("first", "second"))
+        for output in (first, second):
+            subprocess.run(
+                [
+                    sys.executable,
+                    ROOT / "tools/build-downloader.py",
+                    "garmin-connect-extension",
+                    "plotaroute-extension",
+                    "--output",
+                    output,
+                ],
+                check=True,
+            )
+        archives = sorted(first.glob("*.zip"))
+        if len(archives) != 2 or not all(
+            filecmp.cmp(path, second / path.name, shallow=False) for path in archives
+        ):
+            raise SystemExit("Extension archives differ between builds.")
+
+
+if __name__ == "__main__":
+    main()

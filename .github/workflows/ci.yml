@@ -5,9 +5,11 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - main
       - dev
+      - knut/kv-47-repository-maintainability-backend-architecture
   workflow_dispatch:
 
 permissions:
@@ -20,13 +22,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Export safe frontend build settings
-        shell: bash
-        run: |
-          set -a
-          source .env.example
-          set +a
-          printf 'NEXT_PUBLIC_API_URL=%s\n' "$NEXT_PUBLIC_API_URL" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
         with:
@@ -35,133 +33,245 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Check web directives
+        run: node tools/check_web_policy.mjs
       - name: Check formatting
         run: npm --workspace frontend run format:check
       - name: Lint
-        run: npm --workspace frontend run lint
+        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py lint
+      - name: Type check
+        run: python scripts/config.py run test frontend-build -- python scripts/frontend_check.py typecheck
       - name: Test with Jest
-        run: npm --workspace frontend run test:ci
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run test:ci
       - name: Test map and Plotaroute tools
         run: node --test tools/tests/*.test.mjs
       - name: Build
-        run: npm --workspace frontend run build
+        env:
+          OPENAI_API_KEY: KV47_PRIVATE_TEST_CANARY_dollar
+        run: python scripts/config.py run test frontend-build -- npm --workspace frontend run build
+      - name: Verify the React Compiler transform in the production browser build
+        run: node tools/check_compiler.mjs frontend
+      - name: Check production browser output for the synthetic private canary
+        run: python tools/tests/config_artifacts.py bundle
+      - name: Check production theme isolation and browser history
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          python scripts/config.py run test frontend-build -- node tools/tests/production_browser.mjs "$GITHUB_WORKSPACE/frontend"
 
   backend:
     name: Backend
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18.6-alpine
-        env:
-          POSTGRES_PASSWORD: translation-ci
-          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - name: Export backend settings from template
-        shell: bash
-        run: |
-          set -a
-          source .env.example
-          set +a
-          for name in DATABASE_URL POSTGRES_PORT CORS_ORIGINS API_HOST API_PORT; do
-            printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
-          done
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
           cache-dependency-path: backend/pyproject.toml
-      - name: Check for committed backups and private data
+      - name: Check changes for backups, private data and secrets
         env:
           BACKUP_CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [[ -n "$BACKUP_CHECK_BASE" && ! "$BACKUP_CHECK_BASE" =~ ^0+$ ]]; then
-            python scripts/check-backup-artifacts.py --base "$BACKUP_CHECK_BASE"
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" check-backup-artifacts check-secrets
           else
-            python scripts/check-backup-artifacts.py
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" check-backup-artifacts check-secrets
           fi
-          python -m unittest discover -s tools/tests -p test_backup_artifacts.py
       - name: Install backend and development dependencies
         working-directory: backend
-        run: python -m pip install -c constraints.txt -e ".[dev]"
+        run: python -I -m pip install -c constraints.txt -e ".[dev]"
+      - name: Test release workflows and repository guards
+        run: python -I -m unittest discover -s tools/tests -t .
       - name: Check formatting
-        working-directory: backend
-        run: python -m ruff format --check .
+        run: python -I tools/check_readability.py --ruff format-check
+      - name: Check policy and source directives
+        run: python -I tools/check_policy.py
+      - name: Check Python readability
+        run: python -I tools/check_readability.py
       - name: Lint
-        working-directory: backend
-        run: python -m ruff check .
+        run: python -I tools/check_readability.py --ruff lint
       - name: Type check
         working-directory: backend
-        run: python -m mypy
+        run: python -I -m mypy
       - name: Verify generated OpenAPI schema is current
         working-directory: backend
-        run: python scripts/export_openapi.py --check
-      - name: Test
-        working-directory: backend
+        run: python ../scripts/config.py run test backend -- python scripts/export_openapi.py --check
+      - name: Test with required migrated PostgreSQL on disposable local Docker
+        run: make -f Makefile BACKEND_PYTHON="$(command -v python)" test-postgres
+
+  visual:
+    name: Production visual comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install comparison tools and the pinned browser
+        run: |
+          python -I -m pip install -c backend/constraints.txt -e 'backend[dev]'
+          npm ci
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Measure structural changes for independent review
         env:
-          REQUIRE_NATIVE_POSTGRES_TESTS: '1'
-          KV45_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-          KV48_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-          KV54_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-          KV55_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-          KV56_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:translation-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: python -m pytest
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python -I tools/structure.py --base "$BASE" --head "$CANDIDATE" | tee structure.json
+        shell: bash
+      - name: Retain the structural review evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: structure-${{ github.event.pull_request.head.sha || github.sha }}
+          path: structure.json
+          if-no-files-found: error
+      - name: Compare production rendering at the base and candidate revisions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+          VISUAL_OUTPUT: tmp/kv-visual
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE="$(git rev-parse --verify "$CANDIDATE^")"
+          fi
+          make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" check-visual
+      - name: Retain comparison report and synthetic screenshots
+        if: ${{ !cancelled() && hashFiles('tmp/kv-visual/report.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            tmp/kv-visual/report.json
+            tmp/kv-visual/base/*.png
+            tmp/kv-visual/candidate/*.png
+            tmp/kv-visual/differences/*.png
 
   docker:
     name: Docker build and health
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Configure local Compose environment
-        shell: bash
-        run: |
-          cp .env.example .env
-          set -a
-          source .env.example
-          set +a
-          for name in FRONTEND_PORT BACKEND_PORT; do
-            printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
-          done
-      - name: Build and start services
-        run: ./scripts/compose.sh up --build --detach --wait --wait-timeout 240
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Prepare disposable configuration
+        run: python tools/tests/config_artifacts.py prepare
+      - name: Bind isolated local storage
+        run: make -f Makefile setup
+      - name: Build and start services with raw Compose in a clean shell
+        run: env -i HOME="$HOME" PATH="$PATH" docker compose up --build --detach --wait --wait-timeout 240
+      - name: Verify container, image and build configuration boundaries
+        run: python tools/tests/config_artifacts.py check
+      - name: Verify backend and frontend reload mounted source
+        run: python tools/tests/config_artifacts.py reload
       - name: Check application endpoints
         run: |
-          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:${FRONTEND_PORT}/"
-          curl --fail --silent --show-error --output /dev/null "http://localhost:${BACKEND_PORT}/health"
+          host_port() {
+            docker compose ps --format json "$1" | jq -er '
+              [.Publishers[] | select(.Protocol == "tcp" and .PublishedPort > 0) | .PublishedPort] |
+              unique | if length == 1 then .[0] else error("Expected one published service port") end'
+          }
+          frontend_port="$(host_port frontend)"
+          backend_port="$(host_port backend)"
+          curl --fail --silent --show-error --output /dev/null --retry 5 --retry-connrefused --retry-delay 2 "http://localhost:$frontend_port/"
+          curl --fail --silent --show-error --output /dev/null "http://localhost:$backend_port/health"
+      - name: Verify storage isolation, persistence and matched restore
+        run: python3 tools/tests/local_storage_smoke.py
+      - name: Build production images and verify reproducible extension archives
+        run: python scripts/check_builds.py
       - name: Stop services
         if: always()
-        run: ./scripts/compose.sh down --volumes
+        run: ./scripts/compose.sh down
+
+  release_event:
+    name: Identify release event
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      environment: ${{ steps.select.outputs.environment }}
+    steps:
+      - name: Check exact event identities before requesting an environment
+        id: select
+        shell: bash
+        run: |
+          environment="$(jq -er --arg event "$GITHUB_EVENT_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            if .repository.full_name != $repo then "none"
+            elif $event == "push" and .ref == "refs/heads/main" and .deleted == false then
+              "production"
+            elif $event == "pull_request" and .pull_request.state == "open" and
+                 .pull_request.base.repo.full_name == $repo and .pull_request.base.ref == "main" and
+                 .pull_request.head.repo.full_name == $repo and .pull_request.head.ref == "dev" then
+              "development"
+            else "none" end' "$GITHUB_EVENT_PATH")"
+          printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+      - name: Require an environment gated by the repository owner
+        if: steps.select.outputs.environment != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.select.outputs.environment }}
+        shell: bash
+        run: |
+          # GitHub permits any listed reviewer to approve, so a mixed list is insufficient.
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/$TARGET" | \
+            jq -e --arg target "$TARGET" --arg owner "$GITHUB_REPOSITORY_OWNER_ID" '
+              .name == $target and
+              ([.protection_rules[] | select(.type == "required_reviewers")] |
+               length == 1 and (.[0].reviewers | length == 1 and
+                 (.[0] | .type == "User" and (.reviewer.id | type == "number" and tostring == $owner))))' >/dev/null; then
+            echo "::error::Cannot verify $TARGET requires the repository owner as its sole reviewer. The owner must check its protection rules and API access."
+            exit 1
+          fi
 
   deploy:
-    name: Deploy to VPS
-    needs: [frontend, backend, docker]
+    name: Deploy selected revision
+    permissions:
+      contents: read
+      pull-requests: read
+    needs: [frontend, backend, docker, visual, release_event]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.base.ref == 'main' &&
-       github.event.pull_request.head.ref == 'dev' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      needs.release_event.outputs.environment == 'development' ||
+      needs.release_event.outputs.environment == 'production'
     runs-on: ubuntu-latest
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'development' || 'production' }}
+      name: ${{ needs.release_event.outputs.environment }}
       url: ${{ github.event_name == 'pull_request' && 'https://dev.vandrar.se' || 'https://knut.vandrar.se' }}
     concurrency:
       group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
       cancel-in-progress: false
     steps:
+      - name: Check out the selected release
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Verify the release event is still current
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check-deployment.py
       - name: Configure SSH
         shell: bash
         env:
@@ -178,13 +288,32 @@ jobs:
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
-          DEPLOY_ENV: ${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
-          DEPLOY_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DEPLOY_ENV: ${{ steps.release.outputs.target }}
+          DEPLOY_SHA: ${{ steps.release.outputs.revision }}
         run: |
           case "$DEPLOY_ENV" in
-            dev) checkout=/srv/knut-vandrar/dev; branch=dev ;;
-            prod) checkout=/srv/knut-vandrar/prod; branch=main ;;
+            dev) checkout=/srv/knut-vandrar/dev ;;
+            prod) checkout=/srv/knut-vandrar/prod ;;
             *) exit 2 ;;
           esac
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SERVER_USER@$SERVER_HOST" \
-            "git -C '$checkout' fetch --prune origin '+refs/heads/$branch:refs/remotes/origin/$branch' && git -C '$checkout' checkout --detach '$DEPLOY_SHA' && cd '$checkout' && ./scripts/deploy.sh '$DEPLOY_ENV' '$DEPLOY_SHA'"
+            "cd '$checkout' && bash -s -- '$DEPLOY_ENV' '$DEPLOY_SHA'" < scripts/deploy.sh
+
+  deployment_result:
+    name: Deploy to VPS
+    needs: [release_event, deploy]
+    if: >-
+      always() && (needs.release_event.result != 'success' ||
+      needs.release_event.outputs.environment != 'none' || github.base_ref == 'main')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report the required deployment check
+        env:
+          PREFLIGHT: ${{ needs.release_event.result }}
+          DEPLOYMENT: ${{ needs.deploy.result }}
+        run: |
+          if [[ "$PREFLIGHT" != success || "$DEPLOYMENT" != success ]]; then
+            echo "::error::Deployment preflight was $PREFLIGHT and deployment was $DEPLOYMENT."
+            exit 1
+          fi

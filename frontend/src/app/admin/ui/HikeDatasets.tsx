@@ -3,17 +3,17 @@
 import { useCallback, useRef, useState } from 'react'
 import { Button } from '@mui/material'
 
-import { AdminMessage } from './AdminMessage'
-import { EditorActionRow } from './EditorActions'
-import { PanelStack } from './EditorPanels'
-import { FieldHelp } from './FieldHelp'
+import { AdminMessage } from './AdminMessage/AdminMessage'
+import { EditorActionRow } from './EditorActions/EditorActions'
+import { PanelStack } from './EditorPanels/EditorPanels'
+import { FieldHelp } from './FieldHelp/FieldHelp'
 import { ReadError } from './ReadError'
 import {
   ActualRoutePanels,
   actualRouteRoles,
   RouteFileUpload,
   type ActualRouteRole,
-} from './RouteFileUpload'
+} from './RouteFileUpload/RouteFileUpload'
 import { useEditorRead } from './useEditorRead'
 import { api } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
@@ -44,6 +44,7 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
       } else {
         files[role] = file
       }
+
       return Object.keys(files).length > 0
         ? { files, key: crypto.randomUUID(), expected: previous?.expected ?? revision }
         : undefined
@@ -71,6 +72,7 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
     if (changed) {
       confirmations.unshift(labels.datasetsChanged)
     }
+
     return confirmations.length === 0 || (await confirmAdmin('replace', confirmations.join('\n')))
   }
   async function prepare(sectionFields: unknown): Promise<Record<string, Json> | undefined> {
@@ -94,6 +96,7 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
       ...files,
     }
     attempt.current = { signature, body }
+
     return body
   }
   function accept(result?: Json) {
@@ -115,6 +118,7 @@ export function useHikeDatasets(id: string | undefined, revision: string) {
     attempt.current = null
     saved.refresh()
   }
+
   return {
     saved,
     hasDatasets: actualRouteRoles.some((role) => {
@@ -159,6 +163,7 @@ export function HikeDatasets({
           const file = datasets.files[role]
           const outcome = record(datasets.outcomes[role])
           const locked = role === 'mapshare' && datasets.saved.data?.mapshare_locked === true
+
           return (
             <>
               <RouteFileUpload

@@ -42,6 +42,7 @@ def discover_hikes(
         ).subquery()
         for hike_id, locale, slug in db.execute(select(localized).order_by(localized.c.locale)):
             translations[str(hike_id)].append(HikeSlugRead(locale=locale, slug=slug))
+
     return Page(
         items=[
             HikeDiscoveryRead(id=hike_id, translations=translations[str(hike_id)])

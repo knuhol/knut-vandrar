@@ -1,8 +1,8 @@
 import { Stack } from '@mui/material'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { SearchWorkspace } from '@/app/admin/ui/SearchWorkspace'
-import { AdminShell } from '@/app/admin/ui/AdminShell'
+import { SearchWorkspace } from '@/app/admin/ui/SearchWorkspace/SearchWorkspace'
+import { AdminShell } from '@/app/admin/ui/AdminShell/AdminShell'
 import { saveFormShortcut } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
 
@@ -155,6 +155,7 @@ test('tag hits use one direct link and a pageable disclosure for multiple links'
             ],
           },
         ]
+
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   })
   render(<SearchWorkspace />)

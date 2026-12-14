@@ -1,0 +1,97 @@
+@use 'public-typography' as type;
+
+.summary {
+  margin-bottom: calc(var(--spacing) * 8);
+  display: grid;
+  align-items: center;
+  gap: calc(var(--spacing) * 8);
+  @include viewport.from(tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.identity {
+  min-width: 0;
+}
+
+.facts {
+  display: grid;
+  gap: calc(var(--spacing) * 4.5);
+  & dd {
+    font-size: var(--text-base);
+  }
+}
+
+.name {
+  font-size: var(--text-xl);
+  line-height: var(--leading-heading);
+  color: var(--color-forest);
+  @include type.heading;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.5);
+}
+
+.externalIcon {
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+  flex-shrink: 0;
+}
+
+.countries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+}
+
+.country {
+  max-width: 100%;
+}
+
+.tags {
+  margin-top: calc(var(--spacing) * 4.5);
+}
+
+.logoFrame {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-end;
+}
+
+.logo {
+  display: block;
+  height: auto;
+  max-height: calc(var(--spacing) * 25);
+  width: 100%;
+  max-width: calc(var(--spacing) * 80);
+  object-fit: contain;
+  object-position: left;
+  @include viewport.from(tablet) {
+    max-height: calc(var(--spacing) * 30);
+    max-width: calc(var(--spacing) * 100);
+  }
+}
+
+.details {
+  display: grid;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 8);
+  @include viewport.from(tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.practicalities {
+  min-width: 0;
+}
+
+.identity:not([data-has-logo]) {
+  @include viewport.from(tablet) {
+    grid-column: span 2 / span 2;
+  }
+}

@@ -1,0 +1,31 @@
+@use '../listing';
+.gallery {
+  @include listing.listing-scroll;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(7rem, 100%), 1fr));
+  align-content: start;
+  gap: calc(0.75 * var(--mui-spacing));
+  padding-block: calc(0.5 * var(--mui-spacing));
+}
+.preview {
+  position: relative;
+}
+.thumbnail {
+  width: 100%;
+  height: 80px;
+  display: block;
+  object-fit: cover;
+}
+.featured {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  color: var(--mui-palette-text-secondary);
+  background-color: var(--mui-palette-background-default);
+  :global(.MuiChip-label) {
+    padding-inline: calc(0.75 * var(--mui-spacing));
+  }
+}
+.caption {
+  display: block;
+}

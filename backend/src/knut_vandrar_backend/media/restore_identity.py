@@ -26,6 +26,7 @@ def dump_schema(sql: bytes) -> str:
     )
     if len(sections) != 1 or re.fullmatch(REVISION + rb"\n", sections[0][1]) is None:
         raise ValueError("The PostgreSQL dump must contain exactly one valid Alembic revision")
+
     return sections[0][1].strip().decode("ascii")
 
 

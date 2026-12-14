@@ -1,0 +1,95 @@
+@use 'public-typography' as type;
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-cream);
+}
+
+.layout {
+  display: grid;
+  width: 100%;
+  margin-inline: auto;
+  row-gap: var(--spacing-section-content);
+  padding-block: var(--spacing-public-section-mobile);
+
+  @include viewport.from(tablet) {
+    padding-block: var(--spacing-section-block);
+  }
+  max-width: calc(var(--container-reading) + var(--spacing) * 7.5);
+  grid-template-areas: 'intro intro' 'social portrait';
+  grid-template-columns: minmax(calc(var(--spacing) * 25), 1fr) min(
+      245px,
+      calc(100% - var(--spacing) * 25)
+    );
+  padding-inline: calc(var(--spacing) * 5) calc(var(--spacing) * 2.5);
+
+  @include viewport.from(content-columns) {
+    max-width: var(--container-page);
+    align-items: center;
+    padding-inline: calc(var(--spacing) * 7);
+    grid-template-areas: 'copy portrait';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(calc(var(--spacing) * 8), 6vw, calc(var(--spacing) * 20));
+  }
+}
+
+.copy {
+  display: contents;
+
+  @include viewport.from(content-columns) {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing-copy-action);
+    grid-area: copy;
+  }
+}
+
+.intro {
+  min-width: 0;
+  grid-area: intro;
+}
+
+.social {
+  position: relative;
+  z-index: 1;
+  grid-area: social;
+}
+
+.figure {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: flex-start;
+  grid-area: portrait;
+  --signature-width: min(calc(var(--spacing) * 69.5), 122%);
+  --signature-x: -33%;
+  --signature-y: calc(100% - var(--signature-width) / 5);
+  --signature-angle: -7deg;
+
+  @include viewport.from(content-columns) {
+    --signature-width: 84%;
+    --signature-x: -18%;
+    --signature-y: 78%;
+  }
+}
+
+.caption {
+  width: max-content;
+  margin-top: calc(var(--spacing) * 7);
+  justify-self: flex-end;
+  text-align: right;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.lead {
+  @include type.page-lead;
+  color: var(--color-forest);
+}
+
+.portrait {
+  object-fit: cover;
+}

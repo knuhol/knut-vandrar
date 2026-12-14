@@ -1,0 +1,38 @@
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 4);
+  overflow: auto;
+  background-color: var(--color-beige);
+  padding: calc(var(--spacing) * 4);
+  @include viewport.from(tablet) {
+    gap: calc(var(--spacing) * 6);
+    padding: calc(var(--spacing) * 6);
+  }
+}
+
+.message {
+  font-size: var(--text-sm);
+}
+
+.externalLink {
+  width: fit-content;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration-line: underline;
+}
+
+.illustration {
+  display: grid;
+  min-height: calc(var(--spacing) * 20);
+  flex: 1;
+  place-items: center;
+  color: var(--color-forest);
+}
+
+.icon {
+  width: calc(var(--spacing) * 10);
+  height: calc(var(--spacing) * 10);
+}

@@ -54,6 +54,7 @@ function hikeLanguageRequest(fallback?: string) {
     params: JSON.stringify({ slug: 'forest-trail' }),
     ...(fallback ? { fallback } : {}),
   }).toString()
+
   return new NextRequest(url)
 }
 

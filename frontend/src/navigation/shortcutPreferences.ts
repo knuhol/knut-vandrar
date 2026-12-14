@@ -2,13 +2,13 @@
 
 import { useSyncExternalStore } from 'react'
 
-const storageKey = 'character-shortcuts'
+const STORAGE_KEY = 'character-shortcuts'
 const subscribers = new Set<() => void>()
 let temporaryPreference: boolean | undefined
 
 function isEnabled() {
   try {
-    return temporaryPreference ?? window.localStorage.getItem(storageKey) !== 'off'
+    return temporaryPreference ?? window.localStorage.getItem(STORAGE_KEY) !== 'off'
   } catch {
     return temporaryPreference ?? true
   }
@@ -16,12 +16,13 @@ function isEnabled() {
 
 function subscribe(update: () => void) {
   function sync(event: StorageEvent) {
-    if (event.key === null || event.key === storageKey) {
+    if (event.key === null || event.key === STORAGE_KEY) {
       update()
     }
   }
   subscribers.add(update)
   window.addEventListener('storage', sync)
+
   return () => {
     subscribers.delete(update)
     window.removeEventListener('storage', sync)
@@ -30,7 +31,7 @@ function subscribe(update: () => void) {
 
 export function setCharacterShortcutsEnabled(enabled: boolean) {
   try {
-    window.localStorage.setItem(storageKey, enabled ? 'on' : 'off')
+    window.localStorage.setItem(STORAGE_KEY, enabled ? 'on' : 'off')
     temporaryPreference = undefined
   } catch {
     temporaryPreference = enabled

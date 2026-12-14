@@ -28,7 +28,10 @@ def has_raw_live(db: Session, hike: Hike) -> bool:
 
 
 def inreach_source(db: Session, hike: Hike) -> ObservationSource:
-    return "live" if has_raw_live(db, hike) else "mapshare"
+    if has_raw_live(db, hike):
+        return "live"
+
+    return "mapshare"
 
 
 def eligible_live_points(
@@ -42,9 +45,11 @@ def eligible_live_points(
     for lower in (start, since):
         if lower is not None:
             query = query.where(GarminPoint.recorded_at >= lower)
+
     for upper in (end, until):
         if upper is not None:
             query = query.where(GarminPoint.recorded_at <= upper)
+
     return query.order_by(GarminPoint.recorded_at, GarminPoint.source_id)
 
 
@@ -60,6 +65,7 @@ def source_fixes(
         return ImportedEvidence(db, hike, source, settings.media_root).eligible(
             since=since, until=until
         )
+
     return [
         Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
         for row in db.scalars(eligible_live_points(hike, since=since, until=until))
@@ -78,22 +84,28 @@ def live_boundary(
         query = query.order_by(None).order_by(
             GarminPoint.recorded_at.desc(), GarminPoint.source_id.desc()
         )
+
     row = db.scalar(query.limit(1))
-    return (
-        Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data) if row else None
-    )
+
+    if row:
+        return Fix(row.source_id, utc(row.recorded_at), utc(row.retrieved_at), row.data)
+
+    return None
 
 
 def awaiting_departure(db: Session, hike: Hike) -> bool:
     if hike.status != HikeStatus.ONGOING:
         return False
+
     now = datetime.now(UTC)
     recorded = ImportedCandidates(ImportedEvidence(db, hike, "recorded", settings.media_root), now)
     if recorded.summary.first_at is not None:
         return False
     if has_raw_live(db, hike):
         return live_boundary(db, hike, last=False, until=now) is None
+
     mapshare = ImportedCandidates(ImportedEvidence(db, hike, "mapshare", settings.media_root), now)
+
     return mapshare.summary.first_at is None
 
 

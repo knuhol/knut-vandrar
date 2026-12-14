@@ -64,8 +64,11 @@ def _apply(
                 corrected = project_stay_to_land(db, hike, stay.coordinates, now)
                 if corrected is None:
                     continue
+
                 lon, lat = corrected[:2]
+
             coordinates[key] = (lat, lon)
+
         reconcile_group(row, "overnight_coordinates", coordinates)
     if "arrival" in groups:
         reconcile_group(row, "arrival", {key: (stay.arrival,) for key, stay in choices.items()})
@@ -94,6 +97,7 @@ def reconcile_finished_stays(
     zone = hike_zone(hike)
     if zone is None:
         return
+
     rows = list(
         db.scalars(
             select(OvernightStay)
@@ -126,6 +130,7 @@ def reconcile_finished_stays(
         if stay_id is not None and row.id != stay_id:
             claimed.update(row.overnight_dates)
             continue
+
         current = set(row.overnight_dates)
         anchor = set(row.retrospective_dates or row.overnight_dates)
         date_protected = protected(row, "overnight_dates")
@@ -147,15 +152,19 @@ def reconcile_finished_stays(
                 row.retrospective_dates = list(
                     dict.fromkeys(day for stay in choices.values() for day in _dates(stay))
                 )
+
             _apply(db, hike, row, choices, now, groups, adjust_accommodation=stay_id is None)
         elif row.retrospective_dates:
             if "overnight_dates" in groups and not date_protected and not keep_unmatched_dates:
                 row.overnight_dates = []
+
             for name in STAY_EVIDENCE_GROUPS & groups:
                 reconcile_group(row, name, {})
+
         claimed.update(row.overnight_dates)
     if stay_id is not None:
         return
+
     name = "overnight_register"
     enabled = not protected(hike, name)
     alternatives = {
@@ -168,17 +177,27 @@ def reconcile_finished_stays(
     if register_source is not None:
         protect(hike, name)
         enabled = False
+
+    register_origin: str | None = "manual"
+    if enabled:
+        register_origin = next(iter(alternatives), None)
+
     hike.automation = {
         **(hike.automation or {}),
         name: {
             "enabled": enabled,
-            "source": next(iter(alternatives), None) if enabled else "manual",
+            "source": register_origin,
             "alternatives": alternatives,
         },
     }
     if not enabled and register_source is None:
         return
-    selected_sources = [register_source] if register_source else list(unclaimed_sources)
+
+    if register_source:
+        selected_sources = [register_source]
+    else:
+        selected_sources = list(unclaimed_sources)
+
     for role in selected_sources:
         for stay in _without_dates(unclaimed_sources[role], claimed):
             dates = set(_dates(stay))

@@ -5,11 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import String, and_, case, cast, func, literal, or_, select, union_all
+from sqlalchemy import RowMapping, String, and_, case, cast, func, literal, or_, select, union_all
+from sqlalchemy.sql import ColumnElement
 
 from knut_vandrar_backend.api.admin_listings import DatabaseSession, ListingQuery, listings
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.schemas.tag import TagUsageSummary
+from knut_vandrar_backend.api.tag_registry import usage_summaries
 from knut_vandrar_backend.database.search_text import search_text, search_text_column
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement
@@ -17,7 +19,6 @@ from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.stage import StageCompletion
 from knut_vandrar_backend.models.tag import HikeTag, LocationTag, TagTranslation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
-from knut_vandrar_backend.tags.service import usage_summaries
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES, TARGETS
 
 router = APIRouter(
@@ -55,12 +56,18 @@ def _nodes() -> ListingQuery:
     queries = []
     for resource, listing in listings.items():
         row = listing().subquery()
-        entity = (
-            case((row.c.status == "area", "hikingArea"), else_="trail")
-            if resource == "locations"
-            else literal(identities[resource])
-        )
-        locale = row.c.status if resource == "page-locales" else literal(None, String)
+
+        entity: ColumnElement[str]
+        if resource == "locations":
+            entity = case((row.c.status == "area", "hikingArea"), else_="trail")
+        else:
+            entity = literal(identities[resource])
+
+        if resource == "page-locales":
+            locale = row.c.status
+        else:
+            locale = literal(None, String)
+
         owner = row.c.get("hike_id", cast(None, Hike.id.type))
         queries.append(
             select(
@@ -72,6 +79,7 @@ def _nodes() -> ListingQuery:
                 locale.label("locale"),
             )
         )
+
     queries.append(
         select(
             TagTranslation.tag_id,
@@ -82,6 +90,7 @@ def _nodes() -> ListingQuery:
             literal(None, String),
         ).where(TagTranslation.locale_code == SOURCE)
     )
+
     return select(union_all(*queries).subquery())
 
 
@@ -125,6 +134,7 @@ def _edges() -> ListingQuery:
     reverse = select(pairs.c.dst, pairs.c.dst_id, pairs.c.src, pairs.c.src_id).where(
         pairs.c.dst_id.is_not(None), pairs.c.src.not_in(("photos", "achievements"))
     )
+
     return select(forward.union(reverse).subquery())
 
 
@@ -139,11 +149,12 @@ def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
     ]
     for kind, store in STORES.items():
         eligible = [field for field in FIELDS_BY_OWNER[kind] if field.searchable]
-        expressions = (
-            [store.search_name()]
-            if store.projected_search_name
-            else [getattr(store.row, field.name) for field in eligible]
-        )
+
+        if store.projected_search_name:
+            expressions = [store.search_name()]
+        else:
+            expressions = [getattr(store.row, field.name) for field in eligible]
+
         for expression in expressions:
             names.append(
                 select(
@@ -153,6 +164,7 @@ def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
                     case((store.row.locale_code == SOURCE, None), else_=store.row.locale_code),
                 ).where(store.row.locale_code.in_((SOURCE, *TARGETS)))
             )
+
     texts = union_all(*names).subquery("searchable_names")
     normalized = search_text_column(texts.c.name, dialect)
     exact = normalized == term
@@ -174,10 +186,11 @@ def _matching_names(nodes: Any, term: str, dialect: str) -> Any:
         .where(normalized.contains(term, autoescape=True))
         .subquery()
     )
+
     return select(ranked).where(ranked.c.choice == 1).cte("matched_names")
 
 
-@router.get("", response_model=list[SearchHit])
+@router.get("", response_model=list[SearchHit], openapi_extra={"x-admin-only": True})
 def search(
     db: DatabaseSession,
     q: Annotated[str, Query(min_length=1, max_length=120)],
@@ -186,6 +199,7 @@ def search(
     term = search_text(q).strip()
     if not term:
         return []
+
     nodes = _nodes().cte("nodes")
     matches = _matching_names(nodes, term, db.get_bind().dialect.name)
     edges = _edges().cte("edges")
@@ -271,39 +285,56 @@ def search(
         value=ranked.c.entity,
         else_=9,
     )
-    hits = []
-    for row in db.execute(
+    page = (
         select(ranked)
         .where(ranked.c.rank <= limit)
         .order_by(ranked.c.relevance, group_priority, ranked.c.rank)
-    ).mappings():
-        related = (
-            SearchLink(
-                entity=row["rel_entity"],
-                id=row["rel_id"],
-                title=row["rel_title"],
-                hike_id=row["rel_hike_id"],
-                matched_text=row["rel_match_text"] if row["rel_match_locale"] else None,
-                matched_locale=row["rel_match_locale"],
-            )
-            if row["rel_id"] and row["rel_title"] and (not row["name_match"] or row["hike_id"])
-            else None
-        )
-        hits.append(
-            SearchHit(
-                entity=row["entity"],
-                id=row["id"],
-                title=row["title"],
-                hike_id=row["hike_id"],
-                locale=row["locale"],
-                name_match=bool(row["name_match"]),
-                matched_text=row["matched_text"] if row["matched_locale"] else None,
-                matched_locale=row["matched_locale"],
-                related=related,
-            )
-        )
+    )
+    hits = [_search_hit(row) for row in db.execute(page).mappings()]
+
     summaries = usage_summaries(db, [hit.id for hit in hits if hit.entity == "tag"])
     for hit in hits:
         if hit.id in summaries and hit.entity == "tag":
             hit.tag_usage = summaries[hit.id]
+
     return hits
+
+
+def _search_hit(row: RowMapping) -> SearchHit:
+    matched_text = None
+    if row["matched_locale"]:
+        matched_text = row["matched_text"]
+
+    return SearchHit(
+        entity=row["entity"],
+        id=row["id"],
+        title=row["title"],
+        hike_id=row["hike_id"],
+        locale=row["locale"],
+        name_match=bool(row["name_match"]),
+        matched_text=matched_text,
+        matched_locale=row["matched_locale"],
+        related=_related_match(row),
+    )
+
+
+def _related_match(row: RowMapping) -> SearchLink | None:
+    if not row["rel_id"] or not row["rel_title"]:
+        return None
+
+    # A direct name match only needs context for an item owned by a hike.
+    if row["name_match"] and not row["hike_id"]:
+        return None
+
+    matched_text = None
+    if row["rel_match_locale"]:
+        matched_text = row["rel_match_text"]
+
+    return SearchLink(
+        entity=row["rel_entity"],
+        id=row["rel_id"],
+        title=row["rel_title"],
+        hike_id=row["rel_hike_id"],
+        matched_text=matched_text,
+        matched_locale=row["rel_match_locale"],
+    )

@@ -1,0 +1,60 @@
+$columns: minmax(0, 3fr) minmax(6rem, 0.5fr) minmax(10rem, 1fr);
+
+.tagIcon {
+  display: flex;
+  color: var(--mui-admin-entity-tag);
+}
+
+.filters {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+  min-width: 0;
+
+  --search-width: 21.25rem;
+  flex: 1 1 calc(var(--search-width) + var(--admin-form-standard-width) + var(--mui-spacing));
+}
+
+.search {
+  width: min(100%, var(--search-width));
+}
+
+.filter {
+  width: min(100%, var(--admin-form-standard-width));
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+}
+
+.headings {
+  display: none;
+  padding-inline: calc(2 * var(--mui-spacing));
+}
+
+@media (min-width: 600px) {
+  .row,
+  .headings {
+    display: grid;
+    grid-template-columns: $columns;
+    gap: calc(2 * var(--mui-spacing));
+  }
+}
+
+.identity {
+  align-items: center;
+  gap: var(--mui-spacing);
+}
+
+.registry {
+  gap: calc(1.5 * var(--mui-spacing));
+}
+
+.toolbar {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+  justify-content: space-between;
+}

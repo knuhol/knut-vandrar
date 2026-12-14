@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.image_uploads import optimize_images
+from knut_vandrar_backend.media.encoding import optimize_images
 from knut_vandrar_backend.models.hike import Hike, HikeCover
 from knut_vandrar_backend.models.tracking import HikeReplay
 
@@ -14,10 +14,17 @@ COVER_VARIANTS = {
     "mobile": (1600, 82),
     "card": (960, 82),
 }
+
+
+def _derivative_type(kind: str) -> str:
+    if kind in AVIF_COVER_VARIANTS:
+        return "image/avif"
+
+    return "image/webp"
+
+
 COVER_DERIVATIVE_TYPES = {
-    kind: "image/avif" if kind in AVIF_COVER_VARIANTS else "image/webp"
-    for kind in COVER_VARIANTS
-    if kind != "image"
+    kind: _derivative_type(kind) for kind in COVER_VARIANTS if kind != "image"
 }
 
 
@@ -31,5 +38,10 @@ def effective_hike_cover(
     """Resolve a replay's original cover only for an authorized local caller."""
     if hike.cover_image is not None or not allow_replay_source:
         return hike.cover_image
+
     replay = db.get(HikeReplay, hike.id)
-    return db.get(HikeCover, replay.fixture_id) if replay else None
+
+    if replay:
+        return db.get(HikeCover, replay.fixture_id)
+
+    return None

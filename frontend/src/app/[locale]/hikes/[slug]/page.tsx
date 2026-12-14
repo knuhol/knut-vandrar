@@ -5,7 +5,8 @@ import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { IconArrowDown } from '@tabler/icons-react'
 
-import { HikePagination } from './components/HikePagination'
+import styles from './HikeDetail.module.scss'
+import { HikePagination } from './components/HikePagination/HikePagination'
 import { DynamicHikeMap } from './components/DynamicHikeMap/DynamicHikeMap'
 import { MapUnavailable } from './components/DynamicHikeMap/MapUnavailable'
 
@@ -14,33 +15,29 @@ import { HikeGallery } from './components/HikeGallery/HikeGallery'
 import { HikeSection } from './components/HikeSection/HikeSection'
 import { HikeMasthead } from './components/HikeMasthead/HikeMasthead'
 import { HikeOverview } from './components/HikeOverview/HikeOverview'
-import { HikeJourney, hasHikeJourney } from './components/HikeJourney'
+import { HikeJourney, hasHikeJourney } from './components/HikeJourney/HikeJourney'
 import { TrailFooter } from './components/TrailFooter/TrailFooter'
-import { TrailFacts } from './components/TrailFacts'
-import { FootstepTrail } from './components/FootstepTrail'
+import { TrailFacts } from './components/TrailFacts/TrailFacts'
+import { FootstepTrail } from './components/FootstepTrail/FootstepTrail'
 import { HikeArticle, hasHikeArticle } from './components/HikeArticle/HikeArticle'
 
-import { HikeFacts } from './components/HikeFacts'
+import { HikeFacts } from './components/HikeFacts/HikeFacts'
 import { MapFrame } from '@/components/MapControls/MapFrame'
-import { MapLoading } from '@/components/MapControls/MapLoading/MapLoading'
-import { SectionNavigation, type SectionNavigationItem } from '@/components/SectionNavigation'
+import {
+  SectionNavigation,
+  type SectionNavigationItem,
+} from '@/components/SectionNavigation/SectionNavigation'
 
 import { serverConfig } from '@/config/server'
-import { ButtonLink } from '@/components/Button'
-import { Container } from '@/components/Container'
+import { ButtonLink } from '@/components/Button/Button'
+import { Container } from '@/components/Container/Container'
 import { adminApiHeaders, client, viewerFetch } from '@/api/client'
 import { overnightsClient } from '@/api/tracking'
 import { imageUrl } from '@/api/images'
-import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards'
+import { InfoCards } from '@/app/[locale]/hikes/[slug]/components/InfoCards/InfoCards'
 import { getPathname } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
-import {
-  getHike,
-  getHikePage,
-  type Hike,
-  type HikeGalleryPage,
-  type HikeNeighbors,
-} from '@/api/hikes'
+import { getHike, getHikeGallery, getHikeNeighbors, type Hike } from '@/api/hikes'
 
 import { hikePresentation, locationPresentation } from '@/hiking/presentation'
 import { pageMetadata } from '@/seo/metadata'
@@ -59,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {}
   }
 
-  const hike = await getHike(locale, slug, true)
+  const hike = await getHike(locale, slug)
 
   if (!hike) {
     notFound()
@@ -90,12 +87,11 @@ export default async function HikePage({ params }: Props) {
     notFound()
   }
 
-  const page = await getHikePage(locale, slug)
+  const hike = await getHike(locale, slug)
 
-  if (!page) {
+  if (!hike) {
     notFound()
   }
-  const { hike, gallery, neighbors } = page
   if (slug !== hike.translation.slug) {
     permanentRedirect(
       getPathname({
@@ -111,7 +107,7 @@ export default async function HikePage({ params }: Props) {
   return (
     <>
       <HikeMasthead hike={hike} />
-      <HikePageContent hike={hike} locale={locale} gallery={gallery} neighbors={neighbors} />
+      <HikePageContent hike={hike} locale={locale} />
     </>
   )
 }
@@ -158,51 +154,22 @@ async function getTrackingMap(hike: Hike, locale: Locale) {
   if (response.status === 204) {
     return { trackingUnavailable: true }
   }
+
   return response.status === 200 ? { route: await response.json() } : undefined
 }
 
-function HikePageContent({
-  hike,
-  locale,
-  gallery,
-  neighbors,
-}: {
-  hike: Hike
-  locale: Locale
-  gallery: HikeGalleryPage
-  neighbors: HikeNeighbors
-}) {
+type DetailProps = { hike: Hike; locale: Locale }
+
+function HikePageContent({ hike, locale }: DetailProps) {
   const t = useTranslations('Site')
-  const trackingMap = getTrackingMap(hike, locale).catch(() => undefined)
-  const overnightStays = overnightsClient(serverConfig.apiBaseUrl, false, viewerFetch)(
-    hike.id,
-    undefined,
-    locale,
-  ).catch(() => [])
   const presentation = hikePresentation(hike)
   const cards = hike.cards
   const hasJourney = hasHikeJourney(presentation.details)
-  const hasPhotos = gallery.items.length > 0
-  const overviewItem: SectionNavigationItem = { id: 'resources', label: t('hikeOverview') }
-  const navigationItems: SectionNavigationItem[] = [
-    overviewItem,
-    ...(hasJourney ? [{ id: 'journey' as const, label: t('journey.title') }] : []),
-    { id: 'story', label: t('about') },
-    ...(hasPhotos ? [{ id: 'photos', label: t('gallery.title') }] : []),
-
-    ...(hike.location
-      ? [{ id: 'trail' as const, label: t(`locationKind.${hike.location.kind}`) }]
-      : []),
-  ]
-
   const article = {
     summary: hike.translation.summary_markdown,
     description: hike.translation.description_markdown,
   }
   const hasArticle = hasHikeArticle(article)
-  const storyWidth = hasArticle
-    ? '@footstep-story/hike-story:pr-(--spacing-footstep-gutter) @max-footstep-story/hike-story:[--article-max-inline-size:none]'
-    : '[--article-max-inline-size:none]'
 
   return (
     <>
@@ -214,29 +181,25 @@ function HikePageContent({
           hike.cover_image_url ? imageUrl(hike.cover_image_url) : undefined,
         )}
       />
-      <section className="relative bg-cream" aria-label={t('hikeFacts')}>
-        <SectionNavigation
-          label={t('pageContents')}
-          items={navigationItems}
-          chapterSection="story"
-        />
+      <section className={styles.overview} aria-label={t('hikeFacts')}>
+        <Suspense fallback={null}>
+          <DetailNavigation hike={hike} locale={locale} hasJourney={hasJourney} />
+        </Suspense>
         <HikeOverview
           map={
             <Suspense
               fallback={
                 <section id="map" aria-label={t('map.title')}>
-                  <MapFrame>
-                    <MapLoading ready={false} />
-                  </MapFrame>
+                  <noscript>
+                    <MapUnavailable />
+                  </noscript>
+                  <div className={styles.mapSpace}>
+                    <MapFrame>{null}</MapFrame>
+                  </div>
                 </section>
               }
             >
-              <HikeMapContent
-                hike={hike}
-                locale={locale}
-                trackingMap={trackingMap}
-                overnightStays={overnightStays}
-              />
+              <HikeMapContent hike={hike} locale={locale} />
             </Suspense>
           }
         >
@@ -253,7 +216,7 @@ function HikePageContent({
           )}
         </HikeOverview>
         {hasJourney && (
-          <div className="bg-forest-soft py-public-section-mobile tablet:py-12">
+          <div className={styles.journey}>
             <Container>
               <HikeJourney
                 details={presentation.details}
@@ -270,7 +233,7 @@ function HikePageContent({
                       }}
                     >
                       {t(hike.location.kind === 'trail' ? 'moreAboutTrail' : 'moreAboutArea')}
-                      <IconArrowDown className="size-4" aria-hidden="true" />
+                      <IconArrowDown className={styles.arrow} aria-hidden="true" />
                     </ButtonLink>
                   )
                 }
@@ -280,51 +243,96 @@ function HikePageContent({
         )}
       </section>
       <Container>
-        <div className="@container/hike-story relative isolate pt-public-section-mobile tablet:pt-section-block">
+        <div className={styles.story}>
           {hasArticle && <FootstepTrail />}
           <HikeSection id="story" title={t('about')} as="article" heading="prominent">
-            <div className={storyWidth}>
+            <div className={styles.article} data-has-article={hasArticle || undefined}>
               <HikeArticle {...article} showTranslationNotice={locale !== 'en'} />
             </div>
           </HikeSection>
         </div>
       </Container>
-      {hasPhotos && (
-        <div
-          className={
-            hasArticle
-              ? 'mt-public-section-mobile tablet:mt-6'
-              : 'mt-public-section-mobile tablet:mt-section-block'
-          }
-        >
-          <HikeGallery
-            draft={!hike.published}
-            key={hike.id}
-            hikeId={hike.id}
-            hikeTitle={hike.english_title}
-            locale={locale}
-            initialPage={gallery}
-          />
+      <Suspense fallback={<div role="group" aria-owns="photos" className={styles.gallerySpace} />}>
+        <DetailGallery hike={hike} locale={locale} hasArticle={hasArticle} />
+      </Suspense>
+      <Suspense
+        fallback={<div role="group" aria-owns="adjacent-hikes" className={styles.endSpace} />}
+      >
+        <AdjacentHikes hike={hike} locale={locale} />
+      </Suspense>
+      {hike.location && (
+        <div className={styles.location}>
+          <LocationFooter location={hike.location} locale={locale} draft={!hike.published} />
         </div>
       )}
-      <HikePageEnd hike={hike} locale={locale} neighbors={neighbors} />
     </>
   )
 }
 
-async function HikeMapContent({
+async function DetailNavigation({
   hike,
   locale,
-  trackingMap: map,
-  overnightStays: stays,
-}: {
-  hike: Hike
-  locale: Locale
-  trackingMap: ReturnType<typeof getTrackingMap>
-  overnightStays: ReturnType<ReturnType<typeof overnightsClient>>
-}) {
-  const [t, trackingMap, overnightStays] = await Promise.all([getTranslations('Site'), map, stays])
+  hasJourney,
+}: DetailProps & { hasJourney: boolean }) {
+  const [t, gallery] = await Promise.all([getTranslations('Site'), getHikeGallery(hike.id, locale)])
+  const hasPhotos = Boolean(gallery?.items.length)
+  const overviewItem: SectionNavigationItem = { id: 'resources', label: t('hikeOverview') }
+  const navigationItems: SectionNavigationItem[] = [
+    overviewItem,
+    ...(hasJourney ? [{ id: 'journey' as const, label: t('journey.title') }] : []),
+    { id: 'story', label: t('about') },
+    ...(hasPhotos ? [{ id: 'photos', label: t('gallery.title') }] : []),
+
+    ...(hike.location
+      ? [{ id: 'trail' as const, label: t(`locationKind.${hike.location.kind}`) }]
+      : []),
+  ]
+
+  return (
+    <SectionNavigation label={t('pageContents')} items={navigationItems} chapterSection="story" />
+  )
+}
+
+async function DetailGallery({ hike, locale, hasArticle }: DetailProps & { hasArticle: boolean }) {
+  const gallery = await getHikeGallery(hike.id, locale)
+  if (!gallery) {
+    const t = await getTranslations('Site.gallery')
+    return (
+      <div className={styles.gallery}>
+        <Container>
+          <p role="alert">{t('loadError')}</p>
+        </Container>
+      </div>
+    )
+  }
+  if (gallery.items.length === 0) {
+    return null
+  }
+
+  return (
+    <div className={styles.gallery} data-after-article={hasArticle || undefined}>
+      <HikeGallery
+        draft={!hike.published}
+        key={hike.id}
+        hikeId={hike.id}
+        hikeTitle={hike.english_title}
+        locale={locale}
+        initialPage={gallery}
+      />
+    </div>
+  )
+}
+
+async function HikeMapContent({ hike, locale }: DetailProps) {
+  const [t, trackingMap, overnightStays] = await Promise.all([
+    getTranslations('Site'),
+    getTrackingMap(hike, locale).catch(() => undefined),
+    overnightsClient(serverConfig.apiBaseUrl, false, viewerFetch)(hike.id, undefined, locale).catch(
+      () => [],
+    ),
+  ])
   const plannedMap = trackingMap?.route
+
   return plannedMap || trackingMap?.operational || hike.status === 'ongoing' ? (
     <DynamicHikeMap
       draft={!hike.published}
@@ -351,45 +359,44 @@ async function HikeMapContent({
   )
 }
 
-function HikePageEnd({
-  hike,
-  locale,
-  neighbors,
-}: {
-  hike: Hike
-  locale: Locale
-  neighbors: HikeNeighbors
-}) {
-  const locationData = hike.location && locationPresentation(hike.location)
-  const hasAdjacentHikes = Boolean(neighbors.previous || neighbors.next)
+async function AdjacentHikes({ hike, locale }: DetailProps) {
+  const neighbors = await getHikeNeighbors(hike.id, locale).catch(() => undefined)
+  if (!neighbors || (!neighbors.previous && !neighbors.next)) {
+    return (
+      <div className={styles.pageEnd} data-has-location={Boolean(hike.location) || undefined} />
+    )
+  }
+
   return (
-    <>
-      {hasAdjacentHikes ? (
-        <Container>
-          <HikePagination neighbors={neighbors} />
-        </Container>
-      ) : (
-        <div
-          className={
-            locationData
-              ? 'pb-public-section-mobile tablet:pb-section-block'
-              : 'pb-public-section-mobile tablet:hidden'
-          }
+    <div className={styles.adjacent}>
+      <Container>
+        <HikePagination neighbors={neighbors} />
+      </Container>
+    </div>
+  )
+}
+
+function LocationFooter({
+  location,
+  locale,
+  draft,
+}: {
+  location: NonNullable<Hike['location']>
+  locale: Locale
+  draft: boolean
+}) {
+  const { ratings, details } = locationPresentation(location)
+  return (
+    <TrailFooter>
+      <Container>
+        <TrailFacts
+          draft={draft}
+          location={location}
+          locale={locale}
+          ratings={ratings}
+          details={details}
         />
-      )}
-      {hike.location && locationData && (
-        <TrailFooter>
-          <Container>
-            <TrailFacts
-              draft={!hike.published}
-              location={hike.location}
-              locale={locale}
-              ratings={locationData.ratings}
-              details={locationData.details}
-            />
-          </Container>
-        </TrailFooter>
-      )}
-    </>
+      </Container>
+    </TrailFooter>
   )
 }

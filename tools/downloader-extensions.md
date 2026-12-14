@@ -39,8 +39,8 @@ JSON by default, with a route-only option before approval. Numbered UTF-8 root
 filenames preserve the extension’s ordering and keep the original activity ID
 or route basename. Verify the archive with macOS extraction and compare the
 manifest filenames with the extracted files.
-KV-55 uses distinct GPX timestamps first when importing actual recordings,
-and supports numbered names when timestamps cannot establish order.
+The [recording importer](../docs/track-imports.md#actual-evidence) uses distinct
+start times first and numbered names when timestamps cannot establish order.
 
 Each unlisted listing needs its own publisher-approved name and artwork,
 actual screenshots, privacy disclosure, support contact and permission

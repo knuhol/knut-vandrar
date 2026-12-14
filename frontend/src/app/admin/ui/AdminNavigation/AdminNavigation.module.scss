@@ -1,0 +1,111 @@
+.iconSlot.iconSlot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+}
+
+.navigation.navigation {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  &:not([data-drawer]) {
+    padding-top: 0;
+  }
+  &[data-drawer] {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+.header.header {
+  gap: calc(1.5 * var(--mui-spacing));
+  position: relative;
+  padding: calc(1.5 * var(--mui-spacing));
+  &:not([data-drawer]) {
+    padding-top: calc(2.5 * var(--mui-spacing));
+  }
+  &[data-drawer] {
+    padding-top: calc(6 * var(--mui-spacing));
+  }
+}
+
+.closeButton.closeButton {
+  position: absolute;
+  top: 0.5px;
+  inset-inline-end: 0.5px;
+}
+
+.destination.destination,
+.search.search {
+  min-height: var(--admin-touch-target);
+  min-width: 0;
+  padding: calc(0.75 * var(--mui-spacing));
+  gap: var(--mui-spacing);
+  border-radius: var(--mui-shape-borderRadius);
+  --admin-nav-accent: var(--mui-palette-primary-main);
+  border-inline-start: 2px solid transparent;
+  &:global(.Mui-selected) {
+    background-color: color-mix(in srgb, var(--admin-nav-accent) 12%, transparent);
+    color: var(--admin-nav-accent);
+    border-inline-start-color: var(--admin-nav-accent);
+  }
+}
+
+.search.search {
+  padding-inline-end: calc(1.75 * var(--mui-spacing));
+  border: 1px solid;
+  border-color: var(--mui-palette-divider);
+  border-inline-start-width: 2px;
+}
+
+.searchLabel.searchLabel {
+  flex: 1;
+}
+
+.shortcut.shortcut {
+  min-width: 7ch;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.groups.groups {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: calc(1.5 * var(--mui-spacing));
+}
+
+.groupLabel.groupLabel {
+  padding-left: calc(0.75 * var(--mui-spacing));
+  padding-right: calc(0.75 * var(--mui-spacing));
+  margin-bottom: calc(0.25 * var(--mui-spacing));
+}
+
+.destination.destination {
+  &[data-developer] {
+    color: var(--developer-accent);
+  }
+}
+
+.footer.footer {
+  border-top: 1px solid;
+  border-color: var(--mui-palette-divider);
+  background-color: color-mix(
+    in srgb,
+    var(--admin-shell-surface),
+    var(--mui-palette-background-default) 30%
+  );
+}
+
+.footerLinks.footerLinks {
+  padding-left: calc(1.5 * var(--mui-spacing));
+  padding-right: calc(1.5 * var(--mui-spacing));
+  padding-top: calc(0.75 * var(--mui-spacing));
+  &:not([data-drawer]) {
+    padding-bottom: calc(0.75 * var(--mui-spacing));
+  }
+  &[data-drawer] {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+}

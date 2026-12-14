@@ -1,0 +1,18 @@
+.grip.grip {
+  cursor: grab;
+  width: 32px;
+  height: 42px;
+  border-radius: var(--mui-shape-borderRadius);
+  color: var(--mui-palette-text-secondary);
+  &[data-dragging] {
+    cursor: grabbing;
+  }
+  &:disabled {
+    cursor: default;
+  }
+  &[data-active],
+  [data-drag-preview] & {
+    background-color: var(--mui-palette-action-selected);
+    color: var(--mui-palette-primary-main);
+  }
+}

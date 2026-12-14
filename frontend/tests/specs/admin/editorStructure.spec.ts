@@ -86,6 +86,7 @@ test('missing requirements take precedence over optional translation warnings', 
     if (!section) {
       throw new Error('Missing General section')
     }
+
     return section
   }
   expect(sectionReadinessBadges(field('Trail'))).toEqual(['ready', 'missingTranslations'])

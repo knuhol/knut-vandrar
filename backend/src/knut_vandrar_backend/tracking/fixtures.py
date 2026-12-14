@@ -9,9 +9,19 @@ from pathlib import Path
 from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
-from fastapi import HTTPException
-
 from knut_vandrar_backend.tracking.garmin import Fix, read_kml
+
+
+class ReplaySourceError(Exception):
+    """The selected historical recording cannot be used."""
+
+
+class ReplayUnavailable(ReplaySourceError):
+    """The recording or local replay tools are unavailable."""
+
+
+class InvalidRecording(ReplaySourceError):
+    """The recording could not be read as usable tracking data."""
 
 
 @dataclass(frozen=True)
@@ -30,16 +40,22 @@ class Recording:
     def between(self, after: datetime, through: datetime) -> tuple[Fix, ...]:
         start = bisect_right(self.fixes, after, key=lambda fix: fix.recorded_at)
         end = bisect_right(self.fixes, through, key=lambda fix: fix.recorded_at)
+
         return self.fixes[start:end]
 
 
 @lru_cache(maxsize=4)
 def _recording(paths: tuple[tuple[Path, int, int], ...]) -> Recording:
-    by_id = {fix.source_id: fix for path, _, _ in paths for fix in read_kml(path)}
-    return Recording(
-        tuple(sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))),
-        sha256(repr(paths).encode()).hexdigest(),
-    )
+    # Later KML files replace repeated source IDs before chronological ordering.
+    by_id = {}
+    for path, _, _ in paths:
+        for fix in read_kml(path):
+            by_id[fix.source_id] = fix
+
+    timeline = sorted(by_id.values(), key=lambda fix: (fix.recorded_at, fix.source_id))
+    revision = sha256(repr(paths).encode()).hexdigest()
+
+    return Recording(tuple(timeline), revision)
 
 
 def load_recording(root: Path, source: UUID, *, operational: bool = False) -> Recording:
@@ -50,12 +66,13 @@ def load_recording(root: Path, source: UUID, *, operational: bool = False) -> Re
             versions.append((path, info.st_mtime_ns, info.st_size))
         paths = tuple(versions)
         if not paths:
-            raise HTTPException(404, "Historical replay is unavailable")
+            raise ReplayUnavailable("Historical replay is unavailable")
         recording = _recording(paths)
     except (OSError, ValueError, ParseError) as exc:
-        raise HTTPException(503, "Historical replay data could not be loaded") from exc
+        raise InvalidRecording("Historical replay data could not be loaded") from exc
     if not recording.fixes or (
         operational and not any(fix.data.get("valid") for fix in recording.fixes)
     ):
-        raise HTTPException(503, "Historical replay contains no usable tracking data")
+        raise InvalidRecording("Historical replay contains no usable tracking data")
+
     return recording

@@ -1,0 +1,163 @@
+.viewport {
+  position: relative;
+  display: grid;
+  height: 100%;
+  width: 100%;
+  touch-action: pan-y;
+  place-items: center;
+  overflow: hidden;
+}
+
+.slide {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.photoFrame {
+  position: relative;
+}
+
+.caption {
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+  padding: calc(var(--spacing) * 2);
+  padding-bottom: max(calc(var(--spacing) * 2), env(safe-area-inset-bottom));
+  padding-left: max(calc(var(--spacing) * 2), env(safe-area-inset-left));
+  padding-right: max(calc(var(--spacing) * 2), env(safe-area-inset-right));
+}
+
+.captionText {
+  display: inline-block;
+  max-height: 50dvh;
+  overflow-y: auto;
+  background-color: color-mix(in oklab, var(--color-ink) 80%, transparent);
+  color: var(--color-cream);
+}
+
+.navigationFrame {
+  pointer-events: none;
+  position: relative;
+}
+
+.counter {
+  position: absolute;
+  top: max(calc(var(--spacing) * 2), env(safe-area-inset-top));
+  left: max(calc(var(--spacing) * 2), env(safe-area-inset-left));
+}
+
+.more {
+  margin-top: calc(var(--spacing) * 6);
+  display: flex;
+  justify-content: center;
+}
+
+.error {
+  color: var(--color-status-error-ink);
+}
+
+.slide[data-waiting] {
+  visibility: hidden;
+}
+
+.caption[data-below] {
+  top: 100%;
+}
+
+.caption:not([data-below]) {
+  bottom: 0;
+}
+
+.slide:not([aria-hidden='true']) .captionText {
+  pointer-events: auto;
+}
+
+.captionText[role='alert'] {
+  background-color: var(--color-status-error-surface);
+  color: var(--color-status-error-ink);
+}
+
+.previous,
+.next {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  display: flex;
+  width: max-content;
+  translate: 0 -50%;
+}
+
+.previous:not([data-outside]) {
+  left: 0;
+}
+
+.previous[data-outside] {
+  right: 100%;
+}
+
+.next:not([data-outside]) {
+  right: 0;
+}
+
+.next[data-outside] {
+  left: 100%;
+}
+
+.slideIn {
+  animation: slide-in var(--duration-motion) var(--ease-entrance) both;
+}
+
+.slideOut {
+  animation: slide-out var(--duration-motion) var(--ease-entrance) both;
+}
+
+.backward {
+  --slide-offset: -100%;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(var(--slide-offset, 100%));
+  }
+}
+
+@keyframes slide-out {
+  to {
+    transform: translateX(calc(-1 * var(--slide-offset, 100%)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slideOut {
+    visibility: hidden;
+  }
+}
+
+.previous {
+  padding-left: max(calc(var(--spacing) * 2), env(safe-area-inset-left));
+  padding-right: calc(var(--spacing) * 2);
+}
+
+.next {
+  padding-left: calc(var(--spacing) * 2);
+  padding-right: max(calc(var(--spacing) * 2), env(safe-area-inset-right));
+}
+
+.overlayText {
+  border-radius: var(--radius-sm);
+  padding-inline: calc(var(--spacing) * 3);
+  padding-block: calc(var(--spacing) * 2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  @include viewport.from(tablet) {
+    font-size: var(--text-base);
+  }
+  @include viewport.from(desktop) {
+    padding-inline: calc(var(--spacing) * 5);
+    padding-block: calc(var(--spacing) * 3);
+    font-size: var(--text-xl);
+  }
+}

@@ -14,30 +14,41 @@ OVERNIGHT_POI_EXCLUSIONS = {
 }
 
 
-def load_config(root: Path = ROOT) -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
-    config = json.loads((root / "maps/config.json").read_text())
-    style = json.loads((root / "maps/vandrar.json").read_text())
-    credits = json.loads((root / "frontend/src/maps/attribution.json").read_text())
-    style["sources"]["openmaptiles"]["attribution"] = credits["basemap"]
+def public_colors(token_file: Path) -> dict[str, str]:
+    """Read the public palette used by map styles and generated artwork."""
+    css = token_file.read_text()
     tokens = dict(
         re.findall(
             r"--color-([\w-]+):\s*(#[0-9a-fA-F]{6});",
-            (root / "frontend/src/styles/tokens.css").read_text(),
+            css,
         )
     )
     # Resolve the project's existing paper color-mix without duplicating its value.
-    css = (root / "frontend/src/styles/tokens.css").read_text()
     paper = re.search(
         r"--color-paper:\s*color-mix\(in srgb, var\(--color-([\w-]+)\) ([\d.]+)%, white\);", css
     )
     if paper:
         base = tokens[paper.group(1)].removeprefix("#")
         fraction = float(paper.group(2)) / 100
-        tokens["paper"] = "#" + "".join(
-            f"{math.floor(int(base[i : i + 2], 16) * fraction + 255 * (1 - fraction) + 0.5):02x}"
-            for i in (0, 2, 4)
-        )
+        channels = []
+        for offset in (0, 2, 4):
+            channel = int(base[offset : offset + 2], 16)
+            mixed = channel * fraction + 255 * (1 - fraction)
+            rounded = math.floor(mixed + 0.5)
+            channels.append(f"{rounded:02x}")
+        tokens["paper"] = "#" + "".join(channels)
+
+    return tokens
+
+
+def load_config(root: Path = ROOT) -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
+    config = json.loads((root / "maps/config.json").read_text())
+    style = json.loads((root / "maps/vandrar.json").read_text())
+    credits = json.loads((root / "frontend/src/maps/attribution.json").read_text())
+    style["sources"]["openmaptiles"]["attribution"] = credits["basemap"]
+    tokens = public_colors(root / "frontend/src/styles/tokens.css")
     for key, value in config["overlay"].items():
         if key.endswith("Token") and value not in tokens:
             raise ValueError(f"Map color token is unavailable: {value}")
+
     return config, style, tokens

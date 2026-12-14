@@ -1,0 +1,25 @@
+.base {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+}
+
+.page {
+  composes: base;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  background-color: var(--color-paper);
+  font-size: var(--text-lg);
+  line-height: var(--leading-relaxed);
+}
+
+.notFound,
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.content {
+  min-width: 0;
+}

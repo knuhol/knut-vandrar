@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl'
 
 import { MessagePage } from '@/components/MessagePage/MessagePage'
 
-import { Button } from '@/components/Button'
+import { Button } from '@/components/Button/Button'
 
 export default function ErrorPage({ reset }: { reset: () => void }) {
   const t = useTranslations('Site')

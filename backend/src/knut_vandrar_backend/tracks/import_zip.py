@@ -26,6 +26,7 @@ def member_path(entry: ZipInfo) -> PurePosixPath:
         # Some ZIP writers store UTF-8 bytes without setting the UTF-8 filename flag.
         with suppress(UnicodeError):
             name = name.encode("cp437").decode("utf-8")
+
     path = PurePosixPath(filename_key(name))
     if (
         entry.orig_filename != entry.filename
@@ -36,6 +37,7 @@ def member_path(entry: ZipInfo) -> PurePosixPath:
         or PureWindowsPath(name).drive
     ):
         raise ValueError(f"Unsafe ZIP file path: {name!r}")
+
     return path
 
 
@@ -44,6 +46,7 @@ def read_gpx_archive(
 ) -> dict[str, bytes]:
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("GPX ZIP exceeds 35 MB")
+
     try:
         with ZipFile(BytesIO(data)) as archive:
             members = []
@@ -51,11 +54,18 @@ def read_gpx_archive(
                 path = member_path(entry)
                 if entry.is_dir() or "__MACOSX" in path.parts or path.name.startswith("."):
                     continue
+
                 members.append((path, entry))
+
             has_manifest = allow_manifest and any(
                 path.suffix.lower() == ".json" for path, _ in members
             )
-            max_files = MAX_BUNDLE_FILES if has_manifest else MAX_ARCHIVE_FILES
+
+            if has_manifest:
+                max_files = MAX_BUNDLE_FILES
+            else:
+                max_files = MAX_ARCHIVE_FILES
+
             entries: dict[str, ZipInfo] = {}
             total = 0
             for path, entry in members:
@@ -72,15 +82,22 @@ def read_gpx_archive(
                     raise ValueError(
                         f"Ambiguous ZIP filename after Unicode normalisation: {path.name}"
                     )
-                limit = MAX_MANIFEST_BYTES if extension == ".json" else MAX_GPX_BYTES
+
+                if extension == ".json":
+                    limit = MAX_MANIFEST_BYTES
+                else:
+                    limit = MAX_GPX_BYTES
                 if entry.file_size > limit:
                     raise ValueError(f"File exceeds the size limit: {path.name}")
+
                 total += entry.file_size
                 if total > max_bytes or len(entries) >= max_files:
                     raise ValueError("GPX ZIP exceeds the expanded file or size limit")
+
                 entries[path.name] = entry
             if not entries:
                 raise ValueError("GPX ZIP contains no GPX files")
+
             return {name: archive.read(entry) for name, entry in entries.items()}
     except UnicodeDecodeError as error:
         raise ValueError("Invalid Unicode filename encoding in the GPX ZIP") from error

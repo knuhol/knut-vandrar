@@ -42,6 +42,7 @@ def make_slug(title: str) -> str:
             separator_pending = False
         else:
             separator_pending = True
+
     return "".join(characters) or "hike"
 
 

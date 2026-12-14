@@ -18,7 +18,7 @@ The trail map's nearby facilities layer uses the basemap's original POI sprites.
 
 ## Artwork and extension conventions
 
-The six local icons are based on the original project geometry approved in [KV-24](https://linear.app/knutvandrar/issue/KV-24/extend-tabler-with-custom-hiking-accommodation-icons). They are covered by the [application's AGPL-3.0-only license](../LICENSE). Tabler artwork comes from the installed package and retains the [upstream MIT license](https://github.com/tabler/tabler-icons/blob/main/LICENSE).
+The six local icons use original project geometry covered by the [application's AGPL-3.0-only license](../LICENSE). Tabler artwork comes from the installed package and retains the [upstream MIT license](https://github.com/tabler/tabler-icons/blob/main/LICENSE).
 
 Prefer a suitable Tabler outline icon. Keep custom shapes in [OutdoorIcons.tsx](../frontend/src/icons/OutdoorIcons.tsx) and category mappings in the [accommodation registry](../frontend/src/icons/accommodation.ts). Local icons use a 24 × 24 viewBox, a default two-unit stroke, rounded caps and joins, no fill and `currentColor`. The factory accepts Tabler's sizing, stroke, title and ref props. The five building variants share one outline. The wilderness hut uses the outline alone. The other variants add an interior pictogram.
 

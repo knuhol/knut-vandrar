@@ -18,6 +18,7 @@ export const getPage = cache(async (key: PageKey, locale: Locale) => {
   if (!response.ok) {
     throw new Error('Could not load page')
   }
+
   return response.json()
 })
 
@@ -26,6 +27,7 @@ export const getPageDiscovery = cache(async () => {
   if (!response.ok) {
     throw new Error('Could not load page discovery')
   }
+
   return response.json()
 })
 

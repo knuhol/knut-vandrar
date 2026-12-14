@@ -1,0 +1,19 @@
+@use './public-interactions' as interaction;
+
+@include viewport.from(tablet) {
+  :root {
+    --header-block-padding: calc(var(--spacing) * 5.5);
+  }
+}
+
+a[href]:not([data-link-kind]):not([aria-current]):focus-visible,
+button.link-dotted:focus-visible {
+  @include interaction.text-link;
+}
+
+@media (hover: hover) {
+  a[href]:not([data-link-kind]):not([aria-current]):hover,
+  button.link-dotted:hover {
+    @include interaction.text-link;
+  }
+}

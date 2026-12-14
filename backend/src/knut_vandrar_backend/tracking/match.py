@@ -34,6 +34,7 @@ class Projection:
 def _longitude(value: float, origin: float) -> float:
     if abs(value - origin) <= 180:
         return value
+
     return origin + (value - origin + 180) % 360 - 180
 
 
@@ -49,15 +50,18 @@ class Route:
                 length = distance(a, b)
                 if not length:
                     continue
+
                 edge = Edge(li, pi, self.total, length, self.unwrap(a), self.unwrap(b))
                 self.total += length
                 x, y = self._cells(edge.a, edge.b)
                 if len(x) * len(y) > 128:
                     self.long_edges.append(edge)
                     continue
+
                 for i in x:
                     for j in y:
                         self.cells[i, j].append(edge)
+
             self.line_ends.append(self.total)
 
     def unwrap(self, point: list[float]) -> list[float]:
@@ -69,6 +73,7 @@ class Route:
             range(floor(min(start, end) / CELL), floor(max(start, end) / CELL) + 1)
             for start, end in zip(a, b, strict=True)
         )
+
         return x, y
 
     def candidates(
@@ -78,6 +83,7 @@ class Route:
         scale = cos(radians(lat))
         if abs(lat) > 85.05112878:
             return []
+
         radius = max_offset / 110_000
         x, y = self._cells(
             [lon - radius / scale, lat - radius], [lon + radius / scale, lat + radius]
@@ -87,6 +93,7 @@ class Route:
             for j in y:
                 for edge in self.cells.get((i, j), ()):
                     edges[edge.line, edge.index] = edge
+
         candidates = []
         for edge in edges.values():
             ax, ay = (edge.a[0] - lon) * scale, edge.a[1] - lat
@@ -103,6 +110,7 @@ class Route:
                         edge, fraction, point, offset, edge.start + fraction * edge.length, fix
                     )
                 )
+
         return candidates
 
 
@@ -119,6 +127,7 @@ def match(
         coordinates = fix.data["coordinates"]
         if coordinates is None:
             continue
+
         candidates = []
         for candidate in route.candidates(fix, coordinates):
             score = candidate.offset
@@ -128,9 +137,11 @@ def match(
                 displacement = distance(candidate.coordinates, previous.coordinates)
                 if abs(delta) > 120 + 3 * elapsed:
                     continue
+
                 score += max(0, abs(delta) - 1.5 * displacement) * 0.18
                 if delta < 0:
                     score += 12
+
                 course = fix.data.get("course")
                 if course is not None and (fix.data.get("velocity") or 0) >= 2:
                     edge = candidate.edge
@@ -140,13 +151,18 @@ def match(
                             edge.b[1] - edge.a[1],
                         )
                     )
-                    heading = bearing + (180 if delta < 0 else 0)
+                    heading = bearing
+                    if delta < 0:
+                        heading += 180
+
                     score += abs((heading - course + 180) % 360 - 180) / 6
             else:
                 score += min(candidate.distance / 100, 20)
+
             candidates.append((score, candidate))
         if not candidates:
             continue
+
         candidates.sort(key=lambda item: (item[0], item[1].distance))
         score, best = candidates[0]
         if any(
@@ -158,6 +174,8 @@ def match(
             continue
         if accepted is not None:
             accepted.append(best)
+
         previous = best
         furthest = max(furthest, best.distance)
+
     return previous, furthest

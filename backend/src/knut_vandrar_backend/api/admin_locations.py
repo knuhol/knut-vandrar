@@ -117,6 +117,7 @@ def location_directory(
         ):
             if owner_id is not None:
                 rows[owner_id].single_track_collection = NamedLocationLink(id=ident, name=name)
+
     return Page(items=list(rows.values()), total=total, offset=offset, limit=limit)
 
 
@@ -153,6 +154,7 @@ def location_links(
         .limit(limit)
         .offset(offset)
     )
+
     return Page(
         items=[NamedLocationLink.model_validate(row) for row in db.execute(page).mappings()],
         total=total,

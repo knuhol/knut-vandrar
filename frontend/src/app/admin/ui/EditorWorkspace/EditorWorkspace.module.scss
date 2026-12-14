@@ -1,0 +1,15 @@
+.workspace.workspace {
+  & [data-editor-section-content] {
+    margin-left: 12px;
+    margin-right: 12px;
+    @media (min-width: 900px) {
+      margin-left: 0;
+      margin-right: 0;
+    }
+  }
+  &[data-background-write-pending] {
+    & [data-background-lock] {
+      display: none;
+    }
+  }
+}

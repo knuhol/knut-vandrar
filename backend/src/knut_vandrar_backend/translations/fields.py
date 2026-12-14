@@ -50,7 +50,10 @@ class TextField:
 
     @property
     def allowed_missing(self) -> tuple[MissingPolicy, ...]:
-        return ("required",) if self.fixed_required else MISSING_POLICIES
+        if self.fixed_required:
+            return ("required",)
+
+        return MISSING_POLICIES
 
     def missing(self, configured: str | None = None) -> MissingPolicy:
         return next(
@@ -61,11 +64,13 @@ class TextField:
     def clean(self, value: str | None) -> str | None:
         if not present(value):
             return self.empty
+
         assert value is not None
         if self.normalize_space:
             value = " ".join(value.split())
         if self.limit is not None and len(value) > self.limit:
             raise ValueError(f"{self.label} must be at most {self.limit} characters")
+
         return value
 
 
@@ -91,6 +96,7 @@ class ContentStore:
 
     def title(self, db: Session, owner_id: UUID, fallback: str) -> str:
         row = self.read(db, owner_id, SOURCE)
+
         return next(
             (
                 value
@@ -102,15 +108,23 @@ class ContentStore:
 
     @property
     def editor_owner(self) -> type[Any]:
-        return STORES[self.identity_store].owner if self.identity_store else self.owner
+        if self.identity_store:
+            return STORES[self.identity_store].owner
+
+        return self.owner
 
     def hike_id(self, entity: Any) -> UUID | None:
         if self.hike_scope == "self":
             return cast(UUID, entity.id)
-        return cast(UUID | None, entity.hike_id) if self.hike_scope == "child" else None
+
+        if self.hike_scope == "child":
+            return cast(UUID | None, entity.hike_id)
+
+        return None
 
     def search_name(self) -> Any:
         first, fallback = (getattr(self.row, name) for name in self.identity_fields)
+
         return func.coalesce(
             func.nullif(func.trim(first), ""), func.substr(func.trim(fallback), 1, 160)
         )
@@ -275,18 +289,25 @@ def describe_owner(db: Session, field: TextField, owner_id: UUID) -> Translation
     entity = db.get(store.editor_owner, owner_id)
     if entity is None:
         return None
+
     hike_id = store.hike_id(entity)
     section = store.parent_section
     identity = STORES[store.identity_store or field.owner]
+    fragment = ""
     if section and hike_id:
         identity, owner_id = STORES["hike"], hike_id
+        fragment = f"#{section}"
+
     title = identity.title(db, owner_id, field.label)
-    path = f"/admin/{identity.directory}/{owner_id}" + (
-        f"#{section}" if section and hike_id else ""
-    )
+    path = f"/admin/{identity.directory}/{owner_id}{fragment}"
+
     entity_type = identity.entity
     if isinstance(entity, HikingLocation):
-        entity_type = "hikingArea" if entity.kind == "area" else "trail"
+        if entity.kind == "area":
+            entity_type = "hikingArea"
+        else:
+            entity_type = "trail"
+
     return TranslationOwner(entity_type, owner_id, title, hike_id, path)
 
 
@@ -297,16 +318,19 @@ def present(value: str | None) -> bool:
 def nonblank(value: str) -> str:
     if not present(value):
         raise ValueError("Enter nonblank text")
+
     return value
 
 
 def has_text(column: Any, dialect: str) -> Any:
     if dialect == "sqlite":
         return func.field_fingerprint(column).is_not(None)
+
     return func.translate(column, WHITESPACE, "") != ""
 
 
 def fingerprint(value: str | None) -> str | None:
-    return (
-        hashlib.sha256(value.encode()).hexdigest() if value is not None and present(value) else None
-    )
+    if value is not None and present(value):
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    return None
