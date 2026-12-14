@@ -25,8 +25,10 @@ Do not introduce complexity to enforce simplicity.
 
 ## Authority
 
-- Commit and push authorized feature work on feature branches and open PRs against `dev`. The owner
-  merges into `dev` and `main`. Post-promotion synchronization belongs to the release workflow.
+- Agents may create branches, commit, push feature branches, and open or update PRs targeting `dev`
+  without additional approval. Agents must never push directly to `dev` or `main`. Only the owner
+  may merge PRs into either branch. The automated post-promotion synchronization workflow is the
+  sole exception permitting direct updates to `dev`.
 - Get authorization before publishing elsewhere, messaging others, or posting to Linear. VPS access
   and deployment belong to the owner.
 - Ask before running local Docker verification. Preserve volumes and back up matching data before
