@@ -15,3 +15,5 @@ Choose the simplest solution that meets the need. Preserve working mechanisms, p
 ## Linear
 
 For a new issue, read its requirements and confirm it is in Todo and the working tree is clean. Fetch `origin`, branch from `origin/dev` using Linear's exact branch name and move the issue to In Progress. Continue active work on its existing branch and preserve unrelated edits. Run relevant checks and open a PR to `dev`. The integration handles subsequent status transitions.
+
+When CI starts for a ticketed feature PR to `dev`, the Linear link workflow keeps a single `x-ref Linear:` reference at the end of its description. Promotion PRs skip the workflow.
