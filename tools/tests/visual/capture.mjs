@@ -7,6 +7,7 @@ import path from 'node:path'
 import { chromium } from 'playwright-core'
 
 import { checkFieldGroups } from './field.mjs'
+import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
 import { checkStreaming } from './streaming.mjs'
 import { measureNavigation } from './timing.mjs'
@@ -28,6 +29,7 @@ const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
 const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
 const states = {}
+const films = {}
 const landscape = Buffer.from(await (await fetch(api + '/visual-landscape.png')).arrayBuffer())
 // Tile requests are fulfilled by the runner. No real tile, glyph or terrain service is contacted.
 const tile = Buffer.from(await (await fetch(api + '/visual-tile.png')).arrayBuffer())
@@ -82,7 +84,14 @@ async function ready(page, target, admin) {
   return box
 }
 
-async function capture(context, key, pathname, select, admin, enlarged = false) {
+async function capture(
+  context,
+  key,
+  pathname,
+  select,
+  admin,
+  { enlarged = false, afterCapture } = {},
+) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -113,6 +122,10 @@ async function capture(context, key, pathname, select, admin, enlarged = false) 
       animations: 'disabled',
       caret: 'hide',
     })
+    if (afterCapture) {
+      await afterCapture(page, target)
+      assert.deepEqual(errors, [], key + ' interaction errors')
+    }
     states[key] = { size: [width, height], target: frame }
     console.log('Captured', key)
   } catch (error) {
@@ -212,6 +225,14 @@ async function publicStates(width, locale, enlarged = false) {
         (page) => page.getByRole('heading', { level: 1 }),
         false,
       )
+      // Keep the original home fixture. Load the project's own poster for the scrolled view.
+      await context.route(origin + '/brand/featured-film.png', (route) => route.continue())
+      const film = prefix + 'film'
+      await capture(context, film, '/' + locale, filmPanel, false, {
+        afterCapture: async (page, panel) => {
+          films[film] = await checkFilmControls(page, panel)
+        },
+      })
       await capture(
         context,
         prefix + 'collection',
@@ -296,7 +317,7 @@ async function publicStates(width, locale, enlarged = false) {
       collection + '/juniper',
       (page) => page.getByRole('heading', { level: 1, name: titles[locale], exact: true }),
       false,
-      enlarged,
+      { enlarged },
     )
   } finally {
     await context.close()
@@ -374,7 +395,7 @@ async function adminStates(width, enlarged = false) {
       '/admin/field',
       (page) => page.getByText('Planned hikes', { exact: true }).first(),
       true,
-      enlarged,
+      { enlarged },
     )
     if (!fieldGroups && !enlarged) fieldGroups = await checkFieldGroups(context, origin)
   } finally {
@@ -387,7 +408,7 @@ try {
   browser = await chromium.launch({
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
-  const detail = {}
+  const detail = { films }
   if (role === 'candidate') {
     detail.streaming = await checkStreaming(browser, origin, api, signIn)
     detail.images = await checkImages(browser, origin, api)

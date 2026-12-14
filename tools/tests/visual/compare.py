@@ -2,19 +2,18 @@
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import platform
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 from pathlib import Path
 
 import fixture_api
 from pixels import DELTA, LIMIT, compare_png
+from sources import comparison_sources, export_revision
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -31,36 +30,6 @@ def revision(value):
         raise argparse.ArgumentTypeError("a commit is required")
 
     return value
-
-
-def extract(rev, workspace, paths):
-    workspace.mkdir()
-    archive = subprocess.check_output(["git", "archive", rev, "--", *paths], cwd=ROOT)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as source:
-        source.extractall(workspace, filter="data")
-
-
-def export_revision(rev, workspace):
-    extract(
-        rev,
-        workspace,
-        [
-            "backend",
-            "frontend",
-            "maps",
-            ".nvmrc",
-            ".python-version",
-            ".npmrc",
-            "package.json",
-            "package-lock.json",
-        ],
-    )
-    node = subprocess.check_output(["node", "--version"], text=True).strip().removeprefix("v")
-    if (
-        node != (workspace / ".nvmrc").read_text().strip()
-        or platform.python_version() != (workspace / ".python-version").read_text().strip()
-    ):
-        raise ValueError(f"Use the pinned runtimes for both revisions. Mismatch at {rev}.")
 
 
 def build_frontend(workspace, api_origin):
@@ -87,9 +56,9 @@ def build_frontend(workspace, api_origin):
     )
 
 
-def capture_revision(rev, role_dir, area, widths, matrix, key, cert, ambient):
+def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient):
     workspace = role_dir / "source"
-    export_revision(rev, workspace)
+    export_revision(source, workspace)
     environment = role_dir / "env"
     subprocess.run([sys.executable, "-m", "venv", environment], check=True)
     python = environment / "bin/python"
@@ -276,26 +245,18 @@ def main():
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-            for role, rev in (("base", args.base), ("candidate", args.candidate)):
+            for role, source in comparison_sources(args.base, args.candidate).items():
                 area = output / role
                 area.mkdir()
                 role_dir = tmp / role
                 role_dir.mkdir()
-                inputs[role + "Source"] = {
-                    "revision": rev,
-                    **{
-                        part + "Tree": subprocess.check_output(
-                            ["git", "rev-parse", rev + ":" + part], cwd=ROOT, text=True
-                        ).strip()
-                        for part in ("backend", "frontend")
-                    },
-                }
+                inputs[role + "Source"] = source
                 try:
                     inputs[role + "Fonts"] = capture_revision(
-                        rev, role_dir, area, widths, args.matrix, key, cert, ambient
+                        source, role_dir, area, widths, args.matrix, key, cert, ambient
                     )
                 except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-                    raise RuntimeError(f"{role} {rev}: {error}") from error
+                    raise RuntimeError(f"{role} {source['revision']}: {error}") from error
 
         left, right = [
             json.loads((output / role / "capture.json").read_text())
