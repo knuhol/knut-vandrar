@@ -18,7 +18,8 @@
    browser runs pass the decision automatically. Labels, PR text and ordinary comments grant no
    approval.
 
-CI uses the protected `dev` harness for feature PRs. The [verifier](../.github/workflows/visual-acceptance.yml)
+CI uses the protected `dev` harness to [run production containers](browser-visual-baseline.md)
+from each tested revision. The [verifier](../.github/workflows/visual-acceptance.yml)
 runs from `main` after CI succeeds. It verifies the source workflow, live PR and test merge parents,
 artifact digest and comparison mode. Inspection and release jobs independently decode each PNG pair
 and remeasure the top, content and combined target regions. A mismatch with the capture manifests,

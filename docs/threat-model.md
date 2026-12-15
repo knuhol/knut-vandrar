@@ -43,6 +43,9 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 ## Privileged operations and custody
 
 - **Visual acceptance.** The feature job uses the protected base harness on a disposable runner.
+  Each revision runs its production frontend image with the committed startup command.
+  A separate production backend image runs the fixture with synthetic data. This exercises
+  the browser path without certifying VPS routing, secrets or PostgreSQL startup.
   Builds execute submitted code. Inspect changes to build scripts, dependencies, fixtures and the
   harness for interference with measurement. The verifier on `main` reads the run artifact as data
   and compares Git objects without checking out the proposed revision. Inspection and release

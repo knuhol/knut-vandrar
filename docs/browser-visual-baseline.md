@@ -5,7 +5,7 @@ and release verification. Local `make check-visual` exits nonzero for both failu
 review. In `report.json`, `failure` means the run failed. A completed comparison lists the affected
 states and any font difference in `reviewRequired`. Only CI defers the review to a separate gate.
 
-Use the repository's pinned Node and Python runtimes, run `make host-tools`, and install Chromium with `node node_modules/playwright-core/cli.js install chromium`. On Linux CI the installer also uses `--with-deps`.
+Use a local Docker engine with a Unix socket and the repository's pinned Node and Python runtimes. Run `make host-tools`, and install Chromium with `node node_modules/playwright-core/cli.js install chromium`. On Linux CI the installer also uses `--with-deps`.
 
 ```sh
 make test-browser
@@ -18,10 +18,14 @@ The candidate browser follows a public hike in English, Swedish and Czech, opens
 
 The regular captures cover a Czech phone viewport and an English desktop viewport, with representative public, editor and Field screens. Both sides use the same synthetic content and images. Compare the paired screenshots and the highlighted pixels in `differences/` when `report.json` flags a change. The comparison flags a region when more than 0.2% of its pixels change by more than 16 in any color channel. Browser assertions also check for horizontal clipping, theme isolation and a visible keyboard focus indicator.
 
-Each exported frontend runs `npm ci` with its own `frontend/package-lock.json` and the revision's
-root `.npmrc`, as in the production image. The root workspace installs the browser tools separately.
-Changes to either lockfile select paired builds. The fixture API uses the revision's production
-requirements and constraints along with the test dependencies.
+Each side builds both Dockerfiles' `production` targets from a fresh export of the commit.
+Docker uses that revision's build exclusions, root `.npmrc` and standalone frontend lockfile.
+The browser connects through a loopback HTTPS proxy to the image's own frontend entrypoint and
+command. The runner supplies a fixed clock, synthetic credentials and fixture URLs. It checks
+the actual container's compiled output and fonts. The backend image runs the SQLite fixture
+in place of its PostgreSQL startup command. No ordinary application volumes are mounted.
+Temporary containers, image tags and the private network are removed after the run. Docker
+can retain its normal build cache.
 
 Builds use the WOFF2 fonts committed with each revision. The comparison reports their content hashes as well as screenshot differences. When updating a font, update the content hash in its filename, the stylesheet and any preload that uses it. Keep the upstream license notice with the bundled files. [Font attribution](licensing.md#third-party-materials)
 

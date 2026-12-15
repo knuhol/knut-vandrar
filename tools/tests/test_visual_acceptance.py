@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,32 +19,53 @@ from tools.tests.visual.sources import extract_build_files
 
 ROOT = Path(__file__).resolve().parents[2]
 with patch.object(sys, "path", [str(ROOT / "tools/tests/visual"), *sys.path]):
+    import containers
     from tools.tests.visual import compare
 
 
 class BrowserOutcome(unittest.TestCase):
-    def test_build_uses_exported_standalone_frontend_lock_and_npm_configuration(self):
+    def test_build_uses_committed_production_context_and_standalone_lockfile(self):
         rev = gate.git("rev-parse", "HEAD")
         with tempfile.TemporaryDirectory() as work:
             workspace = Path(work) / "export"
             extract_build_files({"revision": rev}, workspace)
-            frontend = workspace / "frontend"
-            self.assertFalse((workspace / "package.json").exists())
-            self.assertFalse((workspace / "package-lock.json").exists())
+            for path in (
+                ".npmrc",
+                ".dockerignore",
+                "frontend/Dockerfile",
+                "frontend/package-lock.json",
+            ):
+                self.assertEqual(
+                    (workspace / path).read_text().strip(), gate.git("show", rev + ":" + path)
+                )
+            self.assertFalse((workspace / ".env").exists())
+            with patch.object(containers, "docker") as docker:
+                containers.build(workspace, "frontend", "web", {"NEXT_PUBLIC_SOURCE_REVISION": rev})
+            command = docker.call_args
             self.assertEqual(
-                (frontend / ".npmrc").read_text().strip(), gate.git("show", rev + ":.npmrc")
+                command.args[:5], ("build", "--target", "production", "-f", "frontend/Dockerfile")
             )
-            self.assertEqual(
-                (frontend / "package-lock.json").read_text().strip(),
-                gate.git("show", rev + ":frontend/package-lock.json"),
-            )
-            with patch.object(compare.subprocess, "run") as npm:
-                compare.build_frontend(workspace, "http://127.0.0.1")
-            install, build = npm.call_args_list
-            self.assertEqual(install.args[0][:2], ["npm", "ci"])
-            self.assertEqual(build.args[0], ["npm", "run", "build"])
-            self.assertEqual(install.kwargs["cwd"], frontend)
-            self.assertEqual(build.kwargs["cwd"], frontend)
+            self.assertEqual(command.args[-1], ".")
+            self.assertEqual(command.kwargs["cwd"], workspace)
+
+    def test_browser_runs_default_image_command_and_cleans_up_on_failure(self):
+        with (
+            patch.object(containers, "docker") as docker,
+            patch.object(containers, "HTTPConnection") as http,
+        ):
+            docker.side_effect = ["web-id", "", "127.0.0.1:12345", ""]
+            http.return_value.getresponse.return_value.status = 200
+            with self.assertRaisesRegex(RuntimeError, "capture failed"), ExitStack() as stack:
+                _, url = containers.start(stack, "web-image", "fixture", 3000, {"PORT": "3000"})
+                self.assertEqual(url, "http://127.0.0.1:12345")
+                create = docker.call_args_list[0].args
+                self.assertEqual(create[-1], "web-image")
+                self.assertNotIn("--entrypoint", create)
+                self.assertIn("127.0.0.1::3000", create)
+                self.assertEqual(docker.call_args_list[1].args, ("start", "web-id"))
+                raise RuntimeError("capture failed")
+
+            self.assertEqual(docker.call_args.args, ("rm", "--force", "--volumes", "web-id"))
 
     def run_capture(self, output, *, pixel=False, font=False, failure=False, ci=True):
         def capture(source, role_dir, area, *args):

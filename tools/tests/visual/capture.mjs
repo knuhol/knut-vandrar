@@ -1,7 +1,5 @@
 /** Render public and authenticated states from one isolated production build. */
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
-import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -10,22 +8,16 @@ import { checkFieldGroups } from './field.mjs'
 import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
 import { browseHikes, publishAsAdmin } from './journeys.mjs'
+import { serve } from './server.mjs'
 import { checkStreaming } from './streaming.mjs'
 import { measureNavigation } from './timing.mjs'
 
-const [workspace, output, serializedWidths, matrix, role] = process.argv.slice(2)
+const [output, serializedWidths, matrix, role] = process.argv.slice(2)
 const api = new URL(process.env.INTERNAL_API_URL).origin
 const SNAPSHOT_TIME = '2026-06-08T12:00:00Z'
-const server = fork(new URL('./server.mjs', import.meta.url), [workspace, SNAPSHOT_TIME], {
-  stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-})
-const [credentials] = await Promise.race([
-  once(server, 'message'),
-  once(server, 'exit').then(([code]) => {
-    throw new Error('Production fixture server exited during startup: ' + code)
-  }),
-])
-const { origin, password } = credentials
+const origin = process.env.VISUAL_ORIGIN
+const password = process.env.VISUAL_PASSWORD
+const server = await serve(origin, process.env.VISUAL_UPSTREAM)
 const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
 const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -494,5 +486,6 @@ try {
   process.exitCode = 1
 } finally {
   await browser?.close()
-  if (server.connected) server.disconnect()
+  server.close()
+  server.closeAllConnections()
 }

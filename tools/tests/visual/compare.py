@@ -7,17 +7,16 @@ import os
 import platform
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 import fixture_api
+from containers import production_pair
 from pixels import DELTA, LIMIT, compare_png, state_regions
 from sources import comparison_sources, export_revision
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-CANARY = "KV47_PRIVATE_TEST_CANARY_dollar"
 
 
 def revision(value):
@@ -33,88 +32,28 @@ def revision(value):
     return value
 
 
-def build_frontend(workspace, api_origin):
-    env = {
-        **{
-            k: os.environ[k]
-            for k in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ")
-            if k in os.environ
-        },
-        "NEXT_TELEMETRY_DISABLED": "1",
-        "NEXT_PUBLIC_API_URL": api_origin,
-        "INTERNAL_API_URL": api_origin,
-        "SITE_URL": "http://127.0.0.1",
-        "DEPLOYMENT_ENVIRONMENT": "local",
-        "OPENAI_API_KEY": CANARY,
-    }
-    frontend = workspace / "frontend"
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=frontend, env=env, check=True)
-    subprocess.run(["npm", "run", "build"], cwd=frontend, env=env, check=True)
-
-    return sorted(
-        hashlib.sha256(font.read_bytes()).hexdigest()
-        for directory in (frontend / ".next/static", frontend / "public/fonts")
-        for font in directory.rglob("*.woff*")
-    )
-
-
 def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient):
     workspace = role_dir / "source"
     export_revision(source, workspace)
-    environment = role_dir / "env"
-    subprocess.run([sys.executable, "-m", "venv", environment], check=True)
-    python = environment / "bin/python"
-    subprocess.run(
-        [
-            python,
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            "-c",
-            "constraints.txt",
-            "-r",
-            "requirements.txt",
-            ".[dev]",
-        ],
-        cwd=workspace / "backend",
-        check=True,
-    )
-    with fixture_api.isolated_api(python, workspace, role_dir / "data") as api_origin:
-        fonts = build_frontend(workspace, api_origin)
-        if not fonts:
-            raise RuntimeError("The production build contains no local fonts.")
-
-        if area.name == "candidate":
-            frontend = workspace / "frontend"
-            subprocess.run(["node", ROOT / "tools/check_compiler.mjs", frontend], check=True)
-            for section in ("static", "server"):
-                for path in (frontend / ".next" / section).rglob("*"):
-                    if path.is_file() and CANARY.encode() in path.read_bytes():
-                        raise RuntimeError(f"Synthetic private value leaked in {path.name}")
-
+    with production_pair(workspace, source["revision"], area.name == "candidate") as pair:
+        fonts, settings = pair
         env = {
             **ambient,
+            **settings,
             "TZ": "UTC",
-            "NODE_ENV": "production",
-            "NEXT_PUBLIC_API_URL": api_origin,
-            "INTERNAL_API_URL": api_origin,
-            "API_WRITE_TOKEN": fixture_api.TOKEN,
             "VISUAL_CERT": str(cert),
             "VISUAL_KEY": str(key),
-            "NEXT_TELEMETRY_DISABLED": "1",
         }
         capture = subprocess.run(
             [
                 "node",
                 HERE / "capture.mjs",
-                workspace,
                 area,
                 json.dumps(sorted(widths)),
                 matrix,
                 area.name,
             ],
-            cwd=workspace / "frontend",
+            cwd=ROOT,
             env=env,
             timeout=120 + 90 * len(widths),
             check=False,
@@ -264,7 +203,13 @@ def main():
         for key in ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL")
         if key in os.environ
     }
+    docker = {
+        key: os.environ[key]
+        for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
+        if key in os.environ
+    }
     os.environ.clear()
+    os.environ.update(docker)
     os.environ.update(ambient, TZ="UTC", PYTHONDONTWRITEBYTECODE="1")
     report = output / "report.json"
     try:
