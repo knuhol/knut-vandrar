@@ -80,8 +80,6 @@ environments or disabling processing.
 
 Configure `development` and `production` with separate environment secrets and branch restrictions.
 Allow `refs/pull/*/merge` for development and `main` for production. Leave Required reviewers off.
-Configure [visual acceptance](visual-acceptance.md) separately. Require the App's **Visual acceptance**
-on `dev` and **Verify visual release** from Actions on `main`. Keep the existing browser check on both.
 Require successful CI and a reviewed PR on `dev` and `main`, plus the **Deploy to VPS** check on
 `main` for successful development deployment of an eligible promotion. Changes to release workflows
 require owner review.

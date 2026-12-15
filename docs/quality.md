@@ -10,16 +10,18 @@ disposable checks below when a test needs specific fixtures, recovery stores, or
 | --- | --- |
 | API or visibility | Use `reader_client` and `editor_client` against the same fixture. Compare nested records, counts, ordering and status. Check the generated OpenAPI contract. |
 | Persistence or migration | Exercise the native checks on a disposable migrated PostgreSQL instance with `make test-postgres`. Test interrupted work and recovery where applicable. |
-| Frontend rendering | Use the [production comparison](browser-visual-baseline.md) with committed revisions. Verify responsive breakpoints, long localized text and keyboard focus on affected screens. |
+| Frontend rendering | Verify responsive breakpoints, long localized text and keyboard focus in the managed preview. The owner reviews and accepts visual changes there. |
 | Docker or recovery | Exercise the matching operation on disposable stores. CI checks the local stack, hot reload, configuration isolation and database/media recovery. |
 | Extension archive | Build twice and compare the ZIPs. Exercise export and import with a synthetic route. [Extension guide](../tools/downloader-extensions.md) |
 
-Use `make check BASE=<target-sha>` to include committed changes in the secret and backup checks. Run `make test-frontend`, `make test-backend` or `make test-tools` for one suite. Use `make test-postgres PYTEST_ARGS='-k import_edit_publish'` for a specific PostgreSQL case. `make check-all` uses the full backend run on disposable PostgreSQL and adds the browser comparison, image builds and extension packaging. Run local Docker checks only with permission. Use `make coverage` for local diagnosis and `make analyze-changes BASE=<target-sha>` when complexity or size needs closer review.
+Use `make check BASE=<target-sha>` to include committed changes in the secret and backup checks. Run `make test-frontend`, `make test-backend` or `make test-tools` for one suite. Use `make test-postgres PYTEST_ARGS='-k import_edit_publish'` for a specific PostgreSQL case. `make check-all` uses the full backend run on disposable PostgreSQL and adds functional browser tests, image builds and extension packaging. Run local Docker checks only with permission. Use `make coverage` for local diagnosis and `make analyze-changes BASE=<target-sha>` when complexity or size needs closer review.
 
 ## Critical journeys
 
-For CI browser results, follow [visual acceptance](visual-acceptance.md). A passing browser
-job can still leave an owner decision pending. Run `make test-tools` when changing the gate.
+The Frontend job runs `make test-browser` against the checked-out commit using Chromium,
+disposable production containers and synthetic data. To run it locally after `make host-tools`,
+install Chromium with `node node_modules/playwright-core/cli.js install chromium` and use a local
+Docker engine. Browser assertions cover interaction, layout, keyboard focus and access control.
 
 - Import GPX and MapShare evidence, derive independent distance, elevation and stage results, and preserve manual corrections after updates or rejected replacements.
 - Recover a Garmin poll after a failed read, retain unique fixes across retries, and finish a hike with the final bounded read.
@@ -87,8 +89,8 @@ resume the same Codex session and continue from the recorded state.
 
 Feature PRs into `dev` follow the review and fix cycle above. For a same-repository `dev` → `main`
 promotion, the [review exception](../AGENTS.md#promotion-prs) covers previously accepted changes.
-Review any previously unreviewed changes in the promotion. Complete the required CI, visual
-acceptance, and [release verification](vps-deployment.md#branch-behavior). GitHub's required
+Review any previously unreviewed changes in the promotion. Complete the required CI
+and [release verification](vps-deployment.md#branch-behavior). GitHub's required
 approvals still apply, and only the owner may merge.
 
 The repository rules guide what Codex reviews. Automatic review triggers are managed separately in

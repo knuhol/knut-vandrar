@@ -1,16 +1,14 @@
-"""One loopback-only hiking API with fixed records and disposable SQLite and media."""
+"""Serve synthetic hiking records, SQLite and media inside the test container."""
 
 import asyncio
 import json
 import os
 import socket
-import subprocess
 import sys
 import threading
 import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from functools import cache
 from io import BytesIO
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -21,7 +19,7 @@ DRAFT = UUID("a0000000-0000-4000-8000-000000000002")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
-TOKEN = "visual-fixture-only-" + "x" * 36
+TOKEN = "browser-fixture-only-" + "x" * 36
 
 
 def landscape():
@@ -80,69 +78,14 @@ def map_tile(elevation=False):
     return output.getvalue()
 
 
-@cache
-def seed_images():
-    # Generate the input once using the coordinator's Pillow. Each backend processes its own copy.
-    return {
-        "landscape.png": landscape(),
-        "tile.png": map_tile(),
-        "dem.png": map_tile(elevation=True),
-    }
-
-
 @contextmanager
-def isolated_api(python, source, directory):
-    """Start this source tree in a fresh interpreter, with private media and SQLite."""
-    directory.mkdir()
-    for name, content in seed_images().items():
-        (directory / name).write_bytes(content)
-
-    parent, child = socket.socketpair()
-    with (
-        parent,
-        child,
-        subprocess.Popen(
-            [python, "-I", __file__, source, directory, str(child.fileno())],
-            cwd=source,
-            env={
-                key: os.environ[key]
-                for key in ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ")
-                if key in os.environ
-            },
-            pass_fds=(child.fileno(),),
-        ) as worker,
-    ):
-        child.close()
-        try:
-            parent.settimeout(60)
-            with parent.makefile("rb") as ready:
-                port = ready.readline(8).strip()
-            if not port.isdigit() or not 1 <= int(port) <= 65535:
-                raise RuntimeError("The synthetic API exited before reporting its listening port.")
-
-            yield f"http://127.0.0.1:{int(port)}"
-        finally:
-            # Closing the parent's end also stops the worker if the coordinator itself exits.
-            parent.close()
-            try:
-                worker.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                worker.kill()
-                worker.wait()
-
-
-@contextmanager
-def serve(directory, source, *, container=False):
+def serve(directory):
     import uvicorn
     from fastapi.responses import JSONResponse, Response
     from sqlalchemy.orm import sessionmaker
 
-    if container:
-        backend_source = Path("/app/src")
-    else:
-        backend_source = (source / "backend/src").resolve()
+    backend_source = Path("/app/src")
     sys.path.insert(0, str(backend_source))
-    # Disable legacy discovery as well, so older revisions cannot acquire workstation configuration.
     os.environ.update(
         PYTHON_DOTENV_DISABLED="1",
         API_WRITE_TOKEN=TOKEN,
@@ -339,14 +282,11 @@ def serve(directory, source, *, container=False):
                 )
             )
 
-    art = (directory / "landscape.png").read_bytes()
-    tile = (directory / "tile.png").read_bytes()
-    dem = (directory / "dem.png").read_bytes()
+    art = landscape()
+    tile = map_tile()
+    dem = map_tile(elevation=True)
     sock = socket.socket()
-    if container:
-        sock.bind(("0.0.0.0", 8000))
-    else:
-        sock.bind(("127.0.0.1", 0))
+    sock.bind(("0.0.0.0", 8000))
     ready = False
     origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
     # Authenticate and seed an actual cover. The router's scheduler and external workers stay off.
@@ -366,11 +306,11 @@ def serve(directory, source, *, container=False):
     async def hold_secondary(request, call_next):
         nonlocal held
         path = request.url.path
-        if path == "/visual-ready":
+        if path == "/browser-ready":
             if ready:
                 return Response(status_code=200)
             return Response(status_code=503)
-        if path == "/visual-barrier" and request.method == "POST":
+        if path == "/browser-barrier" and request.method == "POST":
             action = request.query_params.get("action")
             if action in {"fail-gallery", "fail-neighbors"}:
                 held = action
@@ -403,11 +343,11 @@ def serve(directory, source, *, container=False):
             if read == held or read == "combined":
                 blocked.set()
                 await asyncio.wait_for(release.wait(), timeout=20)
-        if request.url.path == "/visual-tile.png":
+        if request.url.path == "/browser-tile.png":
             return Response(tile, media_type="image/png")
-        if request.url.path == "/visual-dem.png":
+        if request.url.path == "/browser-dem.png":
             return Response(dem, media_type="image/png")
-        if request.url.path == "/visual-landscape.png":
+        if request.url.path == "/browser-landscape.png":
             return Response(art, media_type="image/png")
 
         return await call_next(request)
@@ -443,14 +383,6 @@ def serve(directory, source, *, container=False):
         engine.dispose()
 
 
-if __name__ == "__main__" and len(sys.argv) == 1:
-    with serve(Path("/fixture"), None, container=True):
+if __name__ == "__main__":
+    with serve(Path("/fixture")):
         threading.Event().wait()
-elif __name__ == "__main__":
-    source, data, channel = sys.argv[1:]
-    with (
-        socket.socket(fileno=int(channel)) as parent,
-        serve(Path(data), Path(source)) as port,
-    ):
-        parent.sendall(f"{port}\n".encode("ascii"))
-        parent.recv(1)
