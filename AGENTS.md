@@ -66,6 +66,18 @@ Before expanding infrastructure or replacing a working mechanism, explain the pr
 alternatives, and maintenance trade-off. Keep reusable instructions in the repository and one-time
 operations in chat.
 
+### Deployment configuration readiness
+
+- During development, identify the configuration required in LOCAL, including the applicable
+  managed preview, DEV, and PROD. Coordinate owner-controlled provisioning before requesting
+  review. The owner alone controls encrypted deployment configuration, merges, and deployments.
+- Before marking a PR ready for review, verify that required configuration is provisioned in each
+  affected environment, is compatible with the code and existing configuration, and can be applied
+  in the agreed deployment order. Record the evidence without revealing secret values. Keep the
+  PR in draft while any required configuration is outstanding.
+- Independent reviewers must explicitly verify configuration readiness and treat missing required
+  configuration as a blocker.
+
 ### Commit subjects and feature PR titles
 
 Use `<type>: <concise description> (KV-XX)` for ticketed commits and feature PRs; omit the issue
