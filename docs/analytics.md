@@ -29,7 +29,7 @@ Keep personal information out of public paths, titles, and UTM values.
 | `video_open`          | Opening a video player.         |
 | `gallery_open`        | Opening a photo gallery.        |
 
-Hike events include the stable hike ID, page locale, sanitized page location, and the English source
+Hike events include the stable hike ID, page locale, sanitized page location, and the English
 title when available. Resource events also include the resource type. Use `hike_id` for counts
 across title edits and `hike_title` for readable breakdowns. Event data excludes resource URLs,
 captions, video titles, and credentials.

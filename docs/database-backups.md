@@ -65,14 +65,21 @@ predecessor databases while establishing which copy is active.
 
 ## Database generations
 
-The current database generation starts at `beta_001`. Keep Alpha archives with their compatible
-application, files, and keys. Keep generation-specific stores and writers separate. Retain
+The current database generation starts at `beta_001`. The Czech-source cutover applies in one
+revision, `beta_005_about_copy`.
+Keep Alpha archives with their compatible application, files, and keys. Keep generation-specific stores and writers separate. Retain
 historical translation profiles and ordered glossaries in the private matched archive under their
 original profile IDs. Preserve predecessor recovery sets until the owner approves retirement.
 
 Preserve each recorded GPX, imported KML, and normalized observation file at its expected digest,
 key, and owner. Keep `original-kml` and `recovered-kml` provenance distinct. Preserve backup,
 incoming, and rollback protections with the recovery set.
+
+The Czech-source migration checks existing published records and stops if applicable editorial
+fields or localized slugs are missing. Pause translation dispatch and reconcile active jobs before
+upgrading. Keep the matching predecessor backup and application for recovery. The migration keeps
+historical profiles in `translation_configuration_history` and preserves earlier jobs and text.
+Check the deployed schema against the local preview sanitizer before refreshing a preview seed.
 
 ## Verify a matched recovery
 

@@ -318,7 +318,7 @@ async function adminStates(width, enlarged = false) {
         context,
         prefix + 'list',
         '/admin/locations',
-        (page) => page.getByRole('link', { name: titles.en, exact: true }).first(),
+        (page) => page.getByRole('link', { name: titles.cs, exact: true }).first(),
         true,
       )
       await checkPage(

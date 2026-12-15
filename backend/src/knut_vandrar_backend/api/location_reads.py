@@ -27,8 +27,7 @@ from knut_vandrar_backend.models.location import (
     LocationTranslation,
     LocationWaterSource,
 )
-from knut_vandrar_backend.translations.fields import SOURCE
-from knut_vandrar_backend.translations.public import policies, project_row
+from knut_vandrar_backend.translations.public import project_row
 
 COLLECTIONS: dict[str, tuple[Any, str]] = {
     "country_codes": (LocationCountry, "country_code"),
@@ -58,7 +57,12 @@ def _collection_values(db: Session, ids: Collection[UUID]) -> dict[UUID, dict[st
 
 
 def read_locations(
-    db: Session, entities: Sequence[HikingLocation], request: Request, locales: Collection[str]
+    db: Session,
+    entities: Sequence[HikingLocation],
+    request: Request,
+    locales: Collection[str],
+    *,
+    include_unnamed_tags: bool = False,
 ) -> dict[tuple[UUID, str], LocationRead]:
     if not entities:
         return {}
@@ -82,19 +86,16 @@ def read_locations(
         for row in db.scalars(
             select(LocationTranslation).where(
                 LocationTranslation.location_id.in_(ids),
-                LocationTranslation.locale_code.in_({SOURCE, *locales}),
+                LocationTranslation.locale_code.in_(locales),
             )
         )
     }
-    rules = policies(db)
-    tags = tags_for_owners(db, entities, locales)
+    tags = tags_for_owners(db, entities, locales, include_unnamed=include_unnamed_tags)
     result = {}
     for entity in entities:
         key = entity.id
         if not entity.hiking_months_known:
             fields[key]["hiking_months"] = None
-
-        source = translations.get((key, SOURCE))
 
         if key in logos:
             logo = str(request.url_for("get_location_logo", location_id=str(key)))
@@ -103,14 +104,10 @@ def read_locations(
 
         for locale in locales:
             target = translations.get((key, locale))
-            text = project_row("location", source, target, locale, rules)
+            text = project_row("location", target)
             bounds = None
             if entity.discovery_bounds is not None:
                 bounds = DiscoveryBounds.model_validate(entity.discovery_bounds)
-
-            translation_locale = SOURCE
-            if target:
-                translation_locale = locale
 
             result[key, locale] = LocationRead(
                 id=key,
@@ -127,7 +124,7 @@ def read_locations(
                 name=text.name,
                 season_note=text.season_note,
                 overnight_restrictions_note=text.overnight_restrictions_note,
-                translation=TranslationMetadata(locale=translation_locale),
+                translation=TranslationMetadata(locale=locale),
                 tags=tags.get((key, locale), []),
                 ratings=ratings.get(key),
                 **fields[key],
@@ -137,6 +134,13 @@ def read_locations(
 
 
 def read_location(
-    db: Session, entity: HikingLocation, request: Request, locale: str
+    db: Session,
+    entity: HikingLocation,
+    request: Request,
+    locale: str,
+    *,
+    include_unnamed_tags: bool = False,
 ) -> LocationRead:
-    return read_locations(db, [entity], request, [locale])[entity.id, locale]
+    return read_locations(
+        db, [entity], request, [locale], include_unnamed_tags=include_unnamed_tags
+    )[entity.id, locale]

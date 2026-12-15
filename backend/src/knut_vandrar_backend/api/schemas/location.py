@@ -21,14 +21,14 @@ from knut_vandrar_backend.translations.fields import source_schema
 from knut_vandrar_backend.validation import FieldProblem, IdentityText
 
 
-class LocationEnglish(BaseModel):
+class LocationSource(BaseModel):
     model_config = ConfigDict(json_schema_extra=source_schema("location"))
     name: IdentityText = Field(min_length=1, max_length=200)
     season_note: str | None = None
     overnight_restrictions_note: str | None = None
 
 
-class AchievementEnglish(BaseModel):
+class AchievementSource(BaseModel):
     model_config = ConfigDict(json_schema_extra=source_schema("achievement"))
     title: IdentityText = Field(min_length=1, max_length=200)
     description: str | None = None
@@ -61,10 +61,10 @@ class AchievementWrite(BaseModel):
     hike_id: UUID
     icon: IconReference
     sort_order: int = Field(default=0, ge=0)
-    english: AchievementEnglish
+    source: AchievementSource
 
 
-class AchievementRead(AchievementEnglish, TranslatedSectionRead):
+class AchievementRead(AchievementSource, TranslatedSectionRead):
     title: str
     id: UUID
     hike_id: UUID
@@ -93,7 +93,7 @@ class DiscoveryBounds(BaseModel):
 class LocationWrite(BaseModel):
     kind: LocationKind = LocationKind.TRAIL
     discovery_bounds: DiscoveryBounds | None = None
-    english: LocationEnglish
+    source: LocationSource
     tag_ids: list[UUID] = Field(default_factory=list)
     official_url: HttpUrl | None = None
     information_checked_at: date | None = None
@@ -143,7 +143,7 @@ class LocationWrite(BaseModel):
         return self
 
 
-class LocationRead(LocationEnglish, TranslatedSectionRead):
+class LocationRead(LocationSource, TranslatedSectionRead):
     name: str
     tags: list[PublishedTag] = Field(default_factory=list)
     discovery_bounds: DiscoveryBounds | None = None

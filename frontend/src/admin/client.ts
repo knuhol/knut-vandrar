@@ -10,6 +10,7 @@ import type {
 
 import messages from './messages/en.json'
 import { record, text, type Json } from './resources'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 
 const validationLimits = new Map([
   ['greater_than_equal', messages.validation.minimum],
@@ -218,7 +219,7 @@ export const dataProvider: DataProvider = {
     const pageSize = pagination?.pageSize || 10
     const current = pagination?.currentPage || 1
     const query = new URLSearchParams({
-      locale: 'en',
+      locale: EDITORIAL_SOURCE_LOCALE,
       limit: String(pageSize),
       offset: String((current - 1) * pageSize),
     })
@@ -240,7 +241,7 @@ export const dataProvider: DataProvider = {
     return { data: value.items as TData[], total: value.total }
   },
   getOne: async <TData extends BaseRecord>({ resource, id }: GetOneParams) => ({
-    data: (await api(`${resource}/${String(id)}?locale=en`)) as TData,
+    data: (await api(`${resource}/${String(id)}?locale=${EDITORIAL_SOURCE_LOCALE}`)) as TData,
   }),
   create: async <TData extends BaseRecord, TVariables>({
     resource,

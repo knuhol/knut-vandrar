@@ -41,7 +41,7 @@ test('hike readiness highlights blocked relationships and missing required and o
   }
   HTMLElement.prototype.scrollIntoView = jest.fn()
   jest.mocked(api).mockImplementation((path) => {
-    if (path === 'hikes/hike?locale=en') {
+    if (path === 'hikes/hike?locale=cs') {
       return Promise.resolve<Json>(draft)
     }
     if (path === 'hike-imports/hike/datasets') {
@@ -62,7 +62,6 @@ test('hike readiness highlights blocked relationships and missing required and o
       return Promise.resolve(
         translationFixtures('hike', 'hike.title', 'The long way').map((unit) => ({
           ...unit,
-          missing_policy: 'required',
         })),
       )
     }
@@ -86,13 +85,13 @@ test('hike readiness highlights blocked relationships and missing required and o
   const editor = messages.hikeEditor
   const labels = messages.editor.readiness
   const missing = (input: HTMLElement) => input.closest('[data-admin-field-missing]')
-  const czechTitle = await screen.findByLabelText(`${editor.title} · Czech`)
+  const englishTitle = await screen.findByLabelText(`${editor.title} · English`)
   await waitFor(() => {
-    expect(missing(czechTitle)).toBeInTheDocument()
+    expect(missing(englishTitle)).toBeInTheDocument()
   })
   expect(missing(screen.getByLabelText(`${editor.title} · Swedish`))).toBeInTheDocument()
   expect(
-    missing(screen.getByLabelText(`${editor.title} · ${messages.galleryLanguages.en}`)),
+    missing(screen.getByLabelText(`${editor.title} · ${messages.galleryLanguages.cs}`)),
   ).not.toBeInTheDocument()
 
   const route = screen.getByRole('button', { name: editor.sections.route })
@@ -108,21 +107,19 @@ test('hike readiness highlights blocked relationships and missing required and o
 
   const geography = screen.getByRole('button', { name: editor.sections.geography })
   await waitFor(() => {
-    expect(geography).toHaveAccessibleDescription(
-      `${labels.optional} ${labels.missingTranslations}`,
-    )
+    expect(geography).toHaveAccessibleDescription(labels.missingTranslations)
   })
   fireEvent.click(geography)
-  for (const language of ['Czech', 'Swedish']) {
+  for (const language of ['English', 'Swedish']) {
     const input = screen.getByLabelText(`${editor.geoLabel} · ${language}`)
     expect(missing(input)).toBeInTheDocument()
     expect(input).not.toBeRequired()
   }
 
   const article = screen.getByRole('button', { name: editor.sections.article })
-  expect(article).toHaveAccessibleDescription(`${labels.optional} ${labels.missingTranslations}`)
+  expect(article).toHaveAccessibleDescription(labels.missingTranslations)
   fireEvent.click(article)
-  expect(missing(screen.getByLabelText(`${editor.tagline} · Czech`))).toBeInTheDocument()
+  expect(missing(screen.getByLabelText(`${editor.tagline} · English`))).toBeInTheDocument()
 
   expect(screen.getByRole('button', { name: editor.sections.cards })).toHaveAccessibleDescription(
     'Ready 1 card',
@@ -135,14 +132,14 @@ test('hike readiness highlights blocked relationships and missing required and o
 test('required sections show Ready with optional translation gaps and Missing alone if a requirement is unmet', () => {
   const section = (progress: 'ready' | 'missing') => (
     <EditorSections structure={[{ id: 'notes', title: 'Notes', progress, required: true }]}>
-      <EditorSection sectionId="notes" title="Notes" optionalTranslationsMissing />
+      <EditorSection sectionId="notes" title="Notes" translationsMissing />
     </EditorSections>
   )
   const { rerender } = render(section('ready'))
   const heading = screen.getByRole('button', { name: 'Notes' })
   const index = screen.getByRole('navigation', { name: 'Sections' }).querySelector('a')
-  expect(heading).toHaveAccessibleDescription('Ready Missing translations')
-  expect(index).toHaveAccessibleName('Notes — Ready · Missing translations')
+  expect(heading).toHaveAccessibleDescription('Missing translations')
+  expect(index).toHaveAccessibleName('Notes — Missing translations')
 
   rerender(section('missing'))
   expect(heading).toHaveAccessibleDescription('Missing')

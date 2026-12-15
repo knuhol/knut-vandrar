@@ -477,12 +477,12 @@ def test_scoped_updates_preserve_other_fields_and_reject_stale_changes(
         return editor_client.patch(path, json={"changes": changes, "context": context})
 
     notes: dict[str, object] = {
-        "path": ["english", "summary_markdown"],
+        "path": ["source", "summary_markdown"],
         "before": "",
         "value": "Draft notes",
     }
     tagline: dict[str, object] = {
-        "path": ["english", "tagline"],
+        "path": ["source", "tagline"],
         "before": None,
         "value": "From another window",
     }

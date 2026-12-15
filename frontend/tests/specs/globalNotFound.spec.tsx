@@ -45,10 +45,10 @@ test.each(['sv', 'en', 'cs'] as const)(
 )
 
 test.each([undefined, 'unsupported'])(
-  'falls back to Swedish for an absent or invalid preference: %p',
+  'falls back to English for an absent or invalid preference: %p',
   async (locale) => {
     savedLocale(locale)
     const html = renderToStaticMarkup(await GlobalNotFound())
-    expect(html).toContain('<html lang="sv">')
+    expect(html).toContain('<html lang="en">')
   },
 )

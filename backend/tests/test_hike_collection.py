@@ -443,7 +443,7 @@ def test_loadable_host_only_files_are_unknown_and_cannot_be_submitted_as_iana_na
 
     for name in host_only_zone_files:
         rejected = editor.put(
-            f"/api/hikes/{alias}", json={"time_zone": name, "english": {"title": "Alias"}}
+            f"/api/hikes/{alias}", json={"time_zone": name, "source": {"title": "Alias"}}
         )
         assert rejected.status_code == 422, rejected.text
         assert [issue["loc"][-1] for issue in rejected.json()["detail"]] == ["time_zone"]
@@ -538,14 +538,15 @@ def test_collection_and_drafts_are_distinct_authorization_paths(
                 start_longitude=Decimal("12"),
                 time_zone="Europe/Stockholm",
             )
-            hike.translations.append(
-                HikeTranslation(
-                    locale_code="en",
-                    title=f"Hike {index}",
-                    slug=f"hike-{index}",
-                    summary_markdown="Summary",
+            for locale in ("cs", "en", "sv"):
+                hike.translations.append(
+                    HikeTranslation(
+                        locale_code=locale,
+                        title=f"Hike {index}",
+                        slug=f"hike-{index}",
+                        summary_markdown="Summary",
+                    )
                 )
-            )
             db.add(hike)
 
         db.commit()

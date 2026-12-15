@@ -130,6 +130,6 @@ test('each logical page exposes only its stored language variants with the publi
   expect(about.getByText('Draft')).toBeVisible()
   const notes = within(screen.getByRole('region', { name: 'Czech translation notes' }))
   expect(notes.getAllByRole('link')).toHaveLength(1)
-  expect(notes.getByText('/cs/poznamky-k-prekladum')).toBeVisible()
+  expect(notes.getByText('/cs/poznamky-k-terminologii')).toBeVisible()
   expect(notes.queryByText('English')).toBeNull()
 })

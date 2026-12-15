@@ -3,7 +3,7 @@ import type { TagDetails } from './TagEditor/TagEditor'
 import type { TagDefinition } from '@/admin/tags'
 
 export type Member = { id: string; tag?: TagDefinition }
-export type MemberEdits = Pick<TagDetails, 'english' | 'icon' | 'similarity_acknowledgment'>
+export type MemberEdits = Pick<TagDetails, 'source' | 'icon' | 'similarity_acknowledgment'>
 export type MemberChange = {
   id: string
   name: string
@@ -28,7 +28,7 @@ export function groupMemberChanges(
 
   for (const { id, tag } of members) {
     const draft = drafts[id]
-    const name = draft?.english.name.trim() || tag?.name || untitled
+    const name = draft?.source.name.trim() || tag?.name || untitled
     if (!savedIds.has(id)) {
       let changeKind: 'created' | 'moved' | 'added'
       if (!tag) {
@@ -46,7 +46,7 @@ export function groupMemberChanges(
     }
     if (
       tag &&
-      (translated[id] || (draft && (draft.english.name !== tag.name || draft.icon !== tag.icon)))
+      (translated[id] || (draft && (draft.source.name !== tag.name || draft.icon !== tag.icon)))
     ) {
       pending.push({ id, name, kind: 'edited' })
     }

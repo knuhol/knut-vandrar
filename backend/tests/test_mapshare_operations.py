@@ -361,7 +361,7 @@ def test_start_ignores_saved_import_end_and_keeps_imported_points(
         assert db.get(HikeNormalizedEvidence, (hike_id, "mapshare")) is not None
 
 
-def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
+def test_discovery_enrichment_preserves_intervening_edit_but_approves_localized_names(
     editor_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -386,7 +386,7 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_fallback(
         for item in editor_client.get(f"/api/translations/fields/hike/title/{owner}").json()
     }
     assert fields["sv"]["target"] == "Min vandring" and fields["sv"]["freshness"] == "outdated"
-    assert fields["cs"]["target"].startswith("Forest · ") and fields["cs"]["freshness"] == "current"
+    assert fields["en"]["target"].startswith("Forest · ") and fields["en"]["freshness"] == "current"
     assert all(
         item["protected"] and item["approved"] and item["provider"] is None
         for item in fields.values()
@@ -412,7 +412,7 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
         )
         db.add(area)
         db.flush()
-        db.add(LocationTranslation(location_id=area.id, locale_code="en", name="Forest"))
+        db.add(LocationTranslation(location_id=area.id, locale_code="cs", name="Les"))
         db.flush()
         config = db.get(GarminSettings, 1)
         assert config is not None
@@ -422,12 +422,16 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
         owner, area_id = str(hike.id), str(area.id)
         assert hike.location_id == area.id and hike.published
 
-    assert reader_client.get(f"/api/hikes/{owner}?locale=en").is_success
-    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").status_code == 404
-    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    for locale in ("cs", "en", "sv"):
+        assert reader_client.get(f"/api/hikes/{owner}?locale={locale}").status_code == 404
+    assert reader_client.get("/api/hikes/ongoing").json() is None
+    assert reader_client.get("/api/discovery/hikes").json()["total"] == 0
     assert _save_translation(editor_client, "location", "name", area_id, "sv", "Skogen").is_success
-    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").is_success
-    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").status_code == 404
+    assert _save_translation(editor_client, "location", "name", area_id, "en", "Forest").is_success
+    for locale in ("cs", "en", "sv"):
+        assert reader_client.get(f"/api/hikes/{owner}?locale={locale}").is_success
+    assert reader_client.get("/api/discovery/hikes").json()["total"] == 1
     assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
 
 

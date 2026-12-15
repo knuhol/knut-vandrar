@@ -49,9 +49,9 @@ hikes with both planned dates. Otherwise it uses actual start through now when o
 actual pair when finished. Missing or nonpositive intervals have no duration. Public dates prefer
 actual values.
 
-Publication requires an English title, published location and route template, direction, valid time
+Publication requires a Czech title, published location and route template, direction, valid time
 zone, start and end dates, positive duration, complete start and end coordinate pairs, a tag, and
-required translations. Discovery can publish provisionally while these requirements are incomplete.
+all applicable editorial text in Czech, English, and Swedish. An optional field can stay empty in all languages. Garmin discovery can expose a provisional activity with complete localized editorial text while operational details such as routes or dates are unfinished. Tracking continues even while public visibility is gated.
 Related entities have their own publication actions.
 [Publication validation](../backend/src/knut_vandrar_backend/hikes/publication.py)
 

@@ -86,14 +86,14 @@ function sameShownFields(first: Json, second: Json, paths: string[]) {
   const next = record(second)
 
   // Top-level fields can affect other sections' options or applicability.
-  // English fields are rendered in their owning section and have no cross-section conditions.
+  // Czech fields are rendered in their owning section and have no cross-section conditions.
   return (
     [...new Set([...Object.keys(previous), ...Object.keys(next)])].every(
-      (key) => key === 'english' || valuesEqual(previous[key], next[key]),
+      (key) => key === 'source' || valuesEqual(previous[key], next[key]),
     ) &&
     paths.every(
       (name) =>
-        !name.startsWith('english.') ||
+        !name.startsWith('source.') ||
         valuesEqual(fieldAt(first, name.split('.')), fieldAt(second, name.split('.'))),
     )
   )
@@ -176,7 +176,7 @@ export const HikeFields = memo(function HikeFields({
     stageRangeIssue = {}
   }
 
-  const mandatory = new Set(['english.title', 'status', 'time_zone'])
+  const mandatory = new Set(['source.title', 'status', 'time_zone'])
   for (const [left, right] of [
     ['start_latitude', 'start_longitude'],
     ['end_latitude', 'end_longitude'],
@@ -203,7 +203,7 @@ export const HikeFields = memo(function HikeFields({
   ) {
     const path = name.split('.')
     const key = path[path.length - 1]
-    const parent = path.length === 1 ? schema : nonNull(schema.properties?.english ?? {})
+    const parent = path.length === 1 ? schema : nonNull(schema.properties?.source ?? {})
     const shape = parent.properties?.[key]
     if (!shape || !fieldApplies(parent, key, value, context)) {
       return null
@@ -291,7 +291,7 @@ export const HikeFields = memo(function HikeFields({
         showManagedLabel={showManagedLabel}
         mandatory={mandatory.has(name) || parent.required?.includes(key)}
         required={
-          parent.required?.includes(key) && !(context.draftStorage && name === 'english.title')
+          parent.required?.includes(key) && !(context.draftStorage && name === 'source.title')
         }
         onChange={(next) => {
           if (key === 'location_id' || key === 'track_collection_id') {
@@ -338,12 +338,12 @@ export const HikeFields = memo(function HikeFields({
               formWidth="wide"
               icon={IconFingerprint}
             >
-              {field('english.title')}
+              {field('source.title')}
               {field('status')}
               {paths
                 .filter(
                   (path) =>
-                    path !== 'english.title' &&
+                    path !== 'source.title' &&
                     path !== 'tag_ids' &&
                     path !== 'status' &&
                     !hikePanelFields.timeline.includes(path),
@@ -437,9 +437,9 @@ export const HikeFields = memo(function HikeFields({
               title={c.placeNames}
               icon={IconCompass}
               formWidth="full"
-              dirty={modified(['english.geographic_label'])}
+              dirty={modified(['source.geographic_label'])}
             >
-              {field('english.geographic_label')}
+              {field('source.geographic_label')}
             </Panel>
             <Panel
               dirty={modified(hikePanelFields.stoppingPoint)}
@@ -491,7 +491,7 @@ export const HikeFields = memo(function HikeFields({
         </PanelStack>
       )
     }
-    case 'englishContent':
+    case 'sourceContent':
       return (
         <PanelStack>
           <Panel

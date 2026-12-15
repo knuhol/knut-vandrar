@@ -11,6 +11,7 @@ import { DraftBadge } from '../DraftBadge/DraftBadge'
 
 import { AdminMessage } from '../AdminMessage/AdminMessage'
 import styles from './ReferenceField.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 
@@ -77,7 +78,7 @@ export function ReferenceField({
     setError('')
     try {
       const params = new URLSearchParams(filterParams)
-      params.set('locale', 'en')
+      params.set('locale', EDITORIAL_SOURCE_LOCALE)
       params.set('limit', text(PAGE_SIZE))
       params.set('offset', text(options.length))
       const page = record(await api(`${resource}?${params}`))
@@ -125,7 +126,7 @@ export function ReferenceField({
       }
       try {
         const item = await api(
-          `${resource}/${encodeURIComponent(selectedId)}?locale=en`,
+          `${resource}/${encodeURIComponent(selectedId)}?locale=${EDITORIAL_SOURCE_LOCALE}`,
           'GET',
           undefined,
           signal,

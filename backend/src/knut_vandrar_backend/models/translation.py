@@ -60,6 +60,7 @@ class TranslationJob(Base):
     target_locale: Mapped[str] = mapped_column(
         ForeignKey("languages.code", ondelete="RESTRICT"), nullable=False
     )
+    source_locale: Mapped[str] = mapped_column(String(12), nullable=False, default="cs")
     source_revision: Mapped[int | None] = mapped_column(Integer)
     source_token: Mapped[UUID | None] = mapped_column()
     source_fingerprint: Mapped[str | None] = mapped_column(String(64))
@@ -95,7 +96,7 @@ class TranslationJob(Base):
 
 
 class FieldSourceRevision(Base):
-    """Independent write context for one English field, retained across clears."""
+    """Independent write context for one Czech field, retained across clears."""
 
     __tablename__ = "translation_source_revisions"
 
@@ -128,6 +129,9 @@ class FieldTranslation(Base):
     model: Mapped[str | None] = mapped_column(String(120))
     configuration_fingerprint: Mapped[str | None] = mapped_column(String(64))
     generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_review_required: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
 
 
 class FieldTranslationHistory(Base):
@@ -143,6 +147,7 @@ class FieldTranslationHistory(Base):
     owner_id: Mapped[UUID] = mapped_column()
     target_locale: Mapped[str] = mapped_column(String(10))
     action: Mapped[str] = mapped_column(String(40))
+    source_locale: Mapped[str] = mapped_column(String(12), nullable=False, default="cs")
     snapshot: Mapped[dict[str, Any]] = mapped_column(json_type)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -156,20 +161,23 @@ class TranslationConfiguration(Base):
     reasoning_effort: Mapped[str] = mapped_column(String(20))
     instructions: Mapped[str] = mapped_column(Text)
     swedish: Mapped[dict[str, Any]] = mapped_column(json_type)
-    czech: Mapped[dict[str, Any]] = mapped_column(json_type)
+    english: Mapped[dict[str, Any]] = mapped_column(json_type)
+
+
+class TranslationConfigurationHistory(Base):
+    """The original profile and ordered glossaries retained at the source cutover."""
+
+    __tablename__ = "translation_configuration_history"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    source_locale: Mapped[str] = mapped_column(String(12))
+    snapshot: Mapped[dict[str, Any]] = mapped_column(json_type)
 
 
 class TranslationFieldPolicy(Base):
     __tablename__ = "translation_field_policies"
-    __table_args__ = (
-        CheckConstraint(
-            "missing IN ('required', 'fallback', 'optional')", name="ck_translation_missing_policy"
-        ),
-    )
-
     field_type: Mapped[str] = mapped_column(String(100), primary_key=True)
     configuration_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("translation_configurations.id", ondelete="RESTRICT"),
         index=True,
     )
-    missing: Mapped[str] = mapped_column(String(12))

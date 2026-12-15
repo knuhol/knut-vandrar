@@ -22,7 +22,7 @@ from knut_vandrar_backend.translations.field_provider import (
     uncertain_outcome,
 )
 from knut_vandrar_backend.translations.field_queue import eligible
-from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale, present
+from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, TARGETS, present
 from knut_vandrar_backend.translations.lifecycle import (
     UNCERTAIN_OUTCOME,
     UNRESOLVED_OUTCOMES,
@@ -156,13 +156,18 @@ def locked_work(db: Session, job_id: UUID, token: UUID) -> tuple[TranslationJob,
     ):
         return None
     if (
-        owner is not None
+        job.source_locale == SOURCE
+        and job.target_locale in TARGETS
+        and job.configuration is not None
+        and job.configuration.get("source_locale") == SOURCE
+        and job.configuration.get("target_locale") == job.target_locale
+        and owner is not None
         and field is not None
         and policy is not None
         and policy.configuration_id is not None
         and policy.configuration_id == job.configuration_id
     ):
-        unit = read_unit(db, field, job.entity_id, cast(TargetLocale, job.target_locale))
+        unit = read_unit(db, field, job.entity_id, job.target_locale)
         if eligible(unit) and (
             unit.source_revision,
             unit.source_fingerprint,

@@ -96,8 +96,8 @@ def test_public_aborted_hike_uses_effective_endpoint_and_stage(
 
         stage.override_status = "completed"
 
-    admin = editor_client.get(path).json()
-    public = editor_client.get("/api/hikes/en/" + admin["translation"]["slug"]).json()
+    admin = editor_client.get(path + "?locale=cs").json()
+    public = editor_client.get("/api/hikes/cs/" + admin["translation"]["slug"]).json()
     assert (public["end_longitude"], public["end_latitude"]) == pytest.approx((longitude, latitude))
     assert public["start_point"] == "Original start" and public["end_point"] is None
     assert (

@@ -22,7 +22,7 @@ export const resources = [
     label: messages.contentResources.hikes,
     kind: 'hike',
     write: 'HikeWrite',
-    english: 'HikeEnglishContent',
+    source: 'HikeSourceContent',
     gallery: true,
     achievements: true,
     overnightStays: true,
@@ -33,7 +33,7 @@ export const resources = [
     label: messages.contentResources.locations,
     kind: 'location',
     write: 'LocationWrite',
-    english: 'LocationEnglish',
+    source: 'LocationSource',
     image: 'logo',
     imageAccept: LOGO_ACCEPT,
     imageMaxBytes: uploadLimits.logo,
@@ -44,14 +44,14 @@ export const resources = [
     label: messages.contentResources.achievements,
     kind: 'achievement',
     write: 'AchievementWrite',
-    english: 'AchievementEnglish',
+    source: 'AchievementSource',
   },
   {
     name: 'photos',
     label: messages.contentResources.photos,
     kind: 'photo',
     write: 'PhotoWrite',
-    english: 'PhotoEnglish',
+    source: 'PhotoEditorialSource',
     uploadOnly: true,
   },
   {
@@ -187,7 +187,7 @@ export function writeValue(schema: Schema, value: Json): Json {
   return Object.fromEntries(
     Object.entries(fields).map(([key, field]) => {
       let current = source[key]
-      if (key === 'english') {
+      if (key === 'source') {
         current =
           source.translation && 'title' in record(source.translation) ? source.translation : source
       }
@@ -334,11 +334,11 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     },
     { title: 'stoppingPoint', fields: ['stop_latitude', 'stop_longitude', 'stop_stage'] },
     { title: 'statistics', fields: ['distance_km', 'ascent_m'] },
-    { title: 'englishContent', fields: ['english'] },
+    { title: 'sourceContent', fields: ['source'] },
     { title: 'cards', fields: ['cards'] },
   ],
   LocationWrite: [
-    { title: 'englishContent', label: 'general', fields: ['english', 'tag_ids'] },
+    { title: 'sourceContent', label: 'general', fields: ['source', 'tag_ids'] },
     {
       title: 'geography',
       fields: ['kind', 'country_codes', 'discovery_bounds'],
@@ -360,9 +360,9 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     },
     { title: 'ratings', fields: ['ratings'] },
   ],
-  PhotoWrite: [{ title: 'englishContent', fields: ['english'] }],
+  PhotoWrite: [{ title: 'sourceContent', fields: ['source'] }],
   AchievementWrite: [
-    { title: 'englishContent', fields: ['english'] },
+    { title: 'sourceContent', fields: ['source'] },
     { title: 'details', fields: ['hike_id', 'icon', 'sort_order'] },
   ],
 }
@@ -437,11 +437,11 @@ export const achievementSection = { title: 'achievements' } as const
 export const achievementTextFields = {
   title: {
     label: 'achievementTitle',
-    maxLength: nonNull(schemaFor('AchievementEnglish').properties?.title || {}).maxLength,
+    maxLength: nonNull(schemaFor('AchievementSource').properties?.title || {}).maxLength,
   },
   description: {
     label: 'achievementDescription',
-    maxLength: nonNull(schemaFor('AchievementEnglish').properties?.description || {}).maxLength,
+    maxLength: nonNull(schemaFor('AchievementSource').properties?.description || {}).maxLength,
   },
 } as const
 

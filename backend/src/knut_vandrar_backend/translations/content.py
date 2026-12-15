@@ -1,4 +1,4 @@
-"""Store English text through the registered owner's content table."""
+"""Store Czech text through the registered owner's content table."""
 
 from typing import Any
 from uuid import UUID

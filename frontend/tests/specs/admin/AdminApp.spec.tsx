@@ -124,7 +124,7 @@ test.each([true, false])(
           return Promise.resolve(saved)
         }
         return Promise.resolve(
-          route === `locations/${id}?locale=en` ? saved : { items: [], total: 0 },
+          route === `locations/${id}?locale=cs` ? saved : { items: [], total: 0 },
         )
       })
     const route = adminRoute(['locations', id])
@@ -161,8 +161,8 @@ test('recorded source uploads are unavailable while a hike is ongoing', async ()
   const request = jest.mocked(api).mockReset()
   request.mockImplementation((path) =>
     Promise.resolve(
-      path === 'hikes/hike-id?locale=en'
-        ? { id: 'hike-id', status: 'ongoing', published: true, english_title: 'Muddus' }
+      path === 'hikes/hike-id?locale=cs'
+        ? { id: 'hike-id', status: 'ongoing', published: true, source_title: 'Muddus' }
         : [],
     ),
   )
@@ -183,7 +183,7 @@ test('adding a draft information card waits for its URL before attempting a sect
   const request = jest.mocked(api).mockReset()
   request.mockImplementation((path) =>
     Promise.resolve(
-      path === 'hikes/hike-id?locale=en'
+      path === 'hikes/hike-id?locale=cs'
         ? { id: 'hike-id', status: 'planned', published: false, cards: [] }
         : [],
     ),
@@ -223,7 +223,7 @@ test('publishing a hike draft requires confirmation', async () => {
       published = true
     }
     return Promise.resolve(
-      path === 'hikes/hike-id?locale=en'
+      path === 'hikes/hike-id?locale=cs'
         ? { id: 'hike-id', status: 'planned', published, publication_revision: 'rev' }
         : [],
     )
@@ -253,7 +253,7 @@ test('publishing a hike draft requires confirmation', async () => {
 
 test('publishing uses the refreshed hike revision after a translation save', async () => {
   let revision = 'old'
-  const read = 'hikes/hike-id?locale=en'
+  const read = 'hikes/hike-id?locale=cs'
   jest
     .mocked(api)
     .mockClear()
@@ -306,7 +306,7 @@ test('a stale publication revision refreshes the hike and a retry reveals field 
       }
 
       return Promise.resolve(
-        path === 'hikes/hike-id?locale=en'
+        path === 'hikes/hike-id?locale=cs'
           ? {
               id: 'hike-id',
               status: 'completed',

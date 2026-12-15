@@ -21,8 +21,10 @@ from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeTranslation
 from knut_vandrar_backend.models.location import LocationLogo
 from knut_vandrar_backend.models.reference import InfoCardType, Language
 from tests.helpers import (
+    _complete_location,
     _db_session,
     _get_jobs,
+    _localized_changes,
     _planned_payload,
     _png_image,
     _save_translation,
@@ -79,7 +81,7 @@ def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(
 
     hike_id, _, _ = publishable_plan(editor_client)
     path = f"/api/hikes/{hike_id}"
-    existing = editor_client.get(path).json()
+    existing = editor_client.get(path + "?locale=cs").json()
     previous_slug = existing["translation"]["slug"]
     updated = editor_client.patch(
         path,
@@ -87,7 +89,7 @@ def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(
             "context": {"published": True, "status": "planned"},
             "changes": [
                 {
-                    "path": ["english", "title"],
+                    "path": ["source", "title"],
                     "before": existing["translation"]["title"],
                     "value": "A new title for the hike",
                 }
@@ -97,16 +99,16 @@ def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(
     assert updated.status_code == 200, updated.text
     assert updated.json()["translation"]["slug"] == "a-new-title-for-the-hike"
 
-    redirect = editor_client.get(f"/api/hikes/en/{previous_slug}", follow_redirects=False)
+    redirect = editor_client.get(f"/api/hikes/cs/{previous_slug}", follow_redirects=False)
     assert redirect.status_code == 308
-    assert redirect.headers["location"] == "/api/hikes/en/a-new-title-for-the-hike"
+    assert redirect.headers["location"] == "/api/hikes/cs/a-new-title-for-the-hike"
 
 
 def test_trail_supports_multiple_countries_and_enum_type(editor_client: TestClient) -> None:
     response = editor_client.post(
         "/api/locations",
         json={
-            "english": {"name": "The Border Trail"},
+            "source": {"name": "The Border Trail"},
             "country_codes": ["se", "no"],
             "official_url": "https://example.com/trail",
         },
@@ -118,7 +120,7 @@ def test_trail_supports_multiple_countries_and_enum_type(editor_client: TestClie
 def test_trail_logo_is_stored_and_served_from_backend(editor_client: TestClient) -> None:
     trail = editor_client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
+        json={"source": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     assert trail["logo_url"] is None
 
@@ -152,7 +154,7 @@ def test_trail_logo_is_stored_and_served_from_backend(editor_client: TestClient)
 def test_trail_logo_upload_rejects_unsupported_content(editor_client: TestClient) -> None:
     trail = editor_client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
+        json={"source": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     response = editor_client.put(
         f"/api/locations/{trail['id']}/logo",
@@ -167,7 +169,7 @@ def test_svg_logo_persists_as_vector_and_supports_public_delivery_and_replacemen
     reader_client: TestClient,
 ) -> None:
     location = editor_client.post(
-        "/api/locations", json={"english": {"name": "Vector Trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Vector Trail"}, "country_codes": ["SE"]}
     ).json()
     path = f"/api/locations/{location['id']}"
     svg = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -182,6 +184,7 @@ def test_svg_logo_persists_as_vector_and_supports_public_delivery_and_replacemen
     assert editor_client.get(path).json()["image_revision"] == revision
     url = saved.json()["logo_url"]
     assert reader_client.get(url).status_code == 404
+    _complete_location(editor_client, path)
     assert editor_client.post(path + "/publication", json={"published": True}).is_success
     response = reader_client.get(url)
     assert response.status_code == 200
@@ -230,7 +233,7 @@ def test_unsafe_svg_logo_is_rejected_without_replacing_saved_image(
     editor_client: TestClient, svg: bytes
 ) -> None:
     location = editor_client.post(
-        "/api/locations", json={"english": {"name": "Safe Trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Safe Trail"}, "country_codes": ["SE"]}
     ).json()
     path = f"/api/locations/{location['id']}/logo"
     safe = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h8v8z"/></svg>'
@@ -245,7 +248,7 @@ def test_unsafe_svg_logo_is_rejected_without_replacing_saved_image(
 def test_trail_logo_upload_rejects_oversized_body(editor_client: TestClient) -> None:
     trail = editor_client.post(
         "/api/locations",
-        json={"english": {"name": "Test Trail"}, "country_codes": ["se"]},
+        json={"source": {"name": "Test Trail"}, "country_codes": ["se"]},
     ).json()
     response = editor_client.put(
         f"/api/locations/{trail['id']}/logo",
@@ -397,12 +400,12 @@ def test_duration_uses_actual_timestamps_and_rounds_up() -> None:
 
 def test_location_details_tags_ratings_and_validation(editor_client: TestClient) -> None:
     region = editor_client.post(
-        "/api/admin/tags", json={"english": {"name": "Lapland"}, "icon": "map-pin"}
+        "/api/admin/tags", json={"source": {"name": "Lapland"}, "icon": "map-pin"}
     )
     assert region.status_code == 201, region.text
     payload = {
         "kind": "area",
-        "english": {"name": "Sarek", "season_note": "First note\nSecond note"},
+        "source": {"name": "Sarek", "season_note": "First note\nSecond note"},
         "country_codes": ["se"],
         "tag_ids": [region.json()["id"]],
         "hiking_months": [7, 8, 9],
@@ -422,13 +425,13 @@ def test_location_details_tags_ratings_and_validation(editor_client: TestClient)
     assert location["ratings"]["maintenance"] == -1
     assert location["ratings"]["resupplies"] is None
     assert location["season_note"] == "First note\nSecond note"
-    assert location["translation"]["locale"] == "en"
+    assert location["translation"]["locale"] == "cs"
     location_url = f"/api/locations/{location['id']}?locale=sv"
-    assert editor_client.get(location_url).status_code == 404
+    assert editor_client.get(location_url).json()["name"] == ""
     assert _save_translation(
         editor_client, "location", "name", location["id"], "sv", "Sarek"
     ).is_success
-    assert editor_client.get(location_url).json()["tags"][0]["name"] == "Lapland"
+    assert editor_client.get(location_url).json()["tags"] == []
     assert _save_translation(
         editor_client, "tag", "name", region.json()["id"], "sv", "Lappland"
     ).is_success
@@ -455,7 +458,7 @@ def test_location_details_tags_ratings_and_validation(editor_client: TestClient)
 
 def test_location_draft_writes_stop_after_publication(editor_client: TestClient) -> None:
     created = editor_client.post(
-        "/api/locations", json={"english": {"name": "Trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Trail"}, "country_codes": ["SE"]}
     )
     assert created.status_code == 201
     path = f"/api/locations/{created.json()['id']}"
@@ -473,6 +476,7 @@ def test_location_draft_writes_stop_after_publication(editor_client: TestClient)
     draft_logo = path + "/logo?draft_only=true"
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h5v5z"/></svg>'
     assert editor_client.put(draft_logo, content=svg).is_success
+    _complete_location(editor_client, path)
     assert editor_client.post(path + "/publication", json={"published": True}).is_success
     assert update(first_url, second_url, published=False).status_code == 412
     assert editor_client.delete(draft_logo).status_code == 412
@@ -513,7 +517,10 @@ def test_hike_journey_ratings_overnights_and_manual_achievement(editor_client: T
             "hike_id": hike["id"],
             "icon": "trophy",
             "sort_order": 2,
-            "english": {"title": "My own milestone", "description": "Entirely manual"},
+            "source": {"title": "My own milestone", "description": "Entirely manual"},
+            "translation_changes": _localized_changes(
+                "achievement", title="My own milestone", description="Entirely manual"
+            ),
         },
     )
     assert achievement.status_code == 201, achievement.text
@@ -643,8 +650,11 @@ def test_hike_geographic_label_is_optional_and_localized(editor_client: TestClie
         hike_url,
         json={
             "context": context,
+            "translation_changes": _localized_changes(
+                "hike_geographic_label", geographic_label=label
+            ),
             "changes": [
-                {"path": ["english", "geographic_label"], "before": None, "value": f"  {label}  "}
+                {"path": ["source", "geographic_label"], "before": None, "value": f"  {label}  "}
             ],
         },
     )
@@ -673,10 +683,22 @@ def test_hike_geographic_label_is_optional_and_localized(editor_client: TestClie
         ).status_code
         == 409
     )
-    assert _save_translation(
-        editor_client, "hike_geographic_label", "geographic_label", owner, "sv", None, confirm=True
-    ).is_success
-    assert editor_client.get(public_url).json()["translation"]["geographic_label"] is None
+    assert (
+        _save_translation(
+            editor_client,
+            "hike_geographic_label",
+            "geographic_label",
+            owner,
+            "sv",
+            None,
+            confirm=True,
+        ).status_code
+        == 422
+    )
+    assert (
+        editor_client.get(public_url).json()["translation"]["geographic_label"]
+        == "Sörmland · Sydöstra Sverige"
+    )
     assert _get_jobs(editor_client) == []
 
 
@@ -887,7 +909,7 @@ def test_trail_disables_named_route_writes_and_retains_existing_values(
     def location(kind: str) -> str:
         response = client.post(
             "/api/locations",
-            json={"kind": kind, "english": {"name": kind}, "country_codes": ["SE"]},
+            json={"kind": kind, "source": {"name": kind}, "country_codes": ["SE"]},
         )
         assert response.is_success, response.text
 
@@ -944,7 +966,7 @@ def test_shelter_location_options_and_hike_overnights(editor_client: TestClient)
         "/api/locations",
         json={
             "kind": "area",
-            "english": {"name": "Shelters and huts"},
+            "source": {"name": "Shelters and huts"},
             "country_codes": ["SE"],
             "overnight_options_status": "known",
             "overnight_options": kinds,
@@ -988,7 +1010,8 @@ def test_achievement_listing_uses_hike_order_before_pagination(editor_client: Te
                 "hike_id": hike["id"],
                 "icon": "tent",
                 "sort_order": order,
-                "english": {"title": f"Order {order}"},
+                "source": {"title": f"Order {order}"},
+                "translation_changes": _localized_changes("achievement", title=f"Order {order}"),
             },
         )
         assert response.status_code == 201, response.text
@@ -1009,7 +1032,10 @@ def test_optional_achievement_translation_readiness_checks_all_records(
     editor_client: TestClient,
 ) -> None:
     hike_id = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
-    readiness = f"/api/hikes/{hike_id}/achievements/optional-translations-missing"
+    with _db_session(editor_client) as db, db.begin():
+        record = db.get_one(Hike, UUID(hike_id))
+        record.published = False
+    readiness = f"/api/hikes/{hike_id}/achievements/translations-missing"
     assert editor_client.get(readiness).json() is False
     for order, description in enumerate((None, "Reached the summit")):
         response = editor_client.post(
@@ -1018,7 +1044,10 @@ def test_optional_achievement_translation_readiness_checks_all_records(
                 "hike_id": hike_id,
                 "icon": "tent",
                 "sort_order": order,
-                "english": {"title": f"Milestone {order}", "description": description},
+                "source": {"title": f"Milestone {order}", "description": description},
+                "translation_changes": _localized_changes(
+                    "achievement", title=f"Milestone {order}"
+                ),
             },
         )
         assert response.status_code == 201, response.text
@@ -1032,18 +1061,18 @@ def test_optional_achievement_translation_readiness_checks_all_records(
     ).is_success
     assert editor_client.get(readiness).json() is True
     with app.state.testing_session_local.begin() as db:
-        db.get_one(Language, "cs").enabled = False
+        db.get_one(Language, "en").enabled = False
 
-    assert editor_client.get(readiness).json() is False
+    assert editor_client.get(readiness).json() is True
     units = editor_client.get(
         f"/api/translations/fields/achievement/description/{achievement}"
     ).json()
-    assert {unit["locale"]: unit["locale_enabled"] for unit in units} == {"cs": False, "sv": True}
+    assert {unit["locale"]: unit["locale_enabled"] for unit in units} == {"en": False, "sv": True}
     with app.state.testing_session_local.begin() as db:
-        db.get_one(Language, "cs").enabled = True
+        db.get_one(Language, "en").enabled = True
 
     assert _save_translation(
-        editor_client, "achievement", "description", achievement, "cs", "Dosažen vrchol"
+        editor_client, "achievement", "description", achievement, "en", "Reached the summit"
     ).is_success
     assert editor_client.get(readiness).json() is False
     editor_client.headers.pop("Authorization")
@@ -1081,14 +1110,72 @@ def test_discovery_is_public_bounded_and_uses_only_existing_translations(
     following = editor_client.get("/api/discovery/hikes", params={"limit": 1, "offset": 1}).json()
     items = {item["id"]: item for item in page["items"] + following["items"]}
     assert set(items) == {first["id"], second["id"]}
-    assert {item["locale"] for item in items[first["id"]]["translations"]} == {"en", "sv"}
-    assert {item["locale"] for item in items[second["id"]]["translations"]} == {"en"}
+    assert {item["locale"] for item in items[first["id"]]["translations"]} == {"cs", "en", "sv"}
+    assert {item["locale"] for item in items[second["id"]]["translations"]} == {"cs", "en", "sv"}
     assert set(items[first["id"]]) == {"id", "translations"}
     detail = editor_client.get(f"/api/hikes/{first['id']}").json()
     assert detail["available_translations"] == items[first["id"]]["translations"]
     assert editor_client.get("/api/discovery/hikes", params={"offset": 2}).json()["items"] == []
     for query in [{"limit": 0}, {"limit": 101}, {"offset": -1}]:
         assert editor_client.get("/api/discovery/hikes", params=query).status_code == 422
+
+
+def test_draft_area_and_tag_edits_keep_public_discoveries_available(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
+
+    created = editor_client.post(
+        "/api/locations", json={"kind": "area", "source": {"name": "Les"}, "country_codes": ["SE"]}
+    )
+    assert created.is_success, created.text
+    area_id = created.json()["id"]
+    area = f"/api/locations/{area_id}"
+    _complete_location(editor_client, area)
+    with _db_session(editor_client) as db:
+        hike = Hike(
+            location_id=UUID(area_id),
+            status=HikeStatus.ONGOING,
+            published=True,
+            provisional=True,
+            actual_start_at=datetime(2026, 9, 1, tzinfo=UTC),
+        )
+        tag = Tag(name_key="wooded", icon="tag", position=100)
+        db.add_all([hike, tag])
+        db.flush()
+        hike_id, tag_id = hike.id, tag.id
+        for locale in ("cs", "en", "sv"):
+            db.add(
+                HikeTranslation(
+                    hike_id=hike_id,
+                    locale_code=locale,
+                    title="Hike",
+                    slug="hike",
+                    summary_markdown="Discovered hike",
+                )
+            )
+            db.add(TagTranslation(tag_id=tag_id, locale_code=locale, name="Wooded"))
+        db.add(LocationTag(location_id=UUID(area_id), tag_id=tag_id))
+        db.commit()
+
+    route = f"/api/hikes/{hike_id}"
+    assert reader_client.get(route).is_success
+    incomplete = editor_client.patch(
+        area,
+        json={"changes": [{"path": ["source", "season_note"], "before": None, "value": "Léto"}]},
+    )
+    assert incomplete.status_code == 422, incomplete.text
+    assert {issue["loc"][-1] for issue in incomplete.json()["detail"]} == {"location.season_note"}
+    for kind, field, owner in (("tag", "name", str(tag_id)), ("location", "name", area_id)):
+        cleared = _save_translation(editor_client, kind, field, owner, "sv", None, confirm=True)
+        assert cleared.status_code == 422, cleared.text
+        assert cleared.json()["detail"][0]["loc"] == [
+            "translation_blockers",
+            "sv",
+            f"{kind}.{field}",
+        ]
+    assert reader_client.get(route).is_success
+    assert editor_client.get(area, params={"locale": "cs"}).json()["season_note"] is None
 
 
 @pytest.mark.parametrize("locale", ["en", "sv"])

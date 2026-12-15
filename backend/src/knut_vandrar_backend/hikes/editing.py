@@ -62,7 +62,7 @@ from knut_vandrar_backend.tracks.selection import (
 )
 from knut_vandrar_backend.tracks.service import stages_for
 from knut_vandrar_backend.translations.content import set_source
-from knut_vandrar_backend.translations.core import SOURCE_LOCALE
+from knut_vandrar_backend.translations.core import SOURCE_LOCALE, unique_slug
 from knut_vandrar_backend.translations.editing import (
     SectionTranslationChange,
     apply_translations,
@@ -120,7 +120,7 @@ def edit_hike(
 
 @dataclass(frozen=True)
 class HikeEditResult:
-    english: HikeTranslation
+    source: HikeTranslation
     translations: list[Unit]
     final_mapshare_error: str | None
     dataset_outcomes: dict[str, DatasetOutcome] | None
@@ -195,7 +195,7 @@ def apply_hike_edits(
     previous_template_id = hike.track_collection_id
     replacement = previous_template_id != payload.track_collection_id
     trail = _apply_route(db, hike, payload, changed, confirm_replacement, media_root)
-    english = _update_english(db, hike, payload, confirmed)
+    source = _update_source(db, hike, payload, confirmed)
 
     for name in HIKE_GROUPS:
         if name == "stopping_stage" and replacement:
@@ -210,8 +210,8 @@ def apply_hike_edits(
 
     _set_hike_fields(hike, payload, changed)
 
-    if "geographic_label" in payload.english.model_fields_set:
-        _set_source_label(db, hike.id, payload.english.geographic_label, confirmed)
+    if "geographic_label" in payload.source.model_fields_set:
+        _set_source_label(db, hike.id, payload.source.geographic_label, confirmed)
 
     _replace_extra(hike, payload, changed, retain_named_route=trail)
     if "tag_ids" in changed:
@@ -272,7 +272,7 @@ def apply_hike_edits(
     if datasets is not None and dataset_changes is not None:
         outcomes = datasets.acknowledge(db, hike, media_root, dataset_changes)
 
-    return HikeEditResult(english, translations, final_error, outcomes)
+    return HikeEditResult(source, translations, final_error, outcomes)
 
 
 def _validate_calendar_edit(
@@ -412,26 +412,38 @@ def _apply_route(
     return trail
 
 
-def _update_english(
+def _update_source(
     db: Session, hike: Hike, payload: HikeWrite, confirmed: dict[str, dict[str, UUID]] | None
 ) -> HikeTranslation:
-    english = hike_translation(db, hike.id, SOURCE_LOCALE)
-    if english is None:
-        raise HikeConflict("English source translation is missing")
-
-    english_fields = {
-        field.name: normalize_text(field, getattr(payload.english, field.name))
+    source = hike_translation(db, hike.id, SOURCE_LOCALE)
+    source_fields = {
+        field.name: normalize_text(field, getattr(payload.source, field.name))
         for field in FIELDS_BY_OWNER["hike"]
     }
-    if any(getattr(english, field) != value for field, value in english_fields.items()):
-        if english.title != payload.english.title and present(payload.english.title):
-            update_slug(db, english, payload.english.title)
+    if source is None:
+        new_values = {field: value for field, value in source_fields.items() if present(value)}
+        track_source_changes(db, "hike", hike.id, None, new_values, confirmed)
+        source = HikeTranslation(
+            hike_id=hike.id,
+            locale_code=SOURCE_LOCALE,
+            slug=unique_slug(db, SOURCE_LOCALE, payload.source.title or str(hike.id), hike.id),
+            **source_fields,
+        )
+        db.add(source)
 
-        track_source_changes(db, "hike", hike.id, english, english_fields, confirmed)
-        for field, value in english_fields.items():
-            setattr(english, field, value)
+        return source
 
-    return english
+    if any(getattr(source, field) != value for field, value in source_fields.items()):
+        if source.title != payload.source.title and present(payload.source.title):
+            update_slug(db, source, payload.source.title)
+
+        track_source_changes(db, "hike", hike.id, source, source_fields, confirmed)
+        if source.description_markdown != source_fields["description_markdown"]:
+            source.article_source_locale = None
+        for field, value in source_fields.items():
+            setattr(source, field, value)
+
+    return source
 
 
 # Changing a value can change the eligibility or measurement of these other groups.

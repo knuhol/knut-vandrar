@@ -21,11 +21,10 @@ from knut_vandrar_backend.models.location import (
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.tag import Tag, TagTranslation
 
-SOURCE = "en"
-TargetLocale = Literal["sv", "cs"]
-TARGETS: tuple[TargetLocale, ...] = ("sv", "cs")
-MissingPolicy = Literal["required", "fallback", "optional"]
-MISSING_POLICIES: tuple[MissingPolicy, ...] = ("required", "fallback", "optional")
+SOURCE = "cs"
+PUBLIC_DEFAULT_LOCALE = "en"
+TargetLocale = Literal["en", "sv"]
+TARGETS: tuple[TargetLocale, ...] = ("en", "sv")
 # The whitespace recognized by Python's Unicode str.strip(), independent of SQL collation.
 WHITESPACE = "\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
 
@@ -39,27 +38,13 @@ class TextField:
     long: bool = False
     empty: str | None = None
     searchable: bool = False
-    default_missing: MissingPolicy = "fallback"
-    fixed_required: bool = False
+    identity_required: bool = False
     normalize_space: bool = False
     manual_default: bool = False
 
     @property
     def key(self) -> str:
         return f"{self.owner}.{self.name}"
-
-    @property
-    def allowed_missing(self) -> tuple[MissingPolicy, ...]:
-        if self.fixed_required:
-            return ("required",)
-
-        return MISSING_POLICIES
-
-    def missing(self, configured: str | None = None) -> MissingPolicy:
-        return next(
-            (policy for policy in self.allowed_missing if policy == configured),
-            self.default_missing,
-        )
 
     def clean(self, value: str | None) -> str | None:
         if not present(value):
@@ -194,20 +179,16 @@ FIELDS = {
             240,
             empty="",
             searchable=True,
-            default_missing="required",
-            fixed_required=True,
+            identity_required=True,
             manual_default=True,
         ),
-        TextField(
-            "hike", "tagline", "Hike tagline", 500, default_missing="optional", manual_default=True
-        ),
+        TextField("hike", "tagline", "Hike tagline", 500, manual_default=True),
         TextField(
             "hike",
             "summary_markdown",
             "Hike summary",
             long=True,
             empty="",
-            default_missing="optional",
             manual_default=True,
         ),
         TextField(
@@ -215,7 +196,6 @@ FIELDS = {
             "description_markdown",
             "Hike article",
             long=True,
-            default_missing="optional",
             manual_default=True,
         ),
         TextField(
@@ -223,7 +203,6 @@ FIELDS = {
             "geographic_label",
             "Hike geographic label",
             160,
-            default_missing="optional",
             normalize_space=True,
         ),
         TextField(
@@ -233,8 +212,7 @@ FIELDS = {
             200,
             empty="",
             searchable=True,
-            default_missing="required",
-            fixed_required=True,
+            identity_required=True,
         ),
         TextField("location", "season_note", "Location season note", long=True),
         TextField(
@@ -248,6 +226,7 @@ FIELDS = {
             empty="",
             searchable=True,
             normalize_space=True,
+            identity_required=True,
         ),
         TextField("photo", "alt", "Photo alt text", 1000, empty="", searchable=True),
         TextField("photo", "caption", "Photo caption", 5000, searchable=True),
@@ -258,8 +237,7 @@ FIELDS = {
             200,
             empty="",
             searchable=True,
-            default_missing="required",
-            fixed_required=True,
+            identity_required=True,
         ),
         TextField("achievement", "description", "Achievement description"),
     )
@@ -270,7 +248,7 @@ FIELDS_BY_OWNER = {
 
 
 def source_schema(*owners: str) -> Callable[[dict[str, Any]], None]:
-    """Describe registered fields on an English input schema for generic admin editors."""
+    """Describe registered fields on a Czech input schema for generic admin editors."""
 
     def annotate(schema: dict[str, Any]) -> None:
         for owner in owners:

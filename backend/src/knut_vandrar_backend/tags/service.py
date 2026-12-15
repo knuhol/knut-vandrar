@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, delete, func, literal, select, union_all
+from sqlalchemy import String, and_, case, cast, delete, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.database.search_text import search_text
@@ -85,7 +85,7 @@ def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]
     rows = db.execute(
         select(Tag, TagGroup, TagTranslation.name)
         .outerjoin(TagGroup, Tag.group_id == TagGroup.id)
-        .join(
+        .outerjoin(
             TagTranslation,
             and_(TagTranslation.tag_id == Tag.id, TagTranslation.locale_code == SOURCE),
         )
@@ -97,7 +97,8 @@ def write_assignments(db: Session, owner: Hike | HikingLocation, ids: list[UUID]
         )
 
     selected: dict[UUID, str] = {}
-    for tag, group, name in rows:
+    for tag, group, localized_name in rows:
+        name = localized_name or str(tag.id)
         if group:
             applicable = group.applies_to
         else:
@@ -189,11 +190,13 @@ def validate_usage(db: Session, tags: list[Tag], group: TagGroup | None) -> None
             relevant.join(
                 conflict, and_(conflict.c.id == usage.c.id, conflict.c.entity == usage.c.entity)
             )
-            .join(
+            .outerjoin(
                 TagTranslation,
                 and_(TagTranslation.tag_id == usage.c.tag_id, TagTranslation.locale_code == SOURCE),
             )
-            .add_columns(TagTranslation.name.label("tag_name"))
+            .add_columns(
+                func.coalesce(TagTranslation.name, cast(usage.c.tag_id, String)).label("tag_name")
+            )
             .order_by(usage.c.entity, usage.c.id, usage.c.tag_id)
             .limit(20)
         ).all()

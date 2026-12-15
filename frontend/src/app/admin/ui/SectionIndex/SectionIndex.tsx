@@ -12,8 +12,8 @@ import messages from '@/admin/messages/en.json'
 import { adminColor } from '@/admin/palette'
 
 function readinessColor(section: NumberedSection) {
-  const [progress, missingTranslations] = sectionReadinessBadges(section)
-  return adminColor('readiness', readinessBadgeTone(missingTranslations ?? progress))
+  const [progress] = sectionReadinessBadges(section)
+  return adminColor('readiness', readinessBadgeTone(progress))
 }
 
 export const SectionIndex = memo(function SectionIndex({
