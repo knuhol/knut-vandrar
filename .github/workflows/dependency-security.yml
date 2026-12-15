@@ -27,6 +27,7 @@ jobs:
           LINEAR_TEAM_ID: ${{ vars.LINEAR_TEAM_ID }}
           LINEAR_TODO_ID: ${{ vars.LINEAR_TODO_ID }}
           LINEAR_TECH_INFRA_LABEL_ID: ${{ vars.LINEAR_TECH_INFRA_LABEL_ID }}
+          LINEAR_MAINTENANCE_LABEL_ID: ${{ vars.LINEAR_MAINTENANCE_LABEL_ID }}
           LINEAR_OWNER_PROFILE_URL: ${{ vars.LINEAR_OWNER_PROFILE_URL }}
         shell: bash
         run: |
@@ -124,7 +125,11 @@ jobs:
 
               team = os.environ["LINEAR_TEAM_ID"]
               todo = os.environ["LINEAR_TODO_ID"]
-              label = os.environ["LINEAR_TECH_INFRA_LABEL_ID"]
+              tech_infra = os.environ["LINEAR_TECH_INFRA_LABEL_ID"]
+              maintenance = os.environ["LINEAR_MAINTENANCE_LABEL_ID"]
+              label_ids = [tech_infra, maintenance]
+              if not all(label_ids) or tech_infra == maintenance:
+                  raise RuntimeError("Set separate Linear label IDs for Tech/Infra and Maintenance.")
               owner = os.environ["LINEAR_OWNER_PROFILE_URL"]
               client_id = os.environ["LINEAR_CLIENT_ID"]
               if not re.fullmatch(r"https://linear\.app/[\w-]+/profiles/[\w.-]+", owner):
@@ -141,16 +146,31 @@ jobs:
                   {"Content-Type": "application/x-www-form-urlencoded"},
               )["access_token"]
               context = linear(token, """
-                  query AlertContext($todo: String!) {
+                  query AlertContext($todo: String!, $labels: IssueLabelFilter!) {
                       viewer { id app }
                       workflowState(id: $todo) { name team { id } }
+                      issueLabels(first: 2, filter: $labels) {
+                          nodes { id name archivedAt isGroup team { id } parent { groupType } }
+                      }
                   }
-              """, todo=todo)
+              """, todo=todo, labels={"id": {"in": label_ids}})
               if not context["viewer"]["app"]:
                   raise RuntimeError("The Linear credential must use a dedicated app actor.")
               actor = context["viewer"]["id"]
               if context["workflowState"] != {"name": "Todo", "team": {"id": team}}:
                   raise RuntimeError("LINEAR_TODO_ID must identify Todo in the configured team.")
+              labels = {label["id"]: label for label in context["issueLabels"]["nodes"]}
+              for label_id, name, teams in (
+                  (tech_infra, "Tech/Infra", (None, {"id": team})),
+                  (maintenance, "Maintenance", ({"id": team},)),
+              ):
+                  label = labels.get(label_id)
+                  if (
+                      not label or label["name"] != name or label["archivedAt"] is not None or label["isGroup"]
+                      or label["team"] not in teams
+                      or (label["parent"] and label["parent"]["groupType"] != "multiSelect")
+                  ):
+                      raise RuntimeError(f"Configure an active, assignable {name} label for the Linear team.")
 
               title = f"Critical Dependabot findings for {repository}"
               marker = re.compile(
@@ -209,7 +229,7 @@ jobs:
                       current = linear(token, """
                           query ConfirmTodo($id: String!) {
                               issue(id: $id) {
-                                  archivedAt title team { id } state { id }
+                                  archivedAt title team { id } state { id } labelIds
                                   author: creator { id } botActor { id type }
                               }
                           }
@@ -221,6 +241,19 @@ jobs:
                       ):
                           issue_id = None
                   if issue_id:
+                      missing_labels = [label for label in label_ids if label not in current["labelIds"]]
+                      if missing_labels:
+                          updated = linear(token, """
+                              mutation AddMaintenanceLabels($id: String!, $input: IssueUpdateInput!) {
+                                  issueUpdate(id: $id, input: $input) {
+                                      success issue { archivedAt state { id } labelIds }
+                                  }
+                              }
+                          """, id=issue_id, input={"addedLabelIds": missing_labels})["issueUpdate"]
+                          if not updated["success"] or not set(label_ids).issubset(updated["issue"]["labelIds"]):
+                              raise RuntimeError("Linear did not apply both maintenance labels.")
+                          if updated["issue"]["archivedAt"] is not None or updated["issue"]["state"]["id"] != todo:
+                              raise RuntimeError("The issue moved out of Todo while applying labels. Reconcile again.")
                       result = linear(token, """
                           mutation AppendFinding($input: CommentCreateInput!) {
                               commentCreate(input: $input) { success }
@@ -230,11 +263,11 @@ jobs:
                       result = linear(token, """
                           mutation CreateTodo($input: IssueCreateInput!) {
                               issueCreate(input: $input) {
-                                  success issue { id state { id } author: creator { id } botActor { id type } }
+                                  success issue { id state { id } labelIds author: creator { id } botActor { id type } }
                               }
                           }
                       """, input={
-                          "teamId": team, "stateId": todo, "labelIds": [label],
+                          "teamId": team, "stateId": todo, "labelIds": label_ids,
                           "priority": 1, "title": title, "description": body,
                       })["issueCreate"]
                       if result["success"]:
@@ -243,6 +276,8 @@ jobs:
                               raise RuntimeError(
                                   "Unexpected issue status or ownership. Pause the workflow and check Linear."
                               )
+                          if not set(label_ids).issubset(created["labelIds"]):
+                              raise RuntimeError("Linear did not create the issue with both maintenance labels.")
                           issue_id = created["id"]
                   if not result["success"]:
                       raise RuntimeError("Linear did not confirm the write. Check the issue before retrying.")

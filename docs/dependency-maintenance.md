@@ -1,17 +1,17 @@
 # Repository dependency maintenance
 
 On the first day of each month, check the previous **Repository dependency maintenance** ticket.
-If it is still untouched in Todo, keep it and skip creation. Otherwise create a Tech/Infra ticket
-in Todo and link this guide. Start work manually. Linear documents fixed-cadence recurrence with
-no condition for skipping an untouched Todo, so use manual creation unless the owner confirms the
-condition is supported in team settings. Confirm the team timezone with the owner. The
-[VPS maintenance ticket](vps-maintenance.md) follows its own history.
+If it is still untouched in Todo, keep it and skip creation. Otherwise create a ticket in Todo
+with both **Tech/Infra** and **Maintenance** and link this guide. Start work manually. Linear
+documents fixed-cadence recurrence with no condition for skipping an untouched Todo, so use manual
+creation unless the owner confirms the condition is supported in team settings. Confirm the team
+timezone with the owner. The [VPS maintenance ticket](vps-maintenance.md) follows its own history.
 
 ## Quarterly public-facing maintenance
 
 Each quarter, check the previous **Public-facing maintenance** ticket. If it is still untouched
-in Todo, keep it and skip creation. Otherwise, manually create a Linear ticket in Todo and link
-this checklist.
+in Todo, keep it and skip creation. Otherwise, manually create a Linear ticket in Todo with both
+**Tech/Infra** and **Maintenance** and link this checklist.
 
 - Review and refresh the fallback Open Graph images.
 - Review and refresh the public-facing showcase.
@@ -94,20 +94,25 @@ Complete these steps only after approving the setup. The workflow is inactive by
    installs described above. Keep lower severities in the monthly review. If immediate Dependabot
    messages would duplicate or broaden the alert channel, disable them in personal notification
    settings while leaving the repository alerts enabled.
-2. Create a dedicated private Linear OAuth app with client credentials enabled. Restrict its team
-   access to Knut vandrar and use `read,issues:create,comments:create`. Check that KV's Todo and
-   Tech/Infra label are available to the app and that team rules preserve Todo and leave alerts
-   unassigned. Use an owner profile URL copied from Linear for the mention. Keep the same app
-   identity when rotating credentials so it can recognize its existing tickets.
-3. In GitHub, create the `dependency-security` environment restricted to branch `main`. Set
-   environment secrets `LINEAR_CLIENT_ID` and `LINEAR_CLIENT_SECRET`. Set environment variables
-   `LINEAR_TEAM_ID`, `LINEAR_TODO_ID`, `LINEAR_TECH_INFRA_LABEL_ID` to the corresponding Linear
-   UUIDs and `LINEAR_OWNER_PROFILE_URL` to the copied profile URL. Keep `DEPENDENCY_SECURITY_ENABLED`
-   unset during setup. The workflow uses the built-in token with Dependabot alerts read access.
+2. Use the private Linear OAuth app `Knut vandrar Security` with client credentials enabled and
+   webhooks disabled. Restrict its team access to Knut vandrar and use
+   `read,issues:create,comments:create`. Check that team rules preserve Todo and leave alerts
+   unassigned. Use an owner profile URL copied from Linear for the mention. Keep the app identity
+   when rotating credentials so it can recognize existing tickets.
+3. Use the `dependency-security` GitHub environment, restricted to `main`, with no required
+   reviewers or wait timer. Its secrets are `LINEAR_CLIENT_ID` and `LINEAR_CLIENT_SECRET`. Its
+   variables are `LINEAR_TEAM_ID`, `LINEAR_TODO_ID`, `LINEAR_TECH_INFRA_LABEL_ID`,
+   `LINEAR_MAINTENANCE_LABEL_ID` and `LINEAR_OWNER_PROFILE_URL`. Use the UUIDs of active,
+   assignable labels available to the team. **Maintenance** must be a team label. Keep both out
+   of single-select groups so applying one cannot replace another label. Keep the repository
+   variable `DEPENDENCY_SECURITY_ENABLED` unset during setup. The workflow uses the built-in token
+   with Dependabot alerts read access.
 4. Before activation, use the app credential in an owner-approved test team or workspace with
    synthetic content. Verify receipt of a native Linear mention notification from an issue
    description at creation and from a new comment on that issue. Confirm both records are attributed
-   to the app and that the issue starts in Todo without assignment. Check that notifications open
+   to the app and that the issue starts in Todo without assignment and carries both labels. Add an
+   owner label and remove one maintenance label from the test Todo, then verify the next distinct
+   finding restores the missing label and preserves the owner label. Check that notifications open
    the right issue and the desired channel is enabled. Read both records back through the Linear
    API, confirm the alert ID lines survive, and replay the same synthetic IDs to check that no
    additional issue, comment or notification is created. Keep test credentials private and separate
@@ -118,8 +123,10 @@ Complete these steps only after approving the setup. The workflow is inactive by
    after resolving a failure. Unset the variable to pause writes. A repository with no activity
    for 60 days can have its scheduled workflows disabled by GitHub.
 
-The first new alert goes into an Urgent Tech/Infra Todo. Each additional finding on an eligible
-Todo is a separate comment and mention. GitHub serializes the runs. Preserve the automation title,
+The first new alert goes into an Urgent Todo with **Tech/Infra** and **Maintenance**. The workflow
+validates both labels before any Linear write. When appending to an eligible Todo, it adds any
+missing maintenance labels and preserves owner-applied labels. Each additional finding is a
+separate comment and mention. GitHub serializes the runs. Preserve the automation title,
 issue description and finding comments, including in archived tickets, so old alert IDs stay
 recognizable. The owner moves the issue and decides what to fix. Avoid moving it during a run
 because Linear cannot make the final status check and comment atomic. Review exact affected pins
