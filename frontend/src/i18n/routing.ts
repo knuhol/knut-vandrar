@@ -9,7 +9,11 @@ export const routing = defineRouting({
   pathnames: {
     '/': '/',
     '/privacyPolicy': { sv: '/integritetspolicy', en: '/privacy-policy', cs: '/ochrana-soukromi' },
-    '/translationNotes': '/poznamky-k-prekladum',
+    '/translationNotes': {
+      en: '/translation-notes',
+      sv: '/oversattningsanteckningar',
+      cs: '/poznamky-k-terminologii',
+    },
     '/about': { sv: '/om-mig', en: '/about', cs: '/o-mne' },
     '/hikes': { sv: '/vandringar', en: '/hikes', cs: '/hiky' },
     '/hikes/[slug]': { sv: '/vandringar/[slug]', en: '/hikes/[slug]', cs: '/hiky/[slug]' },

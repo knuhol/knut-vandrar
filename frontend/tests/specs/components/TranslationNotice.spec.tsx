@@ -14,14 +14,14 @@ test('Czech notice links to the Czech-only notes after opening', () => {
   fireEvent.click(screen.getByRole('button'))
   expect(screen.getByRole('link', { name: 'Proč píšu hike a trail' })).toHaveAttribute(
     'href',
-    '/cs/poznamky-k-prekladum',
+    '/cs/poznamky-k-terminologii',
   )
 })
 
-test.each(['sv', 'en'] as const)('%s has neither Czech-only content nor a notes link', (locale) => {
+test.each(['sv', 'en'] as const)('%s verified notice uses its existing wording', (locale) => {
   render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <TranslationNotice />
+      <TranslationNotice articleSourceLocale="cs" />
     </NextIntlClientProvider>,
   )
   fireEvent.click(screen.getByRole('button'))
@@ -50,9 +50,22 @@ test.each([
 ] as const)('uses the verified origin for %s / legacy: %s', (locale, legacy, label, copy) => {
   render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <TranslationNotice legacy={legacy} />
+      <TranslationNotice articleSourceLocale={legacy ? 'en' : 'cs'} />
     </NextIntlClientProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: label }))
   expect(screen.getByText(copy)).toBeVisible()
+})
+
+test.each([
+  ['en', 'About the translations', '/en/translation-notes'],
+  ['sv', 'Om översättningarna', '/sv/oversattningsanteckningar'],
+] as const)('uses factual information when %s article origin is unknown', (locale, title, href) => {
+  render(
+    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
+      <TranslationNotice />
+    </NextIntlClientProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: title }))
+  expect(screen.getByRole('link')).toHaveAttribute('href', href)
 })

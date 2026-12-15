@@ -395,14 +395,20 @@ def rebase_profiles(connection, tables, rows, archive):
     configs = tables["translation_configurations"]
     policies = tables["translation_field_policies"]
     for row in rows[configs.name]:
-        if row["swedish"]["glossary"] or row["czech"]["glossary"]:
-            raise RuntimeError(f"Review Czech-direction glossary mapping for profile {row['id']}.")
         original = {key: keep_json(value) for key, value in row.items()}
         connection.execute(
             archive.insert().values(id=row["id"], source_locale="en", snapshot=original)
         )
         shared = row["instructions"]
         swedish = row["swedish"]["instructions"]
+        # An invariant term can be reused in either direction. Keep other former Czech target
+        # entries in the original profile history for editorial review.
+        english_glossary = [
+            entry
+            for entry in row["czech"]["glossary"]
+            if entry.get("do_not_translate")
+            and entry.get("target_term") in (None, entry["source_term"])
+        ]
         if shared.startswith(OLD_PROFILE_OPENING):
             common, sep, localized = shared.partition("\nCZECH\n")
             _, sep_sv, localized_sv = localized.partition("\nSWEDISH\n")
@@ -435,8 +441,8 @@ def rebase_profiles(connection, tables, rows, archive):
                 model=row["model"],
                 reasoning_effort=row["reasoning_effort"],
                 instructions=shared,
-                english={"instructions": ENGLISH_INSTRUCTIONS, "glossary": []},
-                swedish={"instructions": swedish, "glossary": []},
+                english={"instructions": ENGLISH_INSTRUCTIONS, "glossary": english_glossary},
+                swedish={"instructions": swedish, "glossary": row["swedish"]["glossary"]},
             )
         )
         connection.execute(

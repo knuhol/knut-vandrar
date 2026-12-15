@@ -8,9 +8,22 @@ import styles from './TranslationNotice.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 
-export function TranslationNotice({ legacy = false }: { legacy?: boolean }) {
+export function TranslationNotice({
+  articleSourceLocale,
+}: {
+  articleSourceLocale?: string | null
+}) {
   const locale = useLocale()
   const t = useTranslations('Site')
+  const notesPath = staticPages[PageKey.CzechTranslationNotes].href
+  const legacy = locale === 'sv' && articleSourceLocale === 'en'
+  const unverified = locale !== 'cs' && articleSourceLocale !== 'cs' && !legacy
+  let label = t('translationNoticeLabel')
+  if (legacy) {
+    label = t('legacyTranslationNoticeLabel')
+  } else if (unverified) {
+    label = t('unverifiedTranslationNoticeLabel')
+  }
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -71,7 +84,7 @@ export function TranslationNotice({ legacy = false }: { legacy?: boolean }) {
         }}
       >
         <IconInfoCircle className={styles.icon} aria-hidden="true" />
-        {t(legacy ? 'legacyTranslationNoticeLabel' : 'translationNoticeLabel')}
+        {label}
         <IconChevronDown className={styles.chevron} aria-hidden="true" />
       </button>
       <div id={id} hidden={!open} className={styles.popover}>
@@ -89,7 +102,16 @@ export function TranslationNotice({ legacy = false }: { legacy?: boolean }) {
                       </Link>
                     ),
                   })
-                : t(legacy ? 'legacyTranslationNoticeDescription' : 'translationNoticeDescription')}
+                : !unverified &&
+                  t(legacy ? 'legacyTranslationNoticeDescription' : 'translationNoticeDescription')}
+              {unverified &&
+                t.rich('unverifiedTranslationNoticeDescription', {
+                  link: (children) => (
+                    <Link href={notesPath} className={styles.notesLink}>
+                      {children}
+                    </Link>
+                  ),
+                })}
             </p>
           </div>
         </div>

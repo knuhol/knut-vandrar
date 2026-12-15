@@ -79,11 +79,9 @@ def test_seed_content_and_database_defaults(migrated_postgres: sessionmaker[Sess
     with migrated_postgres.begin() as db:
         assert set(db.scalars(text("SELECT code FROM languages"))) == {"sv", "cs", "en"}
         assert db.scalar(text("SELECT count(*) FROM translation_configurations")) == 2
-        assert db.scalar(text("SELECT count(*) FROM page_locales WHERE published")) == 7
-        assert (
-            db.scalar(text("SELECT count(*) FROM field_translations WHERE protected AND approved"))
-            == 42
-        )
+        assert db.scalar(text("SELECT count(*) FROM page_locales WHERE published")) == 9
+        assert db.scalar(text("SELECT count(*) FROM field_translations WHERE approved")) == 42
+        assert db.scalar(text("SELECT count(*) FROM field_translations WHERE protected")) == 0
         assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 0
         assert db.scalar(text("SELECT count(*) FROM hikes")) == 0
         db.execute(text("INSERT INTO languages(code,name) VALUES ('raw','Raw')"))
@@ -265,7 +263,7 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
             INSERT INTO field_translations(field_type,owner_id,target_locale,revision,
                 content_revision,protected,approved,generated_at)
             VALUES ('hike.description_markdown',:owner,'sv',:revision,:content_revision,
-                false,true,'2026-07-01T10:00:00+00:00')
+                true,true,'2026-07-01T10:00:00+00:00')
         """),
             {"owner": owner, "revision": uuid4(), "content_revision": uuid4()},
         )
@@ -283,7 +281,23 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
             FROM hike_translations WHERE hike_id=:id ORDER BY locale_code
         """)
         before = db.execute(editions, {"id": owner}).all()
+        command.upgrade(config, "beta_002_czech_source")
+        automatic = text("""
+            SELECT count(*) FROM field_translations f
+            JOIN translation_field_policies p USING (field_type)
+            WHERE f.protected AND p.configuration_id IS NOT NULL
+        """)
+        manual = text("""
+            SELECT f.field_type, f.owner_id, f.target_locale, f.content_revision, f.approved
+            FROM field_translations f JOIN translation_field_policies p USING (field_type)
+            WHERE f.protected AND p.configuration_id IS NULL ORDER BY 1, 2, 3
+        """)
+        assert db.scalar(automatic)
+        manual_before = db.execute(manual).all()
+        assert any(row.field_type == "hike.description_markdown" for row in manual_before)
         command.upgrade(config, "head")
+        assert db.scalar(automatic) == 0
+        assert db.execute(manual).all() == manual_before
         assert db.execute(editions, {"id": owner}).all() == before
         assert (
             db.scalar(text("SELECT slug FROM hike_slug_aliases WHERE id=:id"), {"id": alias})
@@ -380,7 +394,9 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         admin.dispose()
 
 
-@pytest.mark.parametrize("revision", ["beta_001", "beta_002_czech_source"])
+@pytest.mark.parametrize(
+    "revision", ["beta_001", "beta_002_czech_source", "beta_003_czech_editorial"]
+)
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
 ) -> None:
@@ -389,7 +405,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         config.attributes["connection"] = db
         command.upgrade(config, revision)
         db.execute(text("INSERT INTO garmin_settings DEFAULT VALUES"))
-        if revision == "beta_002_czech_source":
+        if revision != "beta_001":
             db.execute(
                 text("""
                     INSERT INTO translation_configuration_history (id, source_locale, snapshot)
@@ -429,5 +445,5 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         assert db.scalar(text("SELECT count(*) FROM page_locales WHERE published")) == pages
         assert db.scalar(text("SELECT count(*) FROM translation_configurations")) == 0
         assert db.scalar(text("SELECT count(*) FROM garmin_settings")) == 0
-        if revision == "beta_002_czech_source":
+        if revision != "beta_001":
             assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 0
