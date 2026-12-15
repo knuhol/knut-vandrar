@@ -27,3 +27,27 @@ Use `make check BASE=<target-sha>` to include committed changes in the secret an
 Use Jest for editor and map interactions that need precise failure or input control. Use the production browser for navigation, localization, actual proxy writes and responsive behavior. Exercise extension review and downloads with synthetic provider responses, alongside the backend archive import checks and repeatable packaging.
 
 Review the diff and trace a normal path and the affected failure through their callers. In the PR, record what changed, the meaningful checks and any gaps. Have another reviewer inspect changes that can affect access, persistence or deployment. The owner resolves product or design changes and merges application PRs. [Repository authority](../AGENTS.md#authority)
+
+## Monitor a feature PR
+
+1. Run `gh pr checks <PR> --watch` after opening the PR and after each push. Use
+   `gh run view <run-id> --log-failed` to investigate failing Actions jobs.
+2. Read the review decision, review requests, reviews and comments with
+   `gh pr view <PR> --json reviewDecision,reviewRequests,reviews,comments`. Check inline threads in
+   the GitHub PR. To list inline comments from the CLI, use
+   `gh api --paginate 'repos/{owner}/{repo}/pulls/<PR>/comments'`. A green check run can finish
+   while a reviewer is still working. Verify that expected automated reviews have arrived and
+   address actionable findings.
+3. Verify fixes in the worktree, push to the feature branch, and repeat for the current PR head.
+   Before reporting readiness, confirm the required checks and reviews on that head, whether the
+   PR is mergeable, and which acceptance or authorization still belongs to the owner.
+
+Keep the active watch running when possible. If it must pause, record the PR URL, head, and what
+is pending in the same thread. `codex queue --resume` can send an immediate follow-up to an idle
+local session. For a scheduled follow-up, use the
+[desktop app's existing-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat)
+with the local computer and app running. Before relying on it, confirm that a scheduled run
+actually resumes that thread in the assigned worktree and can query GitHub with its unattended
+permissions. Scope any follow-up to the PR and stop it once the PR is ready, closed, or needs an
+owner decision, acceptance, or authorization. If no verified follow-up is available, resume the
+same Codex session and continue from the recorded state.

@@ -92,6 +92,20 @@ without an associated issue.
 Use the feature PR title as the squash-merge commit subject. Remove any PR number GitHub appends
 to the subject. Automated releases and branch synchronization follow their existing conventions.
 
+### Feature PR follow-through
+
+Own the feature PR after opening or updating it. Use `gh pr checks <PR> --watch` and inspect
+automated reviews, including inline findings. Investigate failures, make and verify necessary
+fixes, push them to the feature branch, and repeat for the latest PR head. Confirm required
+checks and reviews are satisfied and actionable findings are resolved before reporting readiness
+for owner merge. Bring the owner in only for decisions, acceptance, authorization, or blockers
+you cannot resolve independently. Only the owner may merge into `dev` or `main`.
+
+If the session must go idle with work pending, use a native Codex follow-up only after verifying
+it can resume the same thread and inspect the PR from the assigned worktree. Otherwise, record
+the pending work and resume monitoring in the same session when it is available. See the
+[PR monitoring guide](docs/quality.md#monitor-a-feature-pr).
+
 ### Managed previews for agent work
 
 Use the ticket's [managed preview](docs/local-previews.md#agent-workflow) by default for application

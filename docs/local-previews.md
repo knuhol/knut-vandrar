@@ -25,6 +25,9 @@ and apply branch migrations. Run `make status` and `make logs SERVICE=frontend` 
 browser profile to exercise the affected journey. Give the owner that URL for acceptance and keep
 the preview available through PR review and merge.
 
+After opening or updating the feature PR, follow its CI and automated reviews from the same
+worktree until it is ready for owner merge. [PR monitoring guide](quality.md#monitor-a-feature-pr)
+
 If a required preview has yet to be provisioned, ask the owner to authorize provisioning or give
 them the launcher command. The owner can run `make codex KV-XX` for a new preview or
 `make preview ACTION=start ISSUE=KV-XX` for an existing managed worktree. Agents never invoke

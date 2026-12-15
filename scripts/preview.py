@@ -495,7 +495,13 @@ def launch(checkout, issue, url, args):
         command.append(
             f"Implement {issue['identifier']} — {issue['title']}. Follow AGENTS.md. "
             f"Use this worktree for implementation and verification. {issue['url']}\n"
-            f"{context}\n{issue['description']}"
+            f"{context}\n"
+            "Own the feature PR through CI and automated review. Run `gh pr checks <PR> --watch`, "
+            "inspect review findings, verify and push necessary fixes, and repeat on the latest "
+            "head until ready for owner merge. Use the AGENTS.md follow-up workflow if this "
+            "session must go idle. Ask the owner only for decisions, acceptance, authorization, "
+            "or blockers you cannot resolve. Only the owner may merge into dev or main.\n\n"
+            f"{issue['description']}"
         )
 
     with subprocess.Popen(command, env=env) as process:
