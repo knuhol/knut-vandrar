@@ -51,3 +51,17 @@ actually resumes that thread in the assigned worktree and can query GitHub with 
 permissions. Scope any follow-up to the PR and stop it once the PR is ready, closed, or needs an
 owner decision, acceptance, or authorization. If no verified follow-up is available, resume the
 same Codex session and continue from the recorded state.
+
+## Verify a promotion PR
+
+Feature PRs into `dev` follow the review and fix cycle above. For a same-repository `dev` → `main`
+promotion, the [review exception](../AGENTS.md#promotion-prs) covers previously accepted changes.
+Review any previously unreviewed changes in the promotion. Complete the required CI, visual
+acceptance, and [release verification](vps-deployment.md#branch-behavior). GitHub's required
+approvals still apply, and only the owner may merge.
+
+The repository rules guide what Codex reviews. Automatic review triggers are managed separately in
+[Codex code review settings](https://chatgpt.com/codex/cloud/settings/code-review). The
+[published settings](https://learn.chatgpt.com/docs/third-party/github#enable-automatic-reviews)
+describe repository and review-trigger controls. A `dev` → `main` branch-pair exclusion is
+undocumented.
