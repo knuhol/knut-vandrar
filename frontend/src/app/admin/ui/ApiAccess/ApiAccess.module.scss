@@ -1,6 +1,11 @@
 .credentials {
   overflow-wrap: anywhere;
 }
+.grants {
+  margin: 0;
+  padding: 0;
+}
+.permission.permission,
 .reference h3 {
   display: flex;
   align-items: center;
@@ -9,8 +14,7 @@
     flex-shrink: 0;
   }
 }
-.columns,
-.metadata {
+.columns {
   display: grid;
   gap: calc(2 * var(--mui-spacing));
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -55,15 +59,12 @@
   display: grid;
   gap: calc(1.5 * var(--mui-spacing));
   align-items: center;
-  grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 114px;
+  grid-template-columns: 210px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 114px;
   overflow-wrap: anywhere;
-  font-size: 0.875rem;
-  line-height: 1.4;
 }
 .tableHead {
   padding: var(--mui-spacing) 32px var(--mui-spacing) 16px;
   min-height: 44px;
-  font-weight: 500;
   color: var(--mui-palette-text-secondary);
 }
 .tableHead span,
@@ -78,20 +79,6 @@
 }
 .event :global(.MuiChip-root) {
   justify-self: start;
-}
-.metadata {
-  margin: 0;
-  font-size: 0.875rem;
-  dd {
-    margin: 2px 0 0;
-    overflow-wrap: anywhere;
-  }
-  dt {
-    color: var(--mui-palette-text-secondary);
-  }
-}
-.reason {
-  grid-column: 1 / -1;
 }
 .pagination {
   align-items: center;
@@ -122,7 +109,6 @@
   }
   .operation {
     grid-row: 2;
-    font-size: 1rem;
     font-weight: 500;
   }
   .hike {

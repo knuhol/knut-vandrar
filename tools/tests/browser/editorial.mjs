@@ -33,7 +33,8 @@ export async function checkEditorialAccess(page, origin) {
     await read.uncheck()
   }
   await dialog.getByLabel('Expiry date (optional)').fill('2099-07-14')
-  await read.check()
+  await draft.check()
+  await published.check()
   await dialog.getByRole('button', { name: 'Create credential' }).click()
   await page.getByRole('heading', { name: 'Save your credential' }).waitFor()
   assert.equal(await dialog.locator('code').count(), 1)
@@ -79,6 +80,32 @@ export async function checkEditorialAccess(page, origin) {
     await summary.press('Enter')
     await page.getByRole('button', { name: 'View activity' }).waitFor()
     assert.equal(await summary.getAttribute('aria-expanded'), 'true')
+    const details = page
+      .locator('[data-editor-read-only]')
+      .filter({ hasText: 'Granted permissions' })
+    const grants = details.getByRole('listitem')
+    assert.deepEqual(await grants.allTextContents(), [
+      'Read hikes',
+      'Write draft hikes',
+      'Write published hikes',
+    ])
+    assert.ok(
+      await details.evaluate((node) =>
+        [...node.querySelectorAll('dt,dd,li')].every(
+          (field) =>
+            getComputedStyle(field).fontSize ===
+            getComputedStyle(document.documentElement).fontSize,
+        ),
+      ),
+    )
+    for (const grant of await grants.all()) {
+      const reference = page.getByRole('heading', { name: await grant.innerText(), exact: true })
+      const icon = async (label) =>
+        label
+          .locator('svg')
+          .evaluate((node) => [node.getAttribute('class'), getComputedStyle(node).color])
+      assert.deepEqual(await icon(grant), await icon(reference))
+    }
     const activity = await page.getByRole('button', { name: 'View activity' }).boundingBox()
     const revoke = await page.getByRole('button', { name: 'Revoke credential' }).boundingBox()
     assert.ok(
@@ -94,7 +121,7 @@ export async function checkEditorialAccess(page, origin) {
   await summary.getByText('Revoked', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'View activity' }).click()
   await page.getByRole('button', { name: /Revoke credential/ }).click()
-  await page.getByText('Request ID', { exact: true }).waitFor()
+  await page.getByRole('region').getByText('Request ID', { exact: true }).waitFor()
   await page.getByText('1–2 of 2 results').waitFor()
   await page.getByRole('status').filter({ hasText: 'Browser fixture' }).waitFor()
   for (const width of [1440, 390, 320]) {

@@ -7,12 +7,20 @@ export function EditorCheckbox({
   checked,
   disabled,
   onChange,
-}: Pick<CheckboxProps, 'checked' | 'disabled' | 'onChange'> & { label: ReactNode }) {
+  slotProps,
+}: Pick<CheckboxProps, 'checked' | 'disabled' | 'onChange' | 'slotProps'> & { label: ReactNode }) {
   return (
     <FormControlLabel
       label={label}
       disabled={disabled}
-      control={<Checkbox checked={checked} onChange={onChange} className={styles.control} />}
+      control={
+        <Checkbox
+          slotProps={slotProps}
+          checked={checked}
+          onChange={onChange}
+          className={styles.control}
+        />
+      }
       className={styles.field}
       slotProps={{ typography: { className: styles.label } }}
     />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Stack, Tab, Tabs, Typography } from '@mui/material'
+import { EditorReadOnlyFields } from '../EditorFieldRow/EditorFieldRow'
 import { EditorSection } from '../EditorSection/EditorSection'
 import { EditorSections, EditorSectionList } from '../EditorSections/EditorSections'
 import { EntityAction, EntityActions } from '../EditorActions/EditorActions'
@@ -10,8 +11,8 @@ import { ReadError } from '../ReadError'
 import { AccessLogOptions, useAccessLogOptions } from './AccessLogOptions'
 import { AccessLog } from './AccessLog'
 import { CredentialForm } from './CredentialForm'
-import { PermissionReference } from './PermissionReference'
-import { accessRequest, stamp, type Credential } from './access'
+import { PermissionLabel, PermissionReference } from './PermissionReference'
+import { accessRequest, grantKeys, stamp, type Credential } from './access'
 import styles from './ApiAccess.module.scss'
 import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
@@ -117,21 +118,31 @@ export function ApiAccess() {
                     }
                   >
                     <Stack spacing={2}>
-                      <Typography variant="body2">
-                        {row.permissions.map((key) => copy[key]).join(messages.separator)}
-                      </Typography>
-                      <dl className={styles.metadata}>
-                        {[
-                          [copy.created, stamp(row.created_at)],
-                          [copy.lastUsed, row.last_used_at ? stamp(row.last_used_at) : copy.never],
-                          [copy.expires, row.expires_at ? stamp(row.expires_at) : copy.noExpiry],
-                        ].map(([label, value]) => (
-                          <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
+                      <EditorReadOnlyFields
+                        rows={[
+                          {
+                            label: copy.grantedPermissions,
+                            value: (
+                              <Stack component="ul" spacing={0.5} className={styles.grants}>
+                                {grantKeys
+                                  .filter((grant) => row.permissions.includes(grant))
+                                  .map((grant) => (
+                                    <PermissionLabel key={grant} grant={grant} />
+                                  ))}
+                              </Stack>
+                            ),
+                          },
+                          { label: copy.created, value: stamp(row.created_at) },
+                          {
+                            label: copy.lastUsed,
+                            value: row.last_used_at ? stamp(row.last_used_at) : copy.never,
+                          },
+                          {
+                            label: copy.expires,
+                            value: row.expires_at ? stamp(row.expires_at) : copy.noExpiry,
+                          },
+                        ]}
+                      />
                       <EntityActions errors={error?.id === row.id ? [error.message] : []}>
                         <EntityAction
                           onClick={() => {

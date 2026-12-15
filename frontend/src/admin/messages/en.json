@@ -99,6 +99,7 @@
     "filterError": "Choose an end date on or after the start date.",
     "unknown": "Unidentified",
     "permissions": "Permissions",
+    "grantedPermissions": "Granted permissions",
     "details": "Event details",
     "idLabel": "ID",
     "until": "Expiry date (optional)"

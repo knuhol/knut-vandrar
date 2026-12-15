@@ -1,15 +1,8 @@
 import { useRef, useState } from 'react'
-import {
-  Button,
-  FormControl,
-  FormLabel,
-  FormHelperText,
-  Typography,
-  Checkbox,
-  FormControlLabel,
-  Stack,
-  TextField,
-} from '@mui/material'
+import { Button, FormControl, FormLabel, Typography, Stack, TextField } from '@mui/material'
+import { EditorCheckbox } from '../EditorCheckbox/EditorCheckbox'
+import { EditorFieldGrid } from '../EditorFieldRow/EditorFieldRow'
+import { FieldHelp } from '../FieldHelp/FieldHelp'
 import { AdminMessage } from '../AdminMessage/AdminMessage'
 import { AdminDialog } from '../AdminDialog/AdminDialog'
 import { accessRequest, changeGrant, grantKeys, localBoundary, type Grant } from './access'
@@ -75,7 +68,7 @@ export function CredentialForm({
           </Button>
         }
       >
-        <Typography>{copy.tokenHelp}</Typography>
+        <Typography variant="body2">{copy.tokenHelp}</Typography>
         <div className={styles.reveal}>
           <Typography variant="subtitle2">{copy.secret}</Typography>
           <code>{token}</code>
@@ -113,49 +106,47 @@ export function CredentialForm({
       }
     >
       <Stack spacing={2}>
-        <TextField
-          label={copy.name}
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value)
-          }}
-          slotProps={{ htmlInput: { maxLength: 100 } }}
-        />
-        <TextField
-          type="date"
-          label={copy.until}
-          value={date}
-          onChange={(event) => {
-            setDate(event.target.value)
-          }}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
+        <EditorFieldGrid>
+          <TextField
+            label={copy.name}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value)
+            }}
+            slotProps={{ htmlInput: { maxLength: 100 } }}
+          />
+          <TextField
+            type="date"
+            label={copy.until}
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value)
+            }}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        </EditorFieldGrid>
         <FormControl component="fieldset">
           <FormLabel component="legend">{copy.permissions}</FormLabel>
           {grantKeys.map((key) => (
             <div key={key}>
-              <FormControlLabel
+              <EditorCheckbox
                 label={copy[key]}
-                control={
-                  <Checkbox
-                    slotProps={{
-                      input: {
-                        'aria-describedby': key === 'read_hikes' ? 'read-prerequisite' : undefined,
-                      },
-                    }}
-                    checked={permissions.includes(key)}
-                    disabled={
-                      busy ||
-                      (key === 'read_hikes' && permissions.some((item) => item !== 'read_hikes'))
-                    }
-                    onChange={(_, checked) => {
-                      setPermissions((current) => changeGrant(current, key, checked))
-                    }}
-                  />
+                slotProps={{
+                  input: {
+                    'aria-describedby': key === 'read_hikes' ? 'read-prerequisite' : undefined,
+                  },
+                }}
+                checked={permissions.includes(key)}
+                disabled={
+                  busy ||
+                  (key === 'read_hikes' && permissions.some((item) => item !== 'read_hikes'))
                 }
+                onChange={(_, checked) => {
+                  setPermissions((current) => changeGrant(current, key, checked))
+                }}
               />
               {key === 'read_hikes' && (
-                <FormHelperText id="read-prerequisite">{copy.readNote}</FormHelperText>
+                <FieldHelp id="read-prerequisite">{copy.readNote}</FieldHelp>
               )}
             </div>
           ))}

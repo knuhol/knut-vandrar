@@ -8,6 +8,7 @@ import {
   Typography,
 } from '@mui/material'
 import { IconArrowDown, IconChevronDown } from '@tabler/icons-react'
+import { EditorReadOnlyFields } from '../EditorFieldRow/EditorFieldRow'
 import { EntityIcon } from '../EntityList/DirectoryParts/DirectoryParts'
 import {
   OrderPageButtons,
@@ -67,7 +68,7 @@ function EventEntry({
       className={styles.entry}
     >
       <AccordionSummary expandIcon={<IconChevronDown size={16} />}>
-        <span className={styles.event}>
+        <Typography component="span" className={styles.event}>
           <time dateTime={row.occurred_at}>{eventTime.format(new Date(row.occurred_at))}</time>
           <span className={styles.credential}>
             <span>{copy.credential}</span> {row.credential_name || copy.unknown}
@@ -83,35 +84,22 @@ function EventEntry({
             color={tones[row.outcome]}
             label={outcomes[row.outcome]}
           />
-        </span>
+        </Typography>
       </AccordionSummary>
       <AccordionDetails>
-        <dl className={styles.metadata}>
-          {[
-            [copy.item, row.item_id],
-            [copy.field, row.field],
-            [copy.languages, row.locales?.toUpperCase()],
-            [copy.env, row.environment.toUpperCase()],
-            [copy.id, row.credential_id],
-            [copy.correlation, row.id],
-            [copy.operationKey, row.operation_id],
-            [copy.hike, row.hike_id],
-          ].map(
-            ([label, value]) =>
-              value && (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ),
-          )}
-          {row.reason && (
-            <div className={styles.reason}>
-              <dt>{copy.reason}</dt>
-              <dd>{row.reason}</dd>
-            </div>
-          )}
-        </dl>
+        <EditorReadOnlyFields
+          rows={[
+            { label: copy.item, value: row.item_id },
+            { label: copy.field, value: row.field },
+            { label: copy.languages, value: row.locales?.toUpperCase() },
+            { label: copy.env, value: row.environment.toUpperCase() },
+            { label: copy.id, value: row.credential_id },
+            { label: copy.correlation, value: row.id },
+            { label: copy.operationKey, value: row.operation_id },
+            { label: copy.hike, value: row.hike_id },
+            { label: copy.reason, value: row.reason },
+          ].filter(({ value }) => value)}
+        />
       </AccordionDetails>
     </Accordion>
   )
@@ -172,7 +160,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
       )}
       {rows && rows.length > 0 && (
         <div className={styles.table}>
-          <div className={styles.tableHead}>
+          <Typography variant="subtitle2" component="div" className={styles.tableHead}>
             <span>
               {copy.timestamp} <IconArrowDown size={14} aria-label={copy.newestFirst} />
             </span>
@@ -180,7 +168,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
             <span>{copy.operation}</span>
             <span>{copy.hike}</span>
             <span>{copy.outcome}</span>
-          </div>
+          </Typography>
           {rows.map((row) => (
             <EventEntry
               key={row.id}
