@@ -35,9 +35,9 @@ beforeEach(() => {
 test('tag creation shows and focuses field validation for a blank name and missing icon', async () => {
   render(<TagEditor groups={[]} onDirtyChange={jest.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'Create tag' }))
-  const name = screen.getByRole('textbox', { name: 'Name · English' })
+  const name = screen.getByRole('textbox', { name: 'Name · Czech' })
   expect(name).toHaveAttribute('aria-invalid', 'true')
-  expect(name).toHaveAccessibleDescription('Enter an English name.')
+  expect(name).toHaveAccessibleDescription('Enter a Czech name.')
   expect(screen.getByRole('button', { name: 'Choose an icon' })).toHaveAttribute(
     'aria-invalid',
     'true',
@@ -78,7 +78,7 @@ test('member reordering, removal and inline edits remain pending through rejecti
   const pending = screen.getByRole('group', { name: 'Pending member changes' })
   expect(within(pending).getAllByText(/Order changed/)).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Edit in group Alpine' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name · English' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name · Czech' }), {
     target: { value: 'Alpine meadows' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Remove from group Coastal' }))
@@ -88,7 +88,7 @@ test('member reordering, removal and inline edits remain pending through rejecti
 
   fireEvent.click(screen.getByRole('button', { name: 'Save group' }))
   expect(await screen.findByText('Offline')).toBeVisible()
-  expect(screen.getByRole('textbox', { name: 'Name · English' })).toHaveValue('Alpine meadows')
+  expect(screen.getByRole('textbox', { name: 'Name · Czech' })).toHaveValue('Alpine meadows')
   expect(within(pending).getByText(/Removed.*Coastal/)).toBeVisible()
   expect(screen.queryByText('Saved')).not.toBeInTheDocument()
 

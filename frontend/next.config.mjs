@@ -50,6 +50,21 @@ const nextConfig = {
     NEXT_PUBLIC_BREAKPOINTS: JSON.stringify(breakpoints),
     NEXT_PUBLIC_FEATURED_COVER_SIZES: JSON.stringify(featuredCoverSizes),
   },
+  async redirects() {
+    return [
+      {
+        source: '/cs/poznamky-k-prekladum',
+        destination: '/cs/poznamky-k-terminologii',
+        permanent: true,
+      },
+      { source: '/en/poznamky-k-prekladum', destination: '/en/translation-notes', permanent: true },
+      {
+        source: '/sv/poznamky-k-prekladum',
+        destination: '/sv/oversattningsanteckningar',
+        permanent: true,
+      },
+    ]
+  },
   async headers() {
     return [
       {

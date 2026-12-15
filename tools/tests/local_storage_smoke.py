@@ -65,7 +65,7 @@ def post(path, body, content_type="application/json"):
         return json.load(response)
 
 place = post("/api/locations", json.dumps({
-    "kind": "area", "english": {"name": "Restore test area"}, "country_codes": ["SE"],
+    "kind": "area", "source": {"name": "Testovací oblast"}, "country_codes": ["SE"],
 }).encode())
 hike = post("/api/hike-imports", json.dumps({
     "request_id": str(uuid4()), "location_id": place["id"],

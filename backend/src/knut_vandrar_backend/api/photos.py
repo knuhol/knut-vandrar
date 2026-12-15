@@ -15,6 +15,7 @@ from knut_vandrar_backend.api.editing import (
     TranslatedSectionPatch,
     editable_fields,
     require_draft_owner,
+    require_editorial_completeness,
 )
 from knut_vandrar_backend.api.hike_visibility import (
     PUBLIC_MEDIA_CACHE,
@@ -53,12 +54,13 @@ from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.hike import Hike, HikeCover, HikeCoverDerivative
 from knut_vandrar_backend.models.photo import Photo, PhotoDerivative, PhotoTranslation
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
+from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
 from knut_vandrar_backend.translations.public import (
-    has_missing_optional_translations,
+    has_missing_translations,
     missing_for_owner,
-    policies,
     project_row,
 )
 
@@ -118,21 +120,14 @@ def read_photos(db: Session, photos: list[Photo], locale: str) -> list[dict[str,
     translations = db.scalars(
         select(PhotoTranslation).where(
             PhotoTranslation.photo_id.in_([photo.id for photo in photos]),
-            PhotoTranslation.locale_code.in_({"en", locale}),
+            PhotoTranslation.locale_code == locale,
         )
     ).all()
     texts = {(text.photo_id, text.locale_code): text for text in translations}
-    rules = policies(db)
     result = []
     for photo in photos:
-        source = texts.get((photo.id, "en"))
-        target = texts.get((photo.id, locale))
-        selected = target or source
-        if selected is None:
-            raise HTTPException(409, "English photo source is missing")
-
-        text = project_row("photo", source, target, locale, rules)
-        metadata = dict(locale=selected.locale_code)
+        text = project_row("photo", texts.get((photo.id, locale)))
+        metadata = dict(locale=locale)
         base = f"/api/photos/{photo.id}/images"
         suffix = f"?locale={locale}"
         derivatives = require_derivatives(photo)
@@ -228,15 +223,15 @@ def read_gallery_page(
 
 
 @router.get(
-    "/hikes/{hike_id}/photos/optional-translations-missing",
+    "/hikes/{hike_id}/photos/translations-missing",
     dependencies=[Depends(require_admin_auth)],
     openapi_extra={"x-admin-only": True},
 )
-def photo_optional_translations_missing(hike_id: UUID, db: DatabaseSession) -> bool:
-    require_visible_hike(db, hike_id, "en", True)
+def photo_translations_missing(hike_id: UUID, db: DatabaseSession) -> bool:
+    require_visible_hike(db, hike_id, SOURCE, True)
     photos = select(Photo.id).where(Photo.hike_id == hike_id)
 
-    return has_missing_optional_translations(db, "photo", lambda key: key.in_(photos))
+    return has_missing_translations(db, "photo", lambda key: key.in_(photos))
 
 
 @router.post(
@@ -269,7 +264,7 @@ def upload_photo(
 
         repair_upload(saved, content)
 
-        return read_photo(db, saved, "en")
+        return read_photo(db, saved, SOURCE)
 
     try:
         variants, original_type, (width, height) = process_photo(content)
@@ -304,7 +299,7 @@ def upload_photo(
     set_source(db, "photo", photo, {"alt": "", "caption": None})
     db.commit()
 
-    return read_photo(db, photo, "en")
+    return read_photo(db, photo, SOURCE)
 
 
 def visible_photo(db: Session, photo_id: UUID, locale: str, admin: bool) -> Photo:
@@ -333,18 +328,20 @@ def patch_photo(
     db: DatabaseSession,
     draft_owner: UUID | None = None,
 ) -> Any:
+    lock_tracking(db)
     photo = require_photo(db, photo_id)
     lock_hike(db, photo.hike_id)
     db.refresh(photo, with_for_update=True)
     require_draft_owner(db, draft_owner, photo.hike_id)
-    current = editable_fields(PhotoWrite, read_photo(db, photo, "en"))
+    current = editable_fields(PhotoWrite, read_photo(db, photo, SOURCE))
     payload = patch.validate_values(PhotoWrite, patch.apply(current))
     finish_translations = patch.prepare_translations(db, photo_id, "photo")
     set_source(
-        db, "photo", photo, payload.english.model_dump(), patch.protected_translation_removals
+        db, "photo", photo, payload.source.model_dump(), patch.protected_translation_removals
     )
-    result = PhotoRead.model_validate(read_photo(db, photo, "en"))
+    result = PhotoRead.model_validate(read_photo(db, photo, SOURCE))
     result.section_translations = finish_translations() or None
+    require_editorial_completeness(db, "photo", photo.id)
     db.commit()
 
     return result
@@ -352,13 +349,15 @@ def patch_photo(
 
 @router.put("/photos/{photo_id}", response_model=PhotoRead)
 def update_photo(photo_id: UUID, payload: PhotoWrite, db: DatabaseSession) -> Any:
+    lock_tracking(db)
     photo = require_photo(db, photo_id)
     lock_hike(db, photo.hike_id)
     db.refresh(photo)
-    set_source(db, "photo", photo, payload.english.model_dump())
+    set_source(db, "photo", photo, payload.source.model_dump())
+    require_editorial_completeness(db, "photo", photo.id)
     db.commit()
 
-    return read_photo(db, photo, "en")
+    return read_photo(db, photo, SOURCE)
 
 
 @router.put("/hikes/{hike_id}/photos/order", status_code=204)

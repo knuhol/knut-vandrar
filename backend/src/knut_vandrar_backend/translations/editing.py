@@ -17,6 +17,7 @@ from knut_vandrar_backend.translations.fields import (
 )
 from knut_vandrar_backend.translations.lifecycle import (
     Action,
+    ArticleSource,
     Unit,
     apply_action,
     normalize_text,
@@ -33,6 +34,7 @@ class SectionTranslationChange(BaseModel):
     target_revision: UUID | None
     text: str | None
     confirm_protected_removal: bool = False
+    article_source: ArticleSource | None = None
 
 
 class FieldTranslationWrite(BaseModel):
@@ -43,6 +45,7 @@ class FieldTranslationWrite(BaseModel):
     target_revision: UUID | None
     text: str | None = None
     confirm_protected_removal: bool = False
+    article_source: ArticleSource | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,7 @@ class PreparedTranslation:
     locale: TargetLocale
     text: str | None
     source_fingerprint: str | None
+    article_source: ArticleSource | None
 
 
 def section_field(key: str, kinds: Sequence[str]) -> TextField:
@@ -81,7 +85,7 @@ def acknowledge_creation(
 def prepare_translations(
     db: Session, owner_id: UUID, changes: Sequence[SectionTranslationChange], *kinds: str
 ) -> list[PreparedTranslation]:
-    """Lock fields and validate every saved context before changing the English source."""
+    """Lock fields and validate every saved context before changing the Czech source."""
     prepared: dict[tuple[str, TargetLocale], PreparedTranslation] = {}
     for change in changes:
         field = section_field(change.field_type, kinds)
@@ -98,7 +102,9 @@ def prepare_translations(
             raise TranslationConflict(
                 {"code": "protected_target_removal", "field": field.key, "locale": unit.locale}
             )
-        prepared[key] = PreparedTranslation(field, change.locale, value, unit.source_fingerprint)
+        prepared[key] = PreparedTranslation(
+            field, change.locale, value, unit.source_fingerprint, change.article_source
+        )
 
     return list(prepared.values())
 
@@ -115,7 +121,14 @@ def apply_translations(
             rebase = (
                 change.text == unit.target and unit.source_fingerprint != change.source_fingerprint
             )
-            apply_action(db, unit, "save", change.text, rebase_source=rebase)
+            apply_action(
+                db,
+                unit,
+                "save",
+                change.text,
+                rebase_source=rebase,
+                article_source=change.article_source,
+            )
         units.append(read_unit(db, change.field, owner_id, change.locale))
 
     return units
@@ -143,5 +156,5 @@ def apply_field_changes(
         ):
             raise TranslationConflict({"code": "protected_translation_removal", "field": field.key})
     for unit, payload in units:
-        apply_action(db, unit, payload.action, payload.text)
+        apply_action(db, unit, payload.action, payload.text, article_source=payload.article_source)
     db.flush()

@@ -6,6 +6,7 @@ import { GET as switchLanguage } from '@/app/api/language/route'
 import { getHike } from '@/api/hikes'
 import { getPage } from '@/api/pages'
 import { resolveLanguageDestination } from '@/i18n/destinations'
+import proxy from '@/proxy'
 
 jest.mock('server-only', () => ({}))
 jest.mock('@/config/server', () => ({ serverConfig: { apiBaseUrl: 'https://api.example.test' } }))
@@ -21,6 +22,25 @@ beforeEach(() => {
   fetchMock.mockReset()
   jest.mocked(getHike).mockReset()
   jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock)
+})
+
+test.each([
+  { cookie: '', language: '', locale: 'en' },
+  { cookie: 'NEXT_LOCALE=de', language: 'de-DE', locale: 'en' },
+  { cookie: '', language: 'de-DE,sv-SE;q=0.8', locale: 'sv' },
+  { cookie: 'NEXT_LOCALE=de', language: 'cs-CZ', locale: 'cs' },
+  { cookie: 'NEXT_LOCALE=cs', language: 'sv-SE', locale: 'cs' },
+])('public root uses $locale with cookie $cookie and browser language $language', (sample) => {
+  const headers = new Headers()
+  if (sample.cookie) {
+    headers.set('Cookie', sample.cookie)
+  }
+  if (sample.language) {
+    headers.set('Accept-Language', sample.language)
+  }
+
+  const response = proxy(new NextRequest('https://example.test/', { headers }))
+  expect(response.headers.get('Location')).toBe(`https://example.test/${sample.locale}`)
 })
 
 test('looks up published content by page key and locale with no cache', async () => {

@@ -130,6 +130,8 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     id: UUID
     tags: list[PublishedTag] = Field(default_factory=list)
     english_title: str | None
+    source_title: str | None = None
+    article_source_locale: str | None = None
     has_geographic_label: bool = False
     location: LocationRead | None
     status: HikeStatus

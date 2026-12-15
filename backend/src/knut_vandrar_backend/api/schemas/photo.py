@@ -8,7 +8,7 @@ from knut_vandrar_backend.models.photo import FEATURED_PHOTO_LIMIT
 from knut_vandrar_backend.translations.fields import source_schema
 
 
-class PhotoEnglish(BaseModel):
+class PhotoEditorialSource(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_extra=source_schema("photo"))
     alt: str = Field(default="", max_length=1000)
     caption: str | None = Field(default=None, max_length=5000)
@@ -16,7 +16,7 @@ class PhotoEnglish(BaseModel):
 
 class PhotoWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    english: PhotoEnglish
+    source: PhotoEditorialSource
 
 
 class PhotoSource(BaseModel):

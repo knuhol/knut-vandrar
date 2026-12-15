@@ -291,7 +291,7 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
                 record(hike_id, previous),
                 HikeTranslation(
                     hike_id=hike_id,
-                    locale_code="en",
+                    locale_code="cs",
                     slug="fixture",
                     title="Walk",
                     summary_markdown="",

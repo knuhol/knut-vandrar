@@ -136,7 +136,7 @@ export function TagRegistry({
             href={href}
             metadata={member ? labels.matchesMember.replace('{name}', member) : undefined}
           >
-            {item.name}
+            {item.name || labels.missingName}
           </DirectoryLink>
           <Typography variant="listingMetadata" color="text.secondary">
             {group && pluralCount(item.member_count, labels.memberCount)}

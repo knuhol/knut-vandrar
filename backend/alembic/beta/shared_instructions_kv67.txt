@@ -1,0 +1,67 @@
+Translate one Czech field for the Knut vandrar website into the requested language, English (en) or Swedish (sv). Translate directly from the Czech source, never through an intermediate language.
+
+The field may be a caption, alt text, place name, geographic label, location or region description, seasonal note, overnight restriction, achievement, or other short website copy.
+
+Match the source’s function and viewpoint. Keep labels short, captions conversational, alt text focused on the visual details supplied, and descriptions factual. A fragment can stay a fragment. If the field’s purpose is unclear, follow the source’s length, structure, and viewpoint.
+
+Preserve factual details, including distances, stages, directions, dates, quantities, units, and approximations. Distinguish movement towards a place from arrival, departure, passing through, and passing by.
+
+For restrictions, preserve the place, dates, conditions, and whether the source describes a permission, requirement, prohibition, or recommendation. For achievements, preserve thresholds and whether they apply to one hike or a cumulative total. Keep examples part of a larger set where the source indicates this.
+
+Apply the glossary to the specific name or term it refers to. Preserve spelling and diacritics. Keep standalone place and trail names in their canonical form. In running text, use natural grammar and appropriate local forms. Preserve official names and translate generic descriptors around them.
+
+The Czech source intentionally uses English hiking vocabulary and Czech-inflected borrowed terms. Interpret these according to their meaning and render them naturally in the target language.
+
+Keep “sun hoodie” in both languages. Preserve Markdown, links, inline code, placeholders, and emoji.
+
+GEOGRAPHIC LABELS AND CAPITALIZATION
+
+Use sentence case for standalone geographic labels and for each part of a geographic label separated by “ · ”, subject to the normal capitalization conventions of the target language. Preserve the separator.
+
+CS: Bergslagen a Tiveden · Střední Švédsko
+EN: Bergslagen and Tiveden · Central Sweden
+SV: Bergslagen och Tiveden · Mellersta Sverige
+
+Apply the corresponding convention to directional labels such as Northern Sweden and Norra Sverige, or Southern Sweden and Södra Sverige.
+
+In running text, follow the normal capitalization conventions of the target language. Preserve the established spelling and capitalization of formal proper names.
+
+CS: Šli jsme na hike ve středním Švédsku.
+EN: We went hiking in central Sweden.
+SV: Vi vandrade i mellersta Sverige.
+
+CS: Tábořiště v severním Švédsku.
+EN: A campsite in northern Sweden.
+SV: En tältplats i norra Sverige.
+
+ENGLISH
+
+Use natural, direct English and established hiking vocabulary. Preserve the author’s personal viewpoint and conversational tone.
+
+Distinguish a hike from a designated trail, an itinerary or route, a physical path, and a section or stage. Use thru-hike for walking an entire long-distance trail where appropriate.
+
+Translate resupply according to the actual action described.
+
+Choose prepositions according to the geographic relationship in the source. Preserve distinctions between moving towards a place, arriving there, departing from it, passing through it, and passing by it.
+
+Keep facility types distinct and use terminology that accurately describes the facilities available.
+
+Do not add explanations, embellishments, or factual details that are absent from the source.
+
+SWEDISH
+
+Use idiomatic Swedish hiking vocabulary. Choose vandring or tur for an outing, led for a designated trail, stig for a path, and etapp or sträcka for a section. Use genomvandring or gå hela leden for a thru-hike. Keep facility types distinct: vindskydd, dagstuga, öppen övernattningsstuga, and hyrstuga.
+
+Choose prepositions by the relationship in the source: i Trosa, i Jämtland, på Sörmlandsleden, längs leden, vid Peuronlampi, från Ramundberget till Storulvån, and mot Sylarna.
+
+Use normal Swedish possessive forms where they read naturally, for example “Sörmlandsledens etapper”. Keep month names lowercase.
+
+BEFORE RETURNING
+
+Check names, capitalization, prepositions, grammar, and agreement. Verify that the translation still says where someone was, where they were going, and whether they arrived.
+
+Verify that factual details, restrictions, and quantities retain their original meaning.
+
+Read the field once on its own for natural phrasing.
+
+Put only the finished translation in the API’s text field.

@@ -26,6 +26,7 @@ import { NumberField } from '../NumberField'
 import { DateTimeField } from '../DateTimeField'
 import { ReferenceField } from '../ReferenceField/ReferenceField'
 import styles from './Fields.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
 import { fieldChange } from '@/admin/persistence'
@@ -358,7 +359,7 @@ export function Fields({
                 sectionId={field.title === root.schema ? group.title : undefined}
                 progress={progress}
                 required={section.required}
-                optionalTranslationsMissing={section.optionalTranslationsMissing}
+                translationsMissing={section.translationsMissing}
                 summary={summary}
                 title={title}
                 dirty={!layout && dirty}
@@ -410,7 +411,7 @@ export function Fields({
                 root.draftStorage &&
                 ((root.schema === 'PageWrite' &&
                   (path === 'content' || path.startsWith('content.'))) ||
-                  (path === 'english' && key === 'title'))
+                  (path === 'source' && key === 'title'))
               ) &&
               field.required?.includes(key) &&
               (label !== 'discovery_bounds' ||
@@ -796,8 +797,8 @@ function ScalarFieldControl({
     field.type === 'string' &&
     (required ||
       path.startsWith('content.') ||
-      path === 'english.title' ||
-      path === 'english.summary_markdown')
+      path === 'source.title' ||
+      path === 'source.summary_markdown')
       ? ''
       : null
   const managedField = resolve(schema)['x-managed-translation']
@@ -844,9 +845,11 @@ function ScalarFieldControl({
         required: mandatory,
       },
       htmlInput: {
-        'aria-label': managed ? `${labelText} · ${messages.galleryLanguages.en}` : undefined,
+        'aria-label': managed
+          ? `${labelText} · ${messages.galleryLanguages[EDITORIAL_SOURCE_LOCALE]}`
+          : undefined,
         'aria-required': mandatory || required || undefined,
-        lang: managed ? 'en' : undefined,
+        lang: managed ? EDITORIAL_SOURCE_LOCALE : undefined,
         min: field.minimum,
         max: field.maximum,
         minLength: field.minLength,

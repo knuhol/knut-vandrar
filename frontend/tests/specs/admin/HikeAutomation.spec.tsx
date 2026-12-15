@@ -101,7 +101,7 @@ test('section wand reflects every applicable group and hides when a value is pro
 })
 
 test('manual hike title and location never have field wands', () => {
-  expect(canPopulateHikeField('journey', 'english.title')).toBe(false)
+  expect(canPopulateHikeField('journey', 'source.title')).toBe(false)
   expect(canPopulateHikeField('route', 'location_id')).toBe(false)
 })
 

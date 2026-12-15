@@ -109,7 +109,7 @@
   .assignmentHeading,
   .policy {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 2.25fr) minmax(0, 2.25fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 2.25fr);
     column-gap: calc(var(--mui-spacing) * 2);
   }
 }

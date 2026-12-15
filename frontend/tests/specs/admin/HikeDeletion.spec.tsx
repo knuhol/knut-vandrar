@@ -18,8 +18,8 @@ test.each([
     if (method === 'DELETE') {
       return Promise.reject(new Error('Deletion test response'))
     }
-    if (path === 'hikes/hike?locale=en') {
-      return Promise.resolve({ status: 'ongoing', english_title: title, published: false })
+    if (path === 'hikes/hike?locale=cs') {
+      return Promise.resolve({ status: 'ongoing', source_title: title, published: false })
     }
 
     return Promise.resolve([])

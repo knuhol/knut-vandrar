@@ -28,21 +28,21 @@ test('location readiness follows required values and preserves ungrouped fields'
     properties: { ...schema.properties, survey_note: { type: 'string' } },
   }
   const sections = editorFieldSections(extended, {
-    english: { name: '  ' },
+    source: { name: '  ' },
     kind: 'trail',
     country_codes: [],
   })
-  expect(sections.find((section) => section.id === 'englishContent')).toMatchObject({
+  expect(sections.find((section) => section.id === 'sourceContent')).toMatchObject({
     title: 'General',
     progress: 'missing',
-    fields: ['english', 'tag_ids'],
+    fields: ['source', 'tag_ids'],
   })
   expect(sections.find((section) => section.id === 'details')?.fields).toContain('survey_note')
   const ready = editorFieldSections(schema, {
-    english: { name: 'Test trail' },
+    source: { name: 'Test trail' },
     country_codes: ['SE'],
   })
-  expect(ready.find((section) => section.id === 'englishContent')?.progress).toBe('ready')
+  expect(ready.find((section) => section.id === 'sourceContent')?.progress).toBe('ready')
 })
 
 test('optional location sections report meaningful data and ignore unset defaults', () => {
@@ -72,29 +72,21 @@ test('optional location sections report meaningful data and ignore unset default
   expect(state({ information_checked_at: '2026-12-09' }).season).toBe('ready')
 })
 
-test('missing requirements take precedence over optional translation warnings', () => {
-  const schema = schemaFor('LocationWrite')
-  const field = (name: string, requiredTranslation = false) => {
-    const section = editorFieldSections(
-      schema,
-      { english: { name, season_note: 'June to September' } },
-      {
-        'location.name': requiredTranslation ? 'required' : undefined,
-        'location.season_note': 'optional',
-      },
-    ).find((section) => section.id === 'englishContent')
-    if (!section) {
-      throw new Error('Missing General section')
-    }
-
-    return section
+test.each([
+  ['', true, 'missing'],
+  ['', false, 'missing'],
+  ['Trail', true, 'missingTranslations'],
+  ['Trail', false, 'ready'],
+] as const)('uses the publishing readiness precedence for %s / %s', (name, missing, badge) => {
+  const section = editorFieldSections(
+    schemaFor('LocationWrite'),
+    { source: { name, season_note: 'June to September' } },
+    { 'location.season_note': missing ? 'target' : undefined },
+  ).find((section) => section.id === 'sourceContent')
+  if (!section) {
+    throw new Error('Missing General section')
   }
-  expect(sectionReadinessBadges(field('Trail'))).toEqual(['ready', 'missingTranslations'])
-  expect(sectionReadinessBadges(field('Trail', true))).toEqual(['missing'])
-  expect(sectionReadinessBadges(field(''))).toEqual(['missing'])
-  expect(
-    sectionReadinessBadges({ progress: 'inapplicable', optionalTranslationsMissing: true }),
-  ).toEqual(['inapplicable'])
+  expect(sectionReadinessBadges(section)).toEqual([badge])
 })
 
 test.each(['locations', 'page-locales'])(
@@ -143,11 +135,11 @@ test('storage requirements are scoped to active controls and permit incomplete p
 
   const hike = schemaFor('HikeWrite')
   const draft = {
-    english: { title: '' },
+    source: { title: '' },
     start_latitude: 0,
     cards: [{ type: 'youtube_video', url: null }],
   }
-  expect(missingSectionInputs(hike, draft, ['english.title'], true)).toEqual([])
+  expect(missingSectionInputs(hike, draft, ['source.title'], true)).toEqual([])
   expect(
     missingSectionInputs(hike, draft, ['start_latitude', 'start_longitude', 'cards'], true),
   ).toEqual(['cards.0.url', 'start_longitude'])

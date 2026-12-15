@@ -28,7 +28,7 @@ export function EditorSection({
   nestedDirty,
   automationEnabled = false,
   validationError = false,
-  optionalTranslationsMissing: detailTranslationGap,
+  translationsMissing: detailTranslationGap,
   sectionId,
   summary: detailSummary,
   progress: detailProgress,
@@ -43,7 +43,7 @@ export function EditorSection({
   dirty?: boolean
   automationEnabled?: boolean
   validationError?: boolean
-  optionalTranslationsMissing?: boolean
+  translationsMissing?: boolean
   sectionId?: string
   summary?: string
   progress?: Readiness
@@ -66,9 +66,7 @@ export function EditorSection({
     (!validationError || progress === 'missing')
       ? sectionReadinessBadges({
           progress,
-          required: detailRequired ?? definition?.required,
-          optionalTranslationsMissing:
-            detailTranslationGap ?? definition?.optionalTranslationsMissing,
+          translationsMissing: detailTranslationGap ?? definition?.translationsMissing,
         })
       : []
   useEffect(() => {
@@ -78,7 +76,7 @@ export function EditorSection({
         ...(detailProgress && { progress: detailProgress }),
         ...(detailRequired !== undefined && { required: detailRequired }),
         ...(detailTranslationGap !== undefined && {
-          optionalTranslationsMissing: detailTranslationGap,
+          translationsMissing: detailTranslationGap,
         }),
         ...(detailSummary && { summary: detailSummary }),
         ...(detailDisabled && { disabled: detailDisabled }),

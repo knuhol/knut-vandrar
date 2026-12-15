@@ -8,7 +8,11 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
+from knut_vandrar_backend.models.translation import (
+    FieldTranslationHistory,
+    TranslationConfiguration,
+    TranslationJob,
+)
 from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import (
     configuration_fingerprint,
@@ -16,13 +20,21 @@ from knut_vandrar_backend.translations.configuration import (
     request_configuration,
 )
 from knut_vandrar_backend.translations.editorial import editorial_items
-from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, TextField
+from knut_vandrar_backend.translations.fields import (
+    FIELDS,
+    SOURCE,
+    STORES,
+    TargetLocale,
+    TextField,
+    present,
+)
 from knut_vandrar_backend.translations.lifecycle import (
     UNRESOLVED_OUTCOMES,
     Unit,
     active_unit,
     lock_owner,
     read_unit,
+    record_history,
 )
 
 
@@ -30,8 +42,50 @@ def eligible(unit: Unit) -> bool:
     return bool(
         unit.source_fingerprint
         and not unit.protected
+        and not unit.source_review_required
         and (not unit.current or unit.retranslation_requested)
     )
+
+
+def settled_legacy_retry(db: Session, unit: Unit, job: TranslationJob) -> bool:
+    """Let an editor explicitly retry a settled English-source failure with an empty target."""
+    if (
+        job.source_locale != "en"
+        or job.status != "failed"
+        or job.provider_outcome in UNRESOLVED_OUTCOMES
+        or job.field_type != unit.field.key
+        or job.entity_id != unit.owner_id
+        or job.target_locale != unit.locale
+        or not unit.source_review_required
+        or not present(unit.source)
+        or present(unit.target)
+        or (
+            job.target_content_token is not None
+            and job.target_content_token != unit.content_revision
+        )
+    ):
+        return False
+
+    hold = select(FieldTranslationHistory.id).where(
+        FieldTranslationHistory.field_type == job.field_type,
+        FieldTranslationHistory.owner_id == job.entity_id,
+        FieldTranslationHistory.target_locale == job.target_locale,
+        FieldTranslationHistory.source_locale == "en",
+        FieldTranslationHistory.action == "source_cutover_retry_hold",
+        FieldTranslationHistory.snapshot["job_id"].as_string() == str(job.id),
+    )
+    if db.scalar(hold.limit(1)) is None:
+        return False
+
+    unsettled = select(TranslationJob.id).where(
+        TranslationJob.source_locale == "en",
+        TranslationJob.field_type == job.field_type,
+        TranslationJob.entity_id == job.entity_id,
+        TranslationJob.target_locale == job.target_locale,
+        TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES),
+    )
+
+    return db.scalar(unsettled.limit(1)) is None
 
 
 class WorkloadExpanded(ValueError):
@@ -57,7 +111,12 @@ def enqueue(
 
     unit = read_unit(db, field, owner_id, locale)
     if not eligible(unit):
-        return False
+        if retry_of is None:
+            return False
+
+        previous_job = db.get(TranslationJob, retry_of)
+        if previous_job is None or not settled_legacy_retry(db, unit, previous_job):
+            return False
 
     policy = policy_for(db, field, lock=True)
     if policy.configuration_id is None:
@@ -95,6 +154,11 @@ def enqueue(
     if db.scalar(previous.limit(1)) is not None:
         return False
 
+    if unit.state is not None and unit.source_review_required:
+        unit.state.source_review_required = False
+        unit.state.revision = uuid4()
+        record_history(db, unit, unit.state, "retry_after_source_switch", unit.target)
+
     snapshot = request_configuration(configuration, locale)
     if retry_of:
         reason = "explicit_retry"
@@ -107,6 +171,7 @@ def enqueue(
             entity_type=field.owner,
             entity_id=owner_id,
             target_locale=locale,
+            source_locale=SOURCE,
             source_token=unit.source_revision,
             source_fingerprint=unit.source_fingerprint,
             target_token=unit.revision,

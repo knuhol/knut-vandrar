@@ -18,7 +18,7 @@ from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import DEFAULT_HIKE_TIME_ZONE, settings
 from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.translations.core import unique_slug
-from knut_vandrar_backend.translations.fields import FIELDS, TARGETS, fingerprint
+from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, TARGETS, fingerprint
 from knut_vandrar_backend.translations.lifecycle import (
     read_unit,
     track_source_changes,
@@ -139,19 +139,19 @@ def discover(
     date = fix.recorded_at.astimezone(ZoneInfo(zone)).date().isoformat()
     titles = {}
     for locale, (label, _) in SUMMARIES.items():
-        place = names.get(locale) or names.get("en")
+        place = names.get(locale)
         if place:
             titles[locale] = f"{place} · {date}"
         else:
             titles[locale] = f"{label} {date}"
 
-    english = HikeTranslation(
-        locale_code="en",
-        title=titles["en"],
-        slug=unique_slug(db, "en", titles["en"], hike.id),
-        summary_markdown=SUMMARIES["en"][1],
+    source = HikeTranslation(
+        locale_code=SOURCE,
+        title=titles[SOURCE],
+        slug=unique_slug(db, SOURCE, titles[SOURCE], hike.id),
+        summary_markdown=SUMMARIES[SOURCE][1],
     )
-    hike.translations.append(english)
+    hike.translations.append(source)
     db.add(hike)
     reset_discovery(config)
     db.flush()
@@ -162,7 +162,7 @@ def discover(
         "hike",
         hike.id,
         None,
-        {"title": english.title, "summary_markdown": english.summary_markdown},
+        {"title": source.title, "summary_markdown": source.summary_markdown},
     )
     for locale in TARGETS:
         write_target(
@@ -224,18 +224,19 @@ def enrich_discovery() -> None:
         )
         field = FIELDS["hike.title"]
         units = [read_unit(db, field, hike.id, locale) for locale in TARGETS]
-        english = next((row for row in hike.translations if row.locale_code == "en"), None)
-        if english is None or str(units[0].source_revision) != context["source"]:
+        source = next((row for row in hike.translations if row.locale_code == SOURCE), None)
+        if source is None or str(units[0].source_revision) != context["source"]:
             return
 
-        source_title = f"{tags['name'][:210]} · {date}"
+        source_name = tags.get("name:cs") or tags["name"]
+        source_title = f"{source_name[:210]} · {date}"
         changed_locales = [
-            unit.locale for unit in units if str(unit.revision) == context[unit.locale]
+            unit.locale for unit in units if str(unit.revision) == context.get(unit.locale)
         ]
         if fingerprint(source_title) != units[0].source_fingerprint:
-            track_source_changes(db, "hike", hike.id, english, {"title": source_title})
-            update_slug(db, english, source_title)
-            english.title = source_title
+            track_source_changes(db, "hike", hike.id, source, {"title": source_title})
+            update_slug(db, source, source_title)
+            source.title = source_title
             db.flush()
 
         for locale in changed_locales:

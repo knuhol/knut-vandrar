@@ -9,9 +9,16 @@ from httpx2 import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.translation import FieldTranslationHistory
 from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
-from knut_vandrar_backend.translations.lifecycle import Action, Unit, apply_action, read_unit
+from knut_vandrar_backend.translations.lifecycle import (
+    Action,
+    ArticleSource,
+    Unit,
+    apply_action,
+    read_unit,
+)
 from tests.helpers import _db_session
 
 
@@ -19,7 +26,7 @@ def location(client: TestClient, name: str = "National Park") -> tuple[str, str]
     owner = client.post(
         "/api/locations",
         json={
-            "english": {
+            "source": {
                 "name": name,
                 "season_note": "Summer",
                 "overnight_restrictions_note": "No fires",
@@ -37,7 +44,7 @@ def read(client: TestClient, endpoint: str) -> dict[str, Any]:
     response = client.get(endpoint)
     assert response.status_code == 200, response.text
 
-    return cast(dict[str, Any], response.json()[0])
+    return cast(dict[str, Any], next(unit for unit in response.json() if unit["locale"] == "sv"))
 
 
 def change(client: TestClient, endpoint: str, original: dict[str, Any], **action: Any) -> Response:
@@ -63,7 +70,7 @@ def edit_source(
     return client.patch(
         endpoint,
         json={
-            "changes": [{"path": ["english", field], "before": before, "value": value}],
+            "changes": [{"path": ["source", field], "before": before, "value": value}],
             **extra,
         },
     )
@@ -122,7 +129,7 @@ def test_source_restoration_and_review_use_independent_field_context(
     saved = corrected.json()
     assert saved["protected"] and saved["approved"] and saved["freshness"] == "current"
     assert saved["provider"] is None
-    assert editor_client.get(endpoint).json()[1]["availability"] == "missing"
+    assert editor_client.get(endpoint).json()[0]["availability"] == "missing"
     assert edit_source(
         editor_client, owner, "overnight_restrictions_note", "No fires", "No stoves"
     ).is_success
@@ -215,14 +222,16 @@ def test_configuration_management_and_policy_independence(editor_client: TestCli
     payload["instructions"] = "New instructions"
     assert editor_client.put(f"{root}/configurations/{configuration_id}", json=payload).is_success
     policy = f"{root}/policies/location/season_note"
-    assert editor_client.put(
-        policy, json={"configuration_id": None, "missing": "required"}
-    ).is_success
-    assert editor_client.put(policy, json={"missing": "fallback"}).status_code == 422
+    assert editor_client.put(policy, json={"configuration_id": None}).is_success
+    assert (
+        editor_client.put(
+            policy, json={"configuration_id": None, "missing": "fallback"}
+        ).status_code
+        == 422
+    )
     assert editor_client.delete(f"{root}/configurations/{duplicate['id']}").status_code == 204
     assert read(editor_client, endpoint) == {
         **saved,
-        "missing_policy": "required",
         "configuration_id": None,
         "configuration_name": None,
     }
@@ -236,62 +245,60 @@ def test_field_assignments_reject_conflicts_atomically(editor_client: TestClient
         {
             "field_type": field,
             "configuration_id": None,
-            "missing": "optional",
             "expected": {
                 "configuration_id": saved[field]["configuration_id"],
-                "missing": saved[field]["missing"],
             },
         }
         for field in fields
     ]
-    assert editor_client.put(
-        path + "/photo/caption", json={"configuration_id": None, "missing": "fallback"}
-    ).is_success
+    assert editor_client.put(path + "/photo/caption", json={"configuration_id": None}).is_success
     assert editor_client.put(path, json=changes).status_code == 412
     after = {policy["field_type"]: policy for policy in editor_client.get(path).json()}
     assert after[fields[0]] == saved[fields[0]]
-    changes[1]["expected"] = {"configuration_id": None, "missing": "fallback"}
+    changes[1]["expected"] = {"configuration_id": None}
     result = editor_client.put(path, json=changes)
     assert result.is_success, result.text
-    assert [(policy["field_type"], policy["missing"]) for policy in result.json()] == [
-        (field, "optional") for field in fields
+    assert [(policy["field_type"], policy["configuration_id"]) for policy in result.json()] == [
+        (field, None) for field in fields
     ]
 
 
-def test_public_reads_apply_per_field_policy_and_keep_outdated_text(
+def test_location_publication_and_reads_require_complete_locales(
     editor_client: TestClient, reader_client: TestClient
 ) -> None:
-    owner, endpoint = location(editor_client)
-    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     from tests.helpers import _save_translation
 
+    owner, endpoint = location(editor_client)
+    owner_id = owner.split("/")[-1]
+    assert editor_client.post(owner + "/publication", json={"published": True}).status_code == 422
     assert reader_client.get(owner + "?locale=sv").status_code == 404
-    for locale, name in (("sv", "Nationalparken"), ("cs", "Národní park")):
-        assert _save_translation(
-            editor_client, "location", "name", owner.split("/")[-1], locale, name
-        ).is_success
-    assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Summer"
-    assert change(
-        editor_client, endpoint, read(editor_client, endpoint), action="save", text="Sommar"
-    ).is_success
+    for locale, name, season, overnight in (
+        ("sv", "Nationalparken", "Sommar", "Elda inte"),
+        ("en", "National park", "Summer in English", "No fires"),
+    ):
+        for field, value in (
+            ("name", name),
+            ("season_note", season),
+            ("overnight_restrictions_note", overnight),
+        ):
+            response = _save_translation(editor_client, "location", field, owner_id, locale, value)
+            assert response.is_success, response.text
+    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
-    assert change(
-        editor_client, endpoint, read(editor_client, endpoint), action="revoke_approval"
-    ).is_success
+    assert read(editor_client, endpoint)["freshness"] == "outdated"
     assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Sommar"
     assert reader_client.get(owner + "?locale=cs").json()["season_note"] == "Winter"
-    policy = "/api/translations/policies/location/season_note"
-    cfg = read(editor_client, endpoint)["configuration_id"]
-    assert editor_client.put(
-        policy, json={"configuration_id": cfg, "missing": "optional"}
-    ).is_success
-    assert reader_client.get(owner + "?locale=cs").json()["season_note"] is None
-    assert editor_client.put(
-        policy, json={"configuration_id": cfg, "missing": "required"}
-    ).is_success
-    assert reader_client.get(owner + "?locale=cs").status_code == 404
+    assert reader_client.get(owner).json()["season_note"] == "Summer in English"
+    cleared = change(
+        editor_client,
+        endpoint,
+        read(editor_client, endpoint),
+        action="save",
+        text=None,
+        confirm_protected_removal=True,
+    )
+    assert cleared.status_code == 422
     assert reader_client.get(owner + "?locale=sv").json()["season_note"] == "Sommar"
-    assert reader_client.get(owner).json()["season_note"] == "Winter"
 
 
 def test_hike_public_availability_and_aliases_follow_title_policy(
@@ -301,7 +308,7 @@ def test_hike_public_availability_and_aliases_follow_title_policy(
 
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
-    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
+    assert reader_client.get(f"/api/hikes/{owner}?locale=cs").is_success
     field = f"/api/translations/fields/hike/title/{owner}"
     assert change(
         editor_client, field, read(editor_client, field), action="save", text="Vår vandring"
@@ -316,7 +323,7 @@ def test_hike_public_availability_and_aliases_follow_title_policy(
         for row in reader_client.get(f"/api/hikes/{owner}?locale=sv").json()[
             "available_translations"
         ]
-    } == {"en", "sv"}
+    } == {"cs", "en", "sv"}
     for missing in ("fallback", "optional"):
         assert (
             editor_client.put(
@@ -338,7 +345,9 @@ def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
 
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
     owner = hike["id"]
-    assert _save_translation(editor_client, "hike", "title", owner, "cs", "Lesní výlet").is_success
+    assert _save_translation(
+        editor_client, "hike", "title", owner, "en", "Forest outing"
+    ).is_success
     with _db_session(editor_client) as db, db.begin():
         db.execute(
             update(HikeTranslation).where(HikeTranslation.locale_code == "cs").values(slug="")
@@ -350,7 +359,7 @@ def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
     )
     assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
     discovery = reader_client.get("/api/discovery/hikes").json()["items"]
-    assert {item["locale"] for item in discovery[0]["translations"]} == {"en"}
+    assert discovery == []
 
 
 def test_editorial_focus_uses_identity_when_other_items_move(editor_client: TestClient) -> None:
@@ -358,7 +367,7 @@ def test_editorial_focus_uses_identity_when_other_items_move(editor_client: Test
     _, another = location(editor_client, "Another park")
     assert editor_client.put(
         "/api/translations/policies/location/season_note",
-        json={"configuration_id": None, "missing": "fallback"},
+        json={"configuration_id": None},
     ).is_success
     url = "/api/translations/editorial/manual"
     first = editor_client.get(url).json()
@@ -401,19 +410,19 @@ def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(editor_client: 
             "text": value,
         }
 
-    for locale, value in (("sv", "Sommar"), ("cs", "Léto")):
+    for locale, value in (("sv", "Sommar"), ("en", "Léto")):
         assert change(
             editor_client, endpoint, targets()[locale], action="save", text=value
         ).is_success
     assert edit_source(editor_client, owner, "season_note", "Summer", "Autumn").is_success
-    assert change(editor_client, endpoint, targets()["cs"], action="remove_protection").is_success
+    assert change(editor_client, endpoint, targets()["en"], action="remove_protection").is_success
     assert change(
-        editor_client, endpoint, targets()["cs"], action="request_retranslation"
+        editor_client, endpoint, targets()["en"], action="request_retranslation"
     ).is_success
-    assert change(editor_client, endpoint, targets()["cs"], action="protect").is_success
+    assert change(editor_client, endpoint, targets()["en"], action="protect").is_success
     before = targets()
     edit = transition(before["sv"], "save", "Höst")
-    promote = transition(before["cs"], "promote")
+    promote = transition(before["en"], "promote")
     assert (
         editor_client.patch(
             endpoint, json={"changes": [edit, {**promote, "target_revision": None}]}
@@ -423,11 +432,11 @@ def test_editorial_batch_is_atomic_and_keeps_unresolved_requests(editor_client: 
     assert targets() == before
     result = editor_client.patch(endpoint, json={"changes": [edit, promote]})
     assert result.status_code == 200, result.text
-    sv, cs = result.json()
+    sv, en = result.json()
     assert sv["target"] == "Höst" and sv["approved"] and sv["protected"]
     assert sv["source_changed_at"] and sv["target_changed_at"] != before["sv"]["target_changed_at"]
-    assert cs["freshness"] == "current" and cs["retranslation_requested"]
-    assert cs["target"] == "Léto" and cs["target_changed_at"] == before["cs"]["target_changed_at"]
+    assert en["freshness"] == "current" and en["retranslation_requested"]
+    assert en["target"] == "Léto" and en["target_changed_at"] == before["en"]["target_changed_at"]
 
 
 def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
@@ -436,19 +445,22 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
     from tests.helpers import _planned_payload
 
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
+    with _db_session(editor_client) as db, db.begin():
+        record = db.get_one(Hike, UUID(hike["id"]))
+        record.published = False
     owner = hike["id"]
     names = {}
     for name in ("Summit", "Beach"):
         created = editor_client.post(
             "/api/achievements",
-            json={"hike_id": owner, "icon": "trophy", "sort_order": 0, "english": {"title": name}},
+            json={"hike_id": owner, "icon": "trophy", "sort_order": 0, "source": {"title": name}},
         )
         assert created.is_success
         names[name] = created.json()["id"]
 
     assert editor_client.put(
         "/api/translations/policies/achievement/title",
-        json={"configuration_id": None, "missing": "required"},
+        json={"configuration_id": None},
     ).is_success
     focused = editor_client.get("/api/translations/editorial/manual").json()["item"]
     assert focused["field_type"] == "achievement.title"
@@ -478,7 +490,7 @@ def test_hike_section_saves_both_targets_against_the_new_source(
     def targets() -> dict[str, Any]:
         return {unit["locale"]: unit for unit in client.get(fields).json()}
 
-    for locale, value in (("sv", "Vandring"), ("cs", "Původní túra")):
+    for locale, value in (("sv", "Vandring"), ("en", "Původní túra")):
         result = change(client, fields, targets()[locale], action="save", text=value)
         assert result.is_success, result.text
     before = targets()
@@ -501,11 +513,11 @@ def test_hike_section_saves_both_targets_against_the_new_source(
         "Test route",
         "New hike",
         context={"published": True, "status": "planned"},
-        translation_changes=[edit("sv", "Vandring"), edit("cs", "Nová túra")],
+        translation_changes=[edit("sv", "Vandring"), edit("en", "Nová túra")],
     )
     assert result.is_success, result.text
     saved = targets()
-    assert [saved[locale]["target"] for locale in ("sv", "cs")] == ["Vandring", "Nová túra"]
+    assert [saved[locale]["target"] for locale in ("sv", "en")] == ["Vandring", "Nová túra"]
     for locale, unit in saved.items():
         assert unit["source"] == "New hike"
         assert unit["source_revision"] != before[locale]["source_revision"]
@@ -533,18 +545,18 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
 
     monkeypatch.setattr(dependencies, "SessionLocal", migrated_postgres)
     response = editor_client.post(
-        "/api/admin/tags", json={"english": {"name": "Original"}, "icon": "tag"}
+        "/api/admin/tags", json={"source": {"name": "Original"}, "icon": "tag"}
     )
     assert response.is_success, response.text
     owner = UUID(response.json()["id"])
     endpoint = f"/api/admin/tags/{owner}"
     field = FIELDS["tag.name"]
     with migrated_postgres() as db:
-        baseline = read_unit(db, field, owner, "cs")
+        baseline = read_unit(db, field, owner, "en")
         source_revision = str(baseline.source_revision)
         source_fingerprint = baseline.source_fingerprint
     inputs = {
-        "changes": [{"path": ["english", "name"], "before": "Original", "value": "New source"}],
+        "changes": [{"path": ["source", "name"], "before": "Original", "value": "New source"}],
         "translation_changes": [
             {
                 "field_type": field.key,
@@ -554,28 +566,36 @@ def test_section_save_rolls_back_source_and_both_targets_on_second_target_failur
                 "target_revision": None,
                 "text": value,
             }
-            for locale, value in [("cs", "Český text"), ("sv", "Svensk text")]
+            for locale, value in [("en", "Český text"), ("sv", "Svensk text")]
         ],
     }
 
     def fail_second(
-        db: Session, unit: Unit, action: Action, value: str | None, *, rebase_source: bool = False
+        db: Session,
+        unit: Unit,
+        action: Action,
+        value: str | None,
+        *,
+        rebase_source: bool = False,
+        article_source: ArticleSource | None = None,
     ) -> None:
         if unit.locale == "sv":
-            assert read_unit(db, field, owner, "cs").target == "Český text"
+            assert read_unit(db, field, owner, "en").target == "Český text"
             raise InvalidTranslation("Second target failed")
-        apply_action(db, unit, action, value, rebase_source=rebase_source)
+        apply_action(
+            db, unit, action, value, rebase_source=rebase_source, article_source=article_source
+        )
 
     with monkeypatch.context() as patch:
         patch.setattr(editing, "apply_action", fail_second)
         assert editor_client.patch(endpoint, json=inputs).status_code == 422
     with migrated_postgres() as db:
-        for locale in ("cs", "sv"):
+        for locale in ("en", "sv"):
             unit = read_unit(db, field, owner, locale)
             assert unit.source == "Original" and unit.target is None
     success = editor_client.patch(endpoint, json=inputs)
     assert success.is_success, success.text
-    target_values: list[tuple[TargetLocale, str]] = [("cs", "Český text"), ("sv", "Svensk text")]
+    target_values: list[tuple[TargetLocale, str]] = [("en", "Český text"), ("sv", "Svensk text")]
     with migrated_postgres() as db:
         for locale, value in target_values:
             unit = read_unit(db, field, owner, locale)
@@ -593,13 +613,15 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
     hike = editor_client.post(
         "/_test/published-hikes",
         json=_planned_payload(
-            english={
+            source={
                 "title": "A hike",
                 "summary_markdown": "",
                 "geographic_label": "National park",
             }
         ),
     ).json()
+    with _db_session(editor_client) as db, db.begin():
+        db.get_one(Hike, UUID(hike["id"])).published = False
     field = "hike_geographic_label.geographic_label"
     endpoint = f"/api/translations/fields/hike_geographic_label/geographic_label/{hike['id']}"
     saved = change(
@@ -652,3 +674,44 @@ def test_normalization_forecasts_noop_actions_and_matches_protected_deletion(
     assert change(
         editor_client, endpoint, saved, action="save", text="\u0085", confirm_protected_removal=True
     ).is_success
+
+
+def test_a_draft_without_a_czech_row_reopens_and_accepts_a_source_edit(
+    editor_client: TestClient,
+) -> None:
+    from sqlalchemy import delete
+
+    from knut_vandrar_backend.models.hike import HikeTranslation
+    from tests.helpers import _planned_payload
+
+    created = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
+    owner = created["id"]
+    with _db_session(editor_client) as db, db.begin():
+        hike = db.get(Hike, UUID(owner))
+        assert hike is not None
+        hike.published = False
+        db.execute(
+            delete(HikeTranslation).where(
+                HikeTranslation.hike_id == hike.id,
+                HikeTranslation.locale_code == "cs",
+            )
+        )
+
+    path = f"/api/hikes/{owner}"
+    source = editor_client.get(path + "?locale=cs")
+    assert source.is_success, source.text
+    assert source.json()["translation"]["title"] == ""
+    changed = edit_source(
+        editor_client,
+        path,
+        "title",
+        "",
+        "Pěšky přes hory",
+        context={"published": False, "status": source.json()["status"]},
+    )
+    assert changed.is_success, changed.text
+    assert changed.json()["translation"]["title"] == "Pěšky přes hory"
+    assert (
+        editor_client.get(path + "?locale=en").json()["translation"]["title"]
+        == "Hike through the Highlands"
+    )

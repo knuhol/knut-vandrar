@@ -31,7 +31,7 @@ from knut_vandrar_backend.tags.service import (
     usage_query,
 )
 from knut_vandrar_backend.translations.fields import SOURCE
-from knut_vandrar_backend.translations.public import policies, project_row
+from knut_vandrar_backend.translations.public import project_row
 
 
 def problem(message: str, field: str, **context: Any) -> HTTPException:
@@ -42,6 +42,8 @@ def tags_for_owners(
     db: Session,
     owners: Sequence[Hike] | Sequence[HikingLocation],
     locales: Collection[str],
+    *,
+    include_unnamed: bool = False,
 ) -> dict[tuple[UUID, str], list[PublishedTag]]:
     if not owners:
         return {}
@@ -60,28 +62,27 @@ def tags_for_owners(
     rows = db.scalars(
         select(TagTranslation).where(
             TagTranslation.tag_id.in_({tag_id for _, tag_id, _ in links}),
-            TagTranslation.locale_code.in_({SOURCE, *locales}),
+            TagTranslation.locale_code.in_(locales),
         )
     )
     translations = {(row.tag_id, row.locale_code): row for row in rows}
-    rules = policies(db)
     result: dict[tuple[UUID, str], list[PublishedTag]] = defaultdict(list)
     for owner_id, tag_id, icon in links:
-        source = translations.get((tag_id, SOURCE))
-        if source is None:
-            continue
-
         for locale in locales:
             target = translations.get((tag_id, locale))
-            name = project_row("tag", source, target, locale, rules).name
-            if name:
-                result[owner_id, locale].append(PublishedTag(id=tag_id, name=name, icon=icon))
+            name = project_row("tag", target).name
+            if name or include_unnamed:
+                result[owner_id, locale].append(PublishedTag(id=tag_id, name=name or "", icon=icon))
 
     return result
 
 
-def tags_for(db: Session, owner: Hike, locale: str) -> list[PublishedTag]:
-    return tags_for_owners(db, [owner], [locale]).get((owner.id, locale), [])
+def tags_for(
+    db: Session, owner: Hike, locale: str, *, include_unnamed: bool = False
+) -> list[PublishedTag]:
+    tags = tags_for_owners(db, [owner], [locale], include_unnamed=include_unnamed)
+
+    return tags.get((owner.id, locale), [])
 
 
 def usage_row(row: Any) -> TagUsage:
@@ -172,7 +173,7 @@ def membership_options(db: Session, selection: MembershipPreview) -> list[Member
 
     conflicts = (
         candidates.join(other, and_(other.c.id == usage.c.id, other.c.entity == usage.c.entity))
-        .join(
+        .outerjoin(
             TagTranslation,
             and_(TagTranslation.tag_id == other.c.tag_id, TagTranslation.locale_code == SOURCE),
         )
@@ -221,13 +222,13 @@ def tag_summary_query() -> Select[*tuple[Any, ...]]:
             Tag.icon,
             Tag.group_id,
             Tag.position,
-            TagTranslation.name,
+            func.coalesce(TagTranslation.name, "").label("name"),
             TagGroup.name.label("group_name"),
             case((Tag.group_id.is_not(None), TagGroup.applies_to), else_=Tag.applies_to).label(
                 "applies_to"
             ),
         )
-        .join(
+        .outerjoin(
             TagTranslation,
             and_(TagTranslation.tag_id == Tag.id, TagTranslation.locale_code == SOURCE),
         )

@@ -246,7 +246,7 @@ export function EntityTagsPanel({
       ? {
           tag,
           action: 'unavailable',
-          reason: labels.removeFirst.replace('{name}', conflict.name),
+          reason: labels.removeFirst.replace('{name}', conflict.name || labels.missingName),
         }
       : { tag, action: 'add' }
   })
@@ -269,11 +269,14 @@ export function EntityTagsPanel({
                   <AdminSupportedIcon icon={tag.icon} size={16} />
                 </Box>
                 <Typography variant="body2" className={styles.name}>
-                  {tag.name}
+                  {tag.name || labels.missingName}
                 </Typography>
                 <IconButton
                   size="small"
-                  aria-label={labels.removeAssignment.replace('{name}', tag.name)}
+                  aria-label={labels.removeAssignment.replace(
+                    '{name}',
+                    tag.name || labels.missingName,
+                  )}
                   onClick={() => {
                     onChange(value.filter((current) => current !== tag.id))
                   }}
