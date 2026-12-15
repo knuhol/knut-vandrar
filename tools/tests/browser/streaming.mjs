@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export async function checkStreaming(browser, origin, api, signIn) {
   const detail = origin + '/en/hikes/juniper'
   async function barrier(action) {
-    const response = await fetch(api + '/visual-barrier?action=' + action, {
+    const response = await fetch(api + '/browser-barrier?action=' + action, {
       method: 'POST',
     })
     assert.ok(response.ok, 'Fixture did not reach the ' + action + ' barrier')
@@ -30,7 +30,6 @@ export async function checkStreaming(browser, origin, api, signIn) {
     await context.close()
   }
 
-  const evidence = {}
   for (const held of ['gallery', 'neighbors', 'map']) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -79,7 +78,6 @@ export async function checkStreaming(browser, origin, api, signIn) {
       await page.waitForLoadState('domcontentloaded')
       await page.locator('#photos').waitFor()
       await page.locator('#map').getByText('Couldn’t load the map').waitFor()
-      evidence[held] = reads
       console.log('Streamed masthead while holding', held)
     } finally {
       await page.close()
@@ -155,5 +153,4 @@ export async function checkStreaming(browser, origin, api, signIn) {
   } finally {
     await editor.close()
   }
-  return evidence
 }

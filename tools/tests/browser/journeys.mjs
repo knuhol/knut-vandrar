@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import path from 'node:path'
 
 const TEMPLATE_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
   <trk><name>Juniper trail</name><trkseg>
@@ -216,15 +215,7 @@ async function checkProxyRoutes(request, proxy, headers, locationId) {
   )
 }
 
-export async function publishAsAdmin({
-  context,
-  reader,
-  origin,
-  password,
-  locationId,
-  output,
-  image,
-}) {
+export async function publishAsAdmin({ context, reader, origin, password, locationId, image }) {
   const page = await context.newPage()
   const auth = origin + '/api/admin/auth'
   const proxy = origin + '/api/admin/backend'
@@ -294,14 +285,6 @@ export async function publishAsAdmin({
     }
     assert.equal(rejected.status(), 429, 'Repeated failed sign-ins must be rate limited')
     assert.equal(rejected.headers()['retry-after'], '900')
-  } catch (error) {
-    await page
-      .screenshot({
-        path: path.join(output, 'failed-admin-journey.png'),
-        timeout: 5000,
-      })
-      .catch(() => {})
-    throw error
   } finally {
     await page.close()
   }

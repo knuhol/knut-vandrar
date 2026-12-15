@@ -5,7 +5,7 @@ CONFIG := $(abspath scripts/config.py)
 BACKEND_TEST := python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
-export BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+export BASE CANDIDATE SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
 export ACTION ISSUE PR DOCS RESUME CODEX_MODEL CODEX_EFFORT
 export CODEX_ISSUE := $(filter KV-%,$(MAKECMDGOALS))
 BASE_ARG := $(if $(BASE),--base "$$BASE")
@@ -121,22 +121,14 @@ check-secrets: ## Scan working and staged changes with Gitleaks. Set BASE for co
 check-secrets-history: ## Scan all reachable Git history before public release.
 	"$(PYTHON)" scripts/check-secrets.py --full-history
 
-check-visual: ## Compare production screenshots on one runner. BASE defaults to origin/dev.
-	@set -eu; base=$$(git rev-parse --verify --end-of-options "$${BASE:-origin/dev}^{commit}"); \
-	candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \
-	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-visual-evidence.XXXXXXXX")/comparison}; \
-	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out" $(if $(VISUAL_REVIEW),--report-only)
-
-test-browser: ## Exercise the production browser at the selected commit. CANDIDATE defaults to HEAD.
-	@set -eu; candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \
-	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-browser.XXXXXXXX")/screenshots}; \
-	"$(PYTHON)" tools/tests/visual/compare.py --candidate "$$candidate" --output "$$out"
+test-browser: ## Test public and editor journeys at HEAD with disposable production containers.
+	python3 tools/tests/browser/run.py
 
 check check-all: format-check lint typecheck test-frontend test-tools check-api check-backup-artifacts check-secrets
 
 check: test-backend ## Run everyday checks with synthetic settings.
 
-check-all: test-postgres check-visual ## Use PostgreSQL and add the production browser, visual comparison and image builds.
+check-all: test-postgres test-browser ## Use PostgreSQL and add browser journeys and image builds.
 	python3 scripts/check_builds.py
 
 analyze: ## Report advisory complexity, coverage and duplication evidence.
@@ -169,5 +161,5 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
-.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
 .PHONY: codex preview

@@ -26,7 +26,7 @@ Prefer server rendering and keep client-side state local to the interaction that
 
 Use stored responsive variants and content-versioned URLs. Keep the preload and rendered image URLs consistent, bound background prefetching, and prioritize the user’s selected image. Use `RevealImage` for a deliberate fade while keeping images visible in reduced-motion and no-script contexts. Keep image fades separate from gallery navigation motion.
 
-When changing image delivery or entrance effects, check first navigation, delayed images, loaded layout, and reduced motion. Check scroll position separately from image bounds when investigating scroll anchoring. [Browser verification](../docs/browser-visual-baseline.md)
+When changing image delivery or entrance effects, check first navigation, delayed images, loaded layout, and reduced motion. Check scroll position separately from image bounds when investigating scroll anchoring. Review visual changes with the owner in the [managed preview](../docs/local-previews.md#agent-workflow).
 
 To preview a new homepage collage, install the host tools and use the local approved gallery. A separate output path preserves the checked-in image.
 
@@ -61,4 +61,4 @@ Date/time tests run in `Europe/Stockholm` to cover winter, summer, and daylight-
 
 Scrolling regressions live in `tests/specs/navigation/motion.spec.ts` and use controlled animation frames to cover completion, cancellation, replacement, anchor navigation state, and reduced motion without real-time delays. Markdown chapter regressions live in `tests/specs/components/collapsibleSections.spec.ts`. These replace the former `scripts/test-page-motion.mjs` checks.
 
-Use component tests for editor interactions and synchronous components. Use the [production browser check](../docs/browser-visual-baseline.md) for server-rendered pages, sign-in and writes through the admin proxy.
+Use component tests for editor interactions and synchronous components. Use the [functional browser tests](../docs/quality.md#critical-journeys) for server-rendered pages, sign-in and writes through the admin proxy.

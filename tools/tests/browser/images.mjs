@@ -89,16 +89,6 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
     }
     assert.ok(Math.abs(after.scrollY - initialScroll) <= 1, 'scroll moved during image delivery')
     assert.equal(after.opacity, 1, 'completed cover opacity')
-    return {
-      picture,
-      requests,
-      bytes: bytes.length,
-      sha256: digest,
-      cacheControl: await response.headerValue('cache-control'),
-      initialScroll,
-      before,
-      after,
-    }
   } finally {
     gate.resolve()
     await page.unroute(isCover)
@@ -110,7 +100,6 @@ export async function checkImages(browser, origin, api) {
   assert.equal(metadata.status, 200, 'synthetic Juniper metadata')
   const { cover_sources: sources } = await metadata.json()
   assert.ok(sources?.mobile && sources.desktop, 'synthetic Juniper needs both cover variants')
-  const results = {}
   for (const [name, variant] of [
     ['desktop', 'desktop'],
     ['mobile', 'mobile'],
@@ -138,21 +127,18 @@ export async function checkImages(browser, origin, api) {
       const navigation = { waitUntil: 'domcontentloaded' }
       const run = (navigate, initialScroll) =>
         trial(page, { navigate, expected, initialScroll, animates })
-      const evidence = {
-        cold: await run(() => page.goto(new URL(HIKE, origin).href, navigation), 0),
-      }
+      await run(() => page.goto(new URL(HIKE, origin).href, navigation), 0)
       if (animates) {
         stage = 'reload from top'
-        evidence.reloadTop = await run(() => page.reload(navigation), 0)
+        await run(() => page.reload(navigation), 0)
         stage = 'reload from a saved scroll position'
         const saved = await page.evaluate(() => {
           window.scrollTo({ top: 320, behavior: 'instant' })
           return window.scrollY
         })
         assert.ok(saved > 0, 'fixture must allow scrolling')
-        evidence.reloadScrolled = await run(() => page.reload(navigation), saved)
+        await run(() => page.reload(navigation), saved)
       }
-      results[name] = evidence
     } catch (error) {
       throw new Error(`Hike cover, ${name}, ${stage}: ${error.message}`, {
         cause: error,
@@ -161,5 +147,4 @@ export async function checkImages(browser, origin, api) {
       await context.close()
     }
   }
-  return results
 }

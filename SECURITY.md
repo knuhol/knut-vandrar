@@ -2,13 +2,6 @@
 
 ## Security invariants
 
-- **Reserve visual decisions for the owner.** The owner reviews changed pixels and font files.
-  Keep the receipt signing key and checks-only App key in the main-only publisher environment
-  and owner-controlled backups. Under the KV-53 local trust model, GitHub enforces a workflow
-  guard. It cannot distinguish the owner from software acting with the same administrative
-  credentials. Agents have no approval or administrative authority.
-  [Setup and rotation](docs/visual-acceptance.md)
-
 - **Authorize on the server.** FastAPI owns authorization and publication. Preserve explicit
   authorization for private reads and bearer authentication for every API mutation. Check public
   results through nested records, counts, aliases, media URLs, and caches. Admin and Field depend on

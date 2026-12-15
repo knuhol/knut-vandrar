@@ -338,7 +338,7 @@ I've therefore designed the tracking system to recover automatically from tempor
 
 Before setting off, I can simulate an entire expedition using Field replay. I also test how the application behaves when services become unavailable, when tracking positions arrive late and when the server restarts unexpectedly.
 
-Alongside these operational tests, I use automated backend and frontend tests, visual regression testing and performance checks to identify problems before releasing changes.
+I also run automated backend, frontend and browser tests and review visual changes in a managed preview before release.
 
 <p align="center">
   <a href="docs/showcase/recovery.png"><img src="docs/showcase/recovery.png" width="730" alt="Five short tracking recovery scenarios in an isolated guest using simulated positions"></a>

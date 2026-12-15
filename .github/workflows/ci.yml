@@ -44,6 +44,10 @@ jobs:
         run: python scripts/config.py run test frontend-build -- npm --workspace frontend run test:ci
       - name: Test map and Plotaroute tools
         run: node --test tools/tests/*.test.mjs
+      - name: Test production browser journeys
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          make test-browser
 
   backend:
     name: Backend
@@ -90,71 +94,6 @@ jobs:
       - name: Test with required migrated PostgreSQL on disposable local Docker
         run: make -f Makefile BACKEND_PYTHON="$(command -v python)" test-postgres
 
-  visual:
-    name: Production visual comparison
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Use the protected browser harness for feature PRs
-        if: github.base_ref == 'dev'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: git checkout --detach "$BASE"
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: backend/constraints.txt
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install comparison tools and the pinned browser
-        run: |
-          python -I -m pip install -c backend/constraints.txt -e 'backend[dev]'
-          npm ci
-          node node_modules/playwright-core/cli.js install --with-deps chromium
-      - name: Check production browser journeys and compare changed rendering
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TESTED_SHA: ${{ github.sha }}
-          VISUAL_RELEASE_BASE: ${{ github.base_ref == 'dev' && 'origin/main' || '' }}
-          VISUAL_OUTPUT: tmp/kv-visual
-        run: |
-          CANDIDATE="${TESTED_SHA:-$(git rev-parse HEAD)}"
-          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            BASE="$(git rev-parse --verify "$CANDIDATE^")"
-          fi
-          # A test-only change still runs the browser, with only the candidate build.
-          if git diff --quiet "$BASE" "$CANDIDATE" -- frontend backend maps .dockerignore \
-            .nvmrc .python-version .npmrc package.json package-lock.json \
-            ':(exclude)frontend/tests' ':(exclude)backend/tests' ':(exclude)frontend/README.md' \
-            ':(exclude,glob)**/AGENTS.md' ':(exclude,glob)frontend/src/**/*.md' \
-            ':(exclude,glob)backend/**/*.md' ':(exclude,glob)maps/**/*.md'; then
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" CANDIDATE="$CANDIDATE" test-browser
-          else
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" CANDIDATE="$CANDIDATE" VISUAL_REVIEW=1 check-visual
-          fi
-      - name: Retain comparison report and synthetic screenshots
-        if: ${{ !cancelled() && hashFiles('tmp/kv-visual/report.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: visual-${{ github.run_id }}-${{ github.run_attempt }}
-          retention-days: 14
-          if-no-files-found: error
-          path: |
-            tmp/kv-visual/report.json
-            tmp/kv-visual/base/capture.json
-            tmp/kv-visual/candidate/capture.json
-            tmp/kv-visual/base/*.png
-            tmp/kv-visual/candidate/*.png
-            tmp/kv-visual/differences/*.png
-
   docker:
     name: Docker build and health
     runs-on: ubuntu-latest
@@ -192,37 +131,12 @@ jobs:
         if: always()
         run: ./scripts/compose.sh down
 
-  visual_release:
-    name: Verify visual release
-    needs: visual
-    if: github.base_ref == 'main' || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: .python-version
-      - name: Install the pinned PNG decoder
-        run: python -I -m pip install --only-binary=Pillow -c backend/constraints.txt Pillow
-      - name: Match the promoted trees and accepted rendering before deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VISUAL_PUBLIC_KEYS: ${{ vars.VISUAL_PUBLIC_KEYS }}
-        run: python -I tools/visual_acceptance.py release
-
   deploy:
     name: Deploy selected revision
     permissions:
       contents: read
       pull-requests: read
-    needs: [frontend, backend, docker, visual, visual_release]
+    needs: [frontend, backend, docker]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.base_ref == 'main' &&
