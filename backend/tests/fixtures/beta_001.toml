@@ -1,6 +1,6 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_004_czech_terminology"
+revision = "beta_005_about_copy"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.

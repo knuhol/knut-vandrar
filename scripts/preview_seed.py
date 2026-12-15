@@ -20,6 +20,7 @@ SEED_SCHEMAS = (
     "beta_002_czech_source",
     "beta_003_czech_editorial",
     "beta_004_czech_terminology",
+    "beta_005_about_copy",
 )
 MAX_SEED_AGE = 7 * 24 * 60 * 60
 POSTGRES_IMAGE = "postgres:18.6-alpine"

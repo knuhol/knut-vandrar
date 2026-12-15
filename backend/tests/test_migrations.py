@@ -1,5 +1,6 @@
 """Native Beta schema contract and rejection of other database generations."""
 
+import json
 from collections.abc import Iterator
 from dataclasses import replace
 from hashlib import sha256
@@ -397,7 +398,13 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
 
 @pytest.mark.parametrize(
     "revision",
-    ["beta_001", "beta_002_czech_source", "beta_003_czech_editorial", "beta_004_czech_terminology"],
+    [
+        "beta_001",
+        "beta_002_czech_source",
+        "beta_003_czech_editorial",
+        "beta_004_czech_terminology",
+        "beta_005_about_copy",
+    ],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
@@ -533,3 +540,50 @@ def test_terminology_follow_up_preserves_profile_customizations_and_later_edits(
             )
             == later_edit
         )
+
+
+def test_about_copy_upgrade_preserves_page_identity_and_previous_acceptance(
+    empty_postgres: Engine,
+) -> None:
+    copy_file = Path(__file__).resolve().parents[1] / "alembic/beta/about_kv67.json"
+    copy = json.loads(copy_file.read_text(encoding="utf-8"))
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_004_czech_terminology")
+        db.execute(
+            text("UPDATE page_locales SET indexable=false WHERE page_key='about' AND locale='en'")
+        )
+        about = text(
+            "SELECT id,locale,published,indexable,content FROM page_locales WHERE page_key='about' ORDER BY locale"
+        )
+        other = text(
+            "SELECT * FROM page_locales WHERE page_key <> 'about' ORDER BY page_key,locale"
+        )
+        translation = text("SELECT * FROM translation_configurations ORDER BY id")
+        states = text("SELECT * FROM field_translations ORDER BY field_type,owner_id,target_locale")
+        before = db.execute(about).all()
+        other_before = db.execute(other).all()
+        translation_before = db.execute(translation).all()
+        states_before = db.execute(states).all()
+        assert {row.locale for row in before} == set(copy) == {"cs", "en", "sv"}
+
+        command.upgrade(config, "head")
+        after = db.execute(about).all()
+        for original, updated in zip(before, after, strict=True):
+            assert original[:4] == updated[:4]
+            assert updated.content == {**original.content, **copy[updated.locale]}
+            assert updated.content["portrait_alt"] == original.content["portrait_alt"]
+
+        assert db.execute(other).all() == other_before
+        assert db.execute(translation).all() == translation_before
+        assert db.execute(states).all() == states_before
+        db.execute(
+            text("UPDATE page_locales SET content=CAST(:content AS json) WHERE id=:id"),
+            {
+                "content": json.dumps({**after[0].content, "title": "Later editorial title"}),
+                "id": after[0].id,
+            },
+        )
+        command.upgrade(config, "head")
+        assert db.execute(about).all()[0].content["title"] == "Later editorial title"

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
+import { IconArrowUpRight, IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import styles from './TranslationNotice.module.scss'
@@ -77,21 +77,20 @@ export function TranslationNotice() {
       <div id={id} hidden={!open} className={styles.popover}>
         <div className={styles.panel}>
           <div className={styles.copy}>
-            <p className={styles.description}>
-              {locale === 'cs'
-                ? t.rich('translationNoticeDescription', {
-                    link: (children) => (
-                      <Link
-                        href={staticPages[PageKey.CzechTranslationNotes].href}
-                        className={styles.notesLink}
-                      >
-                        {children}
-                      </Link>
-                    ),
-                  })
-                : t('translationNoticeDescription')}
-            </p>
+            {locale === 'cs' && <p className={styles.title}>{t('translationNoticeTitle')}</p>}
+            <p className={styles.description}>{t('translationNoticeDescription')}</p>
           </div>
+          {locale === 'cs' && (
+            <div className={styles.footer}>
+              <Link
+                href={staticPages[PageKey.CzechTranslationNotes].href}
+                className={styles.feedback}
+              >
+                <span>{t('translationNotesLink')}</span>
+                <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>

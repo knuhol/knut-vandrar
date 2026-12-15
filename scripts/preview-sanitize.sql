@@ -6,14 +6,14 @@ DECLARE
     expected_schema text := current_setting('kv.preview_schema', true);
 BEGIN
     IF expected_schema IS NULL
-        OR expected_schema NOT IN ('beta_001', 'beta_002_czech_source', 'beta_003_czech_editorial', 'beta_004_czech_terminology')
+        OR expected_schema NOT IN ('beta_001', 'beta_002_czech_source', 'beta_003_czech_editorial', 'beta_004_czech_terminology', 'beta_005_about_copy')
         OR (SELECT array_agg(version_num) FROM public.alembic_version)
             IS DISTINCT FROM ARRAY[expected_schema]::varchar[]
     THEN
         RAISE EXCEPTION 'Unsupported or mismatched production schema for preview sanitization';
     END IF;
 
-    IF expected_schema IN ('beta_002_czech_source', 'beta_003_czech_editorial', 'beta_004_czech_terminology') THEN
+    IF expected_schema IN ('beta_002_czech_source', 'beta_003_czech_editorial', 'beta_004_czech_terminology', 'beta_005_about_copy') THEN
         TRUNCATE public.translation_configuration_history;
     END IF;
 END $$;
