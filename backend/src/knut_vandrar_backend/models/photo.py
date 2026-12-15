@@ -51,4 +51,4 @@ class PhotoTranslation(Localized, Base):
         ForeignKey("hike_photos.id", ondelete="CASCADE"), primary_key=True
     )
     caption: Mapped[str | None] = mapped_column(Text)
-    alt: Mapped[str] = mapped_column(String(1000))
+    alt: Mapped[str] = mapped_column(String(1000), default="")

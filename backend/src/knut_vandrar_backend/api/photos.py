@@ -444,15 +444,19 @@ def set_featured(
 
 def apply_featured(db: Session, hike_id: UUID, payload: PhotoFeaturedWrite) -> None:
     current = list(
-        db.scalars(select(Photo).where(Photo.hike_id == hike_id, Photo.featured_slot.is_not(None)))
+        db.scalars(
+            select(Photo)
+            .where(Photo.hike_id == hike_id, Photo.featured_slot.is_not(None))
+            .order_by(Photo.featured_slot)
+        )
     )
-    saved = {photo.id for photo in current}
+    saved = [photo.id for photo in current]
     requested = set(payload.ids)
     if len(requested) != len(payload.ids):
         raise HTTPException(422, "Select each featured photo only once.")
-    if requested == saved:
+    if payload.ids == saved:
         return
-    if set(payload.expected) != saved:
+    if set(payload.expected) != set(saved):
         raise HTTPException(
             412,
             [

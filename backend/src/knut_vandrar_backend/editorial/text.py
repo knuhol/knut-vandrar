@@ -59,10 +59,24 @@ def change_text(
         or not body.article_source.keys() <= body.values.keys()
     ):
         raise HTTPException(422, "Supply article origin only for a supplied article translation.")
+    changes_source = "cs" in body.values
+    source = None
+    if changes_source:
+        source = normalize_text(field, body.values["cs"])
+    clears_source = changes_source and not present(source)
+    if clears_source and field.identity_required:
+        raise HTTPException(422, "This Czech identity field requires a value.")
     changes = []
     removals: dict[str, UUID] = {}
     for locale in TARGETS:
         unit = read_unit(db, field, owner.id, locale)
+        if clears_source:
+            if locale not in body.values and present(unit.target):
+                raise HTTPException(
+                    422, f"Include a null {locale.upper()} value to clear it with Czech."
+                )
+            if present(normalize_text(field, body.values.get(locale))):
+                raise HTTPException(422, "A translation cannot be retained when clearing Czech.")
         acknowledged = body.confirm_removal.get(locale)
         if acknowledged:
             if acknowledged != unit.revision:
@@ -82,13 +96,10 @@ def change_text(
                 )
             )
     prepared = prepare_translations(db, owner.id, changes, kind)
-    if "cs" in body.values:
-        value = normalize_text(field, body.values["cs"])
-        if field.identity_required and not present(value):
-            raise HTTPException(422, "This Czech identity field requires a value.")
+    if changes_source:
         if isinstance(owner, Hike):
-            values = {name: value}
-            if name == "summary_markdown" and value is None:
+            values = {name: source}
+            if name == "summary_markdown" and source is None:
                 values[name] = ""
             if not any(row.locale_code == SOURCE for row in owner.translations):
                 if name != "title":
@@ -96,7 +107,7 @@ def change_text(
                 values["summary_markdown"] = ""
             update_hike_source(db, owner, values, {field.key: removals})
         else:
-            set_source(db, kind, owner, {name: value}, {field.key: removals})
+            set_source(db, kind, owner, {name: source}, {field.key: removals})
     apply_translations(db, owner.id, prepared)
 
     return owner.id

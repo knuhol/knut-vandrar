@@ -2,6 +2,7 @@
 
 import secrets
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from time import time
 from uuid import UUID, uuid4
@@ -17,7 +18,10 @@ from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access, operations
 from knut_vandrar_backend.models.editorial import EditorialCredential, EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.translations.fields import FIELDS
+from knut_vandrar_backend.translations.lifecycle import Generation, read_unit, write_target
 from tests.helpers import _planned_payload, _png_image
 from tests.test_editorial_access import PrivateHeader
 
@@ -111,6 +115,131 @@ def test_text_grants_and_replay(
         ).status_code
         == 412
     )
+
+
+def test_source_removal_requires_explicit_translation_clears(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, PUBLISHED], "local")
+    hike = seed(editor_client, api_database, True)
+    field = FIELDS["hike.tagline"]
+    with api_database.begin() as db:
+        generation = Generation("openai", "test-model", "fixture", datetime.now(UTC))
+        english = read_unit(db, field, UUID(hike), "en")
+        write_target(db, english, "English tagline", action="generated", generation=generation)
+        swedish = read_unit(db, field, UUID(hike), "sv")
+        write_target(db, swedish, "Swedish tagline", action="manual")
+    path = f"{BASE}/hikes/{hike}/text/tagline"
+    previous = reader_client.get(path, headers=auth)
+    assert previous.status_code == 200
+    headers = {**auth, "If-Match": previous.headers["etag"]}
+    confirmation = {"sv": previous.json()["targets"]["sv"]["revision"]}
+    omitted = reader_client.patch(
+        path,
+        headers={**headers, "Idempotency-Key": key()},
+        json={"values": {"cs": None, "sv": None}, "confirm_removal": confirmation},
+    )
+    assert omitted.status_code == 422, omitted.json()
+    assert reader_client.get(path, headers=auth).json() == previous.json()
+
+    values = {"cs": None, "en": None, "sv": None}
+    unconfirmed = reader_client.patch(
+        path, headers={**headers, "Idempotency-Key": key()}, json={"values": values}
+    )
+    assert unconfirmed.status_code == 409, unconfirmed.json()
+    assert reader_client.get(path, headers=auth).json() == previous.json()
+
+    exact = reader_client.patch(
+        path,
+        headers={**headers, "Idempotency-Key": key()},
+        json={"values": values, "confirm_removal": confirmation},
+    )
+    assert exact.status_code == 200, exact.json()
+    assert reader_client.get(path, headers=auth).json()["values"] == values
+
+
+def test_caption_creates_missing_czech_photo_translation(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, PUBLISHED], "local")
+    hike = seed(editor_client, api_database, True)
+    photo = uuid4()
+    with api_database.begin() as db:
+        db.add(
+            Photo(
+                id=photo,
+                hike_id=UUID(hike),
+                width=160,
+                height=120,
+                digest="a" * 64,
+                original_type="image/png",
+            )
+        )
+        db.flush()
+        db.add(PhotoTranslation(photo_id=photo, locale_code="en", alt=""))
+    item = f"{BASE}/hikes/{hike}/photos/{photo}"
+    previous = reader_client.get(item + "/caption", headers=auth)
+    assert previous.status_code == 200
+    values = {"cs": "Na hřebeni", "en": "On the ridge", "sv": "På åsen"}
+    result = reader_client.patch(
+        item + "/caption",
+        json={"values": values},
+        headers={**auth, "If-Match": previous.headers["etag"], "Idempotency-Key": key()},
+    )
+    assert result.status_code == 200, result.json()
+    assert reader_client.get(item + "/caption", headers=auth).json()["values"] == values
+    assert reader_client.get(item + "/alt", headers=auth).json()["values"]["cs"] == ""
+
+
+def test_reorder_same_featured_photos(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from knut_vandrar_backend.api import photos
+    from knut_vandrar_backend.editorial import gallery
+
+    for module in (operations, photos, gallery):
+        monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
+    hike = seed(editor_client, api_database, False)
+    path = f"{BASE}/hikes/{hike}/photos"
+    ids = []
+    for size in ((160, 120), (240, 160)):
+        state = reader_client.get(path, headers=auth)
+        result = reader_client.post(
+            path,
+            content=_png_image(size),
+            headers={
+                **auth,
+                "If-Match": state.headers["etag"],
+                "Idempotency-Key": key(),
+                "Content-Type": "application/octet-stream",
+            },
+        )
+        assert result.status_code == 201, result.json()
+        ids.append(result.json()["item_id"])
+
+    featured = path + "/featured"
+    for selection in (ids, ids[::-1]):
+        state = reader_client.get(featured, headers=auth)
+        result = reader_client.put(
+            featured,
+            json={"ids": selection},
+            headers={**auth, "If-Match": state.headers["etag"], "Idempotency-Key": key()},
+        )
+        assert result.status_code == 200, result.json()
+        readback = reader_client.get(featured, headers=auth)
+        assert readback.json()["featured"] == selection
+        assert readback.headers["etag"] == result.json()["revision"]
 
 
 @pytest.mark.parametrize("environment", ["local", "dev", "prod"])

@@ -53,7 +53,7 @@ curl -q --config "$config" --no-location --silent --show-error \
   "$api/hikes/$hike/text/tagline"
 ```
 
-On HTTP 200, prepare `change.json` with the approved content, for example `{"values":{"cs":"…"}}`. Omit editions to preserve them. Null clears an edition. Supply the observed target revision in `confirm_removal` only for intentional protected removals. For translated articles supply known origin in `article_source`. Photo uploads use `Content-Type: application/octet-stream` and `--data-binary @file`. Check the schema for specific selection, deletion and achievement bodies.
+On HTTP 200, prepare `change.json` with the approved content, for example `{"values":{"cs":"…"}}`. Omit editions to preserve them. Null clears an edition. When clearing Czech, explicitly list each existing translation with a null value and include its removal in the delivery plan. Supply the observed target revision in `confirm_removal` only for intentional protected removals. For translated articles supply known origin in `article_source`. Photo uploads use `Content-Type: application/octet-stream` and `--data-binary @file`. Check the schema for specific selection, deletion and achievement bodies.
 
 ```sh
 etag=$(awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}' "$work/read.headers")
