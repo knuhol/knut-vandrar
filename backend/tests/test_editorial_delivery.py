@@ -161,16 +161,9 @@ def test_source_removal_requires_explicit_translation_clears(
     assert reader_client.get(path, headers=auth).json()["values"] == values
 
 
-def test_caption_creates_missing_czech_photo_translation(
-    editor_client: TestClient,
-    reader_client: TestClient,
-    api_database: sessionmaker[Session],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    auth = issue(editor_client, monkeypatch, [READ, PUBLISHED], "local")
-    hike = seed(editor_client, api_database, True)
+def legacy_photo(db_factory: sessionmaker[Session], hike: str, caption: str | None = None) -> UUID:
     photo = uuid4()
-    with api_database.begin() as db:
+    with db_factory.begin() as db:
         db.add(
             Photo(
                 id=photo,
@@ -182,7 +175,20 @@ def test_caption_creates_missing_czech_photo_translation(
             )
         )
         db.flush()
-        db.add(PhotoTranslation(photo_id=photo, locale_code="en", alt=""))
+        db.add(PhotoTranslation(photo_id=photo, locale_code="en", alt="", caption=caption))
+
+    return photo
+
+
+def test_caption_creates_missing_czech_photo_translation(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, PUBLISHED], "local")
+    hike = seed(editor_client, api_database, True)
+    photo = legacy_photo(api_database, hike)
     item = f"{BASE}/hikes/{hike}/photos/{photo}"
     previous = reader_client.get(item + "/caption", headers=auth)
     assert previous.status_code == 200
@@ -195,6 +201,30 @@ def test_caption_creates_missing_czech_photo_translation(
     assert result.status_code == 200, result.json()
     assert reader_client.get(item + "/caption", headers=auth).json()["values"] == values
     assert reader_client.get(item + "/alt", headers=auth).json()["values"]["cs"] == ""
+
+
+def test_clear_legacy_caption_without_czech_source(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
+    hike = seed(editor_client, api_database, False)
+    photo = legacy_photo(api_database, hike, "Legacy English caption")
+    path = f"{BASE}/hikes/{hike}/photos/{photo}/caption"
+    previous = reader_client.get(path, headers=auth)
+    assert previous.status_code == 200
+    assert previous.json()["values"] == {"cs": None, "en": "Legacy English caption", "sv": None}
+    headers = {**auth, "If-Match": previous.headers["etag"]}
+    values = {"cs": None, "en": None}
+    result = reader_client.patch(
+        path, json={"values": values}, headers={**headers, "Idempotency-Key": key()}
+    )
+    assert result.status_code == 200, result.json()
+    readback = reader_client.get(path, headers=auth)
+    assert readback.json()["values"] == {"cs": None, "en": None, "sv": None}
+    assert readback.headers["etag"] == result.json()["revision"]
 
 
 def test_reorder_same_featured_photos(
