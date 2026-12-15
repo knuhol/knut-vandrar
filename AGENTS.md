@@ -92,11 +92,24 @@ without an associated issue.
 Use the feature PR title as the squash-merge commit subject. Remove any PR number GitHub appends
 to the subject. Automated releases and branch synchronization follow their existing conventions.
 
-Use the [local branch preview workflow](docs/local-previews.md) when the owner launches a ticket
-with `make codex KV-XX`. Develop and verify in the same preview. Share its URL for owner acceptance
-before opening the implementation PR. Keep the environment through review and acceptance. Use
-headless browser verification with an isolated profile. Operating the owner's browser or desktop
-requires specific permission.
+### Managed previews for agent work
+
+Use the ticket's [managed preview](docs/local-previews.md#agent-workflow) by default for application
+development and functional or visual acceptance, whether the task starts in the CLI or Codex
+Desktop. Run `make preview` to find the ticket's worktree, service status, and URL. Reuse that
+checkout and its stores. Never create a competing worktree, database, or application stack for the
+ticket, or use the owner's ordinary local stack for feature verification.
+
+Operate the authorized preview independently. Start its services, inspect its logs, apply branch
+migrations, and verify changes there. If a required preview has yet to be provisioned, ask the owner
+to authorize provisioning or give them the appropriate launcher command. Never start a nested
+Codex session. Documentation-only tasks can skip the preview. Checks that require disposable test
+infrastructure can use their own fixtures.
+
+Exercise the changed behavior in a real headless browser against the preview with an isolated
+profile. Share the URL for owner acceptance before opening the implementation PR. Preserve the
+preview and its stores through acceptance, PR review, and merge. Operating the owner's browser or
+desktop requires specific permission.
 
 Interactive launcher cleanup requires one explicit owner confirmation for the listed merged PRs.
 Keep the requested preview, active worktrees and sessions, and previews with uncertain merge or

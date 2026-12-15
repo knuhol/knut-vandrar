@@ -12,6 +12,30 @@ preview, moves a Todo issue to In Progress, and opens the interactive Codex CLI 
 worktree. Each preview has a private Compose project and writable stores. Code reloads from the
 worktree. Use the printed website URL for development and owner acceptance.
 
+## Agent workflow
+
+Use the managed preview for application work and functional or visual acceptance from either the
+CLI or Codex Desktop. From a repository checkout, run `make preview` to find the ticket's
+worktree, service status, and URL. In Desktop, open that worktree for the ticket. Keep one active
+agent writing to it. Reuse its Compose project, database, and media for development and acceptance.
+
+Operate an authorized preview directly. Run `make preview ACTION=start ISSUE=KV-XX` to start it
+and apply branch migrations. Run `make status` and `make logs SERVICE=frontend` or
+`make logs SERVICE=backend` from the preview worktree. Use the printed URL in a fresh headless
+browser profile to exercise the affected journey. Give the owner that URL for acceptance and keep
+the preview available through PR review and merge.
+
+If a required preview has yet to be provisioned, ask the owner to authorize provisioning or give
+them the launcher command. The owner can run `make codex KV-XX` for a new preview or
+`make preview ACTION=start ISSUE=KV-XX` for an existing managed worktree. Agents never invoke
+`make codex` from a running Codex session. If the branch is checked out elsewhere, coordinate with
+the owner before moving it.
+
+Documentation-only work can skip the application preview. Checks that need isolated test data or
+a production build can still use their [disposable fixtures](quality.md). The owner's
+[ordinary local workflow](local-development.md) remains available for independent manual
+development. Agents use the managed preview for feature verification.
+
 ## One-time setup
 
 - Install the [local development tools](local-development.md#prerequisites), Compose 2.24.4 or newer,
@@ -42,10 +66,9 @@ worktree. Use the printed website URL for development and owner acceptance.
 Codex defaults to GPT-6.2 Sol with High reasoning. Use `CODEX_MODEL` and `CODEX_EFFORT` to override
 them. Codex reports unavailable models and authentication errors. On first use, answer its native
 folder-trust prompt for the checkout. Use the same Codex account and local state for the terminal
-and Desktop. Point Desktop at the existing preview checkout when
-working from Desktop. Keep one active agent writing to a worktree. The CLI's `resume` command
-is the supported way to resume the terminal session. Use `DOCS=1` again when resuming a docs-only
-worktree. If the branch is checked out elsewhere, Git reports it and preserves that checkout.
+and Desktop. The CLI's `resume` command is the supported way to resume the terminal session.
+Use `DOCS=1` again when resuming a docs-only worktree. If the branch is checked out elsewhere,
+Git reports it and preserves that checkout.
 An older branch needs the preview tooling from `dev` before it can provision an application stack.
 
 Sign in with the [ordinary LOCAL administration password](local-development.md#editor-access).
@@ -59,8 +82,7 @@ loopback PostgreSQL port at startup. The regular checkout keeps its own Compose 
 configuration. If another local service takes a stopped preview's port, update the corresponding
 port in the preview's `.env`, then start it again.
 
-Keep the preview running while the owner checks the URL. Open the PR into `dev` after functional
-and visual acceptance, then keep the preview available through independent review.
+Open the PR into `dev` after functional and visual acceptance.
 
 On an interactive `make codex KV-XX` launch or resume, the launcher offers one confirmation for
 eligible merged previews, with their PR numbers. Answer **yes** to remove the listed previews or

@@ -480,9 +480,18 @@ def launch(checkout, issue, url, args):
         ]
     )
     if not args.resume:
-        context = "\nDocumentation-only worktree.\n"
+        context = "\nDocumentation-only worktree. Use the applicable repository checks.\n"
         if url:
-            context = f"\nAcceptance URL: {url}\n"
+            context = (
+                f"\nAssigned managed preview worktree: {checkout}\n"
+                f"Acceptance URL: {url}\n"
+                "Develop and verify in this preview. Start services, inspect logs, and apply "
+                "branch migrations as needed. Exercise the changed behavior in a real headless "
+                "browser with an isolated profile, then share the preview URL for owner acceptance. "
+                "Keep the preview and its stores through acceptance, PR review, and merge. "
+                "Never use the owner's ordinary local stack for feature verification, create "
+                "a competing environment, or launch another Codex session.\n"
+            )
         command.append(
             f"Implement {issue['identifier']} — {issue['title']}. Follow AGENTS.md. "
             f"Use this worktree for implementation and verification. {issue['url']}\n"

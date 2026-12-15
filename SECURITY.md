@@ -9,8 +9,10 @@
   on the server, scope proxy forwarding to known operations, and keep private responses out of
   shared caches. [Application boundaries](docs/threat-model.md#application-entry-points)
 - **Keep environments separate.** LOCAL, DEV, and PROD use separate credentials, session stores,
-  databases, and media. Preserve the DEV routing gate on both web and API routers and its separate
-  admin sign-in. Keep PostgreSQL on loopback. Treat `NEXT_PUBLIC_*`, logs, and build artifacts as
+  databases, and media. Managed previews share the LOCAL admin password and use distinct session
+  stores, cookie names, API write tokens, PostgreSQL credentials, and media. Preserve the DEV
+  routing gate on both web and API routers and its separate admin sign-in. Keep PostgreSQL on
+  loopback. Treat `NEXT_PUBLIC_*`, logs, and build artifacts as
   disclosure surfaces. Only the owner approves committed ciphertext and readable deployment metadata.
   [Configuration](docs/configuration.md) · [VPS deployment](docs/vps-deployment.md)
 - **Protect original data and validate input.** Keep original photos, unpublished tracking evidence,
@@ -24,7 +26,8 @@
   and authorized test data. Codex has standing authorization through `knut-1-vps-codex` for the
   read-only diagnostics and allowlisted production-only matched database and media exports defined
   in KV-53. Unrestricted VPS access, deployments, restores, configuration changes, and all other
-  VPS operations remain owner-only. Local Docker verification requires permission. Review changes to
+  VPS operations remain owner-only. Operate the authorized ticket preview for application
+  verification. Docker checks outside an authorized preview require permission. Review changes to
   CI events, inputs, token scopes, credentials, artifacts, and release scripts as changes to
   deployment authority. Only the owner merges into `dev` and `main`.
   [KV-53 owner-approved requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments) ·

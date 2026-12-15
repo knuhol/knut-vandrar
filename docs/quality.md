@@ -2,6 +2,10 @@
 
 Install the runtimes from `.nvmrc` and `.python-version`, then run `make host-tools`. Run `make help` for individual commands or `make check` for formatting, lint, types, host tests, OpenAPI and private-data checks. The host checks use synthetic settings.
 
+For agent work, exercise the changed application journey in a headless browser against the ticket's
+[managed preview](local-previews.md#agent-workflow) and share its URL for owner acceptance. Use the
+disposable checks below when a test needs specific fixtures, recovery stores, or a production build.
+
 | Change | Check the affected behavior |
 | --- | --- |
 | API or visibility | Use `reader_client` and `editor_client` against the same fixture. Compare nested records, counts, ordering and status. Check the generated OpenAPI contract. |
