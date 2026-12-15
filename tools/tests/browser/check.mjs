@@ -203,7 +203,8 @@ async function checkAboutCollage(page) {
     const lead = hero.querySelector('.content-enter > p')
     const initialHeight = artwork.getBoundingClientRect().height
     // Exercise copy long enough to make the background grow with the content.
-    lead.textContent = (lead.textContent + ' ').repeat(12)
+    const introduction = lead.textContent + ' '
+    lead.textContent = introduction.repeat(Math.ceil(2400 / introduction.length))
     const { height, bottom } = artwork.getBoundingClientRect()
     const { backgroundImage, backgroundSize } = getComputedStyle(artwork, '::before')
     return {

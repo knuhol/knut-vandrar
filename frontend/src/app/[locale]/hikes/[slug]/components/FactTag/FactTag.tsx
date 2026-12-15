@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import styles from './FactTag.module.scss'
-import badge from '@/styles/badgeLabel.module.scss'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 export function FactTag({
   children,
@@ -23,7 +23,7 @@ export function FactTag({
       {adornment && <span className={styles.adornment}>{adornment}</span>}
       <span className={styles.body}>
         <span className={styles.labelRow}>
-          <span className={badge.label}>{children}</span>
+          <BadgeLabel>{children}</BadgeLabel>
         </span>
         {detail}
       </span>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { FactTag } from '../FactTag/FactTag'
 import styles from './FactItems.module.scss'
-import badge from '@/styles/badgeLabel.module.scss'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 export function FactItems({
   items,
@@ -27,10 +27,12 @@ export function FactItems({
               <span className={styles.quantity}>
                 {item.count !== undefined && (
                   <>
-                    <span className={`${styles.count} ${badge.label}`}>
-                      {format.number(item.count)}
+                    <span className={styles.count}>
+                      <BadgeLabel>{format.number(item.count)}</BadgeLabel>
                     </span>
-                    <span className={`${styles.count} ${badge.label}`}>×</span>
+                    <span className={styles.count}>
+                      <BadgeLabel>×</BadgeLabel>
+                    </span>
                   </>
                 )}
                 <span className={styles.icon} aria-hidden="true">
