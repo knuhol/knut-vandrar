@@ -22,6 +22,7 @@ history, database-to-media references, recovery material, and the deployed revis
 | Environment | Checked-in boundary |
 | --- | --- |
 | LOCAL | Compose publishes the web, API, and database ports on loopback. Its default project identity is checkout-specific, with named database, media, and admin session volumes and bind-mounted track storage. FastAPI gates replay routes on `local`. [Compose](../docker-compose.yml) · [Local storage](local-development.md#local-storage) |
+| Managed LOCAL previews | Each worktree uses its own Compose project, loopback ports, PostgreSQL credentials and volume, API token, writable APFS media clone, and session store and cookie name. The frontend reads the ordinary LOCAL admin hash. New previews restore a locally sanitized production seed. The owner can enable private tailnet access. [Preview operation](local-previews.md) |
 | DEV | VPS routing starts disabled. A regular owner-controlled marker file enables both Traefik routers with ForwardAuth. Preview uses a separate scrypt password hash, an eight-hour signed host-only Secure cookie, and a persistent login throttle. The gate permits the login and a small set of static paths, including the sign-in fonts. Admin has its own sign-in. [Preview operation](vps-deployment.md#private-development-preview) |
 | PROD | The canonical website and backend API are public over HTTPS. Private data and writes rely on application authorization. DEV and PROD select separate Compose projects, PostgreSQL, media and session volumes, and dotenvx configuration and key files. VPS PostgreSQL host bindings are loopback-only. [Routing and stores](vps-deployment.md) · [Configuration](configuration.md#configuration-sources) |
 
@@ -64,12 +65,17 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 
 ## Residual risks
 
+- Preview startup runs the selected branch's scripts and Compose configuration under the local
+  account before Codex starts. A local branch is an operator trust decision. The launcher refuses
+  remote-only ticket branches until they have been reviewed and made local. Keep production-derived
+  seed data in previews for owner-trusted code and use synthetic fixtures for untrusted code.
+  [Preview permissions and limits](local-previews.md#permissions-and-limits)
 - Admin and Field use the same editor privilege. Loss of an admin session or the environment bearer
   can expose privileged data and writes. The shared login attempt budget can also delay the owner’s
-  sign-in. Host-only cookies are shared across ports on the same LOCAL hostname, so local sessions
-  depend on the receiving session store and can overwrite one another's cookies. When namespaced
-  LOCAL admin cookies land, review and update this risk in the implementation PR. Verify independent
-  sign-in and logout across concurrent previews and ordinary LOCAL development.
+  sign-in. Browsers can send host-only cookies across ports on the same LOCAL hostname. Managed
+  previews select their own cookie name and validate it against their own session store. Verify
+  independent sign-in and logout across concurrent previews and ordinary LOCAL development. The
+  shared LOCAL password grants admin access to each LOCAL stack that uses it.
   [KV-53 LOCAL login requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments)
 - Media decoders and archive parsers still consume resources. Third-party outages and incorrect
   observations can affect publishing, maps, or live progress. Published locations and cached media

@@ -2,7 +2,9 @@
 
 GitHub Actions deploys the current head of an eligible `dev` → `main` promotion PR to
 `dev.vandrar.se` after validation. A validated push to `main` deploys to `knut.vandrar.se`. VPS
-access, deployments, and releases belong to the owner.
+administration, deployments, and releases belong to the owner. Codex may run the
+[restricted read-only diagnostics and production backup operations](../AGENTS.md#restricted-vps-access)
+through its dedicated SSH alias.
 
 ## VPS preparation
 

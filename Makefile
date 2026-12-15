@@ -6,6 +6,8 @@ BACKEND_TEST := python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
 export BASE CANDIDATE VISUAL_OUTPUT SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
+export ACTION ISSUE PR DOCS RESUME CODEX_MODEL CODEX_EFFORT
+export CODEX_ISSUE := $(filter KV-%,$(MAKECMDGOALS))
 BASE_ARG := $(if $(BASE),--base "$$BASE")
 
 ##@ Local development
@@ -45,6 +47,26 @@ logs: ## Show recent sanitized local service events. SERVICE optionally selects 
 status: ## Show the local target, service state, health and published ports.
 	@echo 'Target: local'
 	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.ExitCode}}\t{{.Ports}}'
+
+##@ Branch previews
+codex: ## Launch Codex with a ready Linear issue. Usage: make codex KV-XX
+	@set -eu; set -- python3 scripts/preview.py codex "$$CODEX_ISSUE"; \
+	if [ "$$DOCS" = 1 ]; then set -- "$$@" --docs; fi; \
+	if [ -n "$$RESUME" ]; then \
+	  test "$$RESUME" = 1 || { echo 'Set RESUME=1 to continue in the same worktree.' >&2; exit 2; }; \
+	  set -- "$$@" --resume; \
+	fi; \
+	if [ -n "$$CODEX_MODEL" ]; then set -- "$$@" --model "$$CODEX_MODEL"; fi; \
+	if [ -n "$$CODEX_EFFORT" ]; then set -- "$$@" --effort "$$CODEX_EFFORT"; fi; \
+	exec "$$@"
+
+ifneq ($(filter codex,$(MAKECMDGOALS)),)
+KV-%:
+	@:
+endif
+
+preview: ## List previews or set ACTION=start, stop, remove or refresh. Use ISSUE=KV-XX.
+	@python3 scripts/preview.py "$${ACTION:-list}" "$$ISSUE" --pr "$$PR"
 
 ##@ Quality checks
 format: ## Apply Prettier formatting and Ruff formatting and fixes.
@@ -148,3 +170,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
 
 .PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check-visual check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
+.PHONY: codex preview

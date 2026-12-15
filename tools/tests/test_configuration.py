@@ -138,12 +138,59 @@ class ConfigurationTests(unittest.TestCase):
         selected = json.loads(self.command(*command, env=env).stdout)
         self.assertEqual(selected["COMPOSE_FILE"], "docker-compose.yml:compose.local.override.yaml")
 
+    def test_preview_uses_primary_local_admin_hash_and_its_own_tokens(self):
+        stub = self.root / "docker"
+        stub.write_text(
+            f"#!{sys.executable}\nimport os, json; print(json.dumps(dict(os.environ)))\n"
+        )
+        stub.chmod(0o700)
+        env = os.environ | {
+            "PATH": f"{self.root}:{os.environ['PATH']}",
+            "ADMIN_PASSWORD_HASH": "unrelated-shell-hash",
+        }
+        local_hash = f"scrypt:{'a' * 64}:{'b' * 128}"
+        ordinary = self.root / ".env"
+        ordinary.write_text(
+            f"ADMIN_PASSWORD_HASH={local_hash}\n"
+            "API_WRITE_TOKEN=ordinary-fixture-token\nPOSTGRES_PASSWORD=ordinary-fixture-db\n"
+        )
+        local = json.loads(self.command("bash", "scripts/compose.sh", "setup", env=env).stdout)
+
+        worktree = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.command("git", "worktree", "add", "--quiet", "--detach", str(worktree))
+        shutil.copytree(self.root / "scripts", worktree / "scripts")
+        for name in (".nvmrc", ".python-version"):
+            shutil.copyfile(self.root / name, worktree / name)
+        (worktree / ".tools").symlink_to(ROOT / ".tools", target_is_directory=True)
+        (worktree / "backend/.media/tracks").mkdir(parents=True)
+        preview = worktree / ".env"
+        original = (
+            "KV_PREVIEW=1\nADMIN_PASSWORD_HASH=old-preview-fixture-hash\n"
+            "API_WRITE_TOKEN=preview-fixture-token\nPOSTGRES_PASSWORD=preview-fixture-db\n"
+        )
+        preview.write_text(original)
+        command = ("bash", str(worktree / "scripts/compose.sh"), "setup")
+        selected = json.loads(self.command(*command, env=env).stdout)
+        self.assertEqual(local["ADMIN_PASSWORD_HASH"], local_hash)
+        self.assertEqual(selected["ADMIN_PASSWORD_HASH"], local_hash)
+        self.assertEqual(selected["API_WRITE_TOKEN"], "preview-fixture-token")
+        self.assertEqual(selected["POSTGRES_PASSWORD"], "preview-fixture-db")
+        self.assertNotEqual(local["KV_LOCAL_PROJECT"], selected["KV_LOCAL_PROJECT"])
+        self.assertEqual(preview.read_text(), original)
+
+        ordinary.write_text("ADMIN_PASSWORD_HASH=\n")
+        selected = json.loads(self.command(*command, env=env).stdout)
+        self.assertEqual(selected["ADMIN_PASSWORD_HASH"], "")
+
     def encrypt(self, target):
         filename = f".env.{target}"
         key = self.root / f"{target}.keys"
         source = self.root / filename
         gate = f"scrypt:{'a' * 64}:{'b' * 128}"
-        source.write_text(f"POSTGRES_PASSWORD={target}-synthetic\nDEV_GATE_PASSWORD_HASH={gate}\n")
+        source.write_text(
+            f"POSTGRES_PASSWORD={target}-synthetic\nDEV_GATE_PASSWORD_HASH={gate}\n"
+            f"ADMIN_PASSWORD_HASH={target}-admin-hash\n"
+        )
         self.command(
             str(self.binary),
             "encrypt",
@@ -163,11 +210,13 @@ class ConfigurationTests(unittest.TestCase):
     def test_deployment_uses_only_the_selected_key_and_does_not_pass_loader_controls(self):
         development = self.encrypt("development")
         production = self.encrypt("production")
+        (self.root / ".env").write_text("ADMIN_PASSWORD_HASH=local-admin-hash\n")
         ambient = {"DOTENV_PRIVATE_KEY_DEVELOPMENT": "wrong", "COMPOSE_FILE": "unrelated.yml"}
         for target in ("development", "production"):
             with self.subTest(target=target):
                 env = json.loads(self.settings(target, "compose", ambient).stdout)
                 self.assertEqual(env["POSTGRES_PASSWORD"], f"{target}-synthetic")
+                self.assertEqual(env["ADMIN_PASSWORD_HASH"], f"{target}-admin-hash")
                 self.assertNotIn("DOTENV_PRIVATE_KEY_DEVELOPMENT", env)
                 self.assertNotIn("COMPOSE_FILE", env)
         production.write_bytes(development.read_bytes())
