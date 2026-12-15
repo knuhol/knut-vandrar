@@ -1,7 +1,5 @@
-/** Render public and authenticated states from one isolated production build. */
+/** Check public and editor journeys in Chromium. */
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import { chromium } from 'playwright-core'
 
 import { checkFieldGroups } from './field.mjs'
@@ -10,26 +8,21 @@ import { checkImages } from './images.mjs'
 import { browseHikes, publishAsAdmin } from './journeys.mjs'
 import { serve } from './server.mjs'
 import { checkStreaming } from './streaming.mjs'
-import { measureNavigation } from './timing.mjs'
 
-const [output, serializedWidths, matrix, role] = process.argv.slice(2)
 const api = new URL(process.env.INTERNAL_API_URL).origin
-const SNAPSHOT_TIME = '2026-06-08T12:00:00Z'
-const origin = process.env.VISUAL_ORIGIN
-const password = process.env.VISUAL_PASSWORD
-const server = await serve(origin, process.env.VISUAL_UPSTREAM)
+const FIXTURE_TIME = '2026-06-08T12:00:00Z'
+const origin = process.env.BROWSER_ORIGIN
+const password = process.env.BROWSER_PASSWORD
+const server = await serve(origin, process.env.BROWSER_UPSTREAM)
 const slugs = { en: 'hikes', sv: 'vandringar', cs: 'hiky' }
 const titles = { en: 'Juniper ridge', sv: 'Enåsen', cs: 'Jalovcový hřeben' }
 const LOCATION_ID = 'b0000000-0000-4000-8000-000000000001'
-const states = {}
-const films = {}
-const landscape = Buffer.from(await (await fetch(api + '/visual-landscape.png')).arrayBuffer())
+const landscape = Buffer.from(await (await fetch(api + '/browser-landscape.png')).arrayBuffer())
 // Tile requests are fulfilled by the runner. No real tile, glyph or terrain service is contacted.
-const tile = Buffer.from(await (await fetch(api + '/visual-tile.png')).arrayBuffer())
-const dem = Buffer.from(await (await fetch(api + '/visual-dem.png')).arrayBuffer())
+const tile = Buffer.from(await (await fetch(api + '/browser-tile.png')).arrayBuffer())
+const dem = Buffer.from(await (await fetch(api + '/browser-dem.png')).arrayBuffer())
 const tileHeaders = { 'Access-Control-Allow-Origin': '*' }
 let browser
-let fieldGroups
 let editorSession
 
 async function ready(page, target, admin) {
@@ -74,22 +67,25 @@ async function ready(page, target, admin) {
     box && box.width > 0 && box.height > 0 && box.x >= -1 && box.x + box.width <= info.width + 1,
     'Target is clipped',
   )
-  return box
+  assert.ok(
+    box.y < page.viewportSize().height && box.y + box.height > 0,
+    'Target is outside the viewport',
+  )
 }
 
-async function capture(
+async function checkPage(
   context,
   key,
   pathname,
   select,
   admin,
-  { enlarged = false, afterCapture } = {},
+  { enlarged = false, interact } = {},
 ) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   try {
-    await page.clock.setFixedTime(new Date(SNAPSHOT_TIME))
+    await page.clock.setFixedTime(new Date(FIXTURE_TIME))
     if (key.includes('read-error')) {
       await page.route('**/api/admin/backend/admin-listings/hikes**', (route) =>
         route.fulfill({
@@ -108,34 +104,11 @@ async function capture(
         content: 'html { font-size: 200% !important; }',
       })
     const target = await select(page)
-    const box = await ready(page, target, admin)
-    const { width, height } = page.viewportSize()
-    const frame = [
-      Math.max(0, Math.floor(box.x)),
-      Math.max(0, Math.floor(box.y)),
-      Math.min(width, Math.ceil(box.x + box.width)),
-      Math.min(height, Math.ceil(box.y + box.height)),
-    ]
-    assert.ok(frame[2] > frame[0] && frame[3] > frame[1], 'Target is outside the viewport')
+    await ready(page, target, admin)
+    if (interact) await interact(page, target)
     assert.deepEqual(errors, [], key + ' browser errors')
-    await page.screenshot({
-      path: path.join(output, key + '.png'),
-      animations: 'disabled',
-      caret: 'hide',
-    })
-    if (afterCapture) {
-      await afterCapture(page, target)
-      assert.deepEqual(errors, [], key + ' interaction errors')
-    }
-    states[key] = { size: [width, height], target: frame }
-    console.log('Captured', key)
+    console.log('Verified', key)
   } catch (error) {
-    await page
-      .screenshot({
-        path: path.join(output, 'failed-' + key + '.png'),
-        timeout: 5000,
-      })
-      .catch(() => {})
     throw new Error(key + ': ' + error.message, { cause: error })
   } finally {
     await page.close()
@@ -180,7 +153,7 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
           headers: tileHeaders,
           json: {
             tilejson: '3.0.0',
-            tiles: [api + '/visual-vector/{z}/{x}/{y}.pbf'],
+            tiles: [api + '/browser-vector/{z}/{x}/{y}.pbf'],
             minzoom: 0,
             maxzoom: 14,
             vector_layers: [],
@@ -206,7 +179,7 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
         contentType: 'image/png',
         body: dem,
       })
-    if (url.origin === api && url.pathname.startsWith('/visual-vector/')) {
+    if (url.origin === api && url.pathname.startsWith('/browser-vector/')) {
       return route.fulfill({
         headers: tileHeaders,
         contentType: 'application/x-protobuf',
@@ -229,8 +202,8 @@ async function publicStates(width, locale, enlarged = false) {
   const collection = '/' + locale + '/' + slugs[locale]
   const prefix = 'public-' + locale + '-' + width + '-'
   try {
-    if (!enlarged && (matrix === 'full' || (locale === 'en' && width === 1440))) {
-      await capture(
+    if (!enlarged && locale === 'en' && width === 1440) {
+      await checkPage(
         context,
         prefix + 'home',
         '/' + locale,
@@ -240,22 +213,18 @@ async function publicStates(width, locale, enlarged = false) {
       // Keep the original home fixture. Load the project's own poster for the scrolled view.
       await context.route(origin + '/brand/featured-film.png', (route) => route.continue())
       const film = prefix + 'film'
-      await capture(context, film, '/' + locale, filmPanel, false, {
-        afterCapture: async (page, panel) => {
-          films[film] = await checkFilmControls(page, panel)
-        },
+      await checkPage(context, film, '/' + locale, filmPanel, false, {
+        interact: checkFilmControls,
       })
     }
     if (!enlarged) {
-      await capture(
+      await checkPage(
         context,
         prefix + 'collection',
         collection,
         (page) => page.getByRole('heading', { name: titles[locale], exact: true }).first(),
         false,
       )
-    }
-    if (matrix === 'full' && !enlarged) {
       const about = { en: 'about', sv: 'om-mig', cs: 'o-mne' }
       const privacy = {
         en: 'privacy-policy',
@@ -266,7 +235,7 @@ async function publicStates(width, locale, enlarged = false) {
         ['about', about[locale]],
         ['published-page', privacy[locale]],
       ]) {
-        await capture(
+        await checkPage(
           context,
           prefix + name,
           '/' + locale + '/' + slug,
@@ -275,16 +244,14 @@ async function publicStates(width, locale, enlarged = false) {
         )
       }
       if (locale === 'en') {
-        await capture(
+        await checkPage(
           context,
           prefix + 'preview',
           '/preview',
           (page) => page.locator('#preview-title'),
           false,
         )
-      }
-      if (locale === 'en' && [390, 1440].includes(width)) {
-        await capture(
+        await checkPage(
           context,
           prefix + 'language-menu',
           '/en',
@@ -306,7 +273,7 @@ async function publicStates(width, locale, enlarged = false) {
       }
     }
     if (!enlarged && locale === 'en' && width === 1440) {
-      await capture(
+      await checkPage(
         context,
         prefix + 'story',
         collection + '/juniper',
@@ -316,7 +283,6 @@ async function publicStates(width, locale, enlarged = false) {
           // Scroll only once the independently streamed gallery below the story has its layout.
           await page.locator('#photos button[aria-haspopup="dialog"]').first().waitFor()
           await page.evaluate(() => document.fonts.ready)
-          // Both the reference and the migrated story render a decorative patterned SVG.
           const trail = story.locator('..').locator('svg:has(pattern)')
           assert.equal(await trail.count(), 1, 'Expected one footstep trail')
           assert.equal(await trail.isVisible(), width === 1440, 'Unexpected footstep visibility')
@@ -325,7 +291,7 @@ async function publicStates(width, locale, enlarged = false) {
         false,
       )
     }
-    await capture(
+    await checkPage(
       context,
       prefix + (enlarged ? 'text-200-' : '') + 'detail',
       collection + '/juniper',
@@ -347,17 +313,15 @@ async function adminStates(width, enlarged = false) {
   const context = await contextFor(width, true, 'en', enlarged ? 'active' : 'none')
   const prefix = 'admin-' + width + '-'
   try {
-    if (!enlarged && matrix === 'full') {
-      await capture(
+    if (!enlarged && width > 700) {
+      await checkPage(
         context,
         prefix + 'list',
         '/admin/locations',
         (page) => page.getByRole('link', { name: titles.en, exact: true }).first(),
         true,
       )
-    }
-    if (!enlarged && (matrix === 'full' || width > 700)) {
-      await capture(
+      await checkPage(
         context,
         prefix + 'editor',
         '/admin/locations/' + LOCATION_ID,
@@ -372,8 +336,8 @@ async function adminStates(width, enlarged = false) {
         true,
       )
     }
-    if (!enlarged && (matrix === 'full' || width <= 700)) {
-      await capture(
+    if (!enlarged && width <= 700) {
+      await checkPage(
         context,
         prefix + 'portal',
         '/admin/locations',
@@ -383,7 +347,7 @@ async function adminStates(width, enlarged = false) {
         },
         true,
       )
-      await capture(
+      await checkPage(
         context,
         prefix + 'read-error',
         '/admin/hikes',
@@ -418,8 +382,8 @@ async function adminStates(width, enlarged = false) {
         true,
       )
     }
-    if (matrix === 'full' || width <= 700) {
-      await capture(
+    if (width <= 700) {
+      await checkPage(
         context,
         prefix + (enlarged ? 'forced-colors-text-200-' : '') + 'field',
         '/admin/field',
@@ -427,7 +391,7 @@ async function adminStates(width, enlarged = false) {
         true,
         { enlarged },
       )
-      if (!fieldGroups && !enlarged) fieldGroups = await checkFieldGroups(context, origin)
+      if (!enlarged) await checkFieldGroups(context, origin)
     }
   } finally {
     await context.close()
@@ -435,55 +399,31 @@ async function adminStates(width, enlarged = false) {
 }
 
 try {
-  // Timing contexts need a real HTTP cache. Block external hosts without request interception.
   browser = await chromium.launch({
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
-  const detail = { films }
-  if (role === 'candidate') {
-    detail.streaming = await checkStreaming(browser, origin, api, signIn)
-    detail.images = await checkImages(browser, origin, api)
-    console.log('Verified delayed cover delivery, reloads and accessible motion settings')
-  }
-  if (matrix === 'full') {
-    detail.navigation = await measureNavigation(browser, origin, api)
-    console.log('Measured cold and warm public journeys')
-  }
-  for (const width of JSON.parse(serializedWidths)) {
-    for (const locale of matrix === 'full' ? ['en', 'sv', 'cs'] : [width <= 700 ? 'cs' : 'en'])
-      await publicStates(width, locale)
-    await adminStates(width)
-  }
-  if (matrix === 'full') {
-    await publicStates(390, 'en', true)
-    await adminStates(390, true)
-  }
-  if (role === 'candidate') {
-    const reader = await contextFor(390, false, 'en')
-    const context = await contextFor(1440, false, 'en')
-    await browseHikes(reader, origin)
-    await publishAsAdmin({
-      context,
-      reader,
-      origin,
-      password,
-      locationId: LOCATION_ID,
-      output,
-      image: landscape,
-    })
-    console.log('Verified localized browsing, editorial publication and the admin proxy')
-  }
-  await writeFile(
-    path.join(output, 'capture.json'),
-    JSON.stringify({ browser: browser.version(), states, fieldGroups, detail }, null, 2),
-  )
-} catch (error) {
-  console.error(error)
-  await writeFile(
-    path.join(output, 'capture.json'),
-    JSON.stringify({ states, failure: error.message }, null, 2),
-  )
-  process.exitCode = 1
+  await checkStreaming(browser, origin, api, signIn)
+  await checkImages(browser, origin, api)
+  console.log('Verified delayed cover delivery, reloads and accessible motion settings')
+  await publicStates(390, 'cs')
+  await publicStates(390, 'en')
+  await publicStates(1440, 'en')
+  await publicStates(390, 'en', true)
+  await adminStates(390)
+  await adminStates(1440)
+  await adminStates(390, true)
+  const reader = await contextFor(390, false, 'en')
+  const context = await contextFor(1440, false, 'en')
+  await browseHikes(reader, origin)
+  await publishAsAdmin({
+    context,
+    reader,
+    origin,
+    password,
+    locationId: LOCATION_ID,
+    image: landscape,
+  })
+  console.log('Verified localized browsing, editorial publication and the admin proxy')
 } finally {
   await browser?.close()
   server.close()

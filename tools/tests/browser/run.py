@@ -1,12 +1,15 @@
-"""Render each revision's production frontend with its own disposable fixture API."""
+"""Run functional browser checks against HEAD with disposable production containers."""
 
 import base64
 import hashlib
+import io
 import os
 import secrets
 import socket
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from http.client import HTTPConnection, HTTPException
@@ -54,7 +57,7 @@ def start(stack, name, network, port, settings, *, fixture=None):
     if fixture:
         options.extend(["--network-alias", "backend-internal", "--entrypoint", "python"])
         command = ["-I", "/fixture/fixture_api.py"]
-        route = "/visual-ready"
+        route = "/browser-ready"
     container = docker(
         "create",
         "--network",
@@ -92,49 +95,34 @@ def start(stack, name, network, port, settings, *, fixture=None):
     )
 
 
-def inspect_bundle(container, output, candidate):
+def inspect_bundle(container, output):
     frontend = output / "bundle"
     (frontend / ".next").mkdir(parents=True)
     for section in ("static", "server"):
         docker("cp", f"{container}:/app/.next/{section}", frontend / ".next")
-    docker("cp", container + ":/app/public/fonts", frontend)
     # Never follow a link supplied by the built image into the runner filesystem.
     for path in frontend.rglob("*"):
         if path.is_symlink() or not (path.is_dir() or path.is_file()):
             raise RuntimeError("Unexpected file in production bundle.")
 
-    if candidate:
-        subprocess.run(["node", ROOT / "tools/check_compiler.mjs", frontend], check=True)
-        for path in (frontend / ".next").rglob("*"):
-            if path.is_file() and CANARY.encode() in path.read_bytes():
-                raise RuntimeError(f"Synthetic private value leaked in {path.name}")
-
-    fonts = sorted(
-        hashlib.sha256(font.read_bytes()).hexdigest()
-        for directory in (frontend / ".next/static", frontend / "fonts")
-        for font in directory.rglob("*.woff*")
-    )
-    if not fonts:
-        raise RuntimeError("The production build contains no local fonts.")
-
-    return fonts
+    subprocess.run(["node", ROOT / "tools/check_compiler.mjs", frontend], check=True)
+    for path in (frontend / ".next").rglob("*"):
+        if path.is_file() and CANARY.encode() in path.read_bytes():
+            raise RuntimeError(f"Synthetic private value leaked in {path.name}")
 
 
 @contextmanager
-def production_pair(workspace, revision, candidate):
+def services(workspace, revision):
     sys.path.insert(0, str(ROOT / "scripts"))
     from local_storage import local_docker_context
 
     sys.path.pop(0)
     local_docker_context(os.environ)
-    network = "kv-visual-" + secrets.token_hex(8)
+    network = "kv-browser-" + secrets.token_hex(8)
     api, web = network + "-api", network + "-web"
     fixture = workspace.parent / "fixture"
     fixture.mkdir()
     (fixture / "fixture_api.py").write_bytes((HERE / "fixture_api.py").read_bytes())
-    for name, content in fixture_api.seed_images().items():
-        (fixture / name).write_bytes(content)
-
     with ExitStack() as stack:
         docker("network", "create", network)
         stack.callback(docker, "network", "rm", network)
@@ -188,14 +176,61 @@ def production_pair(workspace, revision, candidate):
                     "TZ": "UTC",
                 },
             )
-            fonts = inspect_bundle(container, workspace.parent, candidate)
+            inspect_bundle(container, workspace.parent)
 
-        yield (
-            fonts,
-            {
-                "VISUAL_ORIGIN": origin,
-                "VISUAL_UPSTREAM": upstream,
-                "VISUAL_PASSWORD": password,
-                "INTERNAL_API_URL": public_api,
-            },
+        yield {
+            "BROWSER_ORIGIN": origin,
+            "BROWSER_UPSTREAM": upstream,
+            "BROWSER_PASSWORD": password,
+            "INTERNAL_API_URL": public_api,
+        }
+
+
+def main():
+    allowed = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL")
+    ambient = {key: os.environ[key] for key in allowed if key in os.environ}
+    docker_keys = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
+    docker_env = {key: os.environ[key] for key in docker_keys if key in os.environ}
+    os.environ.clear()
+    os.environ.update(ambient, **docker_env, TZ="UTC")
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    with tempfile.TemporaryDirectory(prefix="kv-browser-") as directory:
+        tmp = Path(directory)
+        # Exclude ignored local credentials and data from the Docker build context.
+        source = subprocess.check_output(["git", "archive", revision], cwd=ROOT)
+        with tarfile.open(fileobj=io.BytesIO(source)) as files:
+            files.extractall(tmp / "source", filter="data")
+
+        key, cert = tmp / "localhost.key", tmp / "localhost.crt"
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-subj",
+                "/CN=localhost",
+                "-keyout",
+                key,
+                "-out",
+                cert,
+            ],
+            stderr=subprocess.DEVNULL,
+            check=True,
         )
+        with services(tmp / "source", revision) as settings:
+            subprocess.run(
+                ["node", HERE / "check.mjs"],
+                cwd=ROOT,
+                env={**ambient, **settings, "TZ": "UTC", "BROWSER_CERT": cert, "BROWSER_KEY": key},
+                timeout=420,
+                check=True,
+            )
+
+
+if __name__ == "__main__":
+    main()

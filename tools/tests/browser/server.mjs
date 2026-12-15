@@ -6,11 +6,10 @@ import { createServer } from 'node:https'
 
 export async function serve(origin, upstream) {
   const options = {
-    cert: await readFile(process.env.VISUAL_CERT),
-    key: await readFile(process.env.VISUAL_KEY),
+    cert: await readFile(process.env.BROWSER_CERT),
+    key: await readFile(process.env.BROWSER_KEY),
   }
   const server = createServer(options, (incoming, outgoing) => {
-    const start = performance.now()
     const forward = request(
       upstream,
       {
@@ -19,10 +18,7 @@ export async function serve(origin, upstream) {
         headers: { ...incoming.headers, 'x-forwarded-proto': 'https' },
       },
       (response) => {
-        outgoing.writeHead(response.statusCode, {
-          ...response.headers,
-          'server-timing': 'fixture-ssr;dur=' + (performance.now() - start).toFixed(1),
-        })
+        outgoing.writeHead(response.statusCode, response.headers)
         response.pipe(outgoing)
       },
     )

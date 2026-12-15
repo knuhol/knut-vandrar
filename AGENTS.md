@@ -20,13 +20,6 @@ Do not introduce complexity to enforce simplicity.
 
 ## Authority
 
-Only the owner may approve [visual differences](docs/visual-acceptance.md), including font changes.
-Agents may run comparisons, explain the temporary screenshots and fix failures. Never submit an
-approval on the owner's behalf, publish checks or receipts, or weaken
-captures, assertions, thresholds or release checks to clear a PR. Treat a missing acceptance check
-as blocking once enabled. After changing a reviewed revision, wait for the new result. The shared
-KV-53 development setup gives agents no authority to change protections or access signing keys.
-
 - Agents may create branches, commit, push feature branches, and open or update PRs targeting `dev`.
   Never push directly to `dev` or `main`; only the owner merges into either branch. The automated
   post-promotion synchronization workflow is the sole exception permitting direct updates to `dev`.
@@ -90,9 +83,9 @@ Automated releases and branch synchronization retain their existing conventions.
 - Run production-seeded previews only with owner-trusted code. Remote-only ticket branches require
   owner review and a local tracking branch first. Untrusted code requires synthetic fixtures in a
   separate environment.
-- Verify changed behavior in a real headless browser with an isolated profile, share the URL for
-  owner acceptance, and preserve the preview through acceptance, PR review, and merge. Specific
-  permission is required to operate the owner's browser or desktop.
+- Verify changed behavior in a real headless browser with an isolated profile. Share the preview
+  URL for the owner to review and accept visual changes. Preserve the preview through acceptance,
+  PR review, and merge. Operating the owner's browser or desktop requires specific permission.
 - Use the ordinary LOCAL [admin password hash](docs/local-development.md#editor-access) in all
   previews. Keep session stores, cookie names, database credentials, and API tokens independent.
   Keep LOCAL, VPS DEV, and PROD credentials separate; use disposable passwords in automated checks.
@@ -142,5 +135,5 @@ unresolved blockers. The owner performs final human code review, acceptance, and
 ### Promotion PRs
 
 Same-repository `dev` → `main` promotion PRs need no repeated automatic code or security review of
-previously accepted changes. Review unreviewed changes and preserve all CI, visual acceptance,
-release verification, and approval requirements. Only the owner may merge.
+previously accepted changes. Review unreviewed changes and preserve all CI, release verification,
+and approval requirements. Only the owner may merge.

@@ -1,6 +1,6 @@
 # Frontend instructions
 
-Follow the [repository instructions](../AGENTS.md), the [engineering standards](../docs/engineering-checks.md), and the [frontend guide](README.md). Keep public, preview, and admin styles within their owning surfaces. Use the [browser verification guide](../docs/browser-visual-baseline.md) when changing rendering or interaction.
+Follow the [repository instructions](../AGENTS.md), the [engineering standards](../docs/engineering-checks.md), and the [frontend guide](README.md). Keep public, preview, and admin styles within their owning surfaces.
 
 For admin, Field, or shared admin changes, read the [scoped admin instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing.
 
@@ -10,9 +10,9 @@ review HTML, Markdown, URL, and media rendering for untrusted content.
 
 Develop frontend changes in the ticket's existing [managed preview](../docs/local-previews.md#agent-workflow)
 from either the CLI or Codex Desktop. Exercise the affected interactions and layouts in an isolated
-headless browser against that preview, then share its URL for owner acceptance. Use the
-[production browser comparison](../docs/browser-visual-baseline.md) for checks that need disposable
-fixtures. Follow the [root VPS restrictions](../AGENTS.md#restricted-vps-access) for preview backups.
+headless browser against that preview, then share its URL for the owner to review visual changes.
+Use [functional browser tests](../docs/quality.md#critical-journeys) for disposable fixtures.
+Follow the [root VPS restrictions](../AGENTS.md#restricted-vps-access) for preview backups.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

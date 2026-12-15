@@ -76,7 +76,6 @@ export async function checkFieldGroups(context, origin) {
         assert.deepEqual(groups[phase].accommodation, expected, 'reviewed accommodation')
       }
     }
-    return groups
   } finally {
     await page.close()
   }

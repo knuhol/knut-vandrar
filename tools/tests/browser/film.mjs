@@ -52,8 +52,6 @@ export async function checkFilmControls(page, panel) {
   await play.press('Enter')
   await checkDialog(page, play, 'close')
   assert.deepEqual(embeds, [PLAYER, PLAYER])
-
-  return { label, bounds, icon: await icon.boundingBox(), embeds: embeds.length }
 }
 
 async function assertInside(container, children) {
