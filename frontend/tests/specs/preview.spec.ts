@@ -111,6 +111,21 @@ test('allows only the gate, its static assets, and login without a session', asy
   expect(publicPreviewAsset('/_next/image?url=/knut.webp', 'GET')).toBe(false)
 })
 
+test('allows signed-out font reads for the preview sign-in page', async () => {
+  for (const uri of [
+    '/fonts/montserrat-latin.cbcba0f7387d.woff2',
+    '/fonts/source-sans-3-latin.587435ca9d90.woff2',
+    '/fonts/source-sans-3-latin-ext.ed3571ea9ff7.woff2',
+  ]) {
+    expect((await check(uri)).status).toBe(200)
+    expect((await check(uri, undefined, 'HEAD')).status).toBe(200)
+    expect((await check(uri, undefined, 'POST')).status).toBe(401)
+  }
+  expect((await check('/fonts/roboto-latin.0a44e0bb6ba5.woff2')).status).toBe(303)
+  expect((await check('/fonts/montserrat-latin.woff2')).status).toBe(303)
+  expect((await check('/fonts/README.txt')).status).toBe(303)
+})
+
 test('is confined to the dev hostname and dev environment', async () => {
   expect((await check('/', undefined, 'GET', 'knut.vandrar.se')).status).toBe(404)
   expect((await check('/', undefined, 'GET', 'localhost:3000')).status).toBe(404)

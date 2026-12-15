@@ -63,9 +63,9 @@ still requires separate authentication. The gate uses an eight-hour host-only, S
 cookie. A hash change invalidates existing cookies. Attempt limits are stored in the environment’s
 session volume.
 
-The gate exposes its login route and the static assets and robots policy needed to display it.
-Responses are private and non-indexable. Local `/preview` renders the interface with an inactive
-sign-in form.
+The gate exposes its login route, robots policy, and static assets needed for sign-in. These include
+the versioned Montserrat and Source Sans 3 font files. Gate responses are private and non-indexable.
+Local `/preview` renders the interface with an inactive sign-in form.
 
 ## Translation processing
 
