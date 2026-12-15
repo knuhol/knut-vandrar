@@ -56,6 +56,7 @@ def build_frontend(workspace, api_origin):
     )
 
     frontend = workspace / "frontend"
+
     return sorted(
         hashlib.sha256(font.read_bytes()).hexdigest()
         for directory in (frontend / ".next/static", frontend / "public/fonts")
