@@ -40,6 +40,9 @@
   environment for critical Dependabot notices. Review app scopes and team access before enabling
   the workflow. Keep credentials and finding details out of public workflow output.
   [Owner setup](docs/dependency-maintenance.md#owner-setup-for-critical-alerts)
+- **Limit dependency graph writes.** Only the trusted `main` submission job gets the content-write
+  grant for Python snapshots. It consumes resolved package versions from read-only CI jobs and
+  uploads dependency metadata to GitHub. [Graph verification](docs/dependency-maintenance.md#verify-the-submitted-python-graph)
 
 ## Editorial API credentials
 

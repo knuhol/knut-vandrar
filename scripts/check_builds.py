@@ -1,5 +1,6 @@
 """Build both production images with synthetic public settings and verify repeatable extension ZIPs."""
 
+import argparse
 import filecmp
 import os
 import subprocess
@@ -14,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--python-dependency-report", type=Path)
+    report = parser.parse_args().python_dependency_report
+
     # Only the public build settings and pinned runtimes enter the image build commands.
     child_env = select(os.environ, OS_INPUTS | DOCKER_INPUTS)
     os.environ.clear()
@@ -29,20 +34,47 @@ def main():
             "NEXT_PUBLIC_SOURCE_REVISION": "synthetic",
         },
     }
-    for component, arguments in builds.items():
-        cmd = [
-            "docker",
-            "build",
-            "--target",
-            "production",
-            "-f",
-            f"{component}/Dockerfile",
-        ]
-        for key, value in arguments.items():
-            cmd.extend(["--build-arg", f"{key}={value}"])
-        subprocess.run([*cmd, "."], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory(prefix="kv-builds-") as directory:
+        image_id = Path(directory) / "backend-image"
+        for component, arguments in builds.items():
+            cmd = [
+                "docker",
+                "build",
+                "--target",
+                "production",
+                "-f",
+                f"{component}/Dockerfile",
+            ]
+            for key, value in arguments.items():
+                cmd.extend(["--build-arg", f"{key}={value}"])
+            if component == "backend" and report is not None:
+                cmd.extend(
+                    [
+                        "--build-arg",
+                        "REPORT_PYTHON_DEPENDENCIES=1",
+                        "--iidfile",
+                        str(image_id),
+                    ]
+                )
+            subprocess.run([*cmd, "."], cwd=ROOT, check=True)
 
-    with tempfile.TemporaryDirectory(prefix="kv-extensions-") as directory:
+        if report is not None:
+            report.write_bytes(
+                subprocess.check_output(
+                    [
+                        "docker",
+                        "run",
+                        "--rm",
+                        "--network",
+                        "none",
+                        "--entrypoint",
+                        "cat",
+                        image_id.read_text().strip(),
+                        "/opt/python-dependencies.json",
+                    ]
+                )
+            )
+
         first, second = (Path(directory) / name for name in ("first", "second"))
         for output in (first, second):
             subprocess.run(
