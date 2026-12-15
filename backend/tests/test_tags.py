@@ -24,7 +24,7 @@ from knut_vandrar_backend.tags.service import (
 )
 from knut_vandrar_backend.tracking import routes
 from knut_vandrar_backend.tracks.gpx import store
-from tests.helpers import _db_session, _planned_payload
+from tests.helpers import _db_session, _planned_payload, _save_translation
 
 PATH = "/api/admin/tags"
 
@@ -205,7 +205,7 @@ def test_concurrent_assignments_cannot_commit_a_conflicting_group(
             db.add(tag)
             db.flush()
             ids.append(tag.id)
-            db.add(TagTranslation(tag_id=tag.id, name=name, locale_code="en"))
+            db.add(TagTranslation(tag_id=tag.id, name=name, locale_code="cs"))
 
     barrier = Barrier(2)
 
@@ -256,6 +256,13 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     )
     first = create_tag(client, "High alpine traverse")
     second = create_tag(client, "Lakeshore crossing", icon="repeat")
+    for tag_id, english, swedish in (
+        (first, "High alpine traverse", "Fjällpassage"),
+        (second, "Lakeshore crossing", "Sjöpassage"),
+    ):
+        assert _save_translation(client, "tag", "name", tag_id, "en", english).is_success
+        assert _save_translation(client, "tag", "name", tag_id, "sv", swedish).is_success
+
     hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
     hike_id = UUID(hike["id"])
     fixes = [_fix(0, 15), _fix(10, 15.003), _fix(20, 15.006)]
@@ -324,7 +331,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         ]
 
     path = "/api/hikes/" + str(hike_id)
-    before = client.get(path).json()
+    before = client.get(path + "?locale=cs").json()
     map_before = client.get(path + "/planned-map")
     gpx_before = client.get(path + "/route.gpx")
     stages_before = client.get(path + "/stages")
@@ -355,7 +362,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     )
     assert invalid_range.status_code == 422
     assert invalid_range.json()["detail"][0]["loc"] == ["end_stage"], invalid_range.text
-    assert client.get(path).json() == before
+    assert client.get(path + "?locale=cs").json() == before
     assert client.get(path + "/planned-map").json() == map_before.json()
     assert client.get(path + "/route.gpx").content == gpx_before.content
     assert client.get(path + "/stages").json() == stages_before.json()
@@ -383,7 +390,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
     order = client.get(PATH).json()["order"]
     assert client.put(f"{PATH}/order", json={"before": order, "order": order[::-1]}).is_success
     assert delete_confirmed(client, f"{PATH}/{second}").is_success
-    after = client.get(path).json()
+    after = client.get(path + "?locale=cs").json()
     assert after.pop("tags")[0]["name"] == "Entire route"
     assert any(item["loc"] == ["tag_ids"] for item in before["publication_blockers"])
     assert not any(item["loc"] == ["tag_ids"] for item in after["publication_blockers"])
