@@ -73,13 +73,25 @@ OLD_PROFILE_OPENING = (
     "Czech (cs) or Swedish (sv)."
 )
 NOTES_PAGE = "czech-translation-notes"
+PREVIOUS_NOTES_SUBTITLE = (
+    "Proč v českých článcích používám anglické výrazy a jak vznikají anglické a švédské verze."
+)
+PREVIOUS_NOTES_PARAGRAPHS = (
+    "Články píšu česky a anglická i švédská verze vznikají přímým překladem z hotového českého textu.",
+    "Pokud ti ve slovníčku nějaký výraz chybí nebo ti něco není jasné, budu rád, když mi dáš vědět.",
+)
 OBSERVED_SHARED_PROFILE = "025dc1639f4211a35d4afc0632be1210f0c58890a52f592ccc1afa1e6720fc95"
 OBSERVED_SHARED_PROFILE_LENGTH = 5684
+REBASED_SHARED_PROFILE = "a90a404753299903147cbbfc4bd4334599c4a97b998e3d52be524af8fc8de2c0"
 OBSOLETE_NOTICE_SENTENCES = {
     "en": " An article’s notice identifies its original language when I can verify it.",
     "sv": " I artikelns notis anger jag originalspråket när jag kan bekräfta det.",
 }
 
+PREVIOUS_CZECH_OPENING = (
+    "Translate one Czech field for the Knut vandrar website directly into the requested language, "
+    "English (en) or Swedish (sv)."
+)
 APPROVED_OPENING = (
     "Translate one Czech field for the Knut vandrar website into the requested language, "
     "English (en) or Swedish (sv). Translate directly from the Czech source, never through an intermediate language."
@@ -453,17 +465,26 @@ def profile_instructions(row, approved):
                 "and Mellersta Sverige, Norra Sverige and Södra Sverige in Swedish. "
                 "Keep official names and use normal capitalization for the target language."
             )
-        shared = common.rstrip().replace(OLD_PROFILE_OPENING, APPROVED_OPENING, 1)
+        shared = common.rstrip().replace(OLD_PROFILE_OPENING, PREVIOUS_CZECH_OPENING, 1)
         shared += geography + "\n\nBEFORE RETURNING\n" + closing.lstrip()
         swedish = "\n\n".join(part for part in (swedish, localized_sv.strip()) if part)
     else:
-        shared = shared.replace(OLD_PROFILE_OPENING, APPROVED_OPENING, 1)
+        shared = shared.replace(OLD_PROFILE_OPENING, PREVIOUS_CZECH_OPENING, 1)
 
     if digest(baseline) == OBSERVED_SHARED_PROFILE and (
         not appendix or appendix.startswith("\n\n")
     ):
+        if (
+            not shared.endswith(appendix)
+            or digest(shared.removesuffix(appendix)) != REBASED_SHARED_PROFILE
+        ):
+            raise RuntimeError(
+                "Review the updated shared translation profile before applying the approved prompt."
+            )
+
         shared = approved + appendix
 
+    shared = shared.replace(PREVIOUS_CZECH_OPENING, APPROVED_OPENING, 1)
     if APPROVED_OPENING in shared:
         shared = insert_guidance(shared, CANONICAL_NAMES)
         shared = insert_guidance(shared, HIKING_TERMS)
@@ -543,7 +564,15 @@ def update_terminology(connection, table, rows):
         page = dict(edition["content"])
         if locale == "cs":
             body = page["body_markdown"]
-            if body != approved["cs"]["body_markdown"] and digest(body) not in NOTES_BASELINES:
+            recognized = (
+                digest(body) in NOTES_BASELINES
+                or body == approved["cs"]["body_markdown"]
+                or (
+                    page["introduction"] == PREVIOUS_NOTES_SUBTITLE
+                    and all(paragraph in body for paragraph in PREVIOUS_NOTES_PARAGRAPHS)
+                )
+            )
+            if not recognized:
                 raise RuntimeError(
                     "Review and apply the approved Czech terminology copy to the edited Page."
                 )

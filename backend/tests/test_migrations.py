@@ -511,7 +511,18 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 0
 
 
-def test_cutover_preserves_profile_customizations_and_later_edits(empty_postgres: Engine) -> None:
+@pytest.mark.parametrize(
+    "opening",
+    [
+        "Translate one English field for the Knut vandrar website into the requested language, "
+        "Czech (cs) or Swedish (sv).",
+        "Translate one Czech field for the Knut vandrar website directly into the requested language, "
+        "English (en) or Swedish (sv).",
+    ],
+)
+def test_cutover_preserves_profile_customizations_and_later_edits(
+    empty_postgres: Engine, opening: str
+) -> None:
     with empty_postgres.begin() as db:
         config = Config("alembic.ini")
         config.attributes["connection"] = db
@@ -522,10 +533,7 @@ def test_cutover_preserves_profile_customizations_and_later_edits(empty_postgres
             )
         ).one()
         custom = "Keep the established English and Swedish names for the club."
-        instructions = (
-            "Translate one English field for the Knut vandrar website into the requested language, "
-            "Czech (cs) or Swedish (sv).\n\n" + custom
-        )
+        instructions = f"{opening}\n\n{custom}"
         db.execute(
             text("""
                 UPDATE translation_configurations
@@ -602,6 +610,36 @@ def test_cutover_preserves_profile_customizations_and_later_edits(empty_postgres
                 {"id": profile},
             )
             == later_edit
+        )
+
+
+def test_cutover_accepts_earlier_approved_czech_page_copy(empty_postgres: Engine) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_001")
+        earlier = {
+            "introduction": "Proč v českých článcích používám anglické výrazy a jak vznikají anglické a švédské verze.",
+            "body_markdown": (
+                "Články píšu česky a anglická i švédská verze vznikají přímým překladem z hotového českého textu.\n\n"
+                "Pokud ti ve slovníčku nějaký výraz chybí nebo ti něco není jasné, budu rád, když mi dáš vědět."
+            ),
+        }
+        db.execute(
+            text("""
+            UPDATE page_locales SET content=(content::jsonb || CAST(:content AS jsonb))::json
+            WHERE page_key='czech-translation-notes' AND locale='cs'
+            """),
+            {"content": json.dumps(earlier, ensure_ascii=False)},
+        )
+        command.upgrade(config, "head")
+        content = db.scalar(
+            text(
+                "SELECT content FROM page_locales WHERE page_key='czech-translation-notes' AND locale='cs'"
+            )
+        )
+        assert sha256(content["body_markdown"].encode()).hexdigest() == (
+            "6b0a98402213db3f0a29ce7e6e34e4be053769995a180cf4d84ef26a2934dc58"
         )
 
 
