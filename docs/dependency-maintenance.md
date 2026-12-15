@@ -43,6 +43,29 @@ Python graph, Node and Python runtimes, PostgreSQL, container images and OS pack
 executables, test Chromium and runner tooling. Record coverage gaps and the sources checked.
 Dependabot is the sole automated vulnerability source for this project.
 
+## Verify the submitted Python graph
+
+The native Python graph job reported the direct requirements but omitted resolved transitives.
+The existing CI records pip's actual production Docker install and backend development install
+separately. For source builds it retains pip's isolated environments long enough to read their
+installed package metadata. The capture uses pip's current build-environment layout. If an install
+uses source and its combined build set is empty, the check fails. This guard cannot identify a
+missing individual build environment when the install captured others. Check the build evidence
+when upgrading pip. The build set includes tools fetched when a dependency builds from source.
+The editable project and vendored copies are outside the submitted PyPI package sets. Pip's
+editable-install report does not distinguish the project's direct dependencies from transitives,
+so unknown relationships are left unspecified. Capture covers the Linux CI runner and production
+image platform built by the current CI run.
+
+After the owner releases the change to `main`, confirm **Submit resolved Python dependencies**
+succeeded for that commit. Export the GitHub dependency graph SBOM and compare its versioned
+PyPI entries against the production, development and isolated build evidence from that run.
+Compare exact package-version pairs, including different versions of the same package in distinct
+environments. Confirm the graph still contains both npm lockfiles and the external GitHub Actions
+references. If a pair is missing, record its scope and check the submission before treating it as
+monitored. The submission job holds the only new `contents: write` grant and runs only on a push
+to this repository's `main`. PR CI collects evidence without submitting it.
+
 Read release notes and assess transitive changes, runtime and platform compatibility, and data or
 migration risks. Group compatible routine changes into coherent commits. Rebuild pins, lockfiles
 and checksums from trusted sources. Treat significant or breaking upgrades as separate work. For

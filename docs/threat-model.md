@@ -78,6 +78,12 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
   The workflow logs neither finding content nor Linear responses. A compromised Linear app
   credential can read team data and create or update issues and comments within its scopes.
   [Owner setup](dependency-maintenance.md#owner-setup-for-critical-alerts)
+- **Python dependency submissions.** The trusted `main` submission job can write GitHub repository
+  contents because the snapshot API requires that scope. It runs without a checkout and receives
+  package metadata from the read-only backend and Docker jobs in the same CI run. It submits only
+  for the current `main` revision. Package names and versions are visible in CI and the dependency
+  graph. Credential and source URLs stay outside those outputs.
+  [Graph verification](dependency-maintenance.md#verify-the-submitted-python-graph)
 
 ## Residual risks
 

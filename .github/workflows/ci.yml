@@ -52,6 +52,8 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
+    outputs:
+      python-dependencies: ${{ steps.python-dependencies.outputs.report }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -73,8 +75,16 @@ jobs:
             make -f Makefile BACKEND_PYTHON="$(command -v python)" .check-security
           fi
       - name: Install backend and development dependencies
+        id: python-dependencies
         working-directory: backend
-        run: python -I -m pip install -c constraints.txt -e ".[dev]"
+        run: |
+          report_dir="$(mktemp -d)"
+          trap 'rm -rf "$report_dir"' EXIT
+          TMPDIR="$report_dir" PIP_NO_CLEAN=1 python -I -m pip install --ignore-installed \
+            --report "$report_dir/pip-install.json" -c constraints.txt -e ".[dev]"
+          report="$(python -I ../scripts/python_dependency_report.py "$report_dir")"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          printf 'Development install and isolated builds: %s\n' "$report"
       - name: Test release workflows and repository guards
         run: python -I -m unittest discover -s tools/tests -t .
       - name: Check formatting
@@ -98,6 +108,8 @@ jobs:
     name: Docker build and health
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      python-dependencies: ${{ steps.python-dependencies.outputs.report }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -126,10 +138,64 @@ jobs:
       - name: Reuse existing volumes and verify matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Build production images and verify reproducible extension archives
-        run: python scripts/check_builds.py
+        id: python-dependencies
+        run: |
+          report_path="$RUNNER_TEMP/backend-python-dependencies.json"
+          python scripts/check_builds.py --python-dependency-report "$report_path"
+          report="$(cat "$report_path")"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          printf 'Production install and isolated builds: %s\n' "$report"
       - name: Stop services
         if: always()
         run: ./scripts/compose.sh down
+
+  submit-python-dependencies:
+    name: Submit resolved Python dependencies
+    if: github.repository == 'knuhol/knut-vandrar' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: submit-python-dependencies-main
+    steps:
+      - name: Publish Python dependency snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVELOPMENT: ${{ needs.backend.outputs.python-dependencies }}
+          PRODUCTION: ${{ needs.docker.outputs.python-dependencies }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+          snapshot="$(jq -en --argjson dev "$DEVELOPMENT" --argjson prod "$PRODUCTION" \
+            --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg run "$GITHUB_RUN_ID" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+              ($dev.build + $prod.build) as $build |
+              if ([$dev.installed, $prod.installed, $dev.build] | any(length == 0))
+                then error("Missing Python dependency evidence") else
+                {
+                  version: 0, sha: $sha, ref: $ref, scanned: (now | todateiso8601),
+                  job: {correlator: "ci-resolved-python", id: $run, html_url: ($url + "/actions/runs/" + $run)},
+                  detector: {name: "pip install report", version: "1", url: "https://pip.pypa.io/"},
+                  manifests: {
+                    "backend/requirements.txt": {
+                      name: "backend/requirements.txt", file: {source_location: "backend/requirements.txt"},
+                      resolved: ($prod.installed | map_values(.scope = "runtime"))
+                    },
+                    "backend/pyproject.toml": {
+                      name: "backend/pyproject.toml", file: {source_location: "backend/pyproject.toml"},
+                      resolved: ($dev.installed | map_values(.scope = "development"))
+                    },
+                    "backend-python-isolated-builds": {name: "backend-python-isolated-builds", resolved: $build}
+                  }
+                }
+              end
+            ')"
+          printf '%s\n' "$snapshot" | gh api --method POST \
+            "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input - --jq '.result'
 
   deploy:
     name: Deploy selected revision
