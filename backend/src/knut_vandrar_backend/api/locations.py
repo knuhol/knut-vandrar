@@ -6,13 +6,15 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.api.auth import AdminViewer
 from knut_vandrar_backend.api.editing import (
     TranslatedSectionPatch,
     check_image_revision,
     editable_fields,
+    require_editorial_completeness,
 )
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
@@ -44,8 +46,9 @@ from knut_vandrar_backend.tags.service import (
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
+from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import missing_for_location
+from knut_vandrar_backend.translations.public import location_missing, owner_supports_public_hike
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -77,7 +80,7 @@ def save_location(
         payload.tag_ids
     )
     fields = payload.model_dump(
-        exclude={"english", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
+        exclude={"source", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
     )
     if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
         fields.pop("discovery_bounds", None)
@@ -115,14 +118,22 @@ def save_location(
         for key, value in payload.ratings.model_dump().items():
             setattr(rating, key, value)
 
-    set_source(db, "location", entity, payload.english.model_dump(), confirmed)
+    set_source(db, "location", entity, payload.source.model_dump(), confirmed)
 
 
 @router.get("", response_model=Page[LocationRead])
 def list_locations(
-    request: Request, db: DatabaseSession, locale: str = "en", limit: Limit = 10, offset: Offset = 0
+    request: Request,
+    db: DatabaseSession,
+    admin: AdminViewer,
+    locale: str = "en",
+    limit: Limit = 10,
+    offset: Offset = 0,
 ) -> Page[LocationRead]:
-    visible = ~missing_for_location(db, HikingLocation.id, locale)
+    visible: ColumnElement[bool] = true()
+    if not admin:
+        visible = ~location_missing(db, HikingLocation.id, locale)
+
     entities = db.scalars(
         select(HikingLocation)
         .where(visible)
@@ -145,8 +156,9 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     entity = HikingLocation(id=uuid4())
     finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
-    result = read_location(db, entity, request, "en")
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     result.section_translations = finish_translations() or None
+    require_editorial_completeness(db, "location", entity.id)
     db.commit()
 
     return result
@@ -154,24 +166,34 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
 
 @router.get("/{location_id}", response_model=LocationRead)
 def get_location(
-    location_id: UUID, request: Request, db: DatabaseSession, locale: str = "en"
+    location_id: UUID, request: Request, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
 ) -> LocationRead:
-    if db.scalar(select(missing_for_location(db, location_id, locale))):
+    if not admin and db.scalar(select(location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
-    return read_location(db, require_location(db, location_id), request, locale)
+    return read_location(
+        db,
+        require_location(db, location_id),
+        request,
+        locale,
+        include_unnamed_tags=admin and locale == SOURCE,
+    )
 
 
 @router.patch("/{location_id}", response_model=LocationRead)
 def patch_location(
     location_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
 ) -> LocationRead:
+    lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
 
     current = editable_fields(
-        LocationWrite, read_location(db, entity, request, "en").model_dump(mode="json")
+        LocationWrite,
+        read_location(db, entity, request, SOURCE, include_unnamed_tags=True).model_dump(
+            mode="json"
+        ),
     )
 
     if patch.context:
@@ -181,14 +203,16 @@ def patch_location(
 
     updated = patch.validate_values(LocationWrite, patch.apply(current, context=context))
     finish_translations = patch.prepare_translations(db, location_id, "location")
+    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(
         db,
         entity,
         updated,
         patch.protected_translation_removals,
     )
-    result = read_location(db, entity, request, "en")
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     result.section_translations = finish_translations() or None
+    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
 
     return result
@@ -198,14 +222,17 @@ def patch_location(
 def update_location(
     location_id: UUID, payload: LocationWrite, request: Request, db: DatabaseSession
 ) -> LocationRead:
+    lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
 
+    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(db, entity, payload)
+    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
 
-    return read_location(db, entity, request, "en")
+    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
 class LocationPublication(BaseModel):
@@ -236,9 +263,10 @@ def set_location_publication(
     entity.published = payload.published
     db.flush()
     if entity.published:
+        require_editorial_completeness(db, "location", entity.id)
         normalize_discoveries(db, location_id=entity.id)
 
-    result = read_location(db, entity, request, "en")
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     db.commit()
 
     return result
@@ -248,6 +276,7 @@ def set_location_publication(
 def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
     from knut_vandrar_backend.models.track import TrackCollection
 
+    lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
@@ -323,7 +352,7 @@ def upload_location_logo(
     db.add(logo)
     db.commit()
 
-    return read_location(db, entity, request, "en")
+    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
 @router.get(

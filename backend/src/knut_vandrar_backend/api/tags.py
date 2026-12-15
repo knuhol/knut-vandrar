@@ -8,7 +8,7 @@ from sqlalchemy import Select, String, cast, func, literal, or_, select, union_a
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.editing import TranslatedSectionPatch
+from knut_vandrar_backend.api.editing import TranslatedSectionPatch, require_editorial_completeness
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.api.schemas.tag import (
     MembershipAvailability,
@@ -61,6 +61,7 @@ from knut_vandrar_backend.tags.service import (
     usage_query,
     validate_usage,
 )
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
@@ -173,7 +174,7 @@ def registry_listing(
         .with_only_columns(
             literal("tag").label("kind"),
             Tag.id,
-            TagTranslation.name,
+            func.coalesce(TagTranslation.name, "").label("name"),
             Tag.icon,
             Tag.applies_to,
             Tag.position,
@@ -367,7 +368,7 @@ def save_member(
     db: Session, group: TagGroup, tag: Tag, member: TagMemberWrite, position: int
 ) -> list[FieldTranslationRead]:
     is_new = member.id is None
-    if is_new and (member.english is None or member.icon is None):
+    if is_new and (member.source is None or member.icon is None):
         raise problem("Enter a name and choose an icon for the new tag.", "name")
     if member.before_group and member.before_group.group_id != tag.group_id:
         raise HTTPException(412, "A tag moved to a different group. Reload before saving.")
@@ -380,8 +381,8 @@ def save_member(
             raise HTTPException(412, "A member tag changed. Reload before saving.")
 
     finish = member.prepare_translations(db, tag.id, "tag")
-    if member.english is not None:
-        validate_editor_name(db, tag, member.english.name, member.similarity_acknowledgment)
+    if member.source is not None:
+        validate_editor_name(db, tag, member.source.name, member.similarity_acknowledgment)
     if member.icon is not None:
         tag.icon = member.icon
 
@@ -390,14 +391,18 @@ def save_member(
     tag.position = position
     db.add(tag)
     db.flush()
-    if member.english is not None:
-        set_source(db, "tag", tag, member.english.model_dump())
+    if member.source is not None:
+        set_source(db, "tag", tag, member.source.model_dump())
 
-    return finish()
+    result = finish()
+    require_editorial_completeness(db, "tag", tag.id)
+
+    return result
 
 
 @router.post("/groups", openapi_extra=ADMIN, status_code=201)
 def create_group(payload: TagGroupEdit, db: DatabaseSession) -> TagGroupDefinition:
+    lock_tracking(db)
     lock_registry(db)
     group = TagGroup(id=uuid4(), name=payload.name, position=len(global_items(db)))
     db.add(group)
@@ -408,6 +413,7 @@ def create_group(payload: TagGroupEdit, db: DatabaseSession) -> TagGroupDefiniti
 
 @router.put("/groups/{group_id}", openapi_extra=ADMIN)
 def update_group(group_id: UUID, payload: TagGroupEdit, db: DatabaseSession) -> TagGroupDefinition:
+    lock_tracking(db)
     lock_registry(db)
 
     return change_group_scope(db, require(db, TagGroup, group_id), payload)
@@ -524,7 +530,7 @@ def get_tag(tag_id: UUID, db: DatabaseSession) -> TagDefinition:
 def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
     finish = payload.prepare_translations(db, tag.id, "tag")
     previous = tag.group_id
-    validate_editor_name(db, tag, payload.english.name, payload.similarity_acknowledgment)
+    validate_editor_name(db, tag, payload.source.name, payload.similarity_acknowledgment)
 
     if payload.group_id:
         group = require(db, TagGroup, payload.group_id)
@@ -546,7 +552,7 @@ def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
     tag.icon = payload.icon
     db.add(tag)
     db.flush()
-    set_source(db, "tag", tag, payload.english.model_dump())
+    set_source(db, "tag", tag, payload.source.model_dump())
     affected = [tag]
     if group:
         affected = members(db, group.id)
@@ -558,6 +564,7 @@ def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
 
     result = definition(db, tag.id)
     result.section_translations = finish() or None
+    require_editorial_completeness(db, "tag", tag.id)
     db.commit()
 
     return result
@@ -565,6 +572,7 @@ def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
 
 @router.post("", openapi_extra=ADMIN, status_code=201)
 def create_tag(payload: TagWrite, db: DatabaseSession) -> TagDefinition:
+    lock_tracking(db)
     lock_registry(db)
 
     return save_tag(db, Tag(id=uuid4()), payload)
@@ -572,6 +580,7 @@ def create_tag(payload: TagWrite, db: DatabaseSession) -> TagDefinition:
 
 @router.patch("/{tag_id}", openapi_extra=ADMIN)
 def patch_tag(tag_id: UUID, patch: TranslatedSectionPatch, db: DatabaseSession) -> TagDefinition:
+    lock_tracking(db)
     lock_registry(db)
     tag = require(db, Tag, tag_id)
     current = definition(db, tag_id)
@@ -580,7 +589,7 @@ def patch_tag(tag_id: UUID, patch: TranslatedSectionPatch, db: DatabaseSession) 
         group_id = str(current.group_id)
 
     fields = {
-        "english": {"name": current.name},
+        "source": {"name": current.name},
         "icon": current.icon,
         "applies_to": current.model_dump(mode="json")["applies_to"],
         "group_id": group_id,

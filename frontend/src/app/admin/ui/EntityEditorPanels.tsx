@@ -48,12 +48,12 @@ function panelFields(panel: PanelContent) {
 
 const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
   photos: {
-    englishContent: [
+    sourceContent: [
       [{ title: labels.photoContent, width: 'full', icon: IconCamera, fields: ['alt', 'caption'] }],
     ],
   },
   achievements: {
-    englishContent: [
+    sourceContent: [
       [
         {
           title: labels.achievementContent,
@@ -131,7 +131,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
     ],
   },
   locations: {
-    englishContent: [
+    sourceContent: [
       [
         {
           title: labels.locationName,
@@ -241,7 +241,7 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
 }
 
 const nestedFields: Record<string, string> = {
-  englishContent: 'english',
+  sourceContent: 'source',
   content: 'content',
   ratings: 'ratings',
 }

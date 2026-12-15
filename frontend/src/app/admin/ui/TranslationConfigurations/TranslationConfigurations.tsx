@@ -61,7 +61,7 @@ const ENDPOINT = 'translations/configurations'
 const POLICIES_PATH = 'translations/policies'
 const reasoningLabels: Partial<Record<string, string>> = m.reasoning
 const assignmentLabels: Partial<Record<string, string>> = m.assignmentFields
-const settingsByLocale = { cs: 'czech', sv: 'swedish' } as const satisfies Record<
+const settingsByLocale = { en: 'english', sv: 'swedish' } as const satisfies Record<
   AdminTargetLocale,
   keyof Config
 >
@@ -82,7 +82,7 @@ type LanguageSettings = {
 type ConfigWrite = Pick<Config, 'name' | 'model' | 'reasoning_effort' | 'instructions'> &
   Record<LanguageSettingsKey, LanguageSettings>
 type Policy = FromSchema<TranslationSchema['FieldPolicyRead']>
-type Assignment = Pick<Policy, 'configuration_id' | 'missing'>
+type Assignment = Pick<Policy, 'configuration_id'>
 type AssignmentDraft = { value: Assignment; expected: Assignment }
 type Dirty = { onDirtyChange?: (dirty: boolean) => void }
 
@@ -93,7 +93,7 @@ function emptyConfig(): ConfigWrite {
     reasoning_effort: 'medium',
     instructions: '',
     swedish: { instructions: '', glossary: [] },
-    czech: { instructions: '', glossary: [] },
+    english: { instructions: '', glossary: [] },
   }
 }
 
@@ -103,9 +103,9 @@ function writable({
   reasoning_effort,
   instructions,
   swedish,
-  czech,
+  english,
 }: Config): ConfigWrite {
-  return { name, model, reasoning_effort, instructions, swedish, czech }
+  return { name, model, reasoning_effort, instructions, swedish, english }
 }
 
 function usage(count: number) {
@@ -287,7 +287,7 @@ function ConfigEditor({
   function showIssues(issues: FieldIssue[]) {
     const section = issues[0]?.path[0]
     if (section) {
-      setTab(section === 'swedish' || section === 'czech' ? section : 'shared')
+      setTab(section === 'swedish' || section === 'english' ? section : 'shared')
     }
     validation.assign(issues, true)
   }
@@ -748,7 +748,7 @@ function LanguageConfigForm({
 }
 
 function sameAssignment(a: Assignment, b: Assignment) {
-  return a.configuration_id === b.configuration_id && a.missing === b.missing
+  return a.configuration_id === b.configuration_id
 }
 
 function FieldAssignments({
@@ -779,7 +779,7 @@ function FieldAssignments({
   function edit(policy: Policy, value: Assignment, acknowledge = false) {
     setChanges((previous) => {
       const next = { ...previous }
-      const saved = { missing: policy.missing, configuration_id: policy.configuration_id }
+      const saved = { configuration_id: policy.configuration_id }
       const expected = acknowledge ? saved : (previous[policy.field_type]?.expected ?? saved)
       if (sameAssignment(value, expected)) {
         delete next[policy.field_type]
@@ -865,7 +865,7 @@ function FieldAssignments({
               </AccordionSummary>
               <AccordionDetails className={styles.details}>
                 <Box className={styles.assignmentHeading}>
-                  {[m.field, m.aiConfiguration, m.missingBehavior].map((label) => (
+                  {[m.field, m.aiConfiguration].map((label) => (
                     <Typography className={styles.groupLabel} key={label} variant="body2">
                       {label}
                     </Typography>
@@ -882,13 +882,11 @@ function FieldAssignments({
                         {conflicts.has(policy.field_type) && (
                           <Stack className={styles.warning}>
                             <Typography variant="caption" color="warning.main">
-                              {m.savedAssignment
-                                .replace(
-                                  '{configuration}',
-                                  configurations.find(({ id }) => id === policy.configuration_id)
-                                    ?.name ?? m.manualOnly,
-                                )
-                                .replace('{missing}', m[policy.missing])}
+                              {m.savedAssignment.replace(
+                                '{configuration}',
+                                configurations.find(({ id }) => id === policy.configuration_id)
+                                  ?.name ?? m.manualOnly,
+                              )}
                             </Typography>
                             <Stack className={styles.warningActions} direction="row">
                               <Button
@@ -924,7 +922,6 @@ function FieldAssignments({
                         }}
                         onChange={(event) => {
                           edit(policy, {
-                            missing: value.missing,
                             configuration_id: event.target.value || null,
                           })
                         }}
@@ -936,35 +933,6 @@ function FieldAssignments({
                           </MenuItem>
                         ))}
                       </TextField>
-                      {policy.allowed_missing.length === 1 ? (
-                        <Typography variant="body2">{m[policy.allowed_missing[0]]}</Typography>
-                      ) : (
-                        <TextField
-                          select
-                          size="small"
-                          value={value.missing}
-                          disabled={busy}
-                          slotProps={{
-                            select: {
-                              inputProps: {
-                                'aria-label': `${policy.label} · ${m.missingBehavior}`,
-                              },
-                            },
-                          }}
-                          onChange={(event) => {
-                            edit(policy, {
-                              configuration_id: value.configuration_id,
-                              missing: event.target.value as Assignment['missing'],
-                            })
-                          }}
-                        >
-                          {policy.allowed_missing.map((option) => (
-                            <MenuItem key={option} value={option}>
-                              {m[option]}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                      )}
                     </Box>
                   )
                 })}

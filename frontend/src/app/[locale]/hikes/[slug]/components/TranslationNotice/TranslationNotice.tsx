@@ -77,17 +77,8 @@ export function TranslationNotice() {
       <div id={id} hidden={!open} className={styles.popover}>
         <div className={styles.panel}>
           <div className={styles.copy}>
-            {t.has('translationNoticeTitle') ? (
-              <>
-                <p className={styles.title}>{t('translationNoticeTitle')}</p>
-                <p className={styles.description}>{t('translationNoticeDescription')}</p>
-              </>
-            ) : (
-              <p className={styles.title}>{t('translationNoticeDescription')}</p>
-            )}
-            {locale === 'cs' && (
-              <p className={styles.description}>{t('translationTerminologyNote')}</p>
-            )}
+            {locale === 'cs' && <p className={styles.title}>{t('translationNoticeTitle')}</p>}
+            <p className={styles.description}>{t('translationNoticeDescription')}</p>
           </div>
           {locale === 'cs' && (
             <div className={styles.footer}>

@@ -77,7 +77,7 @@ from knut_vandrar_backend.tracks.uploads import (
     RouteFile,
     prepare_template,
 )
-from knut_vandrar_backend.translations.core import unique_slug
+from knut_vandrar_backend.translations.core import SOURCE_LOCALE, unique_slug
 from knut_vandrar_backend.translations.lifecycle import preserve_public_slug
 
 router = APIRouter(prefix="/api/hike-imports", tags=["hike imports"], route_class=UploadBoundRoute)
@@ -537,7 +537,7 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     location_title = db.scalar(
         select(LocationTranslation.name).where(
             LocationTranslation.location_id == body.location_id,
-            LocationTranslation.locale_code == "en",
+            LocationTranslation.locale_code == SOURCE_LOCALE,
         )
     )
 
@@ -559,9 +559,9 @@ def create_import(body: HikeCreation, db: DatabaseSession) -> ImportedHike:
     title = title.strip()[:240]
     hike.translations.append(
         HikeTranslation(
-            locale_code="en",
+            locale_code=SOURCE_LOCALE,
             title=title,
-            slug=unique_slug(db, "en", title, hike.id),
+            slug=unique_slug(db, SOURCE_LOCALE, title, hike.id),
             summary_markdown="",
         )
     )

@@ -47,7 +47,7 @@ def test_catalog_filters_incompatible_and_deprecated_choices(
     (existing,) = editor_client.get(f"{root}/configurations").json()
     payload: dict[str, Any] = {
         key: existing[key]
-        for key in ("name", "model", "reasoning_effort", "instructions", "swedish", "czech")
+        for key in ("name", "model", "reasoning_effort", "instructions", "swedish", "english")
     }
     destination = f"{root}/configurations/{existing['id']}"
     assert editor_client.put(destination, json=payload).status_code == 422
@@ -115,7 +115,7 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     base = "/api/translations"
     (current,) = editor_client.get(base + "/configurations").json()
-    payload = {key: current[key] for key in ("name", "instructions", "swedish", "czech")}
+    payload = {key: current[key] for key in ("name", "instructions", "swedish", "english")}
     payload.update(model="gpt-6.1-sol", reasoning_effort="none")
     assert (
         editor_client.post(

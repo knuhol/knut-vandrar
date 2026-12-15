@@ -16,14 +16,14 @@ import {
 
 export type Readiness = Exclude<keyof typeof messages.editor.readiness, 'missingTranslations'>
 type ReadinessBadge = Readiness | 'missingTranslations'
-export type TranslationGap = 'required' | 'optional'
+export type TranslationGap = 'source' | 'target'
 export interface SectionInfo {
   dirty?: boolean
   id: string
   title: string
   progress: Readiness
   required?: boolean
-  optionalTranslationsMissing?: boolean
+  translationsMissing?: boolean
   summary?: string
   disabled?: boolean
 }
@@ -32,12 +32,10 @@ export type NumberedSection = SectionInfo & { number: number }
 
 export function sectionReadinessBadges({
   progress,
-  required,
-  optionalTranslationsMissing,
-}: Pick<SectionInfo, 'progress' | 'required' | 'optionalTranslationsMissing'>):
-  [Readiness] | [Readiness, 'missingTranslations'] {
-  if (optionalTranslationsMissing && (progress === 'ready' || progress === 'optional')) {
-    return [required ? progress : 'optional', 'missingTranslations']
+  translationsMissing,
+}: Pick<SectionInfo, 'progress' | 'translationsMissing'>): [ReadinessBadge] {
+  if (translationsMissing && (progress === 'ready' || progress === 'optional')) {
+    return ['missingTranslations']
   }
   return [progress]
 }
@@ -186,7 +184,7 @@ export function missingSectionInputs(
         'storage',
       ),
     )
-    .filter((path) => !(draftStorage && schema.title === 'HikeWrite' && path === 'english.title'))
+    .filter((path) => !(draftStorage && schema.title === 'HikeWrite' && path === 'source.title'))
   if (schema.title === 'HikeWrite') {
     missing.push(
       ...incompleteHikeCoordinates(current),
@@ -268,7 +266,7 @@ export function editorFieldSections(
       sectionFieldHasData(schema.properties?.[key] ?? {}, current[key]),
     )
     const progress =
-      missingFields.length > 0 || gaps.includes('required')
+      missingFields.length > 0 || gaps.includes('source')
         ? 'missing'
         : (workflow?.progress ?? (required || hasData ? 'ready' : 'optional'))
 
@@ -282,7 +280,7 @@ export function editorFieldSections(
         progress,
         required,
         missingFields,
-        optionalTranslationsMissing: gaps.includes('optional'),
+        translationsMissing: gaps.includes('target'),
       },
     ]
   })

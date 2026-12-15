@@ -56,6 +56,7 @@ import {
 } from './sectionWrite'
 import { ResourceImage, useResourceImage } from './ResourceImage'
 import { useEditorWriteLock } from './useEditorWriteLock'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   captureSectionTranslations,
   type CaptureTargetEdits,
@@ -172,7 +173,9 @@ export function ResourceEditor({ resource, recordId, onDirtyChange, developer }:
   const read = useCallback(
     async (signal: AbortSignal) => {
       const atStart = lastWrite.current
-      const saved = record(await api(`${name}/${id}?locale=en`, 'GET', undefined, signal))
+      const saved = record(
+        await api(`${name}/${id}?locale=${EDITORIAL_SOURCE_LOCALE}`, 'GET', undefined, signal),
+      )
 
       // A retry can overlap a write. Prefer the snapshot acknowledged since this read began.
       return atStart === lastWrite.current || !lastWrite.current ? saved : lastWrite.current
@@ -231,7 +234,7 @@ function Editor({
   const [source, setSource] = useState(() => record(saved))
   const [dependentSnapshot, setDependentSnapshot] = useState(source)
   const savedName = text(
-    source.english_title ||
+    source.source_title ||
       source.name ||
       source.title ||
       record(source.translation).title ||
@@ -843,7 +846,7 @@ function Editor({
                 return [{ ...issue, path: ['location_id'] }]
               }
 
-              return owner === 'hike' && field ? [{ ...issue, path: ['english', field] }] : []
+              return owner === 'hike' && field ? [{ ...issue, path: ['source', field] }] : []
             })
             requestAnimationFrame(() => {
               revealIssues(translated)
@@ -924,7 +927,7 @@ function Editor({
     const name = isHike
       ? hikeName
       : text(
-          source.english_title ||
+          source.source_title ||
             source.name ||
             source.title ||
             record(source.content).title ||
@@ -1099,7 +1102,7 @@ function Editor({
         : fields
     const { raw, snapshot } = sectionSubmission(schema, writable, savedValue, value)
     const fieldMatches = (field: string) =>
-      ownsField(fields, ['english', field.split('.').at(-1) ?? ''])
+      ownsField(fields, ['source', field.split('.').at(-1) ?? ''])
     const targetSignature = Object.entries(translationDirty).filter(([key]) => fieldMatches(key))
 
     const incomplete = missingSectionInputs(schema, snapshot, writable, Boolean(draftMode)).map(
@@ -1201,7 +1204,7 @@ function Editor({
     }
     const sections = isLocation
       ? fieldSections.map((section) =>
-          section.id === 'englishContent'
+          section.id === 'sourceContent'
             ? { ...section, fields: section.fields.filter((key) => key !== 'tag_ids') }
             : section,
         )
@@ -1227,7 +1230,7 @@ function Editor({
             value,
             baseline: id ? savedValue : undefined,
             additionalFields:
-              isLocation && sectionId === 'englishContent'
+              isLocation && sectionId === 'sourceContent'
                 ? {
                     tag_ids: (
                       <Fields
@@ -1395,7 +1398,7 @@ function Editor({
             savedCover={text(source.cover_photo_id) || null}
             onCoverSaved={refresh}
             hikeId={id}
-            translationMissing={blockerSections.has('gallery')}
+            sourceMissing={sourceGapSections.has('gallery')}
             onDirtyChange={setGalleryDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1404,7 +1407,7 @@ function Editor({
         return (
           <StableAchievements
             hikeId={id}
-            translationMissing={blockerSections.has('achievements')}
+            sourceMissing={sourceGapSections.has('achievements')}
             onDirtyChange={setAchievementsDirty}
             onWriteChange={trackRelatedWrite}
           />
@@ -1456,9 +1459,6 @@ function Editor({
         return null
     }
   }
-  const requiredTranslations = Object.entries(missingTranslations)
-    .filter(([, missing]) => missing === 'required')
-    .map(([field]) => field)
   const groups = editorFieldSections(schema, value, missingTranslations)
   function scopeDirty(scope: HikeFieldScope) {
     return scopes[scope].some(
@@ -1477,7 +1477,10 @@ function Editor({
           .map((path) => path.map((part) => text(part)).join('.'))
       : []),
     ...(translationBlockers.some(
-      (item) => item.field_type.startsWith('location.') && item.owner.id === locationId,
+      (item) =>
+        item.locale === EDITORIAL_SOURCE_LOCALE &&
+        item.field_type.startsWith('location.') &&
+        item.owner.id === locationId,
     )
       ? ['location_id']
       : []),
@@ -1592,20 +1595,31 @@ function Editor({
       ) : undefined,
     )
   }
-  const blockerSections = new Set<string>([
-    ...translationBlockers.map((item) => hikeTranslationBlockerSection(item.field_type)),
-    ...requiredTranslations.map((field) => hikeTranslationBlockerSection(field)),
-  ])
-  const optionalMissingSections = new Set<string>(
-    Object.entries(missingTranslations).flatMap(([field, missing]) =>
-      missing === 'optional' ? [hikeTranslationBlockerSection(field)] : [],
+  const sourceGapSections = new Set([
+    ...translationBlockers.flatMap((item) =>
+      item.locale === EDITORIAL_SOURCE_LOCALE
+        ? [hikeTranslationBlockerSection(item.field_type)]
+        : [],
     ),
-  )
+    ...Object.entries(missingTranslations).flatMap(([field, missing]) =>
+      missing === 'source' ? [hikeTranslationBlockerSection(field)] : [],
+    ),
+  ])
+  const targetGapSections = new Set([
+    ...translationBlockers.flatMap((item) =>
+      item.locale !== EDITORIAL_SOURCE_LOCALE
+        ? [hikeTranslationBlockerSection(item.field_type)]
+        : [],
+    ),
+    ...Object.entries(missingTranslations).flatMap(([field, missing]) =>
+      missing === 'target' ? [hikeTranslationBlockerSection(field)] : [],
+    ),
+  ])
   const workspace = hikeWorkspaceSections.map<SectionInfo>(([sectionId, title]) => {
     const owned = Object.hasOwn(scopes, sectionId) ? scopes[sectionId as HikeFieldScope] : []
     const required = sectionId === 'journey' || sectionId === 'route'
     const missing =
-      blockerSections.has(sectionId) ||
+      sourceGapSections.has(sectionId) ||
       missingFields.some((path) => ownsField(owned, path.split('.')))
 
     let progress
@@ -1622,7 +1636,7 @@ function Editor({
       title,
       required,
       progress: owned.length === 0 && !missing ? 'unknown' : progress,
-      optionalTranslationsMissing: optionalMissingSections.has(sectionId),
+      translationsMissing: targetGapSections.has(sectionId),
       summary:
         sectionId === 'cards' ? groups.find((group) => group.id === sectionId)?.summary : undefined,
     }

@@ -6,7 +6,7 @@ export const hikeWorkspaceSections = [
   ['journey', messages.hikeEditor.general],
   ['route', names.route],
   ['geography', names.geography],
-  ['englishContent', names.article],
+  ['sourceContent', names.article],
   ['cards', names.cards],
   ['supplementary', names.tracking],
   ['overnight-stays', names.overnights],
@@ -17,7 +17,7 @@ export const hikeWorkspaceSections = [
 
 export const hikeSectionAliases: Record<string, string> = {
   general: 'journey',
-  article: 'englishContent',
+  article: 'sourceContent',
   statistics: 'route',
   stoppingPoint: 'geography',
   tracking: 'supplementary',
@@ -26,7 +26,7 @@ export const hikeSectionAliases: Record<string, string> = {
   photos: 'gallery',
   image: 'gallery',
   details: 'journey',
-  translations: 'englishContent',
+  translations: 'sourceContent',
   'geographic-label-translations': 'geography',
 }
 
@@ -42,19 +42,19 @@ export const hikePanelFields = {
   metrics: ['distance_km', 'ascent_m'],
   namedRoute: ['named_route_name', 'named_route_url'],
   stoppingPoint: ['stop_stage', 'stop_latitude', 'stop_longitude'],
-  introduction: ['english.tagline', 'english.summary_markdown'],
-  manuscript: 'english.description_markdown',
+  introduction: ['source.tagline', 'source.summary_markdown'],
+  manuscript: 'source.description_markdown',
 }
 
 const scopes = {
-  journey: ['english.title', 'tag_ids', 'status', 'time_zone', ...hikePanelFields.timeline],
+  journey: ['source.title', 'tag_ids', 'status', 'time_zone', ...hikePanelFields.timeline],
   route: [
     ...hikePanelFields.selectedRoute,
     ...hikePanelFields.metrics,
     ...hikePanelFields.namedRoute,
   ],
   geography: [
-    'english.geographic_label',
+    'source.geographic_label',
     'start_point',
     'end_point',
     'start_latitude',
@@ -63,7 +63,7 @@ const scopes = {
     'end_longitude',
     ...hikePanelFields.stoppingPoint,
   ],
-  englishContent: [...hikePanelFields.introduction, hikePanelFields.manuscript],
+  sourceContent: [...hikePanelFields.introduction, hikePanelFields.manuscript],
   cards: ['cards'],
   supplementary: ['tracking_start_at', 'tracking_end_at'],
 }
@@ -71,8 +71,8 @@ export type HikeFieldScope = keyof typeof scopes
 
 export function hikeFieldScopes(schema: Schema) {
   const paths = Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
-    key === 'english'
-      ? Object.keys(nonNull(field).properties ?? {}).map((name) => 'english.' + name)
+    key === 'source'
+      ? Object.keys(nonNull(field).properties ?? {}).map((name) => 'source.' + name)
       : [key],
   )
   const assigned = new Set(Object.values(scopes).flat())

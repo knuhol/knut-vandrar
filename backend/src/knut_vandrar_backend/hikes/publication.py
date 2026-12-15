@@ -15,6 +15,7 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tags.service import assignments
+from knut_vandrar_backend.translations.fields import SOURCE, present
 from knut_vandrar_backend.translations.public import publication_translation_blockers
 
 
@@ -59,9 +60,9 @@ def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
         template = db.get(TrackCollection, hike.track_collection_id)
 
     require(
-        "english.title",
-        "Enter the English hike title.",
-        any(row.locale_code == "en" and bool(row.title.strip()) for row in hike.translations),
+        "source.title",
+        "Enter the Czech hike title.",
+        any(row.locale_code == SOURCE and present(row.title) for row in hike.translations),
     )
     require("location_id", "Select a published location.", bool(location and location.published))
     require(
@@ -90,9 +91,11 @@ def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
     for endpoint in ("start", "end"):
         latitude = f"{endpoint}_latitude"
         longitude = f"{endpoint}_longitude"
-        present = getattr(hike, latitude) is not None and getattr(hike, longitude) is not None
-        require(latitude, "Enter complete coordinates.", present)
-        require(longitude, "Enter complete coordinates.", present)
+        coordinates_present = (
+            getattr(hike, latitude) is not None and getattr(hike, longitude) is not None
+        )
+        require(latitude, "Enter complete coordinates.", coordinates_present)
+        require(longitude, "Enter complete coordinates.", coordinates_present)
 
     require("tag_ids", "Assign at least one tag.", bool(assignments(db, hike)))
     for translation in publication_translation_blockers(db, hike):

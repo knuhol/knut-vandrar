@@ -51,7 +51,7 @@ async function renderLocation(published: boolean, fail = false) {
 
         return Promise.resolve(location)
       }
-      return Promise.resolve(route === PATH + '?locale=en' ? location : [])
+      return Promise.resolve(route === PATH + '?locale=cs' ? location : [])
     })
   const editor = (
     <AdminPage>

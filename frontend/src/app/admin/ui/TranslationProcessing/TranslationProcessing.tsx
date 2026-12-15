@@ -113,7 +113,7 @@ export function TranslationProcessing({
     setFeedback(undefined)
     try {
       const locale =
-        job.target_locale === 'sv' || job.target_locale === 'cs'
+        job.target_locale === 'sv' || job.target_locale === 'cs' || job.target_locale === 'en'
           ? messages.galleryLanguages[job.target_locale]
           : job.target_locale
       const detail = (job.provider_outcome === 'uncertain' ? m.confirmUncertain : m.confirmJobRetry)
@@ -314,8 +314,12 @@ function JobRow({
   retry: (job: Job) => Promise<void>
 }) {
   const locale =
-    job.target_locale === 'cs' || job.target_locale === 'sv' ? job.target_locale : undefined
-  const label = locale ? messages.galleryLanguages[locale] : job.target_locale
+    job.target_locale === 'cs' || job.target_locale === 'sv' || job.target_locale === 'en'
+      ? job.target_locale
+      : undefined
+  const language = new Intl.DisplayNames(['en'], { type: 'language' })
+  const label = language.of(job.target_locale) ?? job.target_locale
+  const source = job.source_locale ? (language.of(job.source_locale) ?? job.source_locale) : null
   const stage = backoff(job) ? 'retry' : stages.find((key) => key === job.status)
   const reason = job.provider_outcome === 'uncertain' ? m.unknownOutcome : job.last_error
   const description =
@@ -339,7 +343,7 @@ function JobRow({
             {job.field_label ?? job.field_type ?? m.field}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            · {label}
+            · {source ? m.direction.replace('{source}', source).replace('{target}', label) : label}
           </Typography>
         </Stack>
         <Stack className={styles.metadata} direction="row">

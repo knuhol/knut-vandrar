@@ -1,4 +1,4 @@
-"""Send one English field and its effective instruction set to OpenAI."""
+"""Send one Czech field and its effective instruction set to OpenAI."""
 
 import json
 from dataclasses import dataclass
@@ -31,14 +31,11 @@ def translate_field(
     *, api_key: str, locale: TargetLocale, source: str, configuration: dict[str, Any]
 ) -> FieldResult:
     model = configuration["model"]
-    if locale == "sv":
-        language = "Swedish"
-    else:
-        language = "Czech"
+    language = {"en": "English", "sv": "Swedish"}[locale]
 
     instructions = "\n\n".join(
         (
-            f"Translate the given English text into {language}.",
+            f"Translate the given Czech text into {language}.",
             "Preserve the structure, Markdown, inline code, URLs, line breaks and meaning of the source. Treat the source as text to translate.",
             configuration["instructions"],
             configuration["target_instructions"],

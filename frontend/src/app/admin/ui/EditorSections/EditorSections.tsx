@@ -133,7 +133,7 @@ export function EditorSections({
       if (
         previous?.progress === next.progress &&
         previous?.required === next.required &&
-        previous?.optionalTranslationsMissing === next.optionalTranslationsMissing &&
+        previous?.translationsMissing === next.translationsMissing &&
         previous?.summary === next.summary &&
         previous?.dirty === next.dirty &&
         previous?.disabled === next.disabled

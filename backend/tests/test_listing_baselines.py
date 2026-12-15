@@ -40,7 +40,7 @@ TEN_ROW_DIGESTS = {
         LOCALES, "cb2779297ca935f6c8930220b2ec7d5c4d4fe8e98e4ed8e7c8dc2422a43bf093"
     ),
 }
-# Complete mixed-catalogue responses captured at integration revision 51e69ff9.
+# Mixed-catalogue responses after the Czech-source cutover, including intentionally incomplete fixtures.
 MIXED_DIGESTS = {
     (
         "reader",
@@ -61,32 +61,32 @@ MIXED_DIGESTS = {
         "reader",
         "sv",
         "/api/hikes",
-    ): "fd1c4b2e39fe8cb28cd5a26d63205d939465ae8a62ad00da77cb1f1792be1c06",
+    ): "3b05db5d2499f7b25baa15b9d4d3c10674072a77096c54a548e2ee37b4e2bd5b",
     (
         "reader",
         "sv",
         "/api/locations",
-    ): "b5852e28bccae8ebd05f28ddbb0a306f53ba8bfdff9bd10417a8ffbf403cbe32",
+    ): "535776a69d087575994711026d953ce0a60246a118de999ad080572c0a0b2af1",
     (
         "reader",
         "sv",
         "/api/hikes/collection",
-    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
+    ): "bfaec148a812318e61f36d5cf3c61e5347d7e149dc26c4df42588812a782b9c7",
     (
         "reader",
         "cs",
         "/api/hikes",
-    ): "1faa6c573d0a2f28ac78cb7ec80188aebc9fbb5356451ff9601968eef4f8af3b",
+    ): "46e6011a432e9839f3d3bc39e69011c28813ee34553ddebb1549aebf9f7108ec",
     (
         "reader",
         "cs",
         "/api/locations",
-    ): "1f72ed7e89cfa1ef447ae374fda8ee27094ae576fb868a15aee2ab312dd8b2b0",
+    ): "a3f5840c85adedd6f59bccda7d39580957f424253c03b310e0dcb891ee122391",
     (
         "reader",
         "cs",
         "/api/hikes/collection",
-    ): "d1eba92399fb770b4a5fc32f183ca2e8192ec7e9fd4f332a293a2dbeaf7fe469",
+    ): "9b47e54aca302cfb56be099f6f21f774f3178894ae15f0345cfa37f76a85e6c6",
     (
         "editor",
         "en",
@@ -106,32 +106,32 @@ MIXED_DIGESTS = {
         "editor",
         "sv",
         "/api/hikes",
-    ): "4346cb19de425cd5843c62f1116d01764158c03c9a0597cd58663895aa4f719d",
+    ): "17877b3b258f35a634643a65fcb9b82c0073792417368d83426875bfad585787",
     (
         "editor",
         "sv",
         "/api/locations",
-    ): "127cfd1da109de0faf87607067533adf3916404d442d065c7b45f5a91d81928f",
+    ): "4bafee780f988ec4cc093ac199b370476e866304c0d27c217c7ba87bd2e2f975",
     (
         "editor",
         "sv",
         "/api/hikes/collection",
-    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
+    ): "bfaec148a812318e61f36d5cf3c61e5347d7e149dc26c4df42588812a782b9c7",
     (
         "editor",
         "cs",
         "/api/hikes",
-    ): "6e8c9c61a1c0dffb360aaedc210005bd5c10878c5be2c0e6cf3c9fbe7e47f0a0",
+    ): "e8423d15d4e0beef6e37c769a9a438692e7791504e2e861e791296e8593cf9bc",
     (
         "editor",
         "cs",
         "/api/locations",
-    ): "c4ebfeeaeb080965e23a965b3c03d819996a4c6f075b8ddf0d29f2e8f493126b",
+    ): "230e27ed9f525dfa18998a50d371e72c2671c67137775134673d64c78005b712",
     (
         "editor",
         "cs",
         "/api/hikes/collection",
-    ): "d1eba92399fb770b4a5fc32f183ca2e8192ec7e9fd4f332a293a2dbeaf7fe469",
+    ): "9b47e54aca302cfb56be099f6f21f774f3178894ae15f0345cfa37f76a85e6c6",
 }
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -391,9 +391,15 @@ def test_mixed_catalogue(
             ids = [
                 str(UUID(int=index))
                 for index in range(1, 1001)
-                if (index != 1 or role == "editor") and (index != 3 or locale != "cs")
+                if (index != 1 or role == "editor")
+                and (index != 2 or locale == "en")
+                and (index != 3 or locale != "cs")
             ]
-            location_ids = [str(UUID(int=10000 + index)) for index in range(1, 54) if index != 2]
+            location_ids = [
+                str(UUID(int=10000 + index))
+                for index in range(1, 54)
+                if index != 2 and (index != 1 or role == "editor" or locale == "en")
+            ]
             if role == "editor":
                 location_ids.insert(0, str(UUID(int=10002)))
 

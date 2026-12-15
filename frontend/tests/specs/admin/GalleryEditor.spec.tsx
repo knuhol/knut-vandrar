@@ -19,13 +19,13 @@ test('Photos reports untranslated text outside the loaded page and prioritises r
     alt: 'Lake',
     caption: null,
     thumbnail_url: '/thumb',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }
   jest
     .mocked(api)
     .mockReset()
     .mockImplementation((path) => {
-      if (path.endsWith('/optional-translations-missing')) {
+      if (path.endsWith('/translations-missing')) {
         return Promise.resolve(true)
       }
       if (path.startsWith('hikes/h/photos?')) {
@@ -39,7 +39,7 @@ test('Photos reports untranslated text outside the loaded page and prioritises r
       <GalleryEditor
         savedCover={null}
         hikeId="h"
-        translationMissing={translationMissing}
+        sourceMissing={translationMissing}
         onDirtyChange={jest.fn()}
       />
     </EditorSections>
@@ -47,7 +47,7 @@ test('Photos reports untranslated text outside the loaded page and prioritises r
   const { rerender } = render(editor(false))
   const gallery = screen.getByRole('button', { name: 'Photos' })
   await waitFor(() => {
-    expect(gallery).toHaveAccessibleDescription('Optional Missing translations 25 photos')
+    expect(gallery).toHaveAccessibleDescription('Missing translations 25 photos')
   })
   rerender(editor(true))
   await waitFor(() => {
@@ -65,7 +65,7 @@ test('a rejected image gets inline validation while other files in a draft autos
     alt: 'Panorama',
     caption: null,
     thumbnail_url: '/thumb',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }
   const saved: (typeof photo)[] = []
   const apiMock = jest
@@ -119,7 +119,7 @@ test('switching gallery photos preserves the correct caption, translation and co
     alt,
     caption: null,
     thumbnail_url: '/api/photos/thumbnail',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }))
   const apiMock = jest.mocked(api)
   const loaded = Promise.resolve({ items: photos, total: photos.length })
@@ -164,7 +164,7 @@ test('switching gallery photos preserves the correct caption, translation and co
   const second = screen.getByRole('button', { name: '2. Ridge' })
   const caption = () =>
     screen.getByRole('textbox', {
-      name: messages.galleryCaptionField + ' · ' + messages.galleryLanguages.en,
+      name: messages.galleryCaptionField + ' · ' + messages.galleryLanguages.cs,
     })
   function selectField(name: string) {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: messages.galleryTextField }))
@@ -173,7 +173,7 @@ test('switching gallery photos preserves the correct caption, translation and co
   selectField(messages.galleryCaptionField)
   fireEvent.change(caption(), { target: { value: 'Below the ridge' } })
   selectField(messages.galleryDescription)
-  expect(screen.getByRole('textbox', { name: 'Description · Czech' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Description · English' })).toBeVisible()
   fireEvent.change(screen.getByRole('textbox', { name: 'Description · Swedish' }), {
     target: { value: 'Sjön' },
   })
@@ -188,7 +188,7 @@ test('switching gallery photos preserves the correct caption, translation and co
     await requested.promise
   })
   expect(apiMock).toHaveBeenCalledWith('photos/p1', 'PATCH', {
-    changes: [{ path: ['english', 'caption'], before: null, value: 'Below the ridge' }],
+    changes: [{ path: ['source', 'caption'], before: null, value: 'Below the ridge' }],
     translation_changes: [
       expect.objectContaining({ field_type: 'photo.alt', locale: 'sv', text: 'Sjön' }),
     ],
@@ -210,7 +210,7 @@ test('collection retry uploads the remaining file without resubmitting acknowled
     alt,
     caption: null,
     thumbnail_url: '/thumb',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }))
   const apiMock = jest.mocked(api)
   const first = new File(['first'], 'forest.jpg', { type: 'image/jpeg' })
@@ -287,7 +287,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
     alt: 'Forest',
     caption: '',
     thumbnail_url: '/thumb',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }
   const loaded = Promise.resolve({ items: [photo], total: 1 })
   const saving = Promise.withResolvers<typeof photo>()
@@ -314,7 +314,7 @@ test('a normalized photo acknowledgement preserves the focused text and caret', 
       )
       await loaded
     })
-    const input = screen.getByRole('textbox', { name: 'Description · English (source)' })
+    const input = screen.getByRole('textbox', { name: 'Description · Czech (source)' })
     act(() => {
       input.focus()
     })
@@ -340,7 +340,7 @@ test('keeps the previous cover while Save photos processes a replacement', async
     alt,
     caption: null,
     thumbnail_url: '/api/photos/thumbnail',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }))
   const held = Promise.withResolvers<{ photo_id: string }>()
   const apiMock = jest.mocked(api)
@@ -387,7 +387,7 @@ test('features a photo through the draft autosave and counts selections on later
     alt: 'Forest',
     caption: null,
     thumbnail_url: '/api/photos/thumbnail',
-    translation: { locale: 'en', review_status: 'source' },
+    translation: { locale: 'cs', review_status: 'source' },
   }
   const request = jest.mocked(api)
   request.mockImplementation((path, method, data) => {

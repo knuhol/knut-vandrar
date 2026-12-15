@@ -1,5 +1,6 @@
-export const adminTargetLocales = ['cs', 'sv'] as const
-export const adminLocales = ['en', ...adminTargetLocales] as const
+export const adminTargetLocales = ['en', 'sv'] as const
+export const EDITORIAL_SOURCE_LOCALE = 'cs'
+export const adminLocales = [EDITORIAL_SOURCE_LOCALE, ...adminTargetLocales] as const
 
 export type AdminTargetLocale = (typeof adminTargetLocales)[number]
 

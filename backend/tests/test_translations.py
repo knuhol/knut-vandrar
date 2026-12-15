@@ -16,20 +16,24 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.models.translation import (
+    FieldTranslation,
+    FieldTranslationHistory,
+    TranslationJob,
+)
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations import field_provider, worker
 from knut_vandrar_backend.translations.core import make_slug
 from knut_vandrar_backend.translations.field_provider import FieldResult, ProviderFailure
 from knut_vandrar_backend.translations.field_queue import enqueue
-from knut_vandrar_backend.translations.fields import FIELDS
+from knut_vandrar_backend.translations.fields import FIELDS, fingerprint
 from knut_vandrar_backend.translations.lifecycle import (
     Generation,
     apply_action,
     lock_owner,
     read_unit,
 )
-from tests.helpers import _db_session
+from tests.helpers import _db_session, _save_translation
 from tests.test_field_translations import change, edit_source, location, read
 
 
@@ -108,6 +112,8 @@ def test_model_queue_is_explicit_and_field_specific(
     def translate(**args: Any) -> FieldResult:
         calls.append(args)
         assert set(args) == {"source", "locale", "configuration", "api_key"}
+        assert args["configuration"]["source_locale"] == "cs"
+        assert args["configuration"]["target_locale"] == args["locale"]
 
         return FieldResult(
             "Translated " + args["source"], "mock-returned-model", {"input_tokens": 9}
@@ -119,7 +125,7 @@ def test_model_queue_is_explicit_and_field_specific(
     assert {(call["source"], call["locale"]) for call in calls} == {
         (text, locale)
         for text in ("National Park", "Summer", "No fires")
-        for locale in ("sv", "cs")
+        for locale in ("sv", "en")
     }
     assert editor_client.get("/api/translations/editorial-counts").json()["review"] == 3
     unit = read(editor_client, endpoint)
@@ -155,6 +161,89 @@ def test_edit_during_provider_call_supersedes_one_job(
     assert editor_client.get("/api/translations/processing").json()["models"][0]["counts"] == {
         "superseded": 1
     }
+
+
+@pytest.mark.parametrize("outcome", ["failed", "uncertain"])
+def test_legacy_empty_target_needs_a_settled_failure_and_explicit_retry(
+    editor_client: TestClient, worker_factory: sessionmaker[Session], outcome: str
+) -> None:
+    location_path, endpoint = location(editor_client)
+    owner = location_path.rsplit("/", 1)[-1]
+    owner_id = UUID(owner)
+    field = FIELDS["location.season_note"]
+    assert edit_source(editor_client, location_path, "season_note", "Summer", "Léto").is_success
+    assert _save_translation(
+        editor_client, "location", "season_note", owner, "en", "Summer"
+    ).is_success
+    with worker_factory.begin() as db:
+        assert enqueue(db, field, owner_id, "sv", "test-model")
+        original = db.scalars(select(TranslationJob)).one()
+        original.source_locale = "en"
+        original.source_fingerprint = fingerprint("Summer")
+        original.status = "failed"
+        original.provider_outcome = outcome
+        job_id = original.id
+        db.add(
+            FieldTranslationHistory(
+                field_type=field.key,
+                owner_id=owner_id,
+                target_locale="sv",
+                source_locale="en",
+                action="source_cutover_retry_hold",
+                snapshot={"job_id": str(job_id)},
+            )
+        )
+        db.add(
+            FieldTranslation(
+                field_type=field.key,
+                owner_id=owner_id,
+                target_locale="sv",
+                revision=uuid4(),
+                content_revision=uuid4(),
+                source_review_required=True,
+                approved=False,
+                protected=False,
+            )
+        )
+
+    with worker_factory.begin() as db:
+        assert not enqueue(db, field, owner_id, "sv", "test-model")
+    assert not worker.run_once(lambda **_: pytest.fail("A held job dispatched"), worker_factory)
+    assert _save_translation(
+        editor_client, "location", "season_note", owner, "en", "Summer revision"
+    ).is_success
+    progress = editor_client.get("/api/translations/processing").json()["jobs"]["items"]
+    original = next(row for row in progress if row["id"] == str(job_id))
+    retry_path = f"/api/translations/processing/{job_id}/retry"
+    payload = {"model": "test-model", "confirm_paid": True, "confirm_additional_charge": True}
+    retry = editor_client.post(retry_path, json=payload)
+    if outcome == "uncertain":
+        assert original["retry_model"] is None
+        assert retry.status_code == 409, retry.text
+
+        return
+
+    assert original["retry_model"] == "test-model"
+    assert retry.json() == {"queued": 1, "skipped": 0}
+    assert editor_client.post(retry_path, json=payload).status_code == 409
+
+    def translate(**kwargs: Any) -> FieldResult:
+        assert kwargs["source"] == "Léto"
+        assert kwargs["locale"] == "sv"
+        assert kwargs["configuration"]["source_locale"] == "cs"
+
+        return FieldResult("Sommar", "test-model", {})
+
+    assert worker.run_once(translate, worker_factory)
+    assert read(editor_client, endpoint)["target"] == "Sommar"
+    with worker_factory() as db:
+        preserved = db.get(TranslationJob, job_id)
+        assert preserved is not None
+        assert (preserved.source_locale, preserved.status, preserved.provider_outcome) == (
+            "en",
+            "failed",
+            "failed",
+        )
 
 
 def test_backoff_limit_and_explicit_retry(
@@ -217,7 +306,7 @@ def test_manual_only_cannot_queue_and_protection_removal_does_not_pay(
     assert editor_client.get("/api/translations/editorial-counts").json()["ai"] == 6
     assert editor_client.put(
         "/api/translations/policies/location/season_note",
-        json={"configuration_id": None, "missing": "fallback"},
+        json={"configuration_id": None},
     ).is_success
     assert editor_client.get("/api/translations/editorial-counts").json()["manual"] == 1
     assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
@@ -308,7 +397,7 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
         owner_id = uuid4()
         db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="National park"))
+        db.add(TagTranslation(tag_id=owner_id, locale_code="cs", name="National park"))
         policy = db.get(TranslationFieldPolicy, "tag.name")
         assert policy is not None
         config = db.get(TranslationConfiguration, policy.configuration_id)
@@ -391,7 +480,7 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
     with migrated_postgres.begin() as db:
         db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="Original"))
+        db.add(TagTranslation(tag_id=owner_id, locale_code="cs", name="Original"))
         db.flush()
         initial = read_unit(db, field, owner_id, "sv")
         original_source = initial.source_fingerprint
@@ -466,12 +555,7 @@ def test_model_submission_refuses_unconfirmed_expansion_and_freezes_active_setti
         == 409
     )
     policy_uri = f"{root}/policies/location/season_note"
-    assert (
-        editor_client.put(
-            policy_uri, json={"configuration_id": None, "missing": "fallback"}
-        ).status_code
-        == 409
-    )
+    assert editor_client.put(policy_uri, json={"configuration_id": None}).status_code == 409
     assert read(editor_client, field_uri)["protection_locked"]
     assert (
         change(
@@ -481,9 +565,7 @@ def test_model_submission_refuses_unconfirmed_expansion_and_freezes_active_setti
     )
     assert edit_source(editor_client, owner_uri, "season_note", "Summer", "Winter").is_success
     assert not read(editor_client, field_uri)["protection_locked"]
-    assert editor_client.put(
-        policy_uri, json={"configuration_id": None, "missing": "fallback"}
-    ).is_success
+    assert editor_client.put(policy_uri, json={"configuration_id": None}).is_success
 
 
 def test_uncertain_transport_requires_specific_retry(
@@ -533,7 +615,7 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
     with migrated_postgres.begin() as db:
         db.add(Tag(id=owner, name_key=str(owner), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner, locale_code="en", name="Park"))
+        db.add(TagTranslation(tag_id=owner, locale_code="cs", name="Park"))
         db.flush()
         policy = db.get(TranslationFieldPolicy, field.key)
         assert policy is not None
@@ -596,7 +678,7 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
                 reasoning_effort="medium",
                 instructions="",
                 swedish={"instructions": "", "glossary": []},
-                czech={"instructions": "", "glossary": []},
+                english={"instructions": "", "glossary": []},
             )
             for model in ("model-a", "model-b")
         ]
@@ -606,18 +688,18 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
             [
                 LocationTranslation(
                     location_id=first,
-                    locale_code="en",
+                    locale_code="cs",
                     name="First",
                     season_note="Season one",
                     overnight_restrictions_note="Overnight one",
                 ),
                 LocationTranslation(
-                    location_id=second, locale_code="en", name="Second", season_note="Season two"
+                    location_id=second, locale_code="cs", name="Second", season_note="Season two"
                 ),
             ]
         )
         db.flush()
-        for locale in ("sv", "cs"):
+        for locale in ("sv", "en"):
             apply_action(
                 db, read_unit(db, FIELDS["location.name"], first, locale), "save", "Translated name"
             )
@@ -674,23 +756,22 @@ def test_native_postgres_unicode_presence_matches_python(
         db.flush()
         db.add_all(
             [
-                TagTranslation(tag_id=blank, locale_code="en", name="\xa0\u202f"),
-                TagTranslation(tag_id=named, locale_code="en", name="Příroda"),
+                TagTranslation(tag_id=blank, locale_code="cs", name="\xa0\u202f"),
+                TagTranslation(tag_id=named, locale_code="cs", name="Příroda"),
                 TagTranslation(tag_id=named, locale_code="sv", name="\u3000"),
-                TagTranslation(tag_id=named, locale_code="cs", name="\u200b"),
+                TagTranslation(tag_id=named, locale_code="en", name="\u200b"),
             ]
         )
         db.flush()
         policy = db.get(TranslationFieldPolicy, "tag.name")
         assert policy is not None
-        policy.missing = "required"
         db.flush()
         for value in ("", WHITESPACE, "\u200b", "  Příroda  "):
             assert db.scalar(select(has_text(literal(value), "postgresql"))) is present(value)
 
-        assert not db.scalar(select(missing_for_owner(db, "tag", blank, "sv")))
+        assert db.scalar(select(missing_for_owner(db, "tag", blank, "sv")))
         assert db.scalar(select(missing_for_owner(db, "tag", named, "sv")))
-        assert not db.scalar(select(missing_for_owner(db, "tag", named, "cs")))
+        assert not db.scalar(select(missing_for_owner(db, "tag", named, "en")))
         items = editorial_items("postgresql")
         assert not db.execute(select(items).where(items.c.owner_id == blank)).all()
         queues = dict(
@@ -698,7 +779,7 @@ def test_native_postgres_unicode_presence_matches_python(
             .tuples()
             .all()
         )
-        assert queues == {"sv": "ai", "cs": "ai"}
+        assert queues == {"sv": "ai", "en": "ai"}
 
 
 def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
@@ -706,12 +787,12 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
     reader_client: TestClient,
 ) -> None:
     owner, field = location(editor_client)
-    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
-    from tests.helpers import _save_translation
+    from tests.helpers import _complete_location
 
-    assert _save_translation(
-        editor_client, "location", "name", owner.split("/")[-1], "sv", "Nationalparken"
-    ).is_success
+    _complete_location(
+        editor_client, owner, swedish={"name": "Nationalparken", "season_note": "Sommar"}
+    )
+    assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     saved = change(
         editor_client, field, read(editor_client, field), action="save", text="Sommar"
     ).json()
@@ -742,7 +823,7 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
     )
     assert editor_client.put(
         "/api/translations/policies/location/season_note",
-        json={"configuration_id": None, "missing": "fallback"},
+        json={"configuration_id": None},
     ).is_success
     assert (
         change(editor_client, field, cancelled, action="request_retranslation").status_code == 422
@@ -750,7 +831,7 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
     config_id = editor_client.get("/api/translations/configurations").json()[0]["id"]
     assert editor_client.put(
         "/api/translations/policies/location/season_note",
-        json={"configuration_id": config_id, "missing": "fallback"},
+        json={"configuration_id": config_id},
     ).is_success
     assert change(editor_client, field, cancelled, action="request_retranslation").is_success
     corrected = change(
@@ -910,7 +991,7 @@ def test_dispatched_provider_outcomes_survive_writeback_changes(
             action="generated",
             generation=Generation("openai", "test-model", "fixture", datetime.now(UTC)),
         )
-        write_target(db, read_unit(db, field, owner_id, "cs"), "Národní park", action="manual")
+        write_target(db, read_unit(db, field, owner_id, "en"), "Národní park", action="manual")
         policy = db.get(TranslationFieldPolicy, field.key)
         assert policy is not None
         cfg = db.get(TranslationConfiguration, policy.configuration_id)

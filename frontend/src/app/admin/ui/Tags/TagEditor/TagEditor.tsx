@@ -52,7 +52,7 @@ const createTag = entityActionLabel('create', 'tag')
 const NAME_FIELD = 'tag.name'
 
 export type TagDetails = {
-  english: { name: string }
+  source: { name: string }
   icon: string
   applies_to: TagScope
   group_id: string | null
@@ -61,7 +61,7 @@ export type TagDetails = {
 
 export function editableTag(tag?: TagDefinition, group?: string): TagDetails {
   return {
-    english: { name: tag?.name ?? '' },
+    source: { name: tag?.name ?? '' },
     icon: tag?.icon ?? '',
     applies_to: tag?.applies_to ?? null,
     group_id: group ?? tag?.group_id ?? null,
@@ -123,7 +123,7 @@ export function TagName({
             value: name,
             error: Boolean(error),
             helperText: error,
-            slotProps: { htmlInput: { 'aria-label': labels.englishName, maxLength: 200 } },
+            slotProps: { htmlInput: { 'aria-label': labels.sourceName, maxLength: 200 } },
             onChange: (event) => {
               update(event.target.value)
             },
@@ -318,7 +318,7 @@ export function TagEditor({
     if (pending) {
       return
     }
-    const found = tagInputIssues(draft.english.name, draft.icon)
+    const found = tagInputIssues(draft.source.name, draft.icon)
     if (draft.applies_to?.length === 0 && !group) {
       found.push({ path: ['applies_to'], message: labels.selectAtLeastOne })
     }
@@ -439,10 +439,10 @@ export function TagEditor({
               <TagName
                 id={saved?.id ?? ''}
                 translations={translations}
-                name={draft.english.name}
+                name={draft.source.name}
                 error={validation.issues.name}
                 update={(name) => {
-                  setDraft({ ...draft, english: { name }, similarity_acknowledgment: null })
+                  setDraft({ ...draft, source: { name }, similarity_acknowledgment: null })
                   validation.clear('name')
                   setFailure(undefined)
                 }}

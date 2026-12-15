@@ -88,7 +88,7 @@ class HikeGeographicLabelContent(BaseModel):
         return value
 
 
-class HikeEnglishContent(HikeGeographicLabelContent):
+class HikeSourceContent(HikeGeographicLabelContent):
     model_config = ConfigDict(json_schema_extra=source_schema("hike", "hike_geographic_label"))
     title: IdentityText = Field(min_length=1, max_length=240)
     tagline: str | None = Field(default=None, max_length=500)
@@ -175,7 +175,7 @@ class HikeWrite(HikeExtra):
     ascent_m: int | None = Field(default=None, ge=0)
     start_point: str | None = Field(default=None, max_length=300)
     end_point: str | None = Field(default=None, max_length=300)
-    english: HikeEnglishContent
+    source: HikeSourceContent
     cards: list[InfoCard] = Field(
         default_factory=list,
         description="At most one information card of each type per hike.",
@@ -214,12 +214,12 @@ class HikeWrite(HikeExtra):
         return self
 
 
-class DraftHikeEnglish(HikeEnglishContent):
+class DraftHikeSource(HikeSourceContent):
     title: str = Field(default="", max_length=240)
 
 
 class DraftHikeWrite(HikeWrite):
-    english: DraftHikeEnglish
+    source: DraftHikeSource
 
 
 class WandChange(BaseModel):

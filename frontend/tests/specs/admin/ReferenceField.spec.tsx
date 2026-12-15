@@ -56,7 +56,7 @@ test('loads another page near the bottom of the dropdown and stops at the last p
   fireEvent.scroll(list)
   fireEvent.scroll(list)
   const location = await screen.findByRole('option', { name: lastLocation.name })
-  expect(api).toHaveBeenLastCalledWith('locations?locale=en&limit=20&offset=20')
+  expect(api).toHaveBeenLastCalledWith('locations?locale=cs&limit=20&offset=20')
   fireEvent.scroll(list)
   expect(api).toHaveBeenCalledTimes(2)
   fireEvent.click(location)

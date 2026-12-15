@@ -211,15 +211,15 @@ test('opens the first unfinished section when reopening a hike draft', () => {
     status: 'completed',
     actual_start_at: '2026-07-01T08:00:00Z',
     actual_end_at: '2026-07-01T13:00:00Z',
-    english: { title: 'Forest walk' },
+    source: { title: 'Forest walk' },
   }
   const draft = { published: false }
   expect(
     initialHikeSection({ ...hike, actual_end_at: null, track_collection_id: null }, draft),
   ).toBe('journey')
   expect(initialHikeSection({ ...hike, track_collection_id: null }, draft)).toBe('publish')
-  expect(initialHikeSection({ ...hike, english: null }, draft)).toBe('journey')
-  expect(initialHikeSection({ ...hike, english: { title: ' ' } }, draft)).toBe('journey')
+  expect(initialHikeSection({ ...hike, source: null }, draft)).toBe('journey')
+  expect(initialHikeSection({ ...hike, source: { title: ' ' } }, draft)).toBe('journey')
   expect(
     initialHikeSection(hike, {
       ...draft,

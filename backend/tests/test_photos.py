@@ -31,6 +31,7 @@ from knut_vandrar_backend.models.translation import TranslationJob
 from knut_vandrar_backend.settings import settings
 from tests.helpers import (
     _db_session,
+    _localized_changes,
     _planned_payload,
     _png_image,
     _save_translation,
@@ -59,7 +60,7 @@ def test_gallery_upload_delivery_order_and_private_original(
         assert set(saved.derivatives) == set(kinds)
         for kind, source in zip(kinds, photo["sources"], strict=True):
             row = saved.derivatives[kind]
-            assert source["url"] == f"/api/photos/{saved.id}/images/{kind}/{row.sha256}?locale=en"
+            assert source["url"] == f"/api/photos/{saved.id}/images/{kind}/{row.sha256}?locale=cs"
             data = editor.get(source["url"]).content
             assert row.sha256 == hashlib.sha256(data).hexdigest()
             with Image.open(BytesIO(data)) as image:
@@ -183,7 +184,7 @@ def test_featured_selection_is_metadata_only_and_independent_of_cover(
     ids = [editor_client.post(path, content=content).json()["id"] for _ in range(4)]
     another = editor_client.post(
         "/_test/published-hikes",
-        json=_planned_payload(english={"title": "Another hike", "summary_markdown": "Summary"}),
+        json=_planned_payload(source={"title": "Another hike", "summary_markdown": "Summary"}),
     ).json()
     foreign_id = editor_client.post(f"/api/hikes/{another['id']}/photos", content=content).json()[
         "id"
@@ -241,7 +242,7 @@ def test_gallery_rejects_invalid_oversized_and_cross_hike_order(editor_client: T
     photo = editor_client.post(path, content=_png_image((20, 20))).json()
     other = editor_client.post(
         "/_test/published-hikes",
-        json=_planned_payload(english={"title": "Another hike", "summary_markdown": "Summary"}),
+        json=_planned_payload(source={"title": "Another hike", "summary_markdown": "Summary"}),
     ).json()
     assert (
         editor_client.put(
@@ -587,11 +588,14 @@ def test_animated_uploads_are_still_rejected(editor_client: TestClient, format_n
 
 def test_photo_manual_edit_preserves_other_text_and_never_queues(editor_client: TestClient) -> None:
     hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
+    with _db_session(editor_client) as db, db.begin():
+        record = db.get_one(Hike, UUID(hike["id"]))
+        record.published = False
     photo = editor_client.post(
         f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))
     ).json()
     path = f"/api/photos/{photo['id']}"
-    editor_client.put(path, json={"english": {"alt": "Forest", "caption": "First night"}})
+    editor_client.put(path, json={"source": {"alt": "Forest", "caption": "First night"}})
     assert _save_translation(editor_client, "photo", "alt", photo["id"], "sv", "Skog").is_success
     assert _save_translation(
         editor_client, "photo", "caption", photo["id"], "sv", "Första natten"
@@ -600,8 +604,8 @@ def test_photo_manual_edit_preserves_other_text_and_never_queues(editor_client: 
     assert saved.is_success and saved.json()["protected"] and saved.json()["approved"]
     swedish = editor_client.get(path + "?locale=sv").json()
     assert swedish["alt"] == "Skog" and swedish["caption"] == "Andra natten"
-    assert editor_client.get(path).json()["caption"] == "First night"
-    assert editor_client.get(path + "?locale=cs").json()["translation"]["locale"] == "en"
+    assert editor_client.get(path + "?locale=cs").json()["caption"] == "First night"
+    assert editor_client.get(path + "?locale=cs").json()["translation"]["locale"] == "cs"
     with app.state.testing_session_local() as db:
         assert not db.scalars(select(TranslationJob)).all()
 
@@ -610,19 +614,22 @@ def test_optional_photo_translation_readiness_is_independent_of_gallery_paginati
     editor_client: TestClient,
 ) -> None:
     hike_id = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()["id"]
+    with _db_session(editor_client) as db, db.begin():
+        record = db.get_one(Hike, UUID(hike_id))
+        record.published = False
     gallery = f"/api/hikes/{hike_id}/photos"
-    readiness = f"{gallery}/optional-translations-missing"
+    readiness = f"{gallery}/translations-missing"
     first = editor_client.post(gallery, content=_png_image((20, 20))).json()["id"]
     second = editor_client.post(gallery, content=_png_image((30, 20))).json()["id"]
     assert editor_client.get(readiness).json() is False
     assert editor_client.get(f"{gallery}?limit=1").json()["items"][0]["id"] == first
     assert editor_client.put(
-        f"/api/photos/{second}", json={"english": {"caption": "Forest"}}
+        f"/api/photos/{second}", json={"source": {"caption": "Forest"}}
     ).is_success
     assert editor_client.get(readiness).json() is True
     assert _save_translation(editor_client, "photo", "caption", second, "sv", "Skog").is_success
     assert editor_client.get(readiness).json() is True
-    assert _save_translation(editor_client, "photo", "caption", second, "cs", "Les").is_success
+    assert _save_translation(editor_client, "photo", "caption", second, "en", "Les").is_success
     assert editor_client.get(readiness).json() is False
     editor_client.headers.pop("Authorization")
     assert editor_client.get(readiness).status_code == 401
@@ -673,8 +680,17 @@ def test_translation_patch_rejects_stale_draft_owner_and_protects_manual_text(
     photo = editor_client.post(
         f"/api/hikes/{hike['id']}/photos", content=_png_image((20, 20))
     ).json()
-    assert editor_client.put(
-        f"/api/photos/{photo['id']}", json={"english": {"alt": "Forest"}}
+    contexts = editor_client.get(f"/api/translations/fields/photo/alt/{photo['id']}").json()
+    changes = _localized_changes("photo", alt="Forest")
+    for item in changes:
+        context = next(saved for saved in contexts if saved["locale"] == item["locale"])
+        item["source_revision"] = context["source_revision"]
+    assert editor_client.patch(
+        f"/api/photos/{photo['id']}",
+        json={
+            "changes": [{"path": ["source", "alt"], "before": "", "value": "Forest"}],
+            "translation_changes": changes,
+        },
     ).is_success
     assert (
         _save_translation(
@@ -820,7 +836,7 @@ def test_public_gallery_and_hike_reads_follow_publication_and_locale(
     assert reader_client.get("/api/hikes").json()["total"] == 1
     assert reader_client.get("/api/photos").json()["total"] == 1
     for path in (root, gallery, metadata, cover, photo["image_url"], root + "/overnight-stays"):
-        assert reader_client.get(path, params={"locale": "cs"}).status_code == 404, path
+        assert reader_client.get(path, params={"locale": "cs"}).is_success, path
 
     etag = reader_client.get(cover).headers["etag"]
     with _db_session(editor_client) as db:

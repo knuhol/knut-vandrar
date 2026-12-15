@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from knut_vandrar_backend.translations.editing import FieldTranslationWrite as FieldTranslationWrite
-from knut_vandrar_backend.translations.fields import MissingPolicy, TargetLocale, present
+from knut_vandrar_backend.translations.fields import TargetLocale, present
 from knut_vandrar_backend.translations.lifecycle import Unit
 
 Availability = Literal["not_applicable", "missing", "available"]
@@ -23,6 +23,7 @@ class FieldTranslationRead(BaseModel):
     long: bool
     source: str | None
     target: str | None
+    article_source: str | None = None
     source_fingerprint: str | None
     source_revision: UUID | None
     target_revision: UUID | None
@@ -33,11 +34,11 @@ class FieldTranslationRead(BaseModel):
     protected: bool
     approved: bool
     retranslation_requested: bool
+    source_review_required: bool
     provider: str | None
     model: str | None
     configuration_fingerprint: str | None
     generated_at: datetime | None
-    missing_policy: MissingPolicy = "optional"
     configuration_id: UUID | None = None
     configuration_name: str | None = None
     processing: Literal["queued", "running", "failed"] | None = None
@@ -82,6 +83,7 @@ class FieldTranslationRead(BaseModel):
             long=unit.field.long,
             source=unit.source,
             target=target,
+            article_source=unit.article_source,
             source_fingerprint=unit.source_fingerprint,
             source_revision=unit.source_revision,
             target_revision=unit.revision,
@@ -92,6 +94,7 @@ class FieldTranslationRead(BaseModel):
             protected=unit.protected,
             approved=unit.approved,
             retranslation_requested=unit.retranslation_requested,
+            source_review_required=unit.source_review_required,
             provider=provider,
             model=model,
             configuration_fingerprint=fingerprint,
@@ -130,7 +133,7 @@ class TranslationConfigurationWrite(BaseModel):
     reasoning_effort: str = Field(min_length=1, max_length=20, pattern=r"^[a-z]+$")
     instructions: str
     swedish: LanguageConfiguration
-    czech: LanguageConfiguration
+    english: LanguageConfiguration
 
 
 class TranslationConfigurationRead(TranslationConfigurationWrite):
@@ -148,7 +151,6 @@ class DuplicateConfiguration(BaseModel):
 class FieldPolicyWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     configuration_id: UUID | None
-    missing: MissingPolicy
 
 
 class FieldPolicyChange(FieldPolicyWrite):
@@ -161,8 +163,6 @@ class FieldPolicyRead(FieldPolicyWrite):
     field_type: str
     label: str
     long: bool
-    allowed_missing: list[MissingPolicy]
-    default_missing: MissingPolicy
     searchable: bool
     owner_type: str
     active: bool = False

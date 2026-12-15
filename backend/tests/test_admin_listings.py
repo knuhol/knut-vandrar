@@ -45,7 +45,7 @@ def test_search_sort_and_ties_span_server_pages(editor_client: TestClient) -> No
                 name = "Northern 100% plateau"
 
             db.add(HikingLocation(id=entity_id))
-            db.add(LocationTranslation(location_id=entity_id, locale_code="en", name=name))
+            db.add(LocationTranslation(location_id=entity_id, locale_code="cs", name=name))
 
     path = f"{LISTINGS}/locations"
     pages = [
@@ -72,7 +72,7 @@ def test_search_sort_and_ties_span_server_pages(editor_client: TestClient) -> No
 def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(editor_client: TestClient) -> None:
     trail = editor_client.post(
         "/api/locations",
-        json={"english": {"name": "Muddus National Park"}, "country_codes": ["SE"]},
+        json={"source": {"name": "Muddus National Park"}, "country_codes": ["SE"]},
     ).json()
     hike = editor_client.post(
         "/_test/published-hikes", json=_planned_payload(location_id=trail["id"])
@@ -86,7 +86,7 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(editor_client: Test
         db.add(Hike(id=draft_id, published=False, status=HikeStatus.ABORTED))
         db.add(
             HikeTranslation(
-                hike_id=draft_id, locale_code="en", title="", slug="draft", summary_markdown=""
+                hike_id=draft_id, locale_code="cs", title="", slug="draft", summary_markdown=""
             )
         )
 
@@ -116,13 +116,15 @@ def test_hikes_keep_drafts_and_use_card_and_photo_thumbnails(editor_client: Test
     assert photos["total"] == len(photos["items"]) == 2
     by_id = {row["id"]: row for row in photos["items"]}
     assert set(by_id) == {cover["cover_photo_id"], photo["id"]}
-    assert by_id[photo["id"]]["thumbnail_url"] == photo["thumbnail_url"]
+    assert by_id[photo["id"]]["thumbnail_url"] == photo["thumbnail_url"].replace(
+        "locale=cs", "locale=en"
+    )
     assert editor_client.get(photo["thumbnail_url"]).headers["content-type"] == "image/webp"
 
 
 def test_tracks_include_every_attachment_and_filter_hike_use(editor_client: TestClient) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": "Sarek"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Sarek"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(trail["id"]))
@@ -182,11 +184,11 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
     editor_client: TestClient,
 ) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": "Trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Trail"}, "country_codes": ["SE"]}
     ).json()
     editor_client.post(
         "/api/locations",
-        json={"kind": "area", "english": {"name": "Area"}, "country_codes": ["FI"]},
+        json={"kind": "area", "source": {"name": "Area"}, "country_codes": ["FI"]},
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(trail["id"]), published=False)
@@ -196,7 +198,7 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
             [
                 HikeTranslation(
                     hike_id=hike.id,
-                    locale_code="en",
+                    locale_code="cs",
                     title="Walk",
                     summary_markdown="",
                     slug="walk",
@@ -230,7 +232,7 @@ def test_location_directory_counts_only_direct_owners_and_preserves_links(
 
 def test_location_links_search_before_counting_and_paging(editor_client: TestClient) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": "Search trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Search trail"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(editor_client) as db, db.begin():
         db.add_all(
@@ -248,7 +250,7 @@ def test_location_links_search_before_counting_and_paging(editor_client: TestCli
 def test_named_relationships_are_reciprocal(editor_client: TestClient) -> None:
     area = editor_client.post(
         "/api/locations",
-        json={"kind": "area", "english": {"name": "Forest"}, "country_codes": ["SE"]},
+        json={"kind": "area", "source": {"name": "Forest"}, "country_codes": ["SE"]},
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(area["id"]))
@@ -257,7 +259,7 @@ def test_named_relationships_are_reciprocal(editor_client: TestClient) -> None:
         db.add(
             HikeTranslation(
                 hike_id=hike.id,
-                locale_code="en",
+                locale_code="cs",
                 title="Forest walk",
                 slug="forest",
                 summary_markdown="",

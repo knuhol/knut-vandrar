@@ -56,18 +56,19 @@ revision compatibility, and rollback.
 
 ## Translation processing
 
-Managed fields use English as the source. Each Czech and Swedish unit carries its source
-fingerprint, approval, protection, and generation metadata. Outdated text stays available. Required,
-Fallback, and Optional policies determine how missing text is handled.
+Managed fields use Czech as the source. Each English and Swedish unit carries its source
+fingerprint, approval, protection, and generation metadata. Outdated text stays available. Complete
+applicable fields in all three languages before publication. Leave unused optional editorial fields
+empty in every language. Public reads use the stored text for the requested locale.
 
 Raw editor context is available at `/api/translations/fields/{kind}/{name}/{owner_id}`. Submit the
 observed source fingerprint and revisions with updates. Manual text edits protect and approve a
-unit. Review actions target unchanged text. Clearing English requires confirmation against the
+unit. Review actions target unchanged text. Clearing Czech requires confirmation against the
 current protected target revisions.
 
 Paid jobs require a model, `authorized_count`, and `confirm_paid: true` at
 `POST /api/translations/models/submit`. If the eligible set grows, obtain fresh confirmation. The
-worker claims and revalidates jobs against the captured configuration. Recoverable errors and
+worker claims and revalidates jobs against the Czech source, requested target and captured configuration. Recoverable errors and
 invalid output have at most five attempts. An uncertain provider result requires a separate retry
 acknowledgment. Active jobs lock changes to the configuration, assignments, and field protection.
 
@@ -97,7 +98,7 @@ original endpoint returns `private, no-store` because originals can contain loca
 metadata. Serve files through the API. [Media storage and cleanup](../docs/media-transfers.md)
 
 The gallery endpoint returns localized, ordered metadata with a maximum page size of 100. Photo
-metadata edits send English `alt` and optional `caption`, which have independent managed
+metadata edits send Czech `alt` and optional `caption`, which have independent managed
 translations. Reordering requires every photo ID exactly once and serializes changes on the parent
 hike.
 

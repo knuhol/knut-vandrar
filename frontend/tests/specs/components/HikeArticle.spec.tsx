@@ -24,7 +24,7 @@ function renderArticle(locale: Locale, article: Partial<ComponentProps<typeof Hi
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <article id="story">
-        <HikeArticle showTranslationNotice={false} {...article} />
+        <HikeArticle {...article} />
       </article>
     </NextIntlClientProvider>,
   )

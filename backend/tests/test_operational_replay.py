@@ -110,7 +110,7 @@ def test_replay_retries_with_copied_stage_boundaries_after_rollback(
         assert db.scalar(select(HikeReplay.hike_id)) is None
         db.add(
             HikeTranslation(
-                hike_id=SOURCE, locale_code="en", title="Trail", slug="trail", summary_markdown="."
+                hike_id=SOURCE, locale_code="cs", title="Trail", slug="trail", summary_markdown="."
             )
         )
 
@@ -163,7 +163,6 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
 
     monkeypatch.setattr(location, "_check", lambda *_: "land")
     from knut_vandrar_backend.models.tag import HikeTag
-    from tests.helpers import _save_translation
     from tests.test_kv55_domain import publishable_plan
 
     fixture_hike_id, _, tag_id = publishable_plan(editor_client)
@@ -189,7 +188,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
         )
         source.translations.append(
             HikeTranslation(
-                locale_code="en",
+                locale_code="cs",
                 title="Fixture hike",
                 slug="fixture-hike",
                 summary_markdown="Fixture.",
@@ -254,13 +253,16 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
             )
         )
         db.add(GarminSettings(id=1, password="saved-password"))
-    for language in ("cs", "sv"):
-        assert _save_translation(
-            editor_client, "hike", "title", str(SOURCE), language, "Fixture hike"
-        ).is_success
-        assert _save_translation(
-            editor_client, "hike", "summary_markdown", str(SOURCE), language, "Fixture."
-        ).is_success
+        for code in ("en", "sv"):
+            db.add(
+                HikeTranslation(
+                    hike_id=SOURCE,
+                    locale_code=code,
+                    title="Fixture hike",
+                    slug="fixture-hike",
+                    summary_markdown="Fixture.",
+                )
+            )
     assert reader_client.get(TOOLS + "/sources").status_code == 401
     original_cover = _select_uploaded_cover(editor_client, str(SOURCE), _png_image((900, 600)))
     assert editor_client.get(TOOLS + "/sources").json() == [

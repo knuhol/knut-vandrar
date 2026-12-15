@@ -14,6 +14,7 @@ from knut_vandrar_backend.translations import editing as translation_edits
 from knut_vandrar_backend.translations.editing import (
     SectionTranslationChange as SectionTranslationChange,
 )
+from knut_vandrar_backend.translations.public import owner_is_published, owner_translation_gaps
 from knut_vandrar_backend.validation import FieldProblem
 
 if TYPE_CHECKING:
@@ -190,21 +191,31 @@ def validation_response(
 
 
 def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str, Any]:
-    """Project the canonical English detail onto its writable schema."""
+    """Project the canonical Czech detail onto its writable schema."""
     source = dict(detail)
-    if "english" in model.model_fields:
-        english = model.model_fields["english"].annotation
-        assert isinstance(english, type) and issubclass(english, BaseModel)
+    if "source" in model.model_fields:
+        source_model = model.model_fields["source"].annotation
+        assert isinstance(source_model, type) and issubclass(source_model, BaseModel)
 
         if "english_title" in detail:
             fields = detail["translation"]
         else:
             fields = detail
 
-        source["english"] = {key: fields.get(key) for key in english.model_fields}
+        source["source"] = {key: fields.get(key) for key in source_model.model_fields}
     if "location_id" in model.model_fields:
         source["location_id"] = (detail.get("location") or {}).get("id")
     if "tag_ids" in model.model_fields:
         source["tag_ids"] = sorted(tag["id"] for tag in detail["tags"])
 
     return {key: source.get(key) for key in model.model_fields}
+
+
+def require_editorial_completeness(
+    db: Session, kind: str, owner_id: UUID, *, was_linked_to_public_hike: bool = False
+) -> None:
+    db.flush()
+    if was_linked_to_public_hike or owner_is_published(db, kind, owner_id):
+        gaps = owner_translation_gaps(db, kind, owner_id)
+        if gaps:
+            raise HTTPException(422, gaps)

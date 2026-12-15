@@ -39,6 +39,7 @@ def editorial_items(dialect: str) -> Subquery:
             missing,
             FieldTranslation.source_fingerprint.is_distinct_from(hash_column(value, dialect)),
             FieldTranslation.retranslation_requested.is_(True),
+            FieldTranslation.source_review_required.is_(True),
         )
         protected = func.coalesce(FieldTranslation.protected, False) & ~missing
         approved = func.coalesce(FieldTranslation.approved, False)
@@ -66,10 +67,12 @@ def editorial_items(dialect: str) -> Subquery:
             )
             .exists()
         )
-        manual = TranslationFieldPolicy.configuration_id.is_(None)
+        manual = TranslationFieldPolicy.configuration_id.is_(
+            None
+        ) | FieldTranslation.source_review_required.is_(True)
         queue = case(
             (and_(needs_translation, or_(manual, protected)), "manual"),
-            (and_(needs_translation, ~active, ~uncertain), "ai"),
+            (and_(needs_translation, ~manual, ~active, ~uncertain), "ai"),
             (and_(~needs_translation, ~approved), "review"),
             else_=None,
         )
