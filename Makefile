@@ -125,7 +125,7 @@ check-visual: ## Compare production screenshots on one runner. BASE defaults to 
 	@set -eu; base=$$(git rev-parse --verify --end-of-options "$${BASE:-origin/dev}^{commit}"); \
 	candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \
 	out=$${VISUAL_OUTPUT:-$$(mktemp -d "$${TMPDIR:-/tmp}/kv-visual-evidence.XXXXXXXX")/comparison}; \
-	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out"
+	"$(PYTHON)" tools/tests/visual/compare.py --base "$$base" --candidate "$$candidate" --output "$$out" $(if $(VISUAL_REVIEW),--report-only)
 
 test-browser: ## Exercise the production browser at the selected commit. CANDIDATE defaults to HEAD.
 	@set -eu; candidate=$$(git rev-parse --verify --end-of-options "$${CANDIDATE:-HEAD}^{commit}"); \

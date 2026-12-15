@@ -7,17 +7,16 @@ import os
 import platform
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 import fixture_api
-from pixels import DELTA, LIMIT, compare_png
+from containers import production_pair
+from pixels import DELTA, LIMIT, compare_png, state_regions
 from sources import comparison_sources, export_revision
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-CANARY = "KV47_PRIVATE_TEST_CANARY_dollar"
 
 
 def revision(value):
@@ -33,92 +32,28 @@ def revision(value):
     return value
 
 
-def build_frontend(workspace, api_origin):
-    env = {
-        **{
-            k: os.environ[k]
-            for k in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ")
-            if k in os.environ
-        },
-        "NEXT_TELEMETRY_DISABLED": "1",
-        "NEXT_PUBLIC_API_URL": api_origin,
-        "INTERNAL_API_URL": api_origin,
-        "SITE_URL": "http://127.0.0.1",
-        "DEPLOYMENT_ENVIRONMENT": "local",
-        "OPENAI_API_KEY": CANARY,
-    }
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=workspace, env=env, check=True)
-    subprocess.run(
-        ["npm", "--workspace", "frontend", "run", "build"],
-        cwd=workspace,
-        env=env,
-        check=True,
-    )
-
-    frontend = workspace / "frontend"
-
-    return sorted(
-        hashlib.sha256(font.read_bytes()).hexdigest()
-        for directory in (frontend / ".next/static", frontend / "public/fonts")
-        for font in directory.rglob("*.woff*")
-    )
-
-
 def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient):
     workspace = role_dir / "source"
     export_revision(source, workspace)
-    environment = role_dir / "env"
-    subprocess.run([sys.executable, "-m", "venv", environment], check=True)
-    python = environment / "bin/python"
-    subprocess.run(
-        [
-            python,
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            "-c",
-            "constraints.txt",
-            ".[dev]",
-        ],
-        cwd=workspace / "backend",
-        check=True,
-    )
-    with fixture_api.isolated_api(python, workspace, role_dir / "data") as api_origin:
-        fonts = build_frontend(workspace, api_origin)
-        if not fonts:
-            raise RuntimeError("The production build contains no local fonts.")
-
-        if area.name == "candidate":
-            frontend = workspace / "frontend"
-            subprocess.run(["node", ROOT / "tools/check_compiler.mjs", frontend], check=True)
-            for section in ("static", "server"):
-                for path in (frontend / ".next" / section).rglob("*"):
-                    if path.is_file() and CANARY.encode() in path.read_bytes():
-                        raise RuntimeError(f"Synthetic private value leaked in {path.name}")
-
+    with production_pair(workspace, source["revision"], area.name == "candidate") as pair:
+        fonts, settings = pair
         env = {
             **ambient,
+            **settings,
             "TZ": "UTC",
-            "NODE_ENV": "production",
-            "NEXT_PUBLIC_API_URL": api_origin,
-            "INTERNAL_API_URL": api_origin,
-            "API_WRITE_TOKEN": fixture_api.TOKEN,
             "VISUAL_CERT": str(cert),
             "VISUAL_KEY": str(key),
-            "NEXT_TELEMETRY_DISABLED": "1",
         }
         capture = subprocess.run(
             [
                 "node",
                 HERE / "capture.mjs",
-                workspace,
                 area,
                 json.dumps(sorted(widths)),
                 matrix,
                 area.name,
             ],
-            cwd=workspace / "frontend",
+            cwd=ROOT,
             env=env,
             timeout=120 + 90 * len(widths),
             check=False,
@@ -172,10 +107,37 @@ def timing_review(before, after):
     return alerts
 
 
+def compare_states(output, left, right, report):
+    changes = []
+    fonts_changed = report["baseFonts"] != report["candidateFonts"]
+    if fonts_changed:
+        changes.append("fonts")
+
+    for key, before in left["states"].items():
+        after = right["states"][key]
+        measured, diff = compare_png(
+            output / "base" / (key + ".png"),
+            output / "candidate" / (key + ".png"),
+            state_regions(before, after),
+            expected_size=before["size"],
+        )
+        report["states"][key] = measured
+        changed = any(row["ratio"] > LIMIT for row in measured.values())
+        if changed:
+            changes.append(key)
+
+        if changed or fonts_changed:
+            (output / "differences").mkdir(exist_ok=True)
+            diff.save(output / "differences" / (key + ".png"))
+
+    report["reviewRequired"] = changes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=revision, help="compare screenshots against this revision")
     parser.add_argument("--candidate", type=revision, required=True)
+    parser.add_argument("--report-only", action="store_true", help="defer visual review to CI")
     parser.add_argument(
         "--output",
         type=Path,
@@ -205,6 +167,9 @@ def main():
     changed = set(args.breakpoint)
     if args.base:
         changed.update(breakpoint_changes(args.base, args.candidate))
+        # Keep comparing widths introduced by earlier features until they are promoted.
+        if release_base := os.environ.get("VISUAL_RELEASE_BASE"):
+            changed.update(breakpoint_changes(release_base, args.base))
     widths.update(width + side for width in changed for side in (-1, 1))
     inputs = {
         "base": args.base,
@@ -238,7 +203,13 @@ def main():
         for key in ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL")
         if key in os.environ
     }
+    docker = {
+        key: os.environ[key]
+        for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
+        if key in os.environ
+    }
     os.environ.clear()
+    os.environ.update(docker)
     os.environ.update(ambient, TZ="UTC", PYTHONDONTWRITEBYTECODE="1")
     report = output / "report.json"
     try:
@@ -287,52 +258,34 @@ def main():
         right = json.loads((output / "candidate/capture.json").read_text())
         inputs["chromium"] = right["browser"]
         inputs["candidateDetail"] = right["detail"]
+        if right.get("failure") or not right["states"]:
+            raise ValueError("Incomplete candidate capture.")
+
         if not args.base:
+            inputs["reviewRequired"] = []
             print(f"{len(right['states'])} production browser states passed; see {report}")
+
             return
 
         left = json.loads((output / "base/capture.json").read_text())
-        if left["browser"] != right["browser"] or left["states"].keys() != right["states"].keys():
+        if (
+            left.get("failure")
+            or left["browser"] != right["browser"]
+            or left["states"].keys() != right["states"].keys()
+        ):
             raise ValueError("Browser or captured states differ between revisions.")
 
         inputs["baseDetail"] = left["detail"]
         if args.matrix == "full":
             inputs["timingReview"] = timing_review(left["detail"], right["detail"])
 
-        failures = []
-        if inputs["baseFonts"] != inputs["candidateFonts"]:
-            failures.append("production font files changed")
+        compare_states(output, left, right, inputs)
+        if inputs["reviewRequired"]:
+            print("Visual review required for", ", ".join(inputs["reviewRequired"]))
+            if not args.report_only:
+                raise SystemExit(1)
 
-        for key, before in left["states"].items():
-            after = right["states"][key]
-            # Union the two target boxes so movement or disappearance cannot reduce the reviewed area.
-            a, b = before["target"], after["target"]
-            target = [
-                min(a[0], b[0]),
-                min(a[1], b[1]),
-                max(a[2], b[2]),
-                max(a[3], b[3]),
-            ]
-            width, height = before["size"]
-            regions = {
-                "top": [0, 0, width, 96],
-                "content": [0, 96, width, height],
-                "target": target,
-            }
-            measured, diff = compare_png(
-                output / "base" / (key + ".png"),
-                output / "candidate" / (key + ".png"),
-                regions,
-            )
-            inputs["states"][key] = measured
-            if any(row["ratio"] > LIMIT for row in measured.values()):
-                failures.append(key)
-                (output / "differences").mkdir(exist_ok=True)
-                diff.save(output / "differences" / (key + ".png"))
-
-        inputs["reviewRequired"] = failures
-        if failures:
-            raise ValueError(f"{len(failures)} visual comparisons require review.")
+            return
 
         print(f"{len(left['states'])} visual states passed; see {report}")
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:

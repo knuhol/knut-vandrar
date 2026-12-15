@@ -1,6 +1,7 @@
 """One loopback-only hiking API with fixed records and disposable SQLite and media."""
 
 import asyncio
+import json
 import os
 import socket
 import subprocess
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 from functools import cache
 from io import BytesIO
 from pathlib import Path
+from urllib.request import Request, urlopen
 from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
@@ -130,13 +132,15 @@ def isolated_api(python, source, directory):
 
 
 @contextmanager
-def serve(directory, source):
+def serve(directory, source, *, container=False):
     import uvicorn
     from fastapi.responses import JSONResponse, Response
-    from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker
 
-    backend_source = (source / "backend/src").resolve()
+    if container:
+        backend_source = Path("/app/src")
+    else:
+        backend_source = (source / "backend/src").resolve()
     sys.path.insert(0, str(backend_source))
     # Disable legacy discovery as well, so older revisions cannot acquire workstation configuration.
     os.environ.update(
@@ -339,7 +343,11 @@ def serve(directory, source):
     tile = (directory / "tile.png").read_bytes()
     dem = (directory / "dem.png").read_bytes()
     sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
+    if container:
+        sock.bind(("0.0.0.0", 8000))
+    else:
+        sock.bind(("127.0.0.1", 0))
+    ready = False
     origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
     # Authenticate and seed an actual cover. The router's scheduler and external workers stay off.
 
@@ -358,6 +366,10 @@ def serve(directory, source):
     async def hold_secondary(request, call_next):
         nonlocal held
         path = request.url.path
+        if path == "/visual-ready":
+            if ready:
+                return Response(status_code=200)
+            return Response(status_code=503)
         if path == "/visual-barrier" and request.method == "POST":
             action = request.query_params.get("action")
             if action in {"fail-gallery", "fail-neighbors"}:
@@ -400,16 +412,6 @@ def serve(directory, source):
 
         return await call_next(request)
 
-    client = TestClient(app, base_url=origin, headers={"Authorization": f"Bearer {TOKEN}"})
-    photo = client.post(f"/api/hikes/{HIKE}/photos", params={"request_id": str(PHOTO)}, content=art)
-    photo.raise_for_status()
-    applied = client.put(
-        f"/api/hikes/{HIKE}/photos/cover",
-        json={"photo_id": photo.json()["id"], "expected": None},
-    )
-    applied.raise_for_status()
-    client.close()
-
     server = uvicorn.Server(
         uvicorn.Config(app, lifespan="off", access_log=False, log_level="warning")
     )
@@ -423,6 +425,16 @@ def serve(directory, source):
 
             time.sleep(0.05)
 
+        headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "image/png"}
+        photos = f"{origin}/api/hikes/{HIKE}/photos"
+        upload = Request(f"{photos}?request_id={PHOTO}", data=art, headers=headers)
+        with urlopen(upload, timeout=15) as result:
+            cover = {"photo_id": json.load(result)["id"], "expected": None}
+        headers["Content-Type"] = "application/json"
+        apply = Request(photos + "/cover", json.dumps(cover).encode(), headers, method="PUT")
+        with urlopen(apply, timeout=15):
+            ready = True
+
         yield sock.getsockname()[1]
     finally:
         server.should_exit = True
@@ -431,7 +443,10 @@ def serve(directory, source):
         engine.dispose()
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and len(sys.argv) == 1:
+    with serve(Path("/fixture"), None, container=True):
+        threading.Event().wait()
+elif __name__ == "__main__":
     source, data, channel = sys.argv[1:]
     with (
         socket.socket(fileno=int(channel)) as parent,
