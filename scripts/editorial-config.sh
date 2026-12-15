@@ -22,7 +22,7 @@ case "$selection" in
       previews+=("$(basename "$checkout")")
     done
     if [[ ${#previews[@]} == 0 ]]; then
-      printf 'No provisioned previews found. Check make preview.\n' >&2
+      printf 'No provisioned previews found. Check make dev/preview/list.\n' >&2
       exit 1
     fi
     printf 'Available previews: %s\n' "${previews[*]}"

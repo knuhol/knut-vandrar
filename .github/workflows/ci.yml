@@ -47,7 +47,7 @@ jobs:
       - name: Test production browser journeys
         run: |
           node node_modules/playwright-core/cli.js install --with-deps chromium
-          make test-browser
+          make .test-browser
 
   backend:
     name: Backend
@@ -68,9 +68,9 @@ jobs:
           BACKUP_CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [[ -n "$BACKUP_CHECK_BASE" && ! "$BACKUP_CHECK_BASE" =~ ^0+$ ]]; then
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" check-backup-artifacts check-secrets
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" .check-security
           else
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" check-backup-artifacts check-secrets
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" .check-security
           fi
       - name: Install backend and development dependencies
         working-directory: backend
@@ -92,7 +92,7 @@ jobs:
         working-directory: backend
         run: python ../scripts/config.py run test backend -- python scripts/export_openapi.py --check
       - name: Test with required migrated PostgreSQL on disposable local Docker
-        run: make -f Makefile BACKEND_PYTHON="$(command -v python)" test-postgres
+        run: make -f Makefile BACKEND_PYTHON="$(command -v python)" .test-postgres
 
   docker:
     name: Docker build and health
@@ -110,7 +110,7 @@ jobs:
       - name: Prepare disposable configuration
         run: python tools/tests/config_artifacts.py prepare
       - name: Prepare local configuration and mount directories
-        run: make -f Makefile setup
+        run: make -f Makefile dev/setup
       - name: Build and start the local Compose stack
         run: ./scripts/compose.sh up --build --detach --wait --wait-timeout 240
       - name: Verify container, image and build configuration boundaries

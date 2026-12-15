@@ -16,6 +16,14 @@ Focus on:
 - Maintainability and unnecessary complexity
 - Missing or inadequate test coverage
 - Performance and resource usage where relevant
+- Reuse of existing frontend components and shared functionality
+- Consistency with established UI patterns, layout and behaviour
+- Fidelity to approved designs
+
+Review frontend and backend proportionately to the actual scope.
+Challenge unjustified duplication and reinvented functionality.
+Treat deviations from established UI conventions as actionable
+findings, not subjective stylistic preferences.
 
 Report actionable findings with severity, file references,
 an explanation of the problem and its practical impact.

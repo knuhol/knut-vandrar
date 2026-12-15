@@ -73,11 +73,11 @@ Automated releases and branch synchronization retain their existing conventions.
 ### Managed previews for agent work
 
 - Default to the ticket's [managed preview](docs/local-previews.md#agent-workflow) for CLI and
-  Desktop application work and acceptance. Discover it with `make preview`; reuse its worktree,
+  Desktop application work and acceptance. Discover it with `make dev/preview/list`; reuse its worktree,
   Compose project, database, and media. Never use the owner's ordinary local stack for feature
   verification or create a competing ticket environment.
 - Operate the authorized preview independently: start services, inspect logs, and apply branch
-  migrations. If missing, ask the owner to authorize provisioning or provide the launcher command.
+  migrations. If missing, ask the owner to authorize provisioning or identify the existing preview.
   Never start a nested Codex session. Docs-only tasks may skip previews; use disposable fixtures
   where required by tests.
 - Run production-seeded previews only with owner-trusted code. Remote-only ticket branches require
@@ -90,8 +90,9 @@ Automated releases and branch synchronization retain their existing conventions.
   previews. Keep session stores, cookie names, database credentials, and API tokens independent.
   Keep LOCAL, VPS DEV, and PROD credentials separate; use disposable passwords in automated checks.
 - Cleanup requires one explicit owner confirmation for listed eligible merged previews. Preserve
-  the requested, running, in-use, dirty, protected, or uncertain previews and unarchived sessions.
-  Follow the [cleanup safeguards](docs/local-previews.md#everyday-use) for both launcher and manual removal.
+  the requested, in-use, dirty, protected, or uncertain previews and unarchived sessions. Batch
+  cleanup may stop an eligible preview's services after confirmation. Individual removal requires
+  a stopped preview. Follow the [cleanup safeguards](docs/local-previews.md#everyday-use).
 
 ## Hike content delivery
 

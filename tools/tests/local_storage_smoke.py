@@ -104,7 +104,7 @@ def main():
     postgres("CREATE TABLE kv_ci_storage_smoke AS SELECT 'stored before restart'::text AS marker")
     mounts = storage_mounts()
     assert "/media/tracks" in mounts
-    run("make", "down")
+    run("make", "dev/stop")
 
     # Use a different project to prove that the declared external names select the same volumes.
     override = {
@@ -120,8 +120,8 @@ def main():
     with (ROOT / ".env").open("a") as configuration:
         configuration.write("\nCOMPOSE_FILE=docker-compose.yml:compose.local.override.yaml\n")
 
-    run("make", "setup")
-    run("make", "up")
+    run("make", "dev/setup")
+    run("make", "dev/start")
     container = run("./scripts/compose.sh", "ps", "--quiet", "postgres")
     project = run(
         "docker",
@@ -182,7 +182,7 @@ original.unlink()
 
     del override["services"]
     override_path.write_text(json.dumps(override))
-    run("make", "up")
+    run("make", "dev/start")
     backend_python(
         """
 import hashlib

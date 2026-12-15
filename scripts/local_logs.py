@@ -1,4 +1,4 @@
-"""Show bounded local service events without printing free-form messages or request URLs."""
+"""Show sanitized local service events without printing free-form messages or request URLs."""
 
 import argparse
 import collections
@@ -41,8 +41,31 @@ def event(message):
     return None
 
 
+def show_events(lines, selected):
+    counts = collections.Counter()
+    for line in lines:
+        prefix, separator, message = line.partition("|")
+        if not separator:
+            continue
+
+        service = next(
+            (name for name in selected if re.fullmatch(rf"{name}(?:-\d+)?", prefix.strip())),
+            None,
+        )
+        if service:
+            label = event(message)
+            if label:
+                print(f"{service}  {label}", flush=True)
+            else:
+                counts[service] += 1
+
+    for service, count in sorted(counts.items()):
+        print(f"{service}  {count} other log entries withheld")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--follow", action="store_true", help="stream events until interrupted")
     parser.add_argument("service", nargs="?", choices=SERVICES)
     args = parser.parse_args()
 
@@ -56,34 +79,30 @@ def main():
         "logs",
         "--no-color",
         "--tail=50",
-        *selected,
     ]
-    result = subprocess.run(command, capture_output=True, text=True, errors="replace")
-    if result.returncode:
+    if args.follow:
+        command.append("--follow")
+    command.extend(selected)
+    if args.follow:
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace"
+        ) as process:
+            try:
+                show_events(process.stdout, selected)
+            except KeyboardInterrupt:
+                process.terminate()
+                return
+            status = process.wait()
+    else:
+        result = subprocess.run(command, capture_output=True, text=True, errors="replace")
+        status = result.returncode
+        if not status:
+            show_events(result.stdout.splitlines(), selected)
+    if status:
         parser.exit(
             1,
-            "Could not read the bound local logs. Check make status and the checkout binding.\n",
+            "Could not read the bound local logs. Check make dev/status and the checkout binding.\n",
         )
-
-    counts = collections.Counter()
-    for line in result.stdout.splitlines():
-        prefix, separator, message = line.partition("|")
-        if not separator:
-            continue
-
-        service = next(
-            (name for name in selected if re.fullmatch(rf"{name}(?:-\d+)?", prefix.strip())),
-            None,
-        )
-        if service:
-            label = event(message)
-            if label:
-                print(f"{service}  {label}")
-            else:
-                counts[service] += 1
-
-    for service, count in sorted(counts.items()):
-        print(f"{service}  {count} other log entries withheld")
 
 
 if __name__ == "__main__":
