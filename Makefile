@@ -1,172 +1,295 @@
 .DEFAULT_GOAL := help
+
 BACKEND_PYTHON ?= .venv/bin/python
 PYTHON := $(if $(filter /%,$(BACKEND_PYTHON)),$(BACKEND_PYTHON),$(abspath backend/$(BACKEND_PYTHON)))
 CONFIG := $(abspath scripts/config.py)
 BACKEND_TEST := python3 "$(CONFIG)" run test backend --
 FRONTEND_TEST := python3 "$(CONFIG)" run test frontend-build --
 COMPOSE := ./scripts/compose.sh
-export BASE CANDIDATE SERVICE MODEL AUTHORIZED_COUNT CONFIRM_PAID
-export ACTION ISSUE PR DOCS RESUME CODEX_MODEL CODEX_EFFORT
-export CODEX_ISSUE := $(filter KV-%,$(MAKECMDGOALS))
+
+export BASE
 BASE_ARG := $(if $(BASE),--base "$$BASE")
 
-##@ Local development
-help: ## Show commands, prerequisites and effects.
-	@awk '/^##@ / {print "\n" substr($$0,5)} /^[a-z][a-z-]*:.* ## / {split($$0,a,":"); sub(/^.* ## /,""); printf "  %-24s %s\n",a[1],$$0}' $(MAKEFILE_LIST)
+# Record assignments before overriding the variables that implement validation.
+override arguments := $(strip $(foreach name,$(.VARIABLES),$(if $(filter command line,$(origin $(name))),$(name))) $(if $(filter command line,$(origin name)),name))
 
-setup: ## Create missing local configuration and directories, then validate Compose.
-	$(COMPOSE) setup
+# MAKECMDGOALS selects which public command's parameters are valid.
+ifneq ($(filter MAKECMDGOALS,$(arguments)),)
+$(error Unknown parameter: MAKECMDGOALS)
+endif
 
-host-tools: ## Install locked host tools and generate Next.js types for the editor.
-	npm ci
-	@test -x backend/.venv/bin/python || python3 -m venv backend/.venv
-	cd backend && .venv/bin/python -I -m pip install -c constraints.txt -e '.[dev]'
-	$(FRONTEND_TEST) npm --workspace frontend run typegen
+override dev_targets := dev/setup dev/start dev/stop dev/restart dev/rebuild dev/status dev/logs \
+	dev/format/check dev/format/fix dev/lint dev/test/quick dev/test/all dev/generate-api \
+	dev/preview/list dev/preview/start dev/preview/stop dev/preview/remove \
+	dev/preview/refresh dev/preview/cleanup
+override data_targets := data/db/backup data/db/restore data/media/sync data/media/export \
+	data/media/import data/media/cleanup data/media/backfill data/retranslate \
+	data/content/config data/content/skill
 
-build: ## Build the local service images without starting services.
-	$(COMPOSE) build
+# One allowlist per public command that takes assignments.
+override parameters_dev/logs := service
+override parameters_dev/preview/start := issue
+override parameters_dev/preview/stop := issue
+override parameters_dev/preview/remove := issue pr
+override parameters_data/db/backup := from to ssh verbose
+override parameters_data/db/restore := from to ssh reconcile database dry-run verbose
+override parameters_data/media/sync := from to ssh snapshot dry-run verbose
+override parameters_data/media/export := from to ssh snapshot verbose
+override parameters_data/media/import := from to ssh verbose
+override parameters_data/media/cleanup := target ssh release retire-legacy dry-run verbose
+override parameters_data/media/backfill := target ssh dry-run verbose
+override parameters_data/retranslate := model authorized-count confirm-paid
 
-up: ## Start the local stack in the background, building missing images.
-	$(COMPOSE) up --detach --wait
+override public_goals := $(filter help help/dev help/data dev data $(dev_targets) $(data_targets),$(MAKECMDGOALS))
+override parameter_goals := $(foreach goal,$(public_goals),$(if $(filter override,$(origin parameters_$(goal))),$(goal)))
+override boolean_parameters := help dry-run verbose retire-legacy confirm-paid
 
-rebuild: ## Build images and recreate the local containers in the background.
-	$(COMPOSE) up --build --force-recreate --detach --wait
+override define argument_newline
 
-dev: ## Build and start in the foreground with mounted code reload (npm run dev).
-	$(COMPOSE) up --build
 
-restart: ## Restart existing local containers without a build.
-	$(COMPOSE) restart
+endef
 
-down: ## Stop and remove local containers while preserving persistent data.
-	$(COMPOSE) down
+ifneq ($(word 2,$(parameter_goals)),)
+$(error Run one parameterised command per invocation)
+endif
+ifneq ($(strip $(public_goals))$(if $(MAKECMDGOALS),,default),)
+override allowed := $(if $(parameter_goals),help $(parameters_$(strip $(parameter_goals))))
+override unknown := $(filter-out $(allowed),$(arguments))
+ifneq ($(unknown),)
+$(error Unknown parameter(s) for $(or $(public_goals),help): $(unknown))
+endif
+override invalid_newlines := $(strip $(foreach name,$(arguments),$(if $(findstring $(argument_newline),$(value $(name))),$(name))))
+ifneq ($(invalid_newlines),)
+$(error Parameter values cannot contain newlines: $(invalid_newlines))
+endif
+override invalid_booleans := $(foreach name,$(filter $(boolean_parameters),$(arguments)),\
+	$(if $(word 2,x$(value $(name))x),$(name),$(if $(filter xyesx xnox,x$(value $(name))x),,$(name))))
+ifneq ($(strip $(invalid_booleans)),)
+$(error Use yes or no for $(strip $(invalid_booleans)))
+endif
+endif
 
-logs: ## Show recent sanitized local service events. SERVICE optionally selects one service.
-	@if [ -n "$$SERVICE" ]; then python3 scripts/local_logs.py "$$SERVICE"; else python3 scripts/local_logs.py; fi
+# Preserve command-line values literally when passing them to the shell.
+MAKEOVERRIDES :=
+unexport help service issue pr from to ssh verbose reconcile database snapshot target release retire-legacy dry-run model authorized-count confirm-paid
+quote = '$(subst ','"'"',$(value $(1)))'
+option = $(if $(filter $(1),$(arguments)),--$(1)=$(call quote,$(1)))
+flag = $(if $(and $(filter $(1),$(arguments)),$(filter yes,$(value $(1)))),--$(1))
+# help=no only disables explicit help. With no operation arguments, show usage anyway.
+show_usage := $(or $(and $(filter help,$(arguments)),$(filter yes,$(value help))),$(if $(filter-out help,$(arguments)),,yes))
 
-status: ## Show the local target, service state, health and published ports.
-	@echo 'Target: local'
-	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.ExitCode}}\t{{.Ports}}'
-
-##@ Branch previews
-codex: ## Launch Codex with a ready Linear issue. Usage: make codex KV-XX
-	@set -eu; set -- python3 scripts/preview.py codex "$$CODEX_ISSUE"; \
-	if [ "$$DOCS" = 1 ]; then set -- "$$@" --docs; fi; \
-	if [ -n "$$RESUME" ]; then \
-	  test "$$RESUME" = 1 || { echo 'Set RESUME=1 to continue in the same worktree.' >&2; exit 2; }; \
-	  set -- "$$@" --resume; \
-	fi; \
-	if [ -n "$$CODEX_MODEL" ]; then set -- "$$@" --model "$$CODEX_MODEL"; fi; \
-	if [ -n "$$CODEX_EFFORT" ]; then set -- "$$@" --effort "$$CODEX_EFFORT"; fi; \
-	exec "$$@"
-
-ifneq ($(filter codex,$(MAKECMDGOALS)),)
-KV-%:
+help:
+ifeq ($(filter dev data,$(MAKECMDGOALS)),)
+	@printf '%s\n' 'Choose a command group with make help dev or make help data.'
+else
 	@:
 endif
 
-preview: ## List previews or set ACTION=start, stop, remove or refresh. Use ISSUE=KV-XX.
-	@python3 scripts/preview.py "$${ACTION:-list}" "$$ISSUE" --pr "$$PR"
+dev data:
+ifeq ($(filter help,$(MAKECMDGOALS)),)
+	@printf '%s\n' 'Run make help $@ to see its commands.'
+endif
 
-##@ Quality checks
-format: ## Apply Prettier formatting and Ruff formatting and fixes.
+ifeq ($(filter help,$(MAKECMDGOALS)),help)
+dev: help/dev
+data: help/data
+endif
+
+help/dev:
+	@printf '%s\n' \
+		'Local development' \
+		'  make dev/setup          Prepare local configuration and storage' \
+		'  make dev/start          Start services in the background' \
+		'  make dev/stop           Stop services and keep persistent data' \
+		'  make dev/restart        Restart without rebuilding' \
+		'  make dev/rebuild        Stop, rebuild, and recreate services' \
+		'  make dev/status         Show service status' \
+		'  make dev/logs service=all  Follow sanitized logs' \
+		'  make dev/format/check   Check formatting' \
+		'  make dev/format/fix     Apply formatting' \
+		'  make dev/lint           Check formatting, lint, types, and OpenAPI' \
+		'  make dev/test/quick     Run isolated frontend, backend, and tooling tests' \
+		'  make dev/test/all       Run checks, PostgreSQL, browser tests, and builds' \
+		'  make dev/generate-api   Regenerate the tracked OpenAPI schema' \
+		'' \
+		'Managed previews' \
+		'  make dev/preview/list' \
+		'  make dev/preview/start issue=KV-XX' \
+		'  make dev/preview/stop issue=KV-XX' \
+		'  make dev/preview/remove issue=KV-XX pr=123' \
+		'  make dev/preview/refresh' \
+		'  make dev/preview/cleanup'
+
+help/data:
+	@printf '%s\n' \
+		'Database and media' \
+		'  make data/db/backup from=local' \
+		'  make data/db/restore from=backup.zip to=local' \
+		'  make data/media/sync from=prod to=local ssh=knut-1' \
+		'  make data/media/export from=local' \
+		'  make data/media/import from=media.zip to=local' \
+		'  make data/media/cleanup target=local dry-run=yes' \
+		'  make data/media/backfill target=local dry-run=yes' \
+		'  make data/retranslate help=yes' \
+		'' \
+		'Editorial access' \
+		'  make data/content/config  Configure an existing editorial credential' \
+		'  make data/content/skill   Install or update the deliver-hike skill'
+
+dev/setup:
+	$(COMPOSE) setup
+
+dev/start:
+	$(COMPOSE) up --detach --wait
+
+dev/stop:
+	$(COMPOSE) down
+
+dev/restart:
+	$(COMPOSE) restart
+
+dev/rebuild:
+	$(COMPOSE) stop
+	$(COMPOSE) up --build --force-recreate --detach --wait
+
+dev/status:
+	@echo 'Target: local'
+	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+
+dev/logs:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make dev/logs service=all|postgres|migrate|backend|frontend|translation-worker',\
+		python3 scripts/local_logs.py --follow $(if $(filter all,$(value service)),,-- $(call quote,service)))
+
+dev/preview/list:
+	@python3 scripts/preview.py list
+
+dev/preview/start:
+	@$(if $(show_usage),printf '%s\n' 'Usage: make dev/preview/start issue=KV-XX',\
+		python3 scripts/preview.py start -- $(call quote,issue))
+
+dev/preview/stop:
+	@$(if $(show_usage),printf '%s\n' 'Usage: make dev/preview/stop issue=KV-XX',\
+		python3 scripts/preview.py stop -- $(call quote,issue))
+
+dev/preview/remove:
+	@$(if $(show_usage),printf '%s\n' 'Usage: make dev/preview/remove issue=KV-XX pr=123',\
+		python3 scripts/preview.py $(call option,pr) remove -- $(call quote,issue))
+
+dev/preview/refresh:
+	@python3 scripts/preview.py refresh
+
+dev/preview/cleanup:
+	@python3 scripts/preview.py cleanup
+
+dev/format/check:
+	npm --workspace frontend run format:check
+	"$(PYTHON)" -I tools/check_readability.py --ruff format-check
+
+dev/format/fix:
 	npm --workspace frontend run format:fix
 	"$(PYTHON)" -I tools/check_readability.py --ruff fix
 	"$(PYTHON)" -I tools/check_readability.py --ruff format
 
-format-fix: format
-
-format-check: ## Check formatting without modifying source.
-	npm --workspace frontend run format:check
-	"$(PYTHON)" -I tools/check_readability.py --ruff format-check
-
-lint: ## Check frontend, stylesheet and Python source against the repository rules.
-	"$(PYTHON)" -I tools/check_readability.py
+dev/lint: .check-readability dev/format/check
 	"$(PYTHON)" -I tools/check_policy.py
 	node tools/check_web_policy.mjs
 	$(FRONTEND_TEST) npm --workspace frontend run lint
 	"$(PYTHON)" -I tools/check_readability.py --ruff lint
-
-typecheck: ## Generate Next route types, run TypeScript, and check strict mypy.
 	$(FRONTEND_TEST) npm --workspace frontend run typecheck
 	cd backend && "$(PYTHON)" -I -m mypy
+	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py --check
 
-test: test-frontend test-backend test-tools ## Run isolated host tests.
+.check-readability:
+	"$(PYTHON)" -I tools/check_readability.py
 
-test-frontend: ## Run Jest with synthetic frontend settings.
+dev/test/quick: .test-frontend .test-backend .test-tools
+
+dev/test/all: dev/lint .test-frontend .test-tools .check-security .test-postgres .test-browser
+	python3 scripts/check_builds.py
+
+.test-frontend:
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci
 
-test-backend: ## Run pytest with disposable host fixtures.
+.test-backend:
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" -I -m pytest -c pyproject.toml --no-cov
 
-test-tools: ## Run the repository and extension checks.
+.test-tools:
 	"$(PYTHON)" -I -m unittest discover -s tools/tests -t .
 	node --test tools/tests/*.test.mjs
 
-test-postgres: ## Run the backend suite against disposable PostgreSQL. Optionally select PYTEST_ARGS.
+.test-postgres:
 	$(BACKEND_TEST) "$(PYTHON)" scripts/test_postgres.py $(PYTEST_ARGS)
 
-coverage: ## Record backend and frontend coverage under coverage/<current commit>.
+.test-browser:
+	python3 tools/tests/browser/run.py
+
+.check-security:
+	"$(PYTHON)" scripts/check-backup-artifacts.py $(BASE_ARG)
+	"$(PYTHON)" scripts/check-secrets.py $(BASE_ARG)
+
+.coverage:
 	@set -eu; git diff --quiet HEAD && test -z "$$(git ls-files --others --exclude-standard)" || { echo "Coverage evidence requires a clean checkout at the measured commit." >&2; exit 1; }; \
 	sha=$$(git rev-parse --verify HEAD); out="$(CURDIR)/coverage/$$sha"; mkdir -p "$$out"; \
 	(cd backend && $(BACKEND_TEST) "$(PYTHON)" -I -m pytest -c pyproject.toml --cov-report="json:$$out/backend.json"); \
 	$(FRONTEND_TEST) npm --workspace frontend run test:ci -- --coverage --coverageReporters=json-summary --coverageDirectory="$$out/frontend"
 
-check-backup-artifacts: ## Scan tracked paths for private backup artifacts.
-	"$(PYTHON)" scripts/check-backup-artifacts.py $(BASE_ARG)
-
-check-secrets: ## Scan working and staged changes with Gitleaks. Set BASE for committed changes.
-	"$(PYTHON)" scripts/check-secrets.py $(BASE_ARG)
-
-check-secrets-history: ## Scan all reachable Git history before public release.
-	"$(PYTHON)" scripts/check-secrets.py --full-history
-
-test-browser: ## Test public and editor journeys at HEAD with disposable production containers.
-	python3 tools/tests/browser/run.py
-
-check check-all: format-check lint typecheck test-frontend test-tools check-api check-backup-artifacts check-secrets
-
-check: test-backend ## Run everyday checks with synthetic settings.
-
-check-all: test-postgres test-browser ## Use PostgreSQL and add browser journeys and image builds.
-	python3 scripts/check_builds.py
-
-analyze: ## Report advisory complexity, coverage and duplication evidence.
-	python3 scripts/analyze.py
-
-analyze-changes: ## Compare changes to an explicit reviewed merge base (BASE=<ref>).
-	@test -n "$$BASE" || { echo 'Set BASE to the reviewed merge base.' >&2; exit 2; }
-	@python3 scripts/analyze.py --base "$$BASE"
-	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$${CANDIDATE:-HEAD}"
-
-##@ Contracts and operations
-editorial-config: ## Configure an existing editorial credential for a preview, DEV or PROD.
-	@./scripts/editorial-config.sh
-
-editorial-skill: ## Install or update the personal deliver-hike skill for Codex.
-	@./scripts/editorial-skill.sh
-
-generate-api: ## Regenerate the tracked feTS schema from FastAPI.
+dev/generate-api:
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py
 
-check-api: ## Check the tracked API schema without changing it.
-	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py --check
+data/db/backup:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/db/backup from=local|dev|prod [to=backup.zip] [ssh=host] [verbose=yes|no]',\
+		./scripts/db-dump.sh $(call option,from) $(call option,to) $(call option,ssh) $(call flag,verbose))
 
-generate-api-docker: ## Regenerate the schema using the running local backend.
-	@set -eu; temp=$$(mktemp frontend/src/generated/openapi.ts.XXXXXX); \
-	trap 'rm -f "$$temp"' EXIT; \
-	$(COMPOSE) exec -T backend python scripts/export_openapi.py --stdout > "$$temp"; \
-	chmod 644 "$$temp"; mv "$$temp" frontend/src/generated/openapi.ts
+data/db/restore:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/db/restore from=backup.zip to=local|dev|prod [ssh=host] [dry-run=yes|no] [verbose=yes|no]' \
+			'       make data/db/restore reconcile=OPERATION to=local|dev|prod [database=NAME] [ssh=host] [verbose=yes|no]',\
+		./scripts/db-restore.sh $(call option,from) $(call option,to) $(call option,ssh) \
+			$(call option,reconcile) $(call option,database) $(call flag,dry-run) $(call flag,verbose))
 
-operations-help: ## List backup, restore, sync and media operations and their individual help.
-	@./scripts/operations.sh --help
+data/media/sync:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/media/sync from=ENV to=ENV [ssh=host] [snapshot=db.zip] [dry-run=yes|no] [verbose=yes|no]',\
+		./scripts/media-sync.sh $(call option,from) $(call option,to) $(call option,ssh) \
+			$(call option,snapshot) $(call flag,dry-run) $(call flag,verbose))
 
-translations-retranslate: ## Show paid submission options. To submit, set MODEL, AUTHORIZED_COUNT and CONFIRM_PAID=yes.
-	@if [ -z "$$MODEL$$AUTHORIZED_COUNT$$CONFIRM_PAID" ]; then ./scripts/translations-retranslate.sh --help; \
-	elif [ "$$CONFIRM_PAID" = yes ] && [ -n "$$MODEL" ] && [ -n "$$AUTHORIZED_COUNT" ]; then \
-	  ./scripts/translations-retranslate.sh --model "$$MODEL" --authorized-count "$$AUTHORIZED_COUNT" --confirm-paid; \
-	else echo 'Set MODEL, AUTHORIZED_COUNT and explicit CONFIRM_PAID=yes.' >&2; exit 2; fi
+data/media/export:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/media/export from=local|dev|prod [to=media.zip] [ssh=host] [snapshot=db.zip] [verbose=yes|no]',\
+		./scripts/media-export.sh $(call option,from) $(call option,to) $(call option,ssh) \
+			$(call option,snapshot) $(call flag,verbose))
 
-.PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
-.PHONY: codex preview
-.PHONY: editorial-config editorial-skill
+data/media/import:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/media/import from=media.zip to=local|dev|prod [ssh=host] [verbose=yes|no]',\
+		./scripts/media-import.sh $(call option,from) $(call option,to) $(call option,ssh) $(call flag,verbose))
+
+data/media/cleanup:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/media/cleanup target=local|dev|prod [ssh=host] [release=PROTECTION] [retire-legacy=yes|no] [dry-run=yes|no] [verbose=yes|no]',\
+		./scripts/media-cleanup.sh $(call option,target) $(call option,ssh) $(call option,release) \
+			$(call flag,retire-legacy) $(call flag,dry-run) $(call flag,verbose))
+
+data/media/backfill:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/media/backfill target=local|dev|prod [ssh=host] [dry-run=yes|no] [verbose=yes|no]',\
+		./scripts/media-backfill-gallery.sh $(call option,target) $(call option,ssh) \
+			$(call flag,dry-run) $(call flag,verbose))
+
+data/retranslate:
+	@$(if $(show_usage),\
+		printf '%s\n' 'Usage: make data/retranslate model=MODEL authorized-count=COUNT confirm-paid=yes',\
+		$(if $(and $(filter yes,$(value confirm-paid)),$(filter confirm-paid,$(arguments)),$(value model),$(value authorized-count)),\
+			./scripts/translations-retranslate.sh $(call option,model) $(call option,authorized-count) --confirm-paid,\
+			printf '%s\n' 'Set model, authorized-count and confirm-paid=yes to submit paid translation jobs.' >&2; exit 2))
+
+data/content/config:
+	@./scripts/editorial-config.sh
+
+data/content/skill:
+	@./scripts/editorial-skill.sh
+
+.PHONY: help help/dev help/data dev data $(dev_targets) $(data_targets)
+.PHONY: .test-frontend .test-backend .test-tools .test-postgres .test-browser .check-readability .check-security .coverage

@@ -207,7 +207,7 @@ def main():
         for component in ("backend", "frontend"):
             sample = coverage(revision, component, selected)
             if sample is None:
-                result = "no sample; run make coverage at this revision"
+                result = "no sample; run make .coverage at this revision"
             else:
                 hit, total = sample
 

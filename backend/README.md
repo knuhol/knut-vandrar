@@ -12,7 +12,7 @@ modules for business rules, the database layer for transaction and persistence b
 
 ## HTTP API
 
-FastAPI owns the API contract. After changing it, run `make generate-api` and `make check-api` from
+FastAPI owns the API contract. After changing it, run `make dev/generate-api` and `make dev/lint` from
 the repository root to regenerate and check the frontend’s typed client schema.
 
 - **Hikes.** `GET /api/hikes` supports `category`, `offset`, and `limit`. Category filters apply
@@ -114,7 +114,7 @@ files. The matching media archive contains the bytes.
 
 ## Tests
 
-Install the tools with `make host-tools`. Run the backend suite from `backend/` with synthetic
+Install the [development tools](../docs/local-development.md#development-tools). Run the backend suite from `backend/` with synthetic
 settings.
 
 ```sh
@@ -128,7 +128,7 @@ SQLite fixture. Request tests build tables from models and leave the scheduler s
 exercise the migrated schema, PostgreSQL-specific constraints, locks, concurrency, and database
 recovery.
 
-From the repository root, `make test-postgres` provisions disposable PostgreSQL and supplies
+From the repository root, `make .test-postgres` provisions disposable PostgreSQL and supplies
 matching backup and restore clients. For a separately provisioned test server, set
 `TEST_POSTGRES_URL` to an explicit loopback IP, port, user, and `kv_test` maintenance database. The
 test account must be able to create databases and schemas. A private Unix socket uses the URL’s

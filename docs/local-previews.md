@@ -1,109 +1,69 @@
 # Local branch previews
 
-Start a ready Linear ticket from the repository root on the Mac:
-
-```sh
-make codex KV-XX
-```
-
-The launcher reads the current Linear description, checks the issue state and its blockers, and
-reuses the exact branch and worktree or creates them from the fetched `origin/dev`. It starts the
-preview, moves a Todo issue to In Progress, and opens the interactive Codex CLI in the existing
-worktree. Each preview has a private Compose project and writable stores. Code reloads from the
-worktree. Use the printed website URL for development and owner acceptance.
+Each managed preview has a private Compose project and writable stores. Code reloads from its
+worktree. Preview commands operate independently of Codex conversations and native worktrees.
 
 ## Agent workflow
 
-Use the managed preview for application work and functional or visual acceptance from either the
-CLI or Codex Desktop. From a repository checkout, run `make preview` to find the ticket's
-worktree, service status, and URL. In Desktop, open that worktree for the ticket. Keep one active
-agent writing to it. Reuse its Compose project, database, and media for development and acceptance.
+Run `make dev/preview/list` to find the ticket's worktree, service status, and URL. In Desktop,
+open the ticket's managed worktree for preview work. Keep one active agent writing to it.
+Reuse its Compose project, database, and media for development and acceptance.
 
-Operate an authorized preview directly. Run `make preview ACTION=start ISSUE=KV-XX` to start it
-and apply branch migrations. Run `make status` and `make logs SERVICE=frontend` or
-`make logs SERVICE=backend` from the preview worktree. Use the printed URL in a fresh headless
-browser profile to exercise the affected journey. Give the owner that URL for acceptance and keep
-the preview available through PR review and merge.
+Run `make dev/preview/start issue=KV-XX` to start an authorized preview and apply branch
+migrations. Run `make dev/status` and `make dev/logs service=frontend` or
+`make dev/logs service=backend` from the preview worktree. Exercise the affected journey at the
+printed URL in a fresh headless browser profile. Share that URL for owner acceptance and keep the
+preview available through PR review and merge.
 
-Open a draft PR after local verification and share the preview for owner acceptance. Continue the
-[agent-led feature PR workflow](../AGENTS.md#agent-led-feature-prs) from the same worktree.
+If a required preview has yet to be provisioned, ask the owner to authorize provisioning or
+identify the existing preview. If the branch is checked out elsewhere, coordinate with the owner
+before moving it. Use [disposable fixtures](quality.md) for isolated tests and production builds.
 
-If a required preview has yet to be provisioned, ask the owner to authorize provisioning or give
-them the launcher command. The owner can run `make codex KV-XX` for a new preview or
-`make preview ACTION=start ISSUE=KV-XX` for an existing managed worktree. Agents never invoke
-`make codex` from a running Codex session. If the branch is checked out elsewhere, coordinate with
-the owner before moving it.
-
-Documentation-only work can skip the application preview. Checks that need isolated test data or
-a production build can still use their [disposable fixtures](quality.md). The owner's
-[ordinary local workflow](local-development.md) remains available for independent manual
-development. Agents use the managed preview for feature verification.
+Open a draft PR after local verification and follow the
+[agent-led feature PR workflow](../AGENTS.md#agent-led-feature-prs).
 
 ## One-time setup
 
-- Install the [local development tools](local-development.md#prerequisites), Compose 2.24.4 or newer,
-  and the Codex CLI on the Mac. Start the existing Docker engine and check `codex login status`.
-  Allow Docker Desktop to share the preview location if required.
-- Set `LINEAR_API_KEY` in the terminal that runs the launcher. Use a personal API key limited to the
-  Knut vandrar team with issue read and update access. The Desktop connector authenticates its own
-  tools separately. Keep the key out of checkout files and agent messages. The launcher removes it
-  from the Codex process environment. [Linear API authentication](https://linear.app/developers/graphql)
-- For production-seeded previews, the existing `knut-1-vps-codex` alias must work with batch-mode SSH
-  and strict host-key checking. [Restricted backup access](database-backups.md#restricted-codex-backups)
-- The default workspace is `~/projects/knut-vandrar-previews/`. You can set `KV_PREVIEW_HOME` to an
-  existing private directory outside Git checkouts on the same APFS volume. Use mode `0700` and
-  keep the path stable so the Docker project keeps its stores.
+- Install the [local development tools](local-development.md#prerequisites) and Compose 2.24.4
+  or newer. Allow Docker Desktop to share the preview location if required.
+- Production-seeded previews use the existing `knut-1-vps-codex` alias with batch-mode SSH and
+  strict host-key checking. [Restricted backup access](database-backups.md#restricted-codex-backups)
+- The default workspace is `~/projects/knut-vandrar-previews/`. You can set `KV_PREVIEW_HOME` to
+  an existing private directory outside Git checkouts on the same APFS volume. Use mode `0700`
+  and keep the path stable so the Docker project keeps its stores.
 
 ## Everyday use
 
 | Command | Use |
 | --- | --- |
-| `make codex KV-XX DOCS=1` | Open a worktree without provisioning an application preview. |
-| `make codex KV-XX RESUME=1` | Resume the latest interactive session for this worktree. |
-| `make preview` | List preview worktrees, URLs, and Compose service state. |
-| `make preview ACTION=start ISSUE=KV-XX` | Start or finish provisioning an existing preview, then print its URLs. |
-| `make preview ACTION=stop ISSUE=KV-XX` | Stop containers while retaining the branch, database, media, and sessions. |
-| `make preview ACTION=refresh` | Refresh the seed for future previews. |
-| `make preview ACTION=remove ISSUE=KV-XX PR=123` | After owner acceptance, remove the disposable environment for the exact merged PR. |
-
-Codex defaults to GPT-6.2 Sol with High reasoning. Use `CODEX_MODEL` and `CODEX_EFFORT` to override
-them. Codex reports unavailable models and authentication errors. On first use, answer its native
-folder-trust prompt for the checkout. Use the same Codex account and local state for the terminal
-and Desktop. The CLI's `resume` command is the supported way to resume the terminal session.
-Use `DOCS=1` again when resuming a docs-only worktree. If the branch is checked out elsewhere,
-Git reports it and preserves that checkout.
-An older branch needs the preview tooling from `dev` before it can provision an application stack.
+| `make dev/preview/list` | List preview worktrees, URLs, and Compose service state. |
+| `make dev/preview/start issue=KV-XX` | Start or finish provisioning an existing preview, then print its URLs. |
+| `make dev/preview/stop issue=KV-XX` | Stop containers while retaining the branch, database, media, and sessions. |
+| `make dev/preview/refresh` | Refresh the seed for future previews. |
+| `make dev/preview/remove issue=KV-XX pr=123` | After owner confirmation, remove the preview for this exact merged PR. |
+| `make dev/preview/cleanup` | Review eligible merged previews and confirm stopping services and removing the listed batch. |
 
 Run production-seeded previews only with owner-trusted code. If a ticket branch exists only on
-`origin`, the owner reviews its code and creates the local tracking branch with
-`git branch --track <branch> origin/<branch>` before running the launcher from the same repository.
-New ticket branches still start from `origin/dev`, and existing local branches and previews are
-reused.
+`origin`, the owner reviews it and creates a local tracking branch first.
 
 Sign in with the [ordinary LOCAL administration password](local-development.md#editor-access).
-Use one 1Password Login for `http://localhost` with the default website-wide autofill behavior.
-Restart each existing preview using `make preview ACTION=start ISSUE=KV-XX` to apply the shared
-hash. The launcher removes its old generated password file on successful startup. Sign in again
-if the previously active password changed. The database, API write token, session store, and
-session cookie name belong to each environment.
+Restart an existing preview with `make dev/preview/start issue=KV-XX` to apply the shared hash.
+The database, API write token, session store, and session cookie belong to each environment.
 Frontend and API use stable loopback ports stored in the preview's `.env`. Docker assigns a
-loopback PostgreSQL port at startup. The regular checkout keeps its own Compose namespace and
-configuration. If another local service takes a stopped preview's port, update the corresponding
-port in the preview's `.env`, then start it again.
+loopback PostgreSQL port at startup. Update a stopped preview's `.env` if a port is already in use.
 
-On an interactive `make codex KV-XX` launch or resume, the launcher offers one confirmation for
-eligible merged previews, with their PR numbers. Answer **yes** to remove the listed previews or
-press Enter to skip cleanup and continue. The launcher keeps the requested worktree, running
-previews, worktrees in use, and previews with unarchived Codex sessions. To make a finished preview
-eligible, stop it and archive its finished Codex sessions. Noninteractive invocations and unavailable
-GitHub or activity checks leave the affected previews in place.
+Run cleanup from a different checkout after archiving the preview's finished Codex sessions.
+Both removal commands verify that the same-repository PR merged the exact local branch tip into
+`dev`, including squash merges. Pending edits, extra ignored files, active sessions, launcher
+leases, open working directories, and protected or staged media prevent removal. Stop services
+before individual removal. For batch cleanup, review the list and enter **yes** to stop each
+eligible preview's services across all Compose profiles, verify inactivity, and remove its
+disposable resources and worktree. A failed stop halts the batch and preserves the preview's
+remaining resources. Cleanup keeps branch refs and the shared seed.
+Noninteractive batch cleanup leaves the previews in place.
 
-Launcher and manual cleanup both require an inactive preview and verify that the same-repository PR
-merged the exact local branch tip into `dev`, including squash merges. Cleanup keeps branch refs and
-the shared seed. Pending edits, extra ignored files, and protected or staged media prevent removal.
-Run the manual command from a different checkout after stopping the preview and archiving its
-finished Codex sessions. Move anything you want to keep to private storage before removal. Disable
-any owner-enabled Tailscale serving for the removed preview.
+Move anything you want to keep to private storage before removal. Disable any owner-enabled
+Tailscale serving for the removed preview.
 
 ## How the seed works
 
@@ -146,8 +106,7 @@ tailscale serve --https=8444 http://127.0.0.1:51002
 
 Run the commands in separate terminals so they stop when those foreground processes exit. In the
 preview's `.env`, set `SITE_URL` to `https://<mac-name>.ts.net:8443` and
-`NEXT_PUBLIC_API_URL` to `https://<mac-name>.ts.net:8444`, then run `make preview ACTION=start
-ISSUE=KV-XX` to apply the updated origins. The printed HTTPS URL can be opened in Safari on the
+`NEXT_PUBLIC_API_URL` to `https://<mac-name>.ts.net:8444`, then run `make dev/preview/start issue=KV-XX` to apply the updated origins. The printed HTTPS URL can be opened in Safari on the
 owner's iPhone. The HTTPS origin supports browser geolocation when the owner grants Safari access.
 Other previews use separate ports and session cookies. To return to localhost, stop the two Serve
 processes and restore the original loopback URLs in the preview `.env`.
@@ -164,11 +123,9 @@ Maps still use their normal resources when you open them. Browser
 verification uses a fresh headless profile. The owner opens the acceptance URL.
 
 The Mac user, shared Docker engine, existing authenticated sessions and OS protections define the
-local trust boundary. Starting a preview runs scripts and Compose configuration from its branch
-before Codex starts, so its branch code must be trusted by the owner. Docker socket access can
-control other local containers and mounts. The same Mac user can read files accessible to that
-user, including private seed storage. The launcher drops
-the inherited SSH agent socket for Codex, but the restricted SSH identity and any separately
-available local credentials still follow the account's OS permissions. The owner's independent
-hardware-backed VPS identities and the production-only export gateway enforce the VPS boundary.
+local trust boundary. Starting a preview runs scripts and Compose configuration from its branch.
+Use owner-trusted branch code. Docker socket access can control other local containers and mounts.
+The same Mac user can read files accessible to that user, including private seed storage. The
+owner's independent hardware-backed VPS identities and the production-only export gateway enforce
+the VPS boundary.
 Follow [repository authority](../AGENTS.md#restricted-vps-access) for the permitted operations.

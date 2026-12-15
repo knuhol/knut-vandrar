@@ -399,7 +399,7 @@ def local_compose(args):
             (ROOT / ".env.preview-ready").is_file()
             or args == ["up", "--detach", "--wait", "postgres"]
         ):
-            raise ValueError("Initialize this checkout with make preview ISSUE=KV-XX ACTION=start.")
+            raise ValueError("Initialize this checkout with make dev/preview/start issue=KV-XX.")
     admin_hash = local_admin_hash(ROOT, values)
     if preview:
         values = select(values, PREVIEW_LOCAL_SETTINGS)
