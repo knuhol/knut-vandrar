@@ -338,24 +338,26 @@ def remove(checkout, pr):
             "The supplied PR must be merged into dev from this exact branch and commit."
         )
 
-    volumes = []
-    if (checkout / ".env").exists():
-        settings(checkout)
-        project = local_project(checkout, preview=True)
-        volumes = docker(
-            "volume",
-            "ls",
-            "--quiet",
-            "--filter",
-            f"label=com.docker.compose.project={project}",
-            stdout=subprocess.PIPE,
-            text=True,
-        ).stdout.splitlines()
-        compose(checkout, "down", "--rmi", "local")
+    with preview_session(checkout):
+        require_inactive(checkout)
+        volumes = []
+        if (checkout / ".env").exists():
+            settings(checkout)
+            project = local_project(checkout, preview=True)
+            volumes = docker(
+                "volume",
+                "ls",
+                "--quiet",
+                "--filter",
+                f"label=com.docker.compose.project={project}",
+                stdout=subprocess.PIPE,
+                text=True,
+            ).stdout.splitlines()
+            compose(checkout, "down", "--rmi", "local")
 
-    git("worktree", "remove", checkout)
-    if volumes:
-        docker("volume", "rm", *volumes)
+        git("worktree", "remove", checkout)
+        if volumes:
+            docker("volume", "rm", *volumes)
     print(f"Removed the preview worktree and disposable stores. Kept {branch}.")
 
 
@@ -446,9 +448,7 @@ def offer_cleanup(workspace, requested):
         return
     for checkout, pr in eligible:
         try:
-            with preview_session(checkout):
-                require_inactive(checkout)
-                remove(checkout, pr)
+            remove(checkout, pr)
         except ValueError as error:
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
         except (OSError, KeyError, TypeError, subprocess.SubprocessError):

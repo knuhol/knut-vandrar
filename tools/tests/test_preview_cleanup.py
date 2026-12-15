@@ -1,4 +1,4 @@
-"""Verify when the interactive launcher may offer and apply preview cleanup."""
+"""Verify when the launcher and manual command may remove a preview."""
 
 import io
 import subprocess
@@ -24,7 +24,8 @@ class PreviewCleanupTests(unittest.TestCase):
         self.local = self.enterContext(patch.object(preview, "removal_ref", side_effect=self.ref))
         self.github = self.enterContext(patch.object(preview, "github_pr", side_effect=self.prs))
         self.activity = self.enterContext(patch.object(preview, "require_inactive"))
-        self.remove = self.enterContext(patch.object(preview, "remove"))
+        self.remove = self.enterContext(patch.object(preview, "remove", wraps=preview.remove))
+        self.git = self.enterContext(patch.object(preview, "git"))
 
     def worktree(self, name):
         path = self.workspace / name
@@ -40,18 +41,22 @@ class PreviewCleanupTests(unittest.TestCase):
     @staticmethod
     def prs(*args, **_kwargs):
         branch = args[-1]
+        if args[0] == "view":
+            branch = f"feature/kv-{branch}"
         issue = branch.rsplit("/", 1)[-1]
+        pull = {
+            "number": int(issue[3:]),
+            "state": "MERGED",
+            "baseRefName": "dev",
+            "headRefName": branch,
+            "headRefOid": issue,
+            "isCrossRepository": False,
+        }
 
-        return [
-            {
-                "number": int(issue[3:]),
-                "state": "MERGED",
-                "baseRefName": "dev",
-                "headRefName": branch,
-                "headRefOid": issue,
-                "isCrossRepository": False,
-            }
-        ]
+        if args[0] == "view":
+            return pull
+
+        return [pull]
 
     def test_only_eligible_previews_are_offered_in_one_confirmation(self):
         dirty = self.worktree("kv-1")
@@ -100,8 +105,29 @@ class PreviewCleanupTests(unittest.TestCase):
         self.confirm.return_value = "y"
         self.activity.side_effect = [None, ValueError("The preview still has running containers.")]
         preview.offer_cleanup(self.workspace, self.requested)
-        self.remove.assert_not_called()
+        self.git.assert_not_called()
         self.assertTrue(candidate.exists())
+
+    def test_manual_removal_respects_launcher_lease_and_activity(self):
+        candidate = self.worktree("kv-4")
+        with (
+            preview.preview_session(candidate),
+            self.assertRaisesRegex(ValueError, "A launcher session"),
+        ):
+            preview.remove(candidate, 4)
+        self.activity.assert_not_called()
+        self.git.assert_not_called()
+
+        self.activity.side_effect = ValueError(
+            "A Codex session for this worktree is still unarchived."
+        )
+        with self.assertRaisesRegex(ValueError, "still unarchived"):
+            preview.remove(candidate, 4)
+        self.git.assert_not_called()
+
+        self.activity.side_effect = None
+        preview.remove(candidate, 4)
+        self.git.assert_called_once_with("worktree", "remove", candidate)
 
     def test_github_failure_skips_the_whole_offer(self):
         self.worktree("kv-4")

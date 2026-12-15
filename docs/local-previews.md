@@ -94,11 +94,12 @@ previews, worktrees in use, and previews with unarchived Codex sessions. To make
 eligible, stop it and archive its finished Codex sessions. Noninteractive invocations and unavailable
 GitHub or activity checks leave the affected previews in place.
 
-Automatic and manual cleanup both verify that the same-repository PR merged the exact local branch
-tip into `dev`, including squash merges. Cleanup keeps branch refs and the shared seed. Pending
-edits, extra ignored files, and protected or staged media prevent removal. Use the manual command in
-the table when you want to remove a particular preview. Move anything you want to keep to private
-storage before removal. Disable any owner-enabled Tailscale serving for the removed preview.
+Launcher and manual cleanup both require an inactive preview and verify that the same-repository PR
+merged the exact local branch tip into `dev`, including squash merges. Cleanup keeps branch refs and
+the shared seed. Pending edits, extra ignored files, and protected or staged media prevent removal.
+Run the manual command from a different checkout after stopping the preview and archiving its
+finished Codex sessions. Move anything you want to keep to private storage before removal. Disable
+any owner-enabled Tailscale serving for the removed preview.
 
 ## How the seed works
 
