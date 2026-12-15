@@ -1,10 +1,13 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_005_about_copy"
+revision = "beta_006_editorial_access"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.
 indexes = [
+  "CREATE INDEX ix_editorial_credential_time ON editorial_access_events USING btree (credential_id, occurred_at)",
+  "CREATE INDEX ix_editorial_outcome_time ON editorial_access_events USING btree (outcome, occurred_at)",
+  "CREATE INDEX ix_editorial_time ON editorial_access_events USING btree (occurred_at, id)",
   "CREATE INDEX ix_field_translation_history_owner ON field_translation_history USING btree (field_type, owner_id, target_locale)",
   "CREATE INDEX ix_garmin_points_hike_time ON garmin_points USING btree (hike_id, source, recorded_at)",
   "CREATE INDEX ix_hike_achievements_hike_id ON hike_achievements USING btree (hike_id)",
@@ -27,6 +30,8 @@ indexes = [
   "CREATE INDEX ix_translation_jobs_target ON translation_jobs USING btree (entity_type, entity_id, target_locale, source_revision)",
   "CREATE UNIQUE INDEX achievement_translations_pkey ON achievement_translations USING btree (achievement_id, locale_code)",
   "CREATE UNIQUE INDEX alembic_version_pkc ON alembic_version USING btree (version_num)",
+  "CREATE UNIQUE INDEX editorial_access_events_pkey ON editorial_access_events USING btree (id)",
+  "CREATE UNIQUE INDEX editorial_credentials_pkey ON editorial_credentials USING btree (id)",
   "CREATE UNIQUE INDEX field_translation_history_pkey ON field_translation_history USING btree (id)",
   "CREATE UNIQUE INDEX field_translations_pkey ON field_translations USING btree (field_type, owner_id, target_locale)",
   "CREATE UNIQUE INDEX garmin_points_pkey ON garmin_points USING btree (hike_id, source_id)",
@@ -81,6 +86,7 @@ indexes = [
   "CREATE UNIQUE INDEX translation_field_policies_pkey ON translation_field_policies USING btree (field_type)",
   "CREATE UNIQUE INDEX translation_jobs_pkey ON translation_jobs USING btree (id)",
   "CREATE UNIQUE INDEX translation_source_revisions_pkey ON translation_source_revisions USING btree (field_type, owner_id)",
+  "CREATE UNIQUE INDEX uq_editorial_receipt ON editorial_access_events USING btree (credential_id, operation_id)",
   "CREATE UNIQUE INDEX uq_hike_alias_slug ON hike_slug_aliases USING btree (locale_code, slug)",
   "CREATE UNIQUE INDEX uq_hike_info_card_type ON hike_info_cards USING btree (hike_id, type)",
   "CREATE UNIQUE INDEX uq_hike_photos_featured_slot ON hike_photos USING btree (hike_id, featured_slot)",
@@ -104,6 +110,8 @@ route_direction = ["forward", "backward"]
 water_source_type = ["tap", "shop", "natural"]
 
 [primary_keys]
+editorial_credentials = ["id"]
+editorial_access_events = ["id"]
 achievement_translations = ["achievement_id", "locale_code"]
 field_translation_history = ["id"]
 field_translations = ["field_type", "owner_id", "target_locale"]
@@ -624,6 +632,12 @@ owner_id = ["uuid", false]
 revision = ["uuid", false]
 
 [constraints]
+"editorial_credentials.editorial_credentials_pkey" = "PRIMARY KEY (id)"
+"editorial_credentials.ck_editorial_read_required" = "CHECK (can_read)"
+"editorial_credentials.ck_editorial_expiry" = "CHECK (expires_at > created_at)"
+"editorial_access_events.editorial_access_events_pkey" = "PRIMARY KEY (id)"
+"editorial_access_events.editorial_access_events_credential_id_fkey" = "FOREIGN KEY (credential_id) REFERENCES editorial_credentials(id)"
+"editorial_access_events.uq_editorial_receipt" = "UNIQUE (credential_id, operation_id)"
 "achievement_translations.achievement_translations_achievement_id_fkey" = "FOREIGN KEY (achievement_id) REFERENCES hike_achievements(id) ON DELETE CASCADE"
 "achievement_translations.achievement_translations_locale_code_fkey" = "FOREIGN KEY (locale_code) REFERENCES languages(code) ON DELETE RESTRICT"
 "achievement_translations.achievement_translations_pkey" = "PRIMARY KEY (achievement_id, locale_code)"
@@ -870,3 +884,36 @@ revision = ["uuid", false]
 "CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying::text, 'uncertain'::character varying::text, 'succeeded'::character varying::text, 'failed'::character varying::text]))" = "CHECK (provider_outcome::text = ANY (ARRAY['pending'::character varying, 'uncertain'::character varying, 'succeeded'::character varying, 'failed'::character varying]::text[]))"
 "CHECK (source::text = ANY (ARRAY['recorded'::character varying::text, 'mapshare'::character varying::text]))" = "CHECK (source::text = ANY (ARRAY['recorded'::character varying, 'mapshare'::character varying]::text[]))"
 "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])))" = "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))"
+
+[columns.editorial_credentials]
+id = ["uuid", false]
+name = ["character varying(100)", false]
+environment = ["character varying(16)", false]
+issuer = ["character varying(64)", false]
+verifier = ["bytea", false]
+can_read = ["boolean", false]
+write_draft = ["boolean", false]
+write_published = ["boolean", false]
+created_at = ["timestamp with time zone", false]
+expires_at = ["timestamp with time zone", true]
+revoked_at = ["timestamp with time zone", true]
+last_used_at = ["timestamp with time zone", true]
+
+[columns.editorial_access_events]
+id = ["uuid", false]
+occurred_at = ["timestamp with time zone", false]
+environment = ["character varying(16)", false]
+issuer = ["character varying(64)", false]
+credential_id = ["uuid", true]
+credential_name = ["character varying(100)", true]
+hike_id = ["uuid", true]
+hike_name = ["character varying(200)", true]
+item_id = ["uuid", true]
+operation = ["character varying(64)", false]
+field = ["character varying(64)", true]
+locales = ["character varying(8)", true]
+outcome = ["character varying(16)", false]
+reason = ["character varying(240)", true]
+operation_id = ["character varying(64)", true]
+fingerprint = ["bytea", true]
+receipt = ["json", true]

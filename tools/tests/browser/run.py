@@ -171,6 +171,7 @@ def services(workspace, revision):
                     "ADMIN_SESSION_DATABASE": "/tmp/sessions.sqlite",
                     "DEV_GATE_DATABASE": "/tmp/preview.sqlite",
                     "API_WRITE_TOKEN": fixture_api.TOKEN,
+                    "API_ACCESS_PROXY_SECRET": fixture_api.PROXY_PROOF,
                     "NODE_OPTIONS": "--import=data:text/javascript;base64," + clock,
                     "NEXT_TELEMETRY_DISABLED": "1",
                     "TZ": "UTC",

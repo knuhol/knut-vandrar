@@ -140,6 +140,12 @@ analyze-changes: ## Compare changes to an explicit reviewed merge base (BASE=<re
 	@"$(PYTHON)" -I tools/structure.py --base "$$BASE" --head "$${CANDIDATE:-HEAD}"
 
 ##@ Contracts and operations
+editorial-config: ## Configure an existing editorial credential for a preview, DEV or PROD.
+	@./scripts/editorial-config.sh
+
+editorial-skill: ## Install or update the personal deliver-hike skill for Codex.
+	@./scripts/editorial-skill.sh
+
 generate-api: ## Regenerate the tracked feTS schema from FastAPI.
 	cd backend && $(BACKEND_TEST) "$(PYTHON)" scripts/export_openapi.py
 
@@ -163,3 +169,4 @@ translations-retranslate: ## Show paid submission options. To submit, set MODEL,
 
 .PHONY: help setup host-tools build up rebuild dev restart down logs status format format-fix format-check lint typecheck test test-frontend test-backend test-tools test-postgres test-browser coverage check-backup-artifacts check-secrets check-secrets-history check check-all analyze analyze-changes generate-api check-api generate-api-docker operations-help translations-retranslate
 .PHONY: codex preview
+.PHONY: editorial-config editorial-skill

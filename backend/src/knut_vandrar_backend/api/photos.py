@@ -271,6 +271,34 @@ def upload_photo(
     except ImageEncodingError as error:
         raise image_upload_error(error) from error
 
+    photo = store_gallery_photo(
+        db,
+        hike_id,
+        content,
+        variants,
+        original_type,
+        (width, height),
+        digest,
+        request_id=request_id,
+    )
+    db.commit()
+
+    return read_photo(db, photo, SOURCE)
+
+
+def store_gallery_photo(
+    db: Session,
+    hike_id: UUID,
+    content: bytes,
+    variants: dict[str, bytes],
+    original_type: str,
+    dimensions: tuple[int, int],
+    digest: str,
+    *,
+    request_id: UUID | None = None,
+    existing: Photo | None = None,
+) -> Photo:
+    """Publish encoded bytes under the caller's media guard and database transaction."""
     try:
         publish_bytes(settings.media_root, content)
         derivatives = publish_derivatives(settings.media_root, variants)
@@ -278,6 +306,16 @@ def upload_photo(
         raise HTTPException(
             503, "Could not store photo files. Check media storage and retry."
         ) from error
+
+    width, height = dimensions
+    if existing is not None:
+        existing.digest = digest
+        existing.original_type = original_type
+        existing.width = width
+        existing.height = height
+        existing.derivatives = derivatives
+
+        return existing
 
     order = db.scalar(select(func.max(Photo.sort_order)).where(Photo.hike_id == hike_id))
     next_order = 0
@@ -297,9 +335,8 @@ def upload_photo(
     db.add(photo)
     db.flush()
     set_source(db, "photo", photo, {"alt": "", "caption": None})
-    db.commit()
 
-    return read_photo(db, photo, SOURCE)
+    return photo
 
 
 def visible_photo(db: Session, photo_id: UUID, locale: str, admin: bool) -> Photo:
@@ -366,6 +403,13 @@ def reorder_photos(
 ) -> Response:
     lock_hike(db, hike_id)
     require_draft_owner(db, draft_owner, hike_id)
+    apply_photo_order(db, hike_id, payload)
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def apply_photo_order(db: Session, hike_id: UUID, payload: PhotoOrder) -> None:
     photos = list(
         db.scalars(
             select(Photo).where(Photo.hike_id == hike_id).order_by(Photo.sort_order, Photo.id)
@@ -382,10 +426,6 @@ def reorder_photos(
     for photo in photos:
         photo.sort_order = positions[photo.id]
 
-    db.commit()
-
-    return Response(status_code=204)
-
 
 @router.put("/hikes/{hike_id}/photos/featured", response_model=PhotoFeaturedRead)
 def set_featured(
@@ -396,16 +436,27 @@ def set_featured(
 ) -> PhotoFeaturedRead:
     lock_hike(db, hike_id)
     require_draft_owner(db, draft_owner, hike_id)
+    apply_featured(db, hike_id, payload)
+    db.commit()
+
+    return PhotoFeaturedRead(ids=payload.ids)
+
+
+def apply_featured(db: Session, hike_id: UUID, payload: PhotoFeaturedWrite) -> None:
     current = list(
-        db.scalars(select(Photo).where(Photo.hike_id == hike_id, Photo.featured_slot.is_not(None)))
+        db.scalars(
+            select(Photo)
+            .where(Photo.hike_id == hike_id, Photo.featured_slot.is_not(None))
+            .order_by(Photo.featured_slot)
+        )
     )
-    saved = {photo.id for photo in current}
+    saved = [photo.id for photo in current]
     requested = set(payload.ids)
     if len(requested) != len(payload.ids):
         raise HTTPException(422, "Select each featured photo only once.")
-    if requested == saved:
-        return PhotoFeaturedRead(ids=payload.ids)
-    if set(payload.expected) != saved:
+    if payload.ids == saved:
+        return
+    if set(payload.expected) != set(saved):
         raise HTTPException(
             412,
             [
@@ -432,10 +483,6 @@ def set_featured(
     db.flush()
     for slot, photo_id in enumerate(payload.ids, start=1):
         selected[photo_id].featured_slot = slot
-
-    db.commit()
-
-    return PhotoFeaturedRead(ids=payload.ids)
 
 
 def _cover_photo_id(cover: HikeCover | None) -> UUID | None:
@@ -496,11 +543,25 @@ def set_cover(
     protect_transaction(db, settings.media_root)
     lock_hike(db, hike_id)
     require_draft_owner(db, draft_owner, hike_id)
+    apply_cover(db, hike_id, payload)
+
+    try:
+        db.commit()
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(503, "The cover could not be saved. Retry the cover change.") from error
+
+    return PhotoCoverRead(photo_id=payload.photo_id)
+
+
+def apply_cover(
+    db: Session, hike_id: UUID, payload: PhotoCoverWrite, *, rebuild: bool = False
+) -> None:
     cover = db.get(HikeCover, hike_id)
 
     current = _cover_photo_id(cover)
-    if current == payload.photo_id:
-        return PhotoCoverRead(photo_id=current)
+    if current == payload.photo_id and not rebuild:
+        return
     if current != payload.expected:
         raise cover_conflict(current)
 
@@ -526,14 +587,6 @@ def set_cover(
             else:
                 cover.assets[kind] = HikeCoverDerivative(kind=kind, sha256=digest)
 
-    try:
-        db.commit()
-    except SQLAlchemyError as error:
-        db.rollback()
-        raise HTTPException(503, "The cover could not be saved. Retry the cover change.") from error
-
-    return PhotoCoverRead(photo_id=payload.photo_id)
-
 
 @router.delete("/photos/{photo_id}", status_code=204)
 def delete_photo(
@@ -550,7 +603,14 @@ def delete_photo(
         raise HTTPException(404, "Photo not found")
 
     require_draft_owner(db, draft_owner, hike_id)
-    cover = db.get(HikeCover, hike_id)
+    remove_photo(db, photo, was_cover)
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def remove_photo(db: Session, photo: Photo, was_cover: bool) -> None:
+    cover = db.get(HikeCover, photo.hike_id)
     current_id = _cover_photo_id(cover)
     removes_cover = cover is not None and current_id == photo.id
     if removes_cover != was_cover:
@@ -560,11 +620,8 @@ def delete_photo(
         db.delete(cover)
         db.flush()
 
-    retire_units(db, "photo", [photo_id])
+    retire_units(db, "photo", [photo.id])
     db.delete(photo)
-    db.commit()
-
-    return Response(status_code=204)
 
 
 @router.get("/photos/{photo_id}/images/{variant}/{digest}", response_class=FileResponse)

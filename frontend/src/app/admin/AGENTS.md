@@ -12,3 +12,5 @@ Verify admin and Field journeys in an isolated headless browser against the tick
 [managed preview](../../../../docs/local-previews.md#agent-workflow). Use disposable passwords for
 automated authentication checks. All [LOCAL checkouts](../../../../docs/local-development.md#editor-access)
 use the ordinary LOCAL admin password. Each branch preview keeps its own session store and cookie name.
+
+For API access changes, verify the [credential and access-log workflow](../../../../docs/admin-ui.md#api-access), including one-time reveal, client-local dates and the Read prerequisite.

@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from knut_vandrar_backend.api.admin_listings import router as admin_listings_router
 from knut_vandrar_backend.api.admin_locations import router as admin_locations_router
 from knut_vandrar_backend.api.admin_search import router as admin_search_router
+from knut_vandrar_backend.api.api_access import router as api_access_router
 from knut_vandrar_backend.api.auth import READ_METHODS, require_write_auth
 from knut_vandrar_backend.api.authored import (
     achievements_router,
@@ -42,6 +43,9 @@ from knut_vandrar_backend.api.translation_configurations import (
 from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal, engine
+from knut_vandrar_backend.editorial.access import purge_expired_events
+from knut_vandrar_backend.editorial.admission import record_scope_denial
+from knut_vandrar_backend.editorial.api import editorial
 from knut_vandrar_backend.hikes.errors import (
     HikeConflict,
     HikeContextChanged,
@@ -70,7 +74,13 @@ from knut_vandrar_backend.translations.errors import (
 )
 
 type JobName = Literal[
-    "mapshare", "discovery", "overnights", "route_countries", "accommodation", "replay"
+    "mapshare",
+    "discovery",
+    "overnights",
+    "route_countries",
+    "accommodation",
+    "replay",
+    "editorial_retention",
 ]
 job_log = logging.getLogger("uvicorn.error.jobs")
 
@@ -112,6 +122,11 @@ def validate_garmin_credential() -> None:
             decrypt_password(config.password_ciphertext)
 
 
+def cleanup_editorial_history() -> None:
+    with SessionLocal() as db:
+        purge_expired_events(db)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Release SQLAlchemy pooled connections when the application stops."""
@@ -120,8 +135,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if local_replay:
         await asyncio.to_thread(recover_replay)
 
+    await asyncio.to_thread(cleanup_editorial_history)
     stop = asyncio.Event()
     workers = [
+        asyncio.create_task(
+            run_periodically(stop, "editorial_retention", cleanup_editorial_history, interval=3600)
+        ),
         asyncio.create_task(
             run_periodically(stop, "route_countries", refresh_route_country_batch, interval=15)
         ),
@@ -256,6 +275,15 @@ async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    authorization = request.headers.get("authorization", "")
+    if (
+        response.status_code in {401, 403}
+        and authorization.startswith("Bearer kve1.")
+        and not request.url.path.startswith("/api/editorial/")
+    ):
+        correlation = await asyncio.to_thread(record_scope_denial, request, authorization[7:])
+        if correlation:
+            response.headers["X-Request-ID"] = str(correlation)
     if request.url.path.startswith(("/api/hikes", "/api/photos")):
         response.headers.add_vary_header("Authorization")
         if "cache-control" not in response.headers:
@@ -271,6 +299,8 @@ async def indexing_headers(
     return response
 
 
+app.mount("/api/editorial/v1", editorial)
+app.include_router(api_access_router)
 app.include_router(admin_listings_router)
 app.include_router(admin_search_router)
 app.include_router(tags_router)

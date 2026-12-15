@@ -8,6 +8,7 @@ import {
 import { Box, ButtonBase, Paper, Stack, Typography } from '@mui/material'
 import {
   IconChevronRight,
+  IconKey,
   IconLanguage,
   IconSearch,
   IconAdjustmentsHorizontal,
@@ -223,6 +224,9 @@ export function DirectoryGroup({
 }
 
 export function WorkspaceIcon({ resource }: { resource: string }) {
+  if (resource === 'api-access') {
+    return <IconKey size={17} aria-hidden />
+  }
   if (resource === 'dev-tools') {
     return <replayIcons.developer size={17} aria-hidden />
   }

@@ -93,6 +93,10 @@ Automated releases and branch synchronization retain their existing conventions.
   the requested, running, in-use, dirty, protected, or uncertain previews and unarchived sessions.
   Follow the [cleanup safeguards](docs/local-previews.md#everyday-use) for both launcher and manual removal.
 
+## Hike content delivery
+
+Use the [Codex delivery skill](tools/editorial/deliver-hike/SKILL.md) and its restricted API for owner-authorized content delivery. Resolve environment, hike and source before writing and report outcomes per item. Existing VPS and deployment authority still applies.
+
 ## Code review
 
 Follow [SECURITY.md](SECURITY.md), the [threat model](docs/threat-model.md), and

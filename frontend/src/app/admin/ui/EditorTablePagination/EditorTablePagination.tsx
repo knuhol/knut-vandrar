@@ -2,15 +2,15 @@ import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import styles from './EditorTablePagination.module.scss'
 import messages from '@/admin/messages/en.json'
 
+export const pageSizes = [12, 20, 50] as const
+
 export function OrderPageSize({
   size,
-  choices,
   label,
   disabled,
   onChange,
 }: {
   size: number
-  choices: readonly number[]
   label: string
   disabled: boolean
   onChange: (size: number) => void
@@ -30,7 +30,7 @@ export function OrderPageSize({
           onChange(Number(event.target.value))
         }}
       >
-        {choices.map((size) => (
+        {pageSizes.map((size) => (
           <MenuItem key={size} value={size}>
             {size}
           </MenuItem>

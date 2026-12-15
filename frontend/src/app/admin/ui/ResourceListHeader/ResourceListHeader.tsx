@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
-import { EntityIcon } from '../EntityList/DirectoryParts/DirectoryParts'
+import { EntityIcon, WorkspaceIcon } from '../EntityList/DirectoryParts/DirectoryParts'
 import styles from './ResourceListHeader.module.scss'
 
 import { resourceIdentity, type Identity } from '@/admin/entities'
@@ -15,7 +15,7 @@ export function ResourceListHeader({
   create,
   children,
 }: {
-  resource: EntityListingResource
+  resource: EntityListingResource | 'api-access'
   label: string
   identities?: readonly Identity[]
   accent?: Identity
@@ -28,6 +28,7 @@ export function ResourceListHeader({
   return (
     <Stack direction="row" className={styles.header}>
       <Typography variant="h5" component="h1" className={styles.heading}>
+        {resource === 'api-access' && <WorkspaceIcon resource={resource} />}
         {icons.length > 0 && (
           <Stack component="span" direction="row" className={styles.icons}>
             {icons.map((icon) => (

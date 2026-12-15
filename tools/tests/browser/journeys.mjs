@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkEditorialAccess } from './editorial.mjs'
 
 const TEMPLATE_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
   <trk><name>Juniper trail</name><trkseg>
@@ -55,8 +56,14 @@ async function checkUploads(request, proxy, headers, hikeId, image) {
   const gallery = proxy + '/hikes/' + hikeId + '/photos'
   const proposed = Buffer.alloc(6_000_000)
   image.copy(proposed)
-  const binaryHeaders = { ...headers, 'Content-Type': 'application/octet-stream' }
-  const uploaded = await request.post(gallery, { headers: binaryHeaders, data: proposed })
+  const binaryHeaders = {
+    ...headers,
+    'Content-Type': 'application/octet-stream',
+  }
+  const uploaded = await request.post(gallery, {
+    headers: binaryHeaders,
+    data: proposed,
+  })
   assert.equal(uploaded.status(), 201, 'The gallery proxy must accept photos above 5 MB')
   const oversized = await request.post(gallery, {
     headers: binaryHeaders,
@@ -130,25 +137,36 @@ async function documentHike(page, proxy) {
 async function editDraft(page, writeUrl) {
   const general = page.getByRole('button', { name: 'General', exact: true })
   if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
-  const title = page.getByRole('textbox', { name: 'Title · Czech (source)', exact: true })
+  const title = page.getByRole('textbox', {
+    name: 'Title · Czech (source)',
+    exact: true,
+  })
   assert.equal(await title.inputValue(), 'Juniper recording')
   await page.getByRole('button', { name: 'Add tags' }).click()
   await page.getByRole('textbox', { name: 'Search tags' }).fill('Les')
   await page.getByRole('button', { name: 'Add Les' }).click()
   const swedish = page.getByRole('textbox', { name: 'Title · Swedish' })
-  const english = page.getByRole('textbox', { name: 'Title · English', exact: true })
+  const english = page.getByRole('textbox', {
+    name: 'Title · English',
+    exact: true,
+  })
   for (const target of [english, swedish]) {
     await target.waitFor()
     const short = await target.evaluate((node) => {
       if (node.tagName !== 'TEXTAREA') throw new Error('Expected a translation textarea')
       return node.clientHeight
     })
-    await target.fill('A longer translation that should wrap within the available field width. '.repeat(3))
+    await target.fill(
+      'A longer translation that should wrap within the available field width. '.repeat(3),
+    )
     const expanded = await target.evaluate((node) => ({
       height: node.clientHeight,
       fits: node.scrollWidth <= node.clientWidth + 1,
     }))
-    assert.ok(expanded.height > short && expanded.fits, 'Translation should grow without horizontal scrolling')
+    assert.ok(
+      expanded.height > short && expanded.fits,
+      'Translation should grow without horizontal scrolling',
+    )
   }
   const swedishTitle = 'Morgonvandring vid Enåsen'
   const czechTitle = 'Ranní výšlap u jalovců'
@@ -203,7 +221,10 @@ async function checkProxyRoutes(request, proxy, headers, locationId) {
   const unsupported = await request.get(proxy + '/not-an-api')
   assert.equal(unsupported.status(), 404, 'The proxy must reject unlisted routes')
   assert.equal(await unsupported.text(), '', 'The proxy must reject before forwarding upstream')
-  const unsupportedMethod = await request.post(proxy + '/hikes/collection', { headers, data: {} })
+  const unsupportedMethod = await request.post(proxy + '/hikes/collection', {
+    headers,
+    data: {},
+  })
   assert.equal(
     unsupportedMethod.status(),
     404,
@@ -251,7 +272,12 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
       403,
     )
     assert.equal(
-      (await context.request.post(auth, { headers, data: { password: 'bad-password' } })).status(),
+      (
+        await context.request.post(auth, {
+          headers,
+          data: { password: 'bad-password' },
+        })
+      ).status(),
       401,
     )
 
@@ -273,6 +299,12 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     assert.ok(cookie?.httpOnly, 'The admin session must be HTTP-only')
     assert.equal(cookie.sameSite, 'Strict')
 
+    const editorial = await context.newPage()
+    try {
+      await checkEditorialAccess(editorial, origin)
+    } finally {
+      await editorial.close()
+    }
     await prepareRoute(context.request, proxy, headers, locationId)
     const hikeId = await documentHike(page, proxy)
     const write = proxy + '/hikes/' + hikeId
@@ -292,7 +324,10 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     assert.equal((await context.request.get(listing)).status(), 401)
     let rejected
     for (let attempt = 0; attempt < 8; attempt++) {
-      rejected = await context.request.post(auth, { headers, data: { password: 'bad-password' } })
+      rejected = await context.request.post(auth, {
+        headers,
+        data: { password: 'bad-password' },
+      })
       if (rejected.status() === 429) break
       assert.equal(rejected.status(), 401)
     }

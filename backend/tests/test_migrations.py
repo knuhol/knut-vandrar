@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_005_about_copy"]
+    assert scripts.get_heads() == ["beta_006_editorial_access"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_006_editorial_access", "beta_005_about_copy"),
         ("beta_005_about_copy", "beta_001"),
         ("beta_001", None),
     ]
@@ -458,7 +459,9 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         admin.dispose()
 
 
-@pytest.mark.parametrize("revision", ["beta_001", "beta_005_about_copy"])
+@pytest.mark.parametrize(
+    "revision", ["beta_001", "beta_005_about_copy", "beta_006_editorial_access"]
+)
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
 ) -> None:
@@ -467,6 +470,24 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         config.attributes["connection"] = db
         command.upgrade(config, revision)
         db.execute(text("INSERT INTO garmin_settings DEFAULT VALUES"))
+        if revision == "beta_006_editorial_access":
+            credential = uuid4()
+            db.execute(
+                text("""
+                INSERT INTO editorial_credentials
+                (id, name, environment, issuer, verifier, can_read, write_draft, write_published, created_at)
+                VALUES (:id, 'fixture', 'dev', 'fixture-issuer', 'fixture', TRUE, TRUE, FALSE, now())
+            """),
+                {"id": credential},
+            )
+            db.execute(
+                text("""
+                INSERT INTO editorial_access_events
+                (id, credential_id, occurred_at, environment, issuer, operation, outcome)
+                VALUES (:id, :credential, now(), 'dev', 'fixture-issuer', 'update_hike_text', 'successful')
+            """),
+                {"id": uuid4(), "credential": credential},
+            )
         if revision != "beta_001":
             db.execute(
                 text("""
@@ -503,6 +524,9 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": revision}
         )
         db.exec_driver_sql(sanitizer)
+        if revision == "beta_006_editorial_access":
+            assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
+            assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0
         assert db.scalar(text("SELECT version_num FROM alembic_version")) == revision
         assert db.scalar(text("SELECT count(*) FROM page_locales WHERE published")) == pages
         assert db.scalar(text("SELECT count(*) FROM translation_configurations")) == 0

@@ -22,6 +22,7 @@ from knut_vandrar_backend.translations.lifecycle import (
     apply_action,
     normalize_text,
     read_unit,
+    write_target,
 )
 
 
@@ -129,6 +130,9 @@ def apply_translations(
                 rebase_source=rebase,
                 article_source=change.article_source,
             )
+        elif present(unit.target):
+            # Legacy targets can exist without a Czech source. Preparation checked removal.
+            write_target(db, unit, change.text, action="manual")
         units.append(read_unit(db, change.field, owner_id, change.locale))
 
     return units

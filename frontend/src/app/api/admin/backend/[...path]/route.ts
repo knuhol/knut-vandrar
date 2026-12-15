@@ -33,6 +33,13 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     return new Response(null, { status: 404 })
   }
   const headers = new Headers({ Authorization: `Bearer ${adminConfig.apiToken}` })
+  if (
+    pathname === '/api/admin/api-access/credentials' ||
+    pathname === '/api/admin/api-access/events' ||
+    /^\/api\/admin\/api-access\/credentials\/[a-f0-9-]{36}\/revoke$/.test(pathname)
+  ) {
+    headers.set('X-API-Access-Proof', adminConfig.apiAccessProxySecret)
+  }
   const contentType = request.headers.get('content-type')
   if (contentType) {
     headers.set('Content-Type', contentType)

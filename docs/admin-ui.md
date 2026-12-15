@@ -232,3 +232,9 @@ rejection of a detected night. Hide departure age while a stay is active.
 Require the hike name and explicit confirmation to complete or cancel a field hike. Put
 developer-only replay controls after the live panels. Dev tools are available in LOCAL and share the
 Field and map playback conventions. [Tracking and replay](dynamic-maps.md#local-replay)
+
+## API access
+
+Open **System → API access** to create, inspect or revoke an editorial credential. Choose Read hikes for discovery. Either write permission selects and locks Read. Clearing both writes leaves Read selected and editable. Published writes can change visible content immediately. Use separate credentials when integrations need independent revocation. Run `make editorial-config` and paste the one-time token at the hidden prompt.
+
+Expand a credential to see each granted permission with its reference icon, followed by dates and actions. Credentials and events use the same read-only field layout as Garmin inReach. **View activity** opens the Access log filtered to the credential, including after revocation. Use **List options** to filter by credential, outcome and inclusive client-local dates. **Reset list** restores the full log. Items per page, Previous and Next use the same controls as the ordered lists. Expand an event for the content item, environment, request ID and reason. Operational timestamps, expiry, retry windows and retention use UTC. Hike scheduling keeps its existing timezone behavior. Events expire after 90 days. [Delivery workflow](../tools/editorial/README.md)

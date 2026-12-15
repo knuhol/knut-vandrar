@@ -16,7 +16,11 @@ import {
   EntityDirectoryPresentation,
 } from '../EntityList/DirectoryParts/DirectoryParts'
 import { GripHandle, useOrderedRows } from '../OrderedRows/OrderedRows'
-import { OrderPageButtons, OrderPageSize } from '../EditorTablePagination/EditorTablePagination'
+import {
+  OrderPageButtons,
+  OrderPageSize,
+  pageSizes,
+} from '../EditorTablePagination/EditorTablePagination'
 import { Panel, Panels } from '../EditorPanels/EditorPanels'
 import { PersistenceControls } from '../PersistenceControls/PersistenceControls'
 import { changedOrderIds } from '../orderChanges'
@@ -26,7 +30,6 @@ import messages from '@/admin/messages/en.json'
 
 const labels = messages.tags
 const RADIUS = 4
-const windowSizes = [12, 20, 50] as const
 const ORDER_COLUMNS = '32px 36px minmax(0, 1fr) 32px'
 const ACTION_COLUMNS = '32px 36px minmax(0, 1fr) 32px 32px'
 
@@ -109,7 +112,7 @@ export function OrderedTable<T extends { id: string }>({
 
   const positionInputId = useId()
   const [picked, setPicked] = useState<{ id: string; from: number }>()
-  const [pageWindow, setPageWindow] = useState<number>(windowSizes[0])
+  const [pageWindow, setPageWindow] = useState<number>(pageSizes[0])
   const rows = useRef<HTMLOListElement>(null)
   const handles = useRef(new Map<string, HTMLButtonElement>())
   const restoreFocus = useRef<string>(null)
@@ -164,7 +167,6 @@ export function OrderedTable<T extends { id: string }>({
       {positions && (
         <OrderPageSize
           size={pageWindow}
-          choices={windowSizes}
           disabled={locked || focus >= 0}
           label={messages.templatePreparation.itemsPerPage}
           onChange={(size) => {
