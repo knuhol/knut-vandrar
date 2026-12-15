@@ -386,6 +386,8 @@ def matches_merged_pr(pull, branch, sha):
 
 
 def remove(checkout, pr, *, stop_services=False):
+    env_file = checkout / ".env"
+    had_settings = env_file.exists()
     branch, sha = removal_ref(checkout)
     if not matches_merged_pr(github_pr("view", str(pr)), branch, sha):
         raise ValueError(
@@ -394,10 +396,14 @@ def remove(checkout, pr, *, stop_services=False):
 
     with preview_session(checkout):
         running = require_inactive(checkout, allow_running_services=stop_services)
+        has_settings = env_file.exists()
+        if not has_settings and (had_settings or running):
+            raise RemovalError("Could not verify the preview configuration. Its .env disappeared.")
+
         step = "identify the preview stores"
         try:
             volumes = []
-            if (checkout / ".env").exists():
+            if has_settings:
                 settings(checkout)
                 project = local_project(checkout, preview=True)
                 volumes = docker(

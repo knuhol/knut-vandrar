@@ -23,7 +23,9 @@ class PreviewCleanupTests(unittest.TestCase):
         self.confirm = self.enterContext(patch("builtins.input", return_value="yes"))
         self.local = self.enterContext(patch.object(preview, "removal_ref", side_effect=self.ref))
         self.github = self.enterContext(patch.object(preview, "github_pr", side_effect=self.prs))
-        self.activity = self.enterContext(patch.object(preview, "require_inactive"))
+        self.activity = self.enterContext(
+            patch.object(preview, "require_inactive", return_value=False)
+        )
         self.remove = self.enterContext(patch.object(preview, "remove", wraps=preview.remove))
         self.git = self.enterContext(patch.object(preview, "git"))
 
@@ -228,6 +230,29 @@ class PreviewCleanupTests(unittest.TestCase):
                 docker.assert_called_once()
                 self.assertEqual(docker.call_args.args[:2], ("volume", "ls"))
                 self.assertIn(diagnostic, self.output.getvalue())
+
+    def test_running_preview_is_preserved_if_settings_disappear_during_activity_check(self):
+        candidate = self.worktree("kv-4")
+        env_file = candidate / ".env"
+        env_file.touch()
+
+        def activity(*_args, **_kwargs):
+            env_file.unlink()
+
+            return True
+
+        self.activity.side_effect = activity
+        with (
+            patch.object(preview, "compose") as compose,
+            patch.object(preview, "docker") as docker,
+            self.assertRaisesRegex(preview.RemovalError, r"\.env disappeared"),
+        ):
+            preview.remove(candidate, 4, stop_services=True)
+
+        compose.assert_not_called()
+        docker.assert_not_called()
+        self.git.assert_not_called()
+        self.assertTrue(candidate.exists())
 
     def test_standalone_cleanup_reports_partial_volume_removal_failure(self):
         candidate = self.worktree("kv-4")
