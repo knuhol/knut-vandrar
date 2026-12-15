@@ -26,7 +26,7 @@ const base = {
   locale_enabled: true,
   long: false,
   source: 'Hike',
-  source_fingerprint: 'english',
+  source_fingerprint: 'source',
   source_revision: 'source-revision',
   target_revision: null,
   availability: 'missing',
@@ -64,7 +64,7 @@ function SectionFixture({ children, source }: { children: ReactNode; source?: st
         changes:
           source === undefined
             ? []
-            : [{ path: ['english', 'title'], before: 'Hike', value: source }],
+            : [{ path: ['source', 'title'], before: 'Hike', value: source }],
         translation_changes: await targets.prepare(),
       }),
     )
@@ -101,7 +101,7 @@ beforeEach(() => {
   window.localStorage.clear()
   request.mockResolvedValue([
     { ...base, locale: 'sv' },
-    { ...base, locale: 'cs' },
+    { ...base, locale: 'en' },
   ])
 })
 
@@ -116,7 +116,7 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
         editor={{
           value: 'Hike',
           multiline: false,
-          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+          slotProps: { htmlInput: { 'aria-label': 'Title · Czech (source)', readOnly: true } },
         }}
       />
     </SectionFixture>,
@@ -143,7 +143,7 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     } else if (method === 'PATCH') {
       result = { section_translations: [saved] }
     } else {
-      result = [saved, { ...base, locale: 'cs' }]
+      result = [saved, { ...base, locale: 'en' }]
     }
 
     return Promise.resolve(result)
@@ -153,11 +153,11 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
       changes: [],
       translation_changes: [
-        expect.objectContaining({ source_fingerprint: 'english', text: 'Vandring' }),
+        expect.objectContaining({ source_fingerprint: 'source', text: 'Vandring' }),
       ],
     })
   })
-  expect(screen.getByRole('textbox', { name: /title · czech/i })).toHaveValue('')
+  expect(screen.getByRole('textbox', { name: /^title · english$/i })).toHaveValue('')
 })
 
 it('retains the focused text and selection while a saved translation refreshes', async () => {
@@ -174,7 +174,7 @@ it('retains the focused text and selection while a saved translation refreshes',
   let finishRefresh!: () => void
   const refreshed = new Promise<Record<string, string | boolean | null>[]>((resolve) => {
     finishRefresh = () => {
-      resolve([saved, { ...base, locale: 'cs' }])
+      resolve([saved, { ...base, locale: 'en' }])
     }
   })
   request.mockImplementation((path, method, body) => {
@@ -186,7 +186,7 @@ it('retains the focused text and selection while a saved translation refreshes',
       return Promise.resolve({ section_translations: [saved] })
     }
 
-    return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'cs' }])
+    return writing ? refreshed : Promise.resolve([initial, { ...base, locale: 'en' }])
   })
   render(
     <SectionFixture>
@@ -218,7 +218,7 @@ it('retains the focused text and selection while a saved translation refreshes',
   })
 })
 
-it('keeps the active long-text language and remembers whether English is shown', async () => {
+it('keeps the active long-text language and remembers whether Czech is shown', async () => {
   const view = render(
     <ManagedTranslationField
       field="hike.description_markdown"
@@ -234,7 +234,7 @@ it('keeps the active long-text language and remembers whether English is shown',
   )
   fireEvent.click(await screen.findByRole('button', { name: /swedish/i }))
   expect(screen.getByText('Hike', { exact: true })).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Hide English source' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Hide Czech source' }))
   expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
   view.unmount()
   render(
@@ -250,8 +250,8 @@ it('keeps the active long-text language and remembers whether English is shown',
       }}
     />,
   )
-  fireEvent.click(await screen.findByRole('button', { name: /czech/i }))
-  expect(screen.getByRole('button', { name: 'Show English source' })).toBeVisible()
+  fireEvent.click(await screen.findByRole('button', { name: /english/i }))
+  expect(screen.getByRole('button', { name: 'Show Czech source' })).toBeVisible()
   expect(screen.queryByText('Hike', { exact: true })).not.toBeInTheDocument()
 })
 
@@ -274,7 +274,7 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
     if (path === 'hikes/hike-1') {
       swedish = { ...initial, target: 'Ny vandring', target_revision: 'edited' }
       return Promise.resolve({
-        section_translations: [swedish, { ...base, locale: 'cs', target: 'Česká túra' }],
+        section_translations: [swedish, { ...base, locale: 'en', target: 'Česká túra' }],
       })
     }
     if (method === 'PATCH') {
@@ -287,7 +287,7 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
       return Promise.resolve(swedish)
     }
 
-    return Promise.resolve([swedish, { ...base, locale: 'cs' }])
+    return Promise.resolve([swedish, { ...base, locale: 'en' }])
   })
   render(
     <SectionFixture>
@@ -299,13 +299,13 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
         editor={{
           value: 'Hike',
           multiline: false,
-          slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+          slotProps: { htmlInput: { 'aria-label': 'Title · Czech (source)', readOnly: true } },
         }}
       />
     </SectionFixture>,
   )
   const sv = screen.getByRole('textbox', { name: /title · swedish/i })
-  const cs = screen.getByRole('textbox', { name: /title · czech/i })
+  const cs = screen.getByRole('textbox', { name: /^title · english$/i })
   await waitFor(() => {
     expect(sv).toHaveValue('Vandring')
   })
@@ -327,7 +327,7 @@ it('keeps independent drafts and advances the baseline after a metadata-only sav
     expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
       changes: [],
       translation_changes: [
-        expect.objectContaining({ locale: 'cs', text: 'Česká túra' }),
+        expect.objectContaining({ locale: 'en', text: 'Česká túra' }),
         expect.objectContaining({ locale: 'sv', text: 'Ny vandring', target_revision: 'reviewed' }),
       ],
     })
@@ -347,7 +347,7 @@ it('anticipates staleness from unsaved English and restores the persistent state
   }
   request.mockImplementation((path, _method, body) =>
     Promise.resolve(
-      path === 'translations/normalize' ? normalized(body) : [available, { ...base, locale: 'cs' }],
+      path === 'translations/normalize' ? normalized(body) : [available, { ...base, locale: 'en' }],
     ),
   )
 
@@ -359,7 +359,7 @@ it('anticipates staleness from unsaved English and restores the persistent state
       long={false}
       editor={{
         value: sourceValue,
-        slotProps: { htmlInput: { 'aria-label': 'Title · English', readOnly: true } },
+        slotProps: { htmlInput: { 'aria-label': 'Title · Czech (source)', readOnly: true } },
       }}
     />
   )
@@ -397,7 +397,7 @@ it('shows both saved and future states and submits both selected transitions tog
     target_revision: 'sv-revision',
     retranslation_requested: false,
   }
-  const czech = { ...swedish, locale: 'cs', target: 'Túra', target_revision: 'cs-revision' }
+  const czech = { ...swedish, locale: 'en', target: 'Túra', target_revision: 'cs-revision' }
   const item = {
     ...swedish,
     key: 'hike.title:hike-1',
@@ -423,7 +423,7 @@ it('shows both saved and future states and submits both selected transitions tog
     return Promise.resolve(saved ? { ...focus, total: 0, item: null, other_target: null } : focus)
   })
   render(<TranslationRequest />)
-  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  const target = await screen.findByRole('textbox', { name: 'English' })
   expect(target).toHaveValue('Túra')
   expect(screen.getAllByText('After saving')).toHaveLength(2)
   expect(screen.getAllByText('Current and approved')).toHaveLength(2)
@@ -442,7 +442,7 @@ it('shows both saved and future states and submits both selected transitions tog
     expect(request).toHaveBeenCalledWith('translations/fields/hike/title/hike-1', 'PATCH', {
       changes: [
         expect.objectContaining({
-          locale: 'cs',
+          locale: 'en',
           action: 'save',
           text: 'Nová túra',
           target_revision: 'cs-revision',
@@ -468,7 +468,7 @@ it('previews the active contextual translation with its unsaved text', async () 
     availability: 'available',
     locale: 'sv',
   }
-  request.mockResolvedValue([article, { ...article, locale: 'cs', target: 'Uložený text' }])
+  request.mockResolvedValue([article, { ...article, locale: 'en', target: 'Uložený text' }])
   render(
     <ManagedTranslationField
       field={article.field_type}
@@ -505,7 +505,7 @@ it('previews each Markdown translation in the editorial queue and keeps plain En
     protected: true,
   }
   const swedish = { ...translated, locale: 'sv', target: 'Sparad text' }
-  const czech = { ...translated, locale: 'cs', target: 'Uložený text' }
+  const czech = { ...translated, locale: 'en', target: 'Uložený text' }
   const item = {
     ...swedish,
     key: 'hike.summary_markdown:hike-1',
@@ -518,7 +518,7 @@ it('previews each Markdown translation in the editorial queue and keeps plain En
     ),
   )
   render(<TranslationRequest />)
-  const target = await screen.findByRole('textbox', { name: 'Czech' })
+  const target = await screen.findByRole('textbox', { name: 'English' })
   fireEvent.change(target, { target: { value: '## Nový text' } })
   expect(fireEvent.keyDown(target, { key: 'Enter' })).toBe(true)
   fireEvent.click(screen.getAllByRole('button', { name: 'Preview Markdown' })[0])
@@ -544,7 +544,7 @@ it('ignores a stale normalization response and preserves new input through a fai
   let firstSignal: AbortSignal | undefined
   request.mockImplementation((path, _method, body, signal) => {
     if (path !== 'translations/normalize') {
-      return Promise.resolve([available, { ...base, locale: 'cs' }])
+      return Promise.resolve([available, { ...base, locale: 'en' }])
     }
     const [{ value }] = body as { value: string }[]
     if (value === 'Older input') {
@@ -620,14 +620,14 @@ it('sends the latest source and both targets before the source preview responds'
         ? {}
         : [
             { ...base, locale: 'sv' },
-            { ...base, locale: 'cs' },
+            { ...base, locale: 'en' },
           ],
     )
   })
 
   render(<RapidTranslationEditor />)
   const swedish = screen.getByRole('textbox', { name: /title · swedish/i })
-  const czech = screen.getByRole('textbox', { name: /title · czech/i })
+  const czech = screen.getByRole('textbox', { name: /^title · english$/i })
   await waitFor(() => {
     expect(swedish).toBeEnabled()
   })
@@ -642,10 +642,10 @@ it('sends the latest source and both targets before the source preview responds'
 
   await waitFor(() => {
     expect(request).toHaveBeenCalledWith('hikes/hike-1', 'PATCH', {
-      changes: [{ path: ['english', 'title'], before: 'Hike', value: 'New hike' }],
+      changes: [{ path: ['source', 'title'], before: 'Hike', value: 'New hike' }],
       translation_changes: [
         expect.objectContaining({
-          locale: 'cs',
+          locale: 'en',
           text: 'Nová túra',
           source_revision: 'source-revision',
         }),

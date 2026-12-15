@@ -1,5 +1,6 @@
 'use client'
 
+import { editorialSourceLocale } from '@/admin/locales'
 import { useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from '@mui/material'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
@@ -77,7 +78,7 @@ export function ReferenceField({
     setError('')
     try {
       const params = new URLSearchParams(filterParams)
-      params.set('locale', 'en')
+      params.set('locale', editorialSourceLocale)
       params.set('limit', text(PAGE_SIZE))
       params.set('offset', text(options.length))
       const page = record(await api(`${resource}?${params}`))
@@ -125,7 +126,7 @@ export function ReferenceField({
       }
       try {
         const item = await api(
-          `${resource}/${encodeURIComponent(selectedId)}?locale=en`,
+          `${resource}/${encodeURIComponent(selectedId)}?locale=${editorialSourceLocale}`,
           'GET',
           undefined,
           signal,

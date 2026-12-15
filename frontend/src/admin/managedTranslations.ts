@@ -68,10 +68,6 @@ export async function normalizeTranslations(inputs: NormalizationInput[], signal
   )) as unknown as NormalizedText[]
 }
 
-export function isTranslationRequired(unit: TranslationUnit | undefined) {
-  return unit?.missing_policy === 'required'
-}
-
 export function translationSubmissionFeedback(result: FromSchema<TranslationSchema['Submission']>) {
   const queued = translationMessages.requestsQueued.replace('{count}', String(result.queued))
   return result.skipped
@@ -203,7 +199,7 @@ export async function patchWithTranslationConfirmation(
         Array.isArray(body.changes) &&
         body.changes.some((change) => {
           const path = record(change).path
-          return Array.isArray(path) && path[0] === 'english'
+          return Array.isArray(path) && path[0] === 'source'
         })
       ) {
         const owner = path.split('?')[0].split('/').at(-1)
@@ -269,11 +265,14 @@ export function savedTranslationBlockers(data: Json | undefined) {
 
 export function hikeTranslationBlockerSection(field: string) {
   const [owner, label] = field.split('.')
+  if (owner === 'tag') {
+    return 'journey'
+  }
   if (owner === 'hike') {
     if (label === 'title') {
       return 'journey'
     }
-    return label === 'geographic_label' ? 'geography' : 'englishContent'
+    return label === 'geographic_label' ? 'geography' : 'sourceContent'
   }
   if (owner === 'location') {
     return 'route'

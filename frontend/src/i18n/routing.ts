@@ -2,7 +2,7 @@ import { defineRouting } from 'next-intl/routing'
 
 export const routing = defineRouting({
   locales: ['sv', 'en', 'cs'],
-  defaultLocale: 'sv',
+  defaultLocale: 'en',
   localePrefix: 'always',
   // Slugs and availability come from stored translations, not URL substitution.
   alternateLinks: false,

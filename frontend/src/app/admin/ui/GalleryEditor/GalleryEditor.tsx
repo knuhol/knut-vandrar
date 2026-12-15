@@ -1,5 +1,6 @@
 'use client'
 
+import { editorialSourceLocale } from '@/admin/locales'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
@@ -70,7 +71,7 @@ function sameSelection(left: readonly string[], right: readonly string[]) {
 
 async function fetchPage(hikeId: string, offset: number, limit: number, signal?: AbortSignal) {
   const value = await api(
-    `hikes/${hikeId}/photos?locale=en&limit=${String(limit)}&offset=${String(offset)}`,
+    `hikes/${hikeId}/photos?locale=${editorialSourceLocale}&limit=${String(limit)}&offset=${String(offset)}`,
     'GET',
     undefined,
     signal,
@@ -84,14 +85,14 @@ async function fetchPage(hikeId: string, offset: number, limit: number, signal?:
 
 export function GalleryEditor({
   hikeId,
-  translationMissing,
+  sourceMissing,
   onDirtyChange,
   onWriteChange,
   savedCover,
   onCoverSaved,
 }: {
   hikeId: string
-  translationMissing?: boolean
+  sourceMissing?: boolean
   savedCover: string | null
   onCoverSaved?: () => void
   onWriteChange?: (started: boolean) => void
@@ -104,7 +105,7 @@ export function GalleryEditor({
     'photos',
     isExpanded(gallerySection.title),
   )
-  const { data: optionalTranslationsMissing, invalidate: refreshTranslationReadiness } =
+  const { data: translationsMissing, invalidate: refreshTranslationReadiness } =
     translationReadiness
   const {
     error: initialError,
@@ -169,7 +170,8 @@ export function GalleryEditor({
   function changed(photo: Photo) {
     const draft = drafts[photo.id]
     return (
-      draft !== undefined && photoTextChanged(draft, photoText(editBases[photo.id] ?? photo, 'en'))
+      draft !== undefined &&
+      photoTextChanged(draft, photoText(editBases[photo.id] ?? photo, editorialSourceLocale))
     )
   }
 
@@ -294,14 +296,14 @@ export function GalleryEditor({
       )
       const targetChanges = await targets.prepare()
       if ((draft && changed(photo)) || targetChanges.length > 0) {
-        const submitted = draft ?? photoText(photo, 'en')
+        const submitted = draft ?? photoText(photo, editorialSourceLocale)
         let acknowledged: Photo
         try {
           acknowledged = (await saveFields(
             draftPath(`photos/${photo.id}`, owner),
-            { english: { alt: original.alt, caption: original.caption } },
+            { source: { alt: original.alt, caption: original.caption } },
             {
-              english: {
+              source: {
                 alt: submitted.alt,
                 caption: submitted.caption || null,
               },
@@ -335,7 +337,7 @@ export function GalleryEditor({
         validation.clear(photo.id)
         setEditBases((current) => ({ ...current, [photo.id]: acknowledged }))
         setDrafts((current) => {
-          const canonical = photoText(acknowledged, 'en')
+          const canonical = photoText(acknowledged, editorialSourceLocale)
           const local = acknowledgedFields(submitted, current[photo.id] ?? submitted, canonical)
           const next = { ...current, [photo.id]: local }
           if (!photoTextChanged(local, canonical)) {
@@ -623,9 +625,9 @@ export function GalleryEditor({
   const countState = hikeCountState('photos', total)
 
   let galleryProgress
-  if (translationMissing) {
+  if (sourceMissing) {
     galleryProgress = 'missing' as const
-  } else if (countKnown && (total === 0 || optionalTranslationsMissing !== undefined)) {
+  } else if (countKnown && (total === 0 || translationsMissing !== undefined)) {
     galleryProgress = countState.progress
   } else {
     galleryProgress = 'unknown' as const
@@ -645,7 +647,7 @@ export function GalleryEditor({
       sectionId={gallerySection.title}
       title={messages[gallerySection.title]}
       progress={galleryProgress}
-      optionalTranslationsMissing={total > 0 && optionalTranslationsMissing === true}
+      translationsMissing={total > 0 && translationsMissing === true}
       summary={countKnown ? countState.summary : undefined}
       nestedDirty={dirty}
     >
@@ -830,7 +832,7 @@ export function GalleryEditor({
                   <Stack>
                     <ManagedTranslationScope.Provider value={translationScope}>
                       {(['alt', 'caption'] as const).map((textKey) => {
-                        const saved = photoText(photo, 'en')
+                        const saved = photoText(photo, editorialSourceLocale)
                         const draft = drafts[photo.id] || saved
                         const label = messages[galleryTextFields[textKey].label]
 
@@ -849,8 +851,8 @@ export function GalleryEditor({
                                 helperText: validation.issues[photo.id + '.' + textKey],
                                 slotProps: {
                                   htmlInput: {
-                                    'aria-label': `${label} · ${messages.galleryLanguages.en}`,
-                                    lang: 'en',
+                                    'aria-label': `${label} · ${messages.galleryLanguages[editorialSourceLocale]}`,
+                                    lang: editorialSourceLocale,
                                     maxLength: galleryTextFields[textKey].maxLength,
                                   },
                                 },
@@ -869,7 +871,10 @@ export function GalleryEditor({
                                     if (
                                       !photoTextChanged(
                                         next,
-                                        photoText(editBases[photo.id] || photo, 'en'),
+                                        photoText(
+                                          editBases[photo.id] || photo,
+                                          editorialSourceLocale,
+                                        ),
                                       ) &&
                                       !pending.includes(photo.id)
                                     ) {

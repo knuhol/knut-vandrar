@@ -247,7 +247,18 @@ function HikePageContent({ hike, locale }: DetailProps) {
           {hasArticle && <FootstepTrail />}
           <HikeSection id="story" title={t('about')} as="article" heading="prominent">
             <div className={styles.article} data-has-article={hasArticle || undefined}>
-              <HikeArticle {...article} showTranslationNotice={locale !== 'en'} />
+              <HikeArticle
+                {...article}
+                showTranslationNotice={
+                  locale === 'cs' ||
+                  Boolean(
+                    article.description?.trim() &&
+                    (hike.article_source_locale === 'cs' ||
+                      (locale === 'sv' && hike.article_source_locale === 'en')),
+                  )
+                }
+                legacyTranslationNotice={locale === 'sv' && hike.article_source_locale === 'en'}
+              />
             </div>
           </HikeSection>
         </div>

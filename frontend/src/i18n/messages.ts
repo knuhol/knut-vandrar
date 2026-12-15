@@ -279,10 +279,12 @@ export const messages = {
       aborted: 'Avbruten',
       days: '{count, plural, one {# dag} other {# dagar}}',
       ascent: 'Stigning',
-      translationNoticeLabel: 'Automatiskt översatt från engelska',
-      translationNoticeTitle: 'Jag talar svenska, men det är inte mitt modersmål.',
+      translationNoticeLabel: 'Översatt från tjeckiska',
       translationNoticeDescription:
-        'Av praktiska skäl skriver jag mina artiklar på engelska. Det här är en automatisk översättning av den engelska texten.',
+        'Jag skrev den här artikeln på tjeckiska och den svenska versionen har översatts direkt från originaltexten.',
+      legacyTranslationNoticeLabel: 'Översatt från engelska',
+      legacyTranslationNoticeDescription:
+        'Jag skrev den här artikeln på engelska och den svenska versionen har översatts från originaltexten.',
       pageContents: 'På den här sidan',
       breadcrumbs: 'Länkstig',
       about: 'Om vandringen',
@@ -659,9 +661,9 @@ export const messages = {
       aborted: 'Ended early',
       days: '{count, plural, one {# day} other {# days}}',
       ascent: 'Ascent',
-      translationNoticeLabel: 'English original',
+      translationNoticeLabel: 'Translated from Czech',
       translationNoticeDescription:
-        'I write my articles in English for practical reasons. This is the original text.',
+        'I wrote this article in Czech, and the English version was translated directly from the original.',
       pageContents: 'On this page',
       breadcrumbs: 'Breadcrumbs',
       about: 'About the hike',
@@ -1051,12 +1053,9 @@ export const messages = {
       aborted: 'Předčasně ukončený',
       days: '{count, plural, one {# den} few {# dny} other {# dní}}',
       ascent: 'Stoupání',
-      translationNoticeLabel: 'Automatický překlad z angličtiny',
-      translationTerminologyNote:
-        'Výrazy jako hike, trail nebo thru-hike tu nechávám záměrně. Hikingovou terminologii jsem si osvojil hlavně v angličtině a švédštině a některé české výrazy mi prostě nesedí.',
-      translationNotesLink: 'Více vysvětluji v poznámkách k českým překladům.',
+      translationNoticeLabel: 'Poznámka k terminologii',
       translationNoticeDescription:
-        'Čeština je můj rodný jazyk, ale články z praktických důvodů píšu anglicky. Tohle je automatický překlad anglického originálu.',
+        'Proč v češtině používám výrazy jako „hike“ a „trail“, vysvětluju v textu <link>Proč píšu hike a trail</link>.',
       pageContents: 'Na této stránce',
       breadcrumbs: 'Drobečková navigace',
       about: 'O hiku',

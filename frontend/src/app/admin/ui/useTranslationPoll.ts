@@ -41,7 +41,7 @@ export function useCollectionTranslationReadiness(
   const load = useCallback(
     async (signal: AbortSignal) =>
       (await api(
-        `hikes/${hikeId}/${collection}/optional-translations-missing`,
+        `hikes/${hikeId}/${collection}/translations-missing`,
         'GET',
         undefined,
         signal,

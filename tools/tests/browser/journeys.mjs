@@ -103,7 +103,7 @@ async function documentHike(page, proxy) {
   await page.locator('a[href="/admin/hikes/new"]').first().click()
   await page.getByRole('button', { name: 'Document a past hike' }).click()
   await page.getByRole('combobox', { name: 'Hiking location' }).click()
-  await page.getByRole('option', { name: 'Juniper ridge' }).click()
+  await page.getByRole('option', { name: 'Jalovcový hřeben' }).click()
   await page.getByRole('button', { name: 'Optional preparation' }).click()
   await page.getByRole('combobox', { name: 'Route template source' }).click()
   await page.getByRole('option', { name: 'Use an existing route template' }).click()
@@ -130,33 +130,33 @@ async function documentHike(page, proxy) {
 async function editDraft(page, writeUrl) {
   const general = page.getByRole('button', { name: 'General', exact: true })
   if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
-  const title = page.getByRole('textbox', { name: 'Title · English' })
+  const title = page.getByRole('textbox', { name: 'Title · Czech (source)', exact: true })
   assert.equal(await title.inputValue(), 'Juniper recording')
   await page.getByRole('button', { name: 'Add tags' }).click()
-  await page.getByRole('textbox', { name: 'Search tags' }).fill('Woodland')
-  await page.getByRole('button', { name: 'Add Woodland' }).click()
+  await page.getByRole('textbox', { name: 'Search tags' }).fill('Les')
+  await page.getByRole('button', { name: 'Add Les' }).click()
   const swedish = page.getByRole('textbox', { name: 'Title · Swedish' })
-  const czech = page.getByRole('textbox', { name: 'Title · Czech' })
+  const english = page.getByRole('textbox', { name: 'Title · English', exact: true })
   const swedishTitle = 'Morgonvandring vid Enåsen'
   const czechTitle = 'Ranní výšlap u jalovců'
-  await title.fill(PUBLISHED_TITLE)
+  await title.fill(czechTitle)
   await swedish.fill(swedishTitle)
   const [saved] = await Promise.all([
     page.waitForResponse(
       (response) =>
         response.url() === writeUrl &&
         response.request().method() === 'PATCH' &&
-        response.request().postData()?.includes(czechTitle),
+        response.request().postData()?.includes(PUBLISHED_TITLE),
     ),
-    czech.fill(czechTitle),
+    english.fill(PUBLISHED_TITLE),
   ])
   assert.ok(saved.ok(), await saved.text())
-  await page.getByRole('heading', { name: PUBLISHED_TITLE, exact: true }).first().waitFor()
+  await page.getByRole('heading', { name: czechTitle, exact: true }).first().waitFor()
   await page.reload()
   if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
-  assert.equal(await title.inputValue(), PUBLISHED_TITLE, 'The draft edit did not survive reload')
+  assert.equal(await title.inputValue(), czechTitle, 'The draft edit did not survive reload')
   assert.equal(await swedish.inputValue(), swedishTitle)
-  assert.equal(await czech.inputValue(), czechTitle)
+  assert.equal(await english.inputValue(), PUBLISHED_TITLE)
 }
 
 async function publishHike(page, proxy, hikeId) {

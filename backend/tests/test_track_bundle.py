@@ -59,7 +59,7 @@ def test_single_plotaroute_preview_and_save_preserve_route(
     assert preview.json()["name"] == ROUTE
     assert preview.json()["total"] == 1
     location = editor_client.post(
-        "/api/locations", json={"english": {"name": "Fulufjället"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Fulufjället"}, "country_codes": ["SE"]}
     )
     assert location.status_code == 201, location.text
     saved = editor_client.post(

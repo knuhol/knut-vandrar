@@ -25,7 +25,6 @@ from knut_vandrar_backend.models.translation import (
     TranslationJob,
 )
 from knut_vandrar_backend.translations import model_catalog
-from knut_vandrar_backend.translations.configuration import missing_policy
 from knut_vandrar_backend.translations.fields import FIELDS, STORES
 from knut_vandrar_backend.translations.lifecycle import ACTIVE, active_jobs
 from knut_vandrar_backend.translations.model_catalog import (
@@ -219,9 +218,6 @@ def read_policy(policy: TranslationFieldPolicy, active: bool) -> FieldPolicyRead
         label=field.label,
         long=field.long,
         configuration_id=policy.configuration_id,
-        missing=missing_policy(policy),
-        allowed_missing=list(field.allowed_missing),
-        default_missing=field.default_missing,
         searchable=field.searchable,
         owner_type=STORES[field.owner].entity,
         active=active,
@@ -276,15 +272,10 @@ def apply_policy(
     field = FIELDS.get(field_type)
     if field is None:
         raise HTTPException(404, "Unknown translation field")
-    if payload.missing not in field.allowed_missing:
-        raise HTTPException(422, f"{field.label} is permanently required")
     policy = db.get(TranslationFieldPolicy, field_type, with_for_update=True)
     if policy is None:
         raise HTTPException(409, "Register the field assignment in a migration")
-    if expected is not None and (expected.configuration_id, expected.missing) != (
-        policy.configuration_id,
-        missing_policy(policy),
-    ):
+    if expected is not None and expected.configuration_id != policy.configuration_id:
         raise HTTPException(
             412, "A field assignment changed. Refresh and review the current values."
         )
@@ -296,7 +287,6 @@ def apply_policy(
     if payload.configuration_id is not None and payload.configuration_id != policy.configuration_id:
         require_configuration(db, payload.configuration_id)
     policy.configuration_id = payload.configuration_id
-    policy.missing = payload.missing
 
     return read_policy(policy, active)
 

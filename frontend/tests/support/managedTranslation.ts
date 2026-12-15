@@ -6,7 +6,7 @@ export function translationFixtures(
   source: string | null,
   sv: string | null = null,
 ) {
-  return (['sv', 'cs'] as const).map((locale) => {
+  return (['en', 'sv'] as const).map((locale) => {
     const target = locale === 'sv' ? sv : null
 
     let availability: 'available' | 'missing' | 'not_applicable'
@@ -33,7 +33,7 @@ export function translationFixtures(
       protected: Boolean(target),
       approved: Boolean(target),
       configuration_id: 'test-configuration',
-      missing_policy: 'fallback',
+      source_review_required: false,
     } satisfies Json
   })
 }

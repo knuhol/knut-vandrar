@@ -22,7 +22,7 @@ test('debounces the latest draft edit and reports invalid input without navigati
             save={save}
             report={report}
           >
-            <label data-field="english.title">
+            <label data-field="source.title">
               Title
               <input required={invalid} />
             </label>
@@ -40,7 +40,7 @@ test('debounces the latest draft edit and reports invalid input without navigati
     await act(() => jest.advanceTimersByTimeAsync(1))
     expect(report).toHaveBeenCalledWith([
       {
-        path: ['english', 'title'],
+        path: ['source', 'title'],
         message: 'Enter a value.',
       },
     ])

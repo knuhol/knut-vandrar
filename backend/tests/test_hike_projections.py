@@ -39,7 +39,7 @@ def test_shared_location_and_private_children_follow_effective_locale(
         private = HikingLocation(id=UUID(int=12), published=False)
         db.add_all([shared, private])
         db.flush()
-        for locale in ("en", "sv", "cs"):
+        for locale in ("cs", "sv", "en"):
             for place, name in [(shared, "Shared"), (private, "Private")]:
                 db.add(
                     LocationTranslation(
@@ -55,9 +55,9 @@ def test_shared_location_and_private_children_follow_effective_locale(
             db.flush()
             db.add(HikeGeographicLabel(id=hike.id))
             db.flush()
-            locales: tuple[str, ...] = ("en", "sv", "cs")
+            locales: tuple[str, ...] = ("cs", "sv", "en")
             if index == 1:
-                locales = ("en",)
+                locales = ("cs",)
 
             for locale in locales:
                 db.add(
@@ -77,13 +77,13 @@ def test_shared_location_and_private_children_follow_effective_locale(
                     )
                 )
 
-    for locale in ("en", "sv", "cs"):
+    for locale in ("cs", "sv", "en"):
         params = {"locale": locale}
         page = editor_client.get("/api/hikes", params=params).json()
         assert page["total"] == 3
         draft, translated, private_place = page["items"]
-        assert (draft["translation"]["locale"], draft["location"]["name"]) == ("en", "Shared en")
-        assert draft["translation"]["geographic_label"] == "Label 1 en"
+        assert (draft["translation"]["locale"], draft["location"]["name"]) == ("cs", "Shared cs")
+        assert draft["translation"]["geographic_label"] == "Label 1 cs"
         assert translated["translation"]["slug"] == f"hike-2-{locale}"
         assert translated["translation"]["geographic_label"] == f"Label 2 {locale}"
         assert translated["location"]["name"] == f"Shared {locale}"
@@ -104,7 +104,7 @@ def test_shared_location_and_private_children_follow_effective_locale(
         drafts = editor_client.get("/api/hikes/collection-drafts", params=params).json()
         assert [
             (row["title"], row["geographic_label"], row["location_name"]) for row in drafts
-        ] == [("Hike 1 en", "Label 1 en", f"Shared {locale}")]
+        ] == [("Hike 1 cs", "Label 1 cs", "Shared cs")]
 
 
 def test_compact_collection_loads_one_derivative_set_per_500_covers(
@@ -123,12 +123,13 @@ def test_compact_collection_loads_one_derivative_set_per_500_covers(
             [
                 {
                     "hike_id": key,
-                    "locale_code": "en",
+                    "locale_code": locale,
                     "title": f"Hike {key.int}",
                     "slug": f"hike-{key.int}",
                     "summary_markdown": "",
                 }
                 for key in ids
+                for locale in ("cs", "en", "sv")
             ],
         )
         db.execute(

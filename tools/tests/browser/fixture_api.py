@@ -112,7 +112,7 @@ def serve(directory):
         TranslationConfiguration,
         TranslationFieldPolicy,
     )
-    from knut_vandrar_backend.translations.fields import FIELDS
+    from knut_vandrar_backend.translations.fields import FIELDS, SOURCE
 
     if not Path(main.__file__).resolve().is_relative_to(backend_source):
         raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
@@ -128,7 +128,7 @@ def serve(directory):
     with sessions.begin() as db:
         db.add_all(
             [
-                Language(code=code, name=name, enabled=True, is_source=code == "en")
+                Language(code=code, name=name, enabled=True, is_source=code == SOURCE)
                 for code, name in (
                     ("en", "English"),
                     ("sv", "Swedish"),
@@ -187,7 +187,7 @@ def serve(directory):
         db.add(
             HikeTranslation(
                 hike_id=draft.id,
-                locale_code="en",
+                locale_code=SOURCE,
                 title="Unpublished ridge notes",
                 slug="private-ridge",
                 summary_markdown="Private research notes.",
@@ -258,6 +258,10 @@ def serve(directory):
                 )
             )
 
+        # The comparison also runs against the original English-source revision.
+        target_configuration = {
+            ("czech" if SOURCE == "en" else "english"): {"instructions": "", "glossary": []}
+        }
         policy = TranslationConfiguration(
             id=UUID("d0000000-0000-4000-8000-000000000001"),
             name="Fixture content",
@@ -265,7 +269,7 @@ def serve(directory):
             reasoning_effort="medium",
             instructions="",
             swedish={"instructions": "", "glossary": []},
-            czech={"instructions": "", "glossary": []},
+            **target_configuration,
         )
         db.add(policy)
         db.flush()
@@ -274,11 +278,12 @@ def serve(directory):
             if not field.manual_default:
                 configuration_id = policy.id
 
+            legacy_policy = {"missing": field.default_missing} if SOURCE == "en" else {}
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,
                     configuration_id=configuration_id,
-                    missing=field.default_missing,
+                    **legacy_policy,
                 )
             )
 

@@ -23,7 +23,8 @@ export function HikeArticle({
   summary,
   description,
   showTranslationNotice,
-}: ArticleBody & { showTranslationNotice: boolean }) {
+  legacyTranslationNotice = false,
+}: ArticleBody & { showTranslationNotice: boolean; legacyTranslationNotice?: boolean }) {
   const t = useTranslations('Site')
   const hasDescription = Boolean(description?.trim())
   const chapterControls = (
@@ -36,7 +37,7 @@ export function HikeArticle({
     <div className={styles.article}>
       {showTranslationNotice && (
         <div className={styles.notice}>
-          <TranslationNotice />
+          <TranslationNotice legacy={legacyTranslationNotice} />
         </div>
       )}
       {!hasDescription && chapterControls}

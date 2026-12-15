@@ -5,7 +5,7 @@ export type GalleryPhoto = Awaited<ReturnType<typeof getPhotos>>['items'][number
 export type GalleryText = { alt: string; caption: string }
 
 export function photoText(photo: GalleryPhoto | undefined, locale: Locale): GalleryText {
-  // Public reads fall back to English. Do not save that fallback as a translation.
+  // Only use photo text from the requested editing locale.
   return photo?.translation.locale === locale
     ? { alt: photo.alt, caption: photo.caption || '' }
     : { alt: '', caption: '' }

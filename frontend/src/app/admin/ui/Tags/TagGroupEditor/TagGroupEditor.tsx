@@ -97,13 +97,13 @@ function MemberFields({
     <Stack className={styles.fields}>
       <TagName
         id={member.tag?.id ?? ''}
-        name={edit.english.name}
+        name={edit.source.name}
         translations={translations}
         path={prefix + '.name'}
         error={validation.issues[prefix + '.name']}
         update={(name) => {
           validation.clear(prefix + '.name')
-          change({ ...edit, english: { name }, similarity_acknowledgment: null })
+          change({ ...edit, source: { name }, similarity_acknowledgment: null })
         }}
       />
       <IconPicker
@@ -207,7 +207,7 @@ export function TagGroupEditor({
   )
   const newDraft = newMember && drafts[newMember.id]
   const hasNewDraft = Boolean(
-    newMember && (newDraft?.english.name || newDraft?.icon || targetDirty[newMember.id]),
+    newMember && (newDraft?.source.name || newDraft?.icon || targetDirty[newMember.id]),
   )
   const pendingMembers = newMember && hasNewDraft ? [...members, newMember] : members
   const savedMembers = saved?.members ?? []
@@ -237,7 +237,7 @@ export function TagGroupEditor({
 
   function patch(id: string, edit: MemberEdits) {
     setDrafts((value) => ({ ...value, [id]: edit }))
-    if (failed?.matches.length && drafts[id]?.english.name !== edit.english.name) {
+    if (failed?.matches.length && drafts[id]?.source.name !== edit.source.name) {
       setFailed(undefined)
     }
   }
@@ -330,7 +330,7 @@ export function TagGroupEditor({
   function closeMember() {
     setEditing(undefined)
     if (newMember && editing === newMember.id) {
-      if (newDraft?.english.name.trim()) {
+      if (newDraft?.source.name.trim()) {
         setMembers((current) => [...current, newMember])
         setNewMember(undefined)
       } else if (!hasNewDraft) {
@@ -403,7 +403,7 @@ export function TagGroupEditor({
       const draft = drafts[member.id]
       if (!member.tag || draft) {
         issues.push(
-          ...tagInputIssues(draft?.english.name ?? '', draft?.icon ?? '', ['members', member.id]),
+          ...tagInputIssues(draft?.source.name ?? '', draft?.icon ?? '', ['members', member.id]),
         )
       }
     }
@@ -429,8 +429,8 @@ export function TagGroupEditor({
             id: member.tag?.id ?? null,
             ...(member.tag && { before_group: { group_id: member.tag.group_id } }),
             ...(draft && {
-              ...(draft.english.name !== member.tag?.name && {
-                english: draft.english,
+              ...(draft.source.name !== member.tag?.name && {
+                source: draft.source,
                 before_name: member.tag?.name,
               }),
               ...(draft.icon !== member.tag?.icon && {
@@ -515,7 +515,7 @@ export function TagGroupEditor({
   }
 
   function memberRow(member: Member) {
-    const tagName = drafts[member.id]?.english.name || member.tag?.name || labels.newTag
+    const tagName = drafts[member.id]?.source.name || member.tag?.name || labels.newTag
     return (
       <Box className={styles.member}>
         <Box className={styles.row}>
@@ -704,7 +704,7 @@ export function TagGroupEditor({
                     changedIds={orderChangedIds}
                     render={memberRow}
                     itemName={(member) =>
-                      drafts[member.id]?.english.name || member.tag?.name || labels.newTag
+                      drafts[member.id]?.source.name || member.tag?.name || labels.newTag
                     }
                   />
                   {memberDirty && (

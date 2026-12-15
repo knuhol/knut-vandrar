@@ -29,7 +29,7 @@ def _planned_payload(**overrides: object) -> dict[str, object]:
         "status": "planned",
         "planned_start_at": start.isoformat(),
         "planned_end_at": (start + timedelta(days=13, hours=23)).isoformat(),
-        "english": {
+        "source": {
             "title": "Hike through the Highlands",
             "tagline": "A few days outside",
             "summary_markdown": "A short summary reused on both pages.",
@@ -106,3 +106,32 @@ def _select_uploaded_cover(
     assert selected.status_code == 200, selected.text
 
     return cast(dict[str, Any], client.get(path).json())
+
+
+def _localized_changes(kind: str, **fields: str) -> list[dict[str, object]]:
+    return [
+        {
+            "field_type": f"{kind}.{field}",
+            "locale": locale,
+            "source_fingerprint": None,
+            "source_revision": None,
+            "target_revision": None,
+            "text": value,
+        }
+        for field, value in fields.items()
+        for locale in ("en", "sv")
+    ]
+
+
+def _complete_location(
+    client: TestClient, path: str, *, swedish: dict[str, str] | None = None
+) -> None:
+    source = client.get(path + "?locale=cs").json()
+    owner = path.rsplit("/", 1)[-1]
+    for field in ("name", "season_note", "overnight_restrictions_note"):
+        if not (value := source.get(field)):
+            continue
+        for locale in ("en", "sv"):
+            text = (swedish or {}).get(field, value) if locale == "sv" else value
+            result = _save_translation(client, "location", field, owner, locale, text)
+            assert result.is_success, result.text

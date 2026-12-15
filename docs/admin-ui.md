@@ -118,14 +118,14 @@ autosave preserve scroll, focus, and the open panel.
 Derive readiness and field messages from the same missing-field paths. Keep storage validity,
 publication readiness, and persistence independent. A saved draft can be incomplete.
 
-| State                                        | Use                                                                                                                                                                   |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Optional**                                 | An empty optional section.                                                                                                                                            |
-| **Ready**                                    | Required inputs are complete, or an optional section has data and no unmet requirement.                                                                               |
-| **Missing**                                  | A required section or started entry has an unmet requirement.                                                                                                         |
-| **Missing translations**                     | An additional amber warning for missing optional translations in enabled languages when source content exists. Show **Missing** alone if a requirement is also unmet. |
-| **Not applicable** and **Not yet available** | The lifecycle excludes the section, or it is waiting for a prerequisite.                                                                                              |
-| **Not assessed**                             | The data needed to assess readiness is still loading.                                                                                                                 |
+| State                                        | Use                                                                                                                                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Optional**                                 | An empty optional section.                                                                                                                                                                       |
+| **Ready**                                    | Required inputs are complete, or an optional section has data and no unmet requirement.                                                                                                          |
+| **Missing**                                  | A required section or started entry has an unmet requirement.                                                                                                                                    |
+| **Missing translations**                     | Shown when editorial requirements are otherwise met and an applicable English or Swedish translation is missing. **Missing** takes precedence when a source field or other requirement is unmet. |
+| **Not applicable** and **Not yet available** | The lifecycle excludes the section, or it is waiting for a prerequisite.                                                                                                                         |
+| **Not assessed**                             | The data needed to assess readiness is still loading.                                                                                                                                            |
 
 Use amber for missing publication requirements and show specific validation errors in red at the
 affected field. Treat a recorded absence, a valid negative answer, or zero as data where the field
@@ -193,9 +193,9 @@ global ordering context around filtered results.
 
 ## Translation editors
 
-Use English, Czech, Swedish order in source-and-target editors and Czech, Swedish order in
+Use Czech, English, Swedish order in source-and-target editors and English, Swedish order in
 target-only controls. Use the shared inline editor for single-line translations and a language
-switch with English comparison for longer text. Page locales are authored independently. Offer the
+switch with Czech comparison for longer text. Page locales are authored independently. Offer the
 shared Markdown preview where the field supports Markdown.
 
 Human review queues navigate by entity and field, while retaining individual language states. Save

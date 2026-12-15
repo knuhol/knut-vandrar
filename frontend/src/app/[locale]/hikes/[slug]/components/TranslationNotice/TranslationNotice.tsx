@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { IconArrowUpRight, IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
+import { IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import styles from './TranslationNotice.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 
-export function TranslationNotice() {
+export function TranslationNotice({ legacy = false }: { legacy?: boolean }) {
   const locale = useLocale()
   const t = useTranslations('Site')
   const id = useId()
@@ -71,35 +71,27 @@ export function TranslationNotice() {
         }}
       >
         <IconInfoCircle className={styles.icon} aria-hidden="true" />
-        {t('translationNoticeLabel')}
+        {t(legacy ? 'legacyTranslationNoticeLabel' : 'translationNoticeLabel')}
         <IconChevronDown className={styles.chevron} aria-hidden="true" />
       </button>
       <div id={id} hidden={!open} className={styles.popover}>
         <div className={styles.panel}>
           <div className={styles.copy}>
-            {t.has('translationNoticeTitle') ? (
-              <>
-                <p className={styles.title}>{t('translationNoticeTitle')}</p>
-                <p className={styles.description}>{t('translationNoticeDescription')}</p>
-              </>
-            ) : (
-              <p className={styles.title}>{t('translationNoticeDescription')}</p>
-            )}
-            {locale === 'cs' && (
-              <p className={styles.description}>{t('translationTerminologyNote')}</p>
-            )}
+            <p className={styles.description}>
+              {locale === 'cs'
+                ? t.rich('translationNoticeDescription', {
+                    link: (children) => (
+                      <Link
+                        href={staticPages[PageKey.CzechTranslationNotes].href}
+                        className={styles.notesLink}
+                      >
+                        {children}
+                      </Link>
+                    ),
+                  })
+                : t(legacy ? 'legacyTranslationNoticeDescription' : 'translationNoticeDescription')}
+            </p>
           </div>
-          {locale === 'cs' && (
-            <div className={styles.footer}>
-              <Link
-                href={staticPages[PageKey.CzechTranslationNotes].href}
-                className={styles.feedback}
-              >
-                <span>{t('translationNotesLink')}</span>
-                <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
-              </Link>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -22,7 +22,7 @@ def test_search_matches_names_and_named_relations_in_both_directions(
         db.add(
             HikeTranslation(
                 hike_id=hike.id,
-                locale_code="en",
+                locale_code="cs",
                 title="Autumn 100%",
                 slug="autumn",
                 summary_markdown="",
@@ -66,7 +66,7 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(
     editor_client: TestClient,
 ) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": "Northern trail"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Northern trail"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(trail["id"]))
@@ -79,12 +79,12 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(
             [
                 HikeTranslation(
                     hike_id=hike.id,
-                    locale_code="en",
+                    locale_code="cs",
                     title="Northern walk",
                     slug="northern-walk",
                     summary_markdown="",
                 ),
-                PhotoTranslation(photo_id=photo.id, locale_code="en", alt="Cloudberries"),
+                PhotoTranslation(photo_id=photo.id, locale_code="cs", alt="Cloudberries"),
                 PageLocale(page_key="about", locale="sv", content={"title": "Northern journeys"}),
             ]
         )
@@ -105,7 +105,7 @@ def test_search_preserves_location_kinds_child_owners_and_page_variants(
 
 def test_exact_trail_precedes_partial_hike_and_related_template(editor_client: TestClient) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": "Bergslagsleden"}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": "Bergslagsleden"}, "country_codes": ["SE"]}
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(trail["id"]))
@@ -115,7 +115,7 @@ def test_exact_trail_precedes_partial_hike_and_related_template(editor_client: T
             [
                 HikeTranslation(
                     hike_id=hike.id,
-                    locale_code="en",
+                    locale_code="cs",
                     title="Bergslagsleden in May",
                     slug="may",
                     summary_markdown="",
@@ -144,7 +144,7 @@ def test_accent_folding_for_ranked_names_and_relationships(
     editor_client: TestClient, name: str, plain: str
 ) -> None:
     trail = editor_client.post(
-        "/api/locations", json={"english": {"name": name}, "country_codes": ["SE"]}
+        "/api/locations", json={"source": {"name": name}, "country_codes": ["SE"]}
     ).json()
     with _db_session(editor_client) as db, db.begin():
         hike = Hike(location_id=UUID(trail["id"]))
@@ -155,7 +155,7 @@ def test_accent_folding_for_ranked_names_and_relationships(
         db.add_all(
             [
                 HikeTranslation(
-                    hike_id=hike.id, locale_code="en", title=title, slug="may", summary_markdown=""
+                    hike_id=hike.id, locale_code="cs", title=title, slug="may", summary_markdown=""
                 ),
                 TrackCollection(
                     location_id=UUID(trail["id"]),
@@ -187,7 +187,7 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
     target = f"/api/translations/fields/location/name/{owner_id}"
     units = editor_client.get(target).json()
     for unit in units:
-        if unit["locale"] == "cs":
+        if unit["locale"] == "en":
             raw = "Žlutá řeka"
         else:
             raw = "Žlutá řeka leden"
@@ -205,7 +205,7 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
         db.add(
             HikeTranslation(
                 hike_id=hike.id,
-                locale_code="en",
+                locale_code="cs",
                 title="English hike",
                 slug="english-hike",
                 summary_markdown="",
@@ -217,9 +217,9 @@ def test_localized_search_includes_original_spelling_relationships_and_deduplica
         ("trail", "English river", True),
         ("hike", "English hike", False),
     ]
-    assert (hits[0]["matched_locale"], hits[0]["matched_text"]) == ("cs", "Žlutá řeka")
+    assert (hits[0]["matched_locale"], hits[0]["matched_text"]) == ("en", "Žlutá řeka")
     assert (hits[1]["related"]["matched_locale"], hits[1]["related"]["matched_text"]) == (
-        "cs",
+        "en",
         "Žlutá řeka",
     )
 
@@ -237,14 +237,14 @@ def test_photo_search_uses_same_title_projection_in_all_languages(
         db.add_all(
             [
                 PhotoTranslation(
-                    photo_id=photo.id, locale_code="en", alt="Moss", caption="English-only caption"
+                    photo_id=photo.id, locale_code="cs", alt="Moss", caption="English-only caption"
                 ),
                 PhotoTranslation(
                     photo_id=photo.id, locale_code="sv", alt="Mossa", caption="Svensk bildtext"
                 ),
                 PhotoTranslation(
                     photo_id=photo.id,
-                    locale_code="cs",
+                    locale_code="en",
                     alt="",
                     caption="Český les " + "p" * 160 + "distant tail",
                 ),
@@ -255,7 +255,7 @@ def test_photo_search_uses_same_title_projection_in_all_languages(
     for query in ("English-only caption", "Svensk bildtext", "distant tail"):
         assert editor_client.get("/api/admin-search", params={"q": query}).json() == []
 
-    for query, locale in (("Moss", None), ("Mossa", "sv"), ("Cesky les", "cs")):
+    for query, locale in (("Moss", None), ("Mossa", "sv"), ("Cesky les", "en")):
         (hit,) = editor_client.get("/api/admin-search", params={"q": query}).json()
         assert hit["id"] == owner and hit["title"] == "Moss"
         assert hit["matched_locale"] == locale

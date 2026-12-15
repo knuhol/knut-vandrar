@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationFieldPolicy
-from knut_vandrar_backend.translations.fields import FIELDS, MissingPolicy, TargetLocale, TextField
+from knut_vandrar_backend.translations.fields import SOURCE, TargetLocale, TextField
 
 
 def policy_for(db: Session, field: TextField, *, lock: bool = False) -> TranslationFieldPolicy:
@@ -30,12 +30,11 @@ def policy_for(db: Session, field: TextField, *, lock: bool = False) -> Translat
 def request_configuration(
     configuration: TranslationConfiguration, locale: TargetLocale
 ) -> dict[str, Any]:
-    if locale == "sv":
-        subset = configuration.swedish
-    else:
-        subset = configuration.czech
+    subset = getattr(configuration, {"en": "english", "sv": "swedish"}[locale])
 
     return {
+        "source_locale": SOURCE,
+        "target_locale": locale,
         "model": configuration.model,
         "reasoning_effort": configuration.reasoning_effort,
         "instructions": configuration.instructions,
@@ -48,7 +47,3 @@ def configuration_fingerprint(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(
         json.dumps(snapshot, ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()
-
-
-def missing_policy(policy: TranslationFieldPolicy) -> MissingPolicy:
-    return FIELDS[policy.field_type].missing(policy.missing)

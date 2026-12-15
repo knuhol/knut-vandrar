@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased
 
 from knut_vandrar_backend.api.auth import require_admin_auth
-from knut_vandrar_backend.api.editing import require_draft_owner
+from knut_vandrar_backend.api.editing import require_draft_owner, require_editorial_completeness
 from knut_vandrar_backend.api.schemas.pagination import Page
 from knut_vandrar_backend.api.schemas.translation import (
     FieldTranslationBatch,
@@ -25,7 +25,7 @@ from knut_vandrar_backend.hikes.publication import normalize_discoveries
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations import model_catalog
-from knut_vandrar_backend.translations.configuration import missing_policy, policy_for
+from knut_vandrar_backend.translations.configuration import policy_for
 from knut_vandrar_backend.translations.editing import apply_field_changes
 from knut_vandrar_backend.translations.editorial import editorial_instances, editorial_items
 from knut_vandrar_backend.translations.field_queue import (
@@ -173,6 +173,7 @@ def persist_target_changes(
 
     require_draft_owner(db, draft_owner, STORES[field.owner].hike_id(entity))
     apply_field_changes(db, field, owner_id, changes)
+    require_editorial_completeness(db, field.owner, owner_id)
     normalize_discoveries(db)
     result = [field_read(db, read_unit(db, field, owner_id, locale)) for locale in changes]
     db.commit()
@@ -192,7 +193,6 @@ def field_read(db: Session, unit: Unit) -> FieldTranslationRead:
     data = FieldTranslationRead.from_unit(unit)
     data.locale_enabled = unit.locale in enabled_translation_locales(db)
     policy = policy_for(db, unit.field)
-    data.missing_policy = missing_policy(policy)
     data.configuration_id = policy.configuration_id
     if policy.configuration_id and (
         configuration := db.get(TranslationConfiguration, policy.configuration_id)
@@ -327,6 +327,7 @@ class JobRead(BaseModel):
     available_at: datetime
     created_at: datetime
     updated_at: datetime
+    source_locale: str
     failure_code: str | None
     dispatched_at: datetime | None
     provider_outcome: str | None
@@ -407,7 +408,9 @@ def editorial_focus(
             cursor = (field_type, UUID(owner))
         except ValueError as exc:
             raise HTTPException(422, "Invalid translation identity") from exc
-        if field_type not in FIELDS or (legacy_locale and legacy_locale not in (["cs"], ["sv"])):
+        if field_type not in FIELDS or (
+            len(legacy_locale) > 1 or (legacy_locale and legacy_locale[0] not in TARGETS)
+        ):
             raise HTTPException(422, "Invalid translation identity")
 
         selected = select(ranked).where(tuple_(*ordered) == tuple_(*cursor)).subquery()
@@ -442,12 +445,8 @@ def editorial_focus(
                 key=row.key,
                 owner=TranslationOwnerRead.model_validate(owner_info),
             )
-            if unit.locale == "sv":
-                other_unit = read_unit(db, field, row.owner_id, "cs")
-            else:
-                other_unit = read_unit(db, field, row.owner_id, "sv")
-
-            other = field_read(db, other_unit)
+            other_locale = next(code for code in TARGETS if code != unit.locale)
+            other = field_read(db, read_unit(db, field, row.owner_id, other_locale))
 
     return EditorialFocus(
         item=item,

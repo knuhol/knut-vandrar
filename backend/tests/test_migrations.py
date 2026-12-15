@@ -204,3 +204,157 @@ def test_incomplete_derivative_set_blocks_inventory(
             ids,
         )
         assert len(media_references(db)[1]) == 3
+
+
+def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: Engine) -> None:
+    owner = uuid4()
+    alias = uuid4()
+    job = uuid4()
+    history = uuid4()
+    values = [
+        {"locale": "cs", "title": "Český  název ", "body": "## Příběh\n\nČeský text\u00a0 "},
+        {"locale": "en", "title": "English name", "body": "## Story\n\nEnglish text  "},
+        {"locale": "sv", "title": "Svenskt namn", "body": "## Berättelsen\n\nSvensk text\t"},
+    ]
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_001")
+        db.execute(
+            text(
+                "INSERT INTO hikes(id,status,initial_status,published) VALUES (:id,'planned','planned',true)"
+            ),
+            {"id": owner},
+        )
+        for row in values:
+            db.execute(
+                text("""
+                INSERT INTO hike_translations(id,hike_id,locale_code,title,summary_markdown,description_markdown,slug)
+                VALUES (:id,:hike_id,:locale,:title,'',:body,'exact-slug')
+            """),
+                {**row, "id": uuid4(), "hike_id": owner},
+            )
+        db.execute(
+            text(
+                "INSERT INTO hike_slug_aliases(id,hike_id,locale_code,slug) VALUES (:id,:owner,'en','old-slug')"
+            ),
+            {"id": alias, "owner": owner},
+        )
+        db.execute(
+            text("""
+            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                status,reason,profile_fingerprint,configuration)
+            VALUES (:id,'hike',:owner,'hike.description_markdown','sv','succeeded',
+                'explicit_request','old-fingerprint','{"instructions":"Original English prompt"}')
+        """),
+            {"id": job, "owner": owner},
+        )
+        db.execute(
+            text("""
+            INSERT INTO field_translation_history(id,field_type,owner_id,target_locale,action,snapshot)
+            VALUES (:id,'hike.description_markdown',:owner,'sv','manual','{"text":"Historical text"}')
+        """),
+            {"id": history, "owner": owner},
+        )
+
+        db.exec_driver_sql("SET LOCAL TIME ZONE 'Europe/Stockholm'")
+        db.execute(
+            text("""
+            INSERT INTO field_translations(field_type,owner_id,target_locale,revision,
+                content_revision,protected,approved,generated_at)
+            VALUES ('hike.description_markdown',:owner,'sv',:revision,:content_revision,
+                false,true,'2026-07-01T10:00:00+00:00')
+        """),
+            {"owner": owner, "revision": uuid4(), "content_revision": uuid4()},
+        )
+        db.execute(
+            text("""
+            INSERT INTO field_translation_history(id,field_type,owner_id,target_locale,action,snapshot)
+            VALUES (:id,'hike.description_markdown',:owner,'sv','generated',
+                jsonb_build_object('generated_at','2026-07-01T10:00:00+00:00','text',CAST(:body AS text)))
+        """),
+            {"id": uuid4(), "owner": owner, "body": values[-1]["body"]},
+        )
+
+        editions = text("""
+            SELECT locale_code,title,summary_markdown,description_markdown,slug
+            FROM hike_translations WHERE hike_id=:id ORDER BY locale_code
+        """)
+        before = db.execute(editions, {"id": owner}).all()
+        command.upgrade(config, "head")
+        assert db.execute(editions, {"id": owner}).all() == before
+        assert (
+            db.scalar(text("SELECT slug FROM hike_slug_aliases WHERE id=:id"), {"id": alias})
+            == "old-slug"
+        )
+        assert db.scalar(text("SELECT published FROM hikes WHERE id=:id"), {"id": owner}) is True
+        assert db.scalar(text("SELECT code FROM languages WHERE is_source")) == "cs"
+        assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 1
+        assert db.execute(
+            text(
+                "SELECT source_locale, target_locale, configuration FROM translation_jobs WHERE id=:id"
+            ),
+            {"id": job},
+        ).one() == (
+            "en",
+            "sv",
+            {"instructions": "Original English prompt"},
+        )
+        assert db.execute(
+            text("SELECT source_locale, snapshot FROM field_translation_history WHERE id=:id"),
+            {"id": history},
+        ).one() == (
+            "en",
+            {"text": "Historical text"},
+        )
+        assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 2
+        assert (
+            db.scalar(
+                text(
+                    "SELECT article_source_locale FROM hike_translations WHERE hike_id=:id AND locale_code='sv'"
+                ),
+                {"id": owner},
+            )
+            == "en"
+        )
+        assert "missing" not in {
+            column["name"] for column in inspect(db).get_columns("translation_field_policies")
+        }
+
+
+def test_czech_cutover_rejects_an_incomplete_published_hike_without_hiding_it(
+    empty_postgres: Engine,
+) -> None:
+    owner = uuid4()
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_001")
+        db.execute(
+            text(
+                "INSERT INTO hikes(id,status,initial_status,published) VALUES (:id,'planned','planned',true)"
+            ),
+            {"id": owner},
+        )
+        db.execute(
+            text("""
+            INSERT INTO hike_translations(id,hike_id,locale_code,title,summary_markdown,slug)
+            VALUES (:id,:owner,'en','Still published','','legacy')
+        """),
+            {"id": uuid4(), "owner": owner},
+        )
+
+    with (
+        pytest.raises(RuntimeError, match=r"Published content has unresolved translation gaps"),
+        empty_postgres.begin() as db,
+    ):
+        config.attributes["connection"] = db
+        command.upgrade(config, "head")
+
+    with empty_postgres.begin() as db:
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "beta_001"
+        assert db.scalar(text("SELECT published FROM hikes WHERE id=:id"), {"id": owner}) is True
+        assert (
+            db.scalar(text("SELECT title FROM hike_translations WHERE hike_id=:id"), {"id": owner})
+            == "Still published"
+        )

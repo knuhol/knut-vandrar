@@ -12,8 +12,8 @@ from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.translations.fields import SOURCE, TARGETS
 from knut_vandrar_backend.translations.public import (
-    available_hike_locale_sql,
     hike_locale_row_condition,
+    public_hike,
 )
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 def discover_hikes(
     db: Annotated[Session, Depends(get_db)], limit: Limit = 100, offset: Offset = 0
 ) -> Page[HikeDiscoveryRead]:
-    query = select(Hike.id).where(Hike.published.is_(True), available_hike_locale_sql(db, SOURCE))
+    query = select(Hike.id).where(Hike.published.is_(True), public_hike(db, SOURCE))
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     ids = db.scalars(query.order_by(Hike.id).limit(limit).offset(offset)).all()
     translations: dict[str, list[HikeSlugRead]] = {str(hike_id): [] for hike_id in ids}

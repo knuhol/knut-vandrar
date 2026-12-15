@@ -79,7 +79,7 @@ test('saved hike references display their names before opening either picker', a
     .mocked(api)
     .mockImplementation((path) =>
       Promise.resolve(
-        path === 'locations/forest?locale=en'
+        path === 'locations/forest?locale=cs'
           ? { id: 'forest', name: 'Forest area' }
           : { id: 'route', name: 'Forest route' },
       ),
@@ -93,13 +93,13 @@ test('saved hike references display their names before opening either picker', a
   expect(await screen.findByDisplayValue('Forest area')).toBeInTheDocument()
   expect(await screen.findByDisplayValue(/Forest route/)).toBeInTheDocument()
   expect(api).toHaveBeenCalledWith(
-    'locations/forest?locale=en',
+    'locations/forest?locale=cs',
     'GET',
     undefined,
     expect.any(AbortSignal),
   )
   expect(api).toHaveBeenCalledWith(
-    'track-collections/route?locale=en',
+    'track-collections/route?locale=cs',
     'GET',
     undefined,
     expect.any(AbortSignal),

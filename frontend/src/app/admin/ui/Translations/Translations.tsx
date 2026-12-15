@@ -43,7 +43,7 @@ import { modelWarnings, useTranslationModels } from '../useTranslationModels'
 import styles from './Translations.module.scss'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales } from '@/admin/locales'
+import { adminTargetLocales, editorialSourceLocale } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
 import { commandEnterShortcut, isCommandEnter, submitSaveForm } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
@@ -51,7 +51,6 @@ import { record } from '@/admin/resources'
 import {
   readTranslation,
   isMarkdownField,
-  isTranslationRequired,
   normalizeTranslations,
   translationMessages as m,
   translationSubmissionFeedback,
@@ -465,7 +464,6 @@ function translationDrafts(item: EditorialItem, other?: OtherTarget) {
         unit: {
           ...unit,
           locale_enabled: unit.locale_enabled ?? true,
-          missing_policy: unit.missing_policy ?? 'optional',
           protection_locked: unit.protection_locked ?? false,
         },
         value: unit.target ?? '',
@@ -590,15 +588,15 @@ function HumanTranslationItem({
     const draft = drafts[locale]
     return draft ? [draft] : []
   })
-  const czech = drafts.cs
+  const english = drafts.en
   const swedish = drafts.sv
   const normalized = {
-    cs: useTranslationNormalization(
+    en: useTranslationNormalization(
       item.field_type,
-      czech?.value ?? '',
-      czech?.unit.target ?? null,
+      english?.value ?? '',
+      english?.unit.target ?? null,
       item.owner_id,
-      'cs',
+      'en',
     ),
     sv: useTranslationNormalization(
       item.field_type,
@@ -864,7 +862,7 @@ function HumanTranslationItem({
           source={
             <Stack className={styles.language}>
               <Stack className={styles.languageHeader} direction="row">
-                <TranslationFlag locale="en" compact />
+                <TranslationFlag locale={editorialSourceLocale} compact />
                 <Typography color="text.secondary" variant="body2">
                   {m.source}
                 </Typography>
@@ -1036,7 +1034,6 @@ const ReviewTarget = memo(function ReviewTarget({
         slotProps={{
           htmlInput: {
             'aria-label': locale,
-            'aria-required': isTranslationRequired(unit) || undefined,
             lang: unit.locale,
           },
         }}

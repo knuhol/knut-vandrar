@@ -62,7 +62,7 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
     """Seed a pre-import hike for regression tests of editing and public reads."""
     # Treat fixtures as already published Alpha content. This keeps read and child
     # workflow tests independent of the current publication policy for new hikes.
-    values = payload.model_dump(exclude={"english", "cards", "tag_ids", "named_route_url"})
+    values = payload.model_dump(exclude={"source", "cards", "tag_ids", "named_route_url"})
     if values["track_collection_id"] and values["route_direction"] is None:
         values["route_direction"] = RouteDirection.FORWARD
 
@@ -78,17 +78,20 @@ def seed_published_hike(payload: HikeWrite, request: Request, db: DatabaseSessio
     )
     db.add(hike)
     db.flush()
-    translation = HikeTranslation(
-        locale_code="en",
-        title=payload.english.title,
-        tagline=payload.english.tagline,
-        summary_markdown=payload.english.summary_markdown,
-        description_markdown=payload.english.description_markdown,
-        slug=unique_slug(db, "en", payload.english.title, hike.id),
-    )
-    hike.translations.append(translation)
-    if payload.english.geographic_label is not None:
-        _set_source_label(db, hike.id, payload.english.geographic_label, None)
+    for locale in ("cs", "en", "sv"):
+        hike.translations.append(
+            HikeTranslation(
+                locale_code=locale,
+                title=payload.source.title,
+                tagline=payload.source.tagline,
+                summary_markdown=payload.source.summary_markdown,
+                description_markdown=payload.source.description_markdown,
+                slug=unique_slug(db, locale, payload.source.title, hike.id),
+            )
+        )
+    translation = hike.translations[0]
+    if payload.source.geographic_label is not None:
+        _set_source_label(db, hike.id, payload.source.geographic_label, None)
     if payload.tag_ids:
         write_assignments(db, hike, payload.tag_ids)
 
@@ -191,9 +194,9 @@ def api_database(
     with testing_session_local.begin() as db:
         db.add_all(
             [
-                Language(code="en", name="English", enabled=True, is_source=True),
+                Language(code="en", name="English", enabled=True, is_source=False),
                 Language(code="sv", name="Swedish", enabled=True, is_source=False),
-                Language(code="cs", name="Czech", enabled=True, is_source=False),
+                Language(code="cs", name="Czech", enabled=True, is_source=True),
                 InfoCardType(
                     type="route",
                     sort_order_active=1,
@@ -222,7 +225,7 @@ def api_database(
             reasoning_effort="medium",
             instructions="",
             swedish={"instructions": "Swedish directions", "glossary": []},
-            czech={"instructions": "Czech directions", "glossary": []},
+            english={"instructions": "English directions", "glossary": []},
         )
         db.add(general)
         db.flush()
@@ -235,7 +238,6 @@ def api_database(
                 TranslationFieldPolicy(
                     field_type=field.key,
                     configuration_id=configuration_id,
-                    missing=field.default_missing,
                 )
             )
 

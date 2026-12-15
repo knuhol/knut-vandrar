@@ -1,5 +1,6 @@
 'use client'
 
+import { editorialSourceLocale } from '@/admin/locales'
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
@@ -44,7 +45,7 @@ import type { Hike } from '@/api/hikes'
 
 type Achievement = Hike['achievements'][number]
 type Content = { title: string; description: string }
-type Localized = { en?: Achievement }
+type Localized = { [editorialSourceLocale]?: Achievement }
 const emptyText = (): Content => ({ title: '', description: '' })
 
 function content(item?: Achievement): Content {
@@ -79,7 +80,7 @@ function AchievementEditor({
   const form = useRef<HTMLFormElement>(null)
   const validation = useExplicitFieldErrors(undefined, form)
   const [saved, setSaved] = useState<Localized>(initial || {})
-  const [draft, setDraft] = useState(() => content(initial?.en))
+  const [draft, setDraft] = useState(() => content(initial?.[editorialSourceLocale]))
   const [targetsDirty, setTargetsDirty] = useState<Record<string, number>>({})
   const targetSaves = useRef(new Map<string, CaptureTargetEdits>())
   const reportTargets = useCallback((key: string, dirty: boolean) => {
@@ -96,22 +97,23 @@ function AchievementEditor({
       targetSaves.current.delete(fieldType)
     }
   }, [])
-  const achievementId = saved.en?.id ?? ''
+  const achievementId = saved[editorialSourceLocale]?.id ?? ''
   const translationScope = useMemo(
     () => ({ id: achievementId, onDirty: reportTargets, onWrite: onWriteChange, register }),
     [achievementId, reportTargets, onWriteChange, register],
   )
-  const [icon, setIcon] = useState(initial?.en?.icon || 'backpack')
-  const [order, setOrder] = useState(String(initial?.en?.sort_order ?? 0))
+  const [icon, setIcon] = useState(initial?.[editorialSourceLocale]?.icon || 'backpack')
+  const [order, setOrder] = useState(String(initial?.[editorialSourceLocale]?.sort_order ?? 0))
   const [mutation, setMutation] = useState<'' | 'save' | 'delete'>('')
   const busy = Boolean(mutation)
   const { feedback, show } = useAdminFeedback()
-  const sourceChanged = JSON.stringify(draft) !== JSON.stringify(content(saved.en))
+  const sourceChanged =
+    JSON.stringify(draft) !== JSON.stringify(content(saved[editorialSourceLocale]))
   const awaitingInput = !draft.title.trim()
   const sourceDirty =
     sourceChanged ||
-    icon !== (saved.en?.icon ?? 'backpack') ||
-    order !== String(saved.en?.sort_order ?? 0)
+    icon !== (saved[editorialSourceLocale]?.icon ?? 'backpack') ||
+    order !== String(saved[editorialSourceLocale]?.sort_order ?? 0)
   const dirty = sourceDirty || Object.values(targetsDirty).some(Boolean)
 
   useEffect(() => {
@@ -124,9 +126,12 @@ function AchievementEditor({
   async function save(explicit: boolean) {
     const issues = invalidFields(form.current)
     if (!draft.title.trim() && !issues.some(({ path }) => path.join('.') === 'en.title')) {
-      issues.push({ path: ['en', 'title'], message: messages.persistence.waitTitle })
+      issues.push({
+        path: [editorialSourceLocale, 'title'],
+        message: messages.persistence.waitTitle,
+      })
     }
-    const invalidText = issues.find(({ path }) => path[0] === 'en')?.path[1]
+    const invalidText = issues.find(({ path }) => path[0] === editorialSourceLocale)?.path[1]
     if (explicit && (invalidText === 'title' || invalidText === 'description')) {
       setField(invalidText)
     }
@@ -141,13 +146,13 @@ function AchievementEditor({
       const targets = captureSectionTranslations(targetSaves.current.values())
       const targetChanges = await targets.prepare()
       const next = { ...saved }
-      let entity = saved.en
+      let entity = saved[editorialSourceLocale]
       if (!entity || sourceDirty || targetChanges.length > 0) {
         const payload = {
           hike_id: hikeId,
           icon,
           sort_order: Number(order),
-          english: { title: draft.title, description: draft.description || null },
+          source: { title: draft.title, description: draft.description || null },
         }
         entity = (entity
           ? await saveFields(
@@ -156,7 +161,7 @@ function AchievementEditor({
                 hike_id: hikeId,
                 icon: entity.icon,
                 sort_order: entity.sort_order,
-                english: { title: entity.title, description: entity.description ?? null },
+                source: { title: entity.title, description: entity.description ?? null },
               },
               payload,
               explicit,
@@ -176,7 +181,7 @@ function AchievementEditor({
         setDraft((current) => acknowledgedFields(draft, current, content(canonical)))
         setIcon((current) => (current === icon ? canonical.icon : current))
         setOrder((current) => (current === order ? String(canonical.sort_order) : current))
-        next.en = entity
+        next[editorialSourceLocale] = entity
         setSaved({ ...next })
       }
       onSaved(rowKey, next)
@@ -188,7 +193,7 @@ function AchievementEditor({
             if (explicit) {
               setField(key)
             }
-            return ['en', key]
+            return [editorialSourceLocale, key]
           }
 
           return path
@@ -204,10 +209,13 @@ function AchievementEditor({
 
   async function remove() {
     if (
-      saved.en &&
+      saved[editorialSourceLocale] &&
       !(await confirmAdmin(
         'delete',
-        messages.achievementDeleteConfirmation.replace('{name}', saved.en.title),
+        messages.achievementDeleteConfirmation.replace(
+          '{name}',
+          saved[editorialSourceLocale].title,
+        ),
         messages.deletionSubjects.achievement,
       ))
     ) {
@@ -217,8 +225,8 @@ function AchievementEditor({
     setMutation('delete')
     show('')
     try {
-      if (saved.en) {
-        await api(`achievements/${saved.en.id}`, 'DELETE')
+      if (saved[editorialSourceLocale]) {
+        await api(`achievements/${saved[editorialSourceLocale].id}`, 'DELETE')
       }
       onDeleted(rowKey)
     } catch (error) {
@@ -285,8 +293,8 @@ function AchievementEditor({
                       helperText: validation.issues['en.' + textKey],
                       slotProps: {
                         htmlInput: {
-                          'aria-label': `${label} · ${messages.galleryLanguages.en}`,
-                          lang: 'en',
+                          'aria-label': `${label} · ${messages.galleryLanguages[editorialSourceLocale]}`,
+                          lang: editorialSourceLocale,
                           maxLength: achievementTextFields[textKey].maxLength,
                         },
                       },
@@ -304,7 +312,7 @@ function AchievementEditor({
 
         <PersistenceControls
           action={messages.persistence.saveAchievement}
-          persisted={Boolean(saved.en)}
+          persisted={Boolean(saved[editorialSourceLocale])}
           waiting={awaitingInput ? messages.persistence.waitTitle : undefined}
           signature={dirty ? JSON.stringify([icon, order, draft, targetsDirty]) : ''}
           pending={busy}
@@ -323,7 +331,7 @@ function AchievementEditor({
               void remove()
             }}
           >
-            {saved.en ? messages.hikeEditor.deleteAchievement : messages.cancel}
+            {saved[editorialSourceLocale] ? messages.hikeEditor.deleteAchievement : messages.cancel}
           </Button>
         </EditorActionRow>
       </Stack>
@@ -333,12 +341,12 @@ function AchievementEditor({
 
 export function AchievementsEditor({
   hikeId,
-  translationMissing,
+  sourceMissing,
   onDirtyChange,
   onWriteChange,
 }: {
   hikeId: string
-  translationMissing?: boolean
+  sourceMissing?: boolean
   onWriteChange?: (started: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }) {
@@ -359,7 +367,7 @@ export function AchievementsEditor({
   const [items, setItems] = useState<Record<string, Localized>>({})
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(0)
-  const creating = Object.values(items).some((item) => !item.en)
+  const creating = Object.values(items).some((item) => !item[editorialSourceLocale])
   const [busy, setBusy] = useState(true)
   const [picked, setPicked] = useState<string>()
   const [dirtyRows, setDirtyRows] = useState<Record<string, boolean>>({})
@@ -375,12 +383,14 @@ export function AchievementsEditor({
   const load = useCallback(
     async (offset: number, signal?: AbortSignal) => {
       const page = (await api(
-        `achievements?hike_id=${hikeId}&locale=en&limit=24&offset=${String(offset)}`,
+        `achievements?hike_id=${hikeId}&locale=${editorialSourceLocale}&limit=24&offset=${String(offset)}`,
         'GET',
         undefined,
         signal,
       )) as unknown as { items: Achievement[]; total: number }
-      const next = Object.fromEntries(page.items.map((item) => [item.id, { en: item }]))
+      const next = Object.fromEntries(
+        page.items.map((item) => [item.id, { [editorialSourceLocale]: item }]),
+      )
 
       return { next, total: page.total, count: page.items.length }
     },
@@ -416,13 +426,13 @@ export function AchievementsEditor({
   }, [load, readRevision, setInitialError])
 
   function saved(key: string, value: Localized) {
-    const id = value.en?.id
+    const id = value[editorialSourceLocale]?.id
     if (!id) {
       return
     }
     setItems((current) => ({ ...current, [key]: value }))
     translationReadiness.invalidate()
-    if (!items[key].en) {
+    if (!items[key][editorialSourceLocale]) {
       setTotal((current) => current + 1)
       setLoaded((current) => current + 1)
     }
@@ -430,19 +440,20 @@ export function AchievementsEditor({
   function deleted(key: string) {
     setItems((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)))
     translationReadiness.invalidate()
-    if (items[key].en) {
+    if (items[key][editorialSourceLocale]) {
       setTotal((current) => current - 1)
       setLoaded((current) => current - 1)
     }
   }
 
   const entries = Object.entries(items).sort(
-    ([, a], [, b]) => (a.en?.sort_order ?? 0) - (b.en?.sort_order ?? 0),
+    ([, a], [, b]) =>
+      (a[editorialSourceLocale]?.sort_order ?? 0) - (b[editorialSourceLocale]?.sort_order ?? 0),
   )
   const active = picked && Object.hasOwn(items, picked) ? picked : entries[0]?.[0]
 
   let achievementProgress
-  if (translationMissing) {
+  if (sourceMissing) {
     achievementProgress = 'missing' as const
   } else if (countKnown && (total === 0 || translationReadiness.data !== undefined)) {
     achievementProgress = hikeCountState('achievements', total).progress
@@ -456,7 +467,7 @@ export function AchievementsEditor({
       title={messages[achievementSection.title]}
       summary={countKnown ? hikeCountState('achievements', total).summary : undefined}
       progress={achievementProgress}
-      optionalTranslationsMissing={total > 0 && translationReadiness.data === true}
+      translationsMissing={total > 0 && translationReadiness.data === true}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}
@@ -488,11 +499,18 @@ export function AchievementsEditor({
                   }}
                 >
                   <Box className={styles.hikeIcon}>
-                    <AdminSupportedIcon icon={item.en?.icon ?? 'backpack'} size={18} />
+                    <AdminSupportedIcon
+                      icon={item[editorialSourceLocale]?.icon ?? 'backpack'}
+                      size={18}
+                    />
                   </Box>
                   <RecordText
-                    primary={item.en?.title || messages.newAchievement}
-                    secondary={item.en?.icon && <IconIdentifier>{item.en.icon}</IconIdentifier>}
+                    primary={item[editorialSourceLocale]?.title || messages.newAchievement}
+                    secondary={
+                      item[editorialSourceLocale]?.icon && (
+                        <IconIdentifier>{item[editorialSourceLocale].icon}</IconIdentifier>
+                      )
+                    }
                   />
                 </RecordEntry>
               ))}

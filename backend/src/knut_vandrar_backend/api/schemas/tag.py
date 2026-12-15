@@ -33,7 +33,7 @@ class PublishedTag(BaseModel):
     icon: str
 
 
-class TagEnglish(BaseModel):
+class TagSource(BaseModel):
     model_config = ConfigDict(json_schema_extra=source_schema("tag"))
     name: TagName
 
@@ -62,7 +62,7 @@ class TagDefinition(TagSummary, TranslatedSectionRead):
 
 
 class TagWrite(SectionTranslations):
-    english: TagEnglish
+    source: TagSource
     icon: IconReference
     applies_to: TagScope = None
     group_id: UUID | None = None
@@ -104,7 +104,7 @@ class RegistryMembership(BaseModel):
 
 class TagMemberWrite(SectionTranslations):
     id: UUID | None = None
-    english: TagEnglish | None = None
+    source: TagSource | None = None
     icon: IconReference | None = None
     similarity_acknowledgment: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     before_group: RegistryMembership | None = None

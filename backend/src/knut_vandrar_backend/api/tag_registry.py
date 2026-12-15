@@ -31,7 +31,7 @@ from knut_vandrar_backend.tags.service import (
     usage_query,
 )
 from knut_vandrar_backend.translations.fields import SOURCE
-from knut_vandrar_backend.translations.public import policies, project_row
+from knut_vandrar_backend.translations.public import project_row
 
 
 def problem(message: str, field: str, **context: Any) -> HTTPException:
@@ -60,20 +60,15 @@ def tags_for_owners(
     rows = db.scalars(
         select(TagTranslation).where(
             TagTranslation.tag_id.in_({tag_id for _, tag_id, _ in links}),
-            TagTranslation.locale_code.in_({SOURCE, *locales}),
+            TagTranslation.locale_code.in_(locales),
         )
     )
     translations = {(row.tag_id, row.locale_code): row for row in rows}
-    rules = policies(db)
     result: dict[tuple[UUID, str], list[PublishedTag]] = defaultdict(list)
     for owner_id, tag_id, icon in links:
-        source = translations.get((tag_id, SOURCE))
-        if source is None:
-            continue
-
         for locale in locales:
             target = translations.get((tag_id, locale))
-            name = project_row("tag", source, target, locale, rules).name
+            name = project_row("tag", target).name
             if name:
                 result[owner_id, locale].append(PublishedTag(id=tag_id, name=name, icon=icon))
 

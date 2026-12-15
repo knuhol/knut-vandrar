@@ -37,6 +37,7 @@ from knut_vandrar_backend.translations.public import public_hike
 ACTIVE = ("queued", "running")
 UNCERTAIN_OUTCOME = "provider_outcome_uncertain"
 UNRESOLVED_OUTCOMES = ("pending", "uncertain")
+ArticleSource = Literal["en", "cs", "unknown"]
 Action = Literal[
     "save",
     "approve",
@@ -59,6 +60,7 @@ class Unit:
     source_revision: UUID | None
     state: FieldTranslation | None
     source_changed_at: datetime | None = None
+    article_source: str | None = None
 
     @property
     def revision(self) -> UUID | None:
@@ -84,6 +86,10 @@ class Unit:
         )
 
     @property
+    def source_review_required(self) -> bool:
+        return bool(self.state and self.state.source_review_required)
+
+    @property
     def source_fingerprint(self) -> str | None:
         return fingerprint(self.source)
 
@@ -93,6 +99,7 @@ class Unit:
             self.source_fingerprint
             and self.state
             and present(self.target)
+            and not self.state.source_review_required
             and self.state.source_fingerprint == self.source_fingerprint
         )
 
@@ -151,6 +158,7 @@ def read_unit(db: Session, field: TextField, owner_id: UUID, locale: TargetLocal
         revision,
         state,
         changed_at,
+        getattr(target_row, "article_source_locale", None),
     )
 
 
@@ -213,9 +221,9 @@ def track_source_changes(
     incoming: dict[str, Any],
     confirmed: dict[str, dict[str, UUID]] | None = None,
 ) -> None:
-    """Record field changes and remove targets before clearing their English source.
+    """Record field changes and remove targets before clearing their Czech source.
 
-    Call while holding the owner lock, before updating the English row.
+    Call while holding the owner lock, before updating the Czech row.
     """
     for field in FIELDS_BY_OWNER[kind]:
         if field.name not in incoming:
@@ -280,20 +288,44 @@ def editorial_action(unit: Unit, value: str | None) -> Action | None:
 
 
 def apply_action(
-    db: Session, unit: Unit, action: Action, text: str | None = None, *, rebase_source: bool = False
+    db: Session,
+    unit: Unit,
+    action: Action,
+    text: str | None = None,
+    *,
+    rebase_source: bool = False,
+    article_source: ArticleSource | None = None,
 ) -> None:
     if not present(unit.source):
-        raise InvalidTranslation("Add English source text first")
+        raise InvalidTranslation("Add Czech source text first")
+    if article_source and (
+        action != "save"
+        or unit.field.key != "hike.description_markdown"
+        or article_source == unit.locale
+    ):
+        raise InvalidTranslation("Choose the original language for this translated article.")
     if action == "save":
         value = normalize_text(unit.field, text)
-        if (value == unit.target and not rebase_source) or not (
-            present(value) or present(unit.target)
-        ):
+        if value == unit.target and not rebase_source:
+            if article_source and present(value):
+                store = STORES[unit.field.owner]
+                row = store.read(db, unit.owner_id, unit.locale)
+                origin = None if article_source == "unknown" else article_source
+                if row.article_source_locale != origin:
+                    row.article_source_locale = origin
+                    if unit.state is not None:
+                        unit.state.revision = uuid4()
+                        record_history(
+                            db, unit, unit.state, "article_origin", value, article_source=origin
+                        )
+                    db.flush()
+            return
+        if not (present(value) or present(unit.target)):
             return
         if present(value) and not unit.protected:
             require_protection_editable(db, unit)
 
-        write_target(db, unit, value, action="manual")
+        write_target(db, unit, value, action="manual", article_source=article_source)
 
         return
     if not present(unit.target) or unit.state is None:
@@ -340,6 +372,7 @@ def apply_action(
             state.protected = False
         case "promote":
             state.source_fingerprint = unit.source_fingerprint
+            state.source_review_required = False
             state.approved = True
     state.revision = uuid4()
     if action == "promote" and not unit.retranslation_requested:
@@ -357,6 +390,7 @@ def write_target(
     action: str,
     generation: Generation | None = None,
     restored: dict[str, Any] | None = None,
+    article_source: ArticleSource | None = None,
 ) -> None:
     field = unit.field
     if generation is not None and (unit.protected or not present(unit.source)):
@@ -395,7 +429,7 @@ def write_target(
         )
         db.add(state)
     if present(unit.target) and unit.state is not None:
-        record_history(db, unit, state, "replaced", unit.target)
+        record_history(db, unit, state, "replaced", unit.target, article_source=unit.article_source)
     if generation is not None or unit.target != value or not state.content_revision:
         state.content_revision = uuid4()
     if unit.target != value:
@@ -412,6 +446,7 @@ def write_target(
     state.protected = present(value) and generation is None
     state.approved = state.protected
     state.retranslation_requested = False
+    state.source_review_required = False
     if generation:
         state.provider = generation.provider
         state.model = generation.model
@@ -440,11 +475,21 @@ def write_target(
         ):
             setattr(state, attribute, restored[attribute])
 
+    if field.key == "hike.description_markdown":
+        if generation is not None:
+            row.article_source_locale = SOURCE
+        elif unit.target != value or article_source is not None:
+            row.article_source_locale = (
+                article_source if article_source != "unknown" and present(value) else None
+            )
+
     setattr(row, field.name, value)
     if generation is None:
         supersede(db, field, unit.owner_id, unit.locale)
 
-    record_history(db, unit, state, action, value)
+    record_history(
+        db, unit, state, action, value, article_source=getattr(row, "article_source_locale", None)
+    )
     db.flush()
 
 
@@ -476,7 +521,13 @@ def update_slug(db: Session, row: HikeTranslation, title: str) -> None:
 
 
 def record_history(
-    db: Session, unit: Unit, state: FieldTranslation, action: str, value: str | None
+    db: Session,
+    unit: Unit,
+    state: FieldTranslation,
+    action: str,
+    value: str | None,
+    *,
+    article_source: str | None = None,
 ) -> None:
     generated_at = None
     if state.generated_at:
@@ -490,10 +541,12 @@ def record_history(
             action=action,
             snapshot={
                 "text": value,
+                "article_source_locale": article_source,
                 "source_fingerprint": state.source_fingerprint,
                 "protected": state.protected,
                 "approved": state.approved,
                 "retranslation_requested": state.retranslation_requested,
+                "source_review_required": state.source_review_required,
                 "provider": state.provider,
                 "model": state.model,
                 "configuration_fingerprint": state.configuration_fingerprint,

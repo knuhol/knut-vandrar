@@ -337,6 +337,7 @@ class HikeTranslation(Base):
     tagline: Mapped[str | None] = mapped_column(String(500))
     summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     description_markdown: Mapped[str | None] = mapped_column(Text)
+    article_source_locale: Mapped[str | None] = mapped_column(String(12))
 
     slug: Mapped[str] = mapped_column(String(260), nullable=False)
 

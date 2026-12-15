@@ -20,6 +20,8 @@ import {
   Button,
   FormLabel,
   IconButton,
+  MenuItem,
+  TextField,
   Stack,
   Tooltip,
   Typography,
@@ -46,11 +48,10 @@ import { fieldChange } from '@/admin/persistence'
 import type { TranslationGap } from '@/admin/editorStructure'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales } from '@/admin/locales'
+import { adminTargetLocales, editorialSourceLocale } from '@/admin/locales'
 import {
   readTranslation,
   isMarkdownField,
-  isTranslationRequired,
   translationMessages as m,
   type CaptureTargetEdits,
   writeTranslation,
@@ -158,7 +159,7 @@ export const TranslationSourceText = memo(function TranslationSourceText({
 })
 
 function missingTranslationUnit(item: TranslationUnit) {
-  return item.availability === 'missing' && (item.locale_enabled || isTranslationRequired(item))
+  return item.availability === 'missing'
 }
 
 export function flagState(item?: TranslationUnit, anticipated = false) {
@@ -170,9 +171,12 @@ export function flagState(item?: TranslationUnit, anticipated = false) {
   }
   if (item && missingTranslationUnit(item)) {
     return {
-      label: item.missing_policy === 'required' ? m.requiredMissing : m.missing,
+      label: m.requiredMissing,
       color: 'var(--mui-palette-warning-main)',
     }
+  }
+  if (item?.source_review_required) {
+    return { label: m.sourceReviewRequired, color: 'var(--mui-palette-warning-main)' }
   }
   if (item?.retranslation_requested) {
     return { label: m.retranslationRequested, color: 'var(--mui-palette-warning-main)' }
@@ -329,10 +333,11 @@ export function TranslationFlag({
   )
 }
 
-const englishFlag = <TranslationFlag locale="en" />
+const sourceFlag = <TranslationFlag locale={editorialSourceLocale} />
 const noUnits: TranslationUnit[] = []
 
-type TargetDraft = { text: string; baseline?: TranslationUnit }
+type ArticleSource = 'en' | 'cs' | 'unknown'
+type TargetDraft = { text: string; baseline?: TranslationUnit; articleSource?: ArticleSource }
 
 type ManagedFieldProps = {
   field: string
@@ -366,7 +371,7 @@ function ManagedFieldContent({
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
-  const [language, setLanguage] = useState<Locale>('en')
+  const [language, setLanguage] = useState<Locale>(editorialSourceLocale)
   const [visible, toggleSource] = useTranslationSourceVisibility()
   type Drafts = Partial<Record<TargetLocale, TargetDraft>>
   const [drafts, setDrafts] = useState<Drafts>({})
@@ -413,13 +418,13 @@ function ManagedFieldContent({
     : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
-  const missingUnits = sourcePresent ? units.filter((unit) => missingTranslationUnit(unit)) : []
-
-  let missingTranslation: 'required' | 'optional' | undefined
-  if (missingUnits.some((unit) => isTranslationRequired(unit))) {
-    missingTranslation = 'required'
-  } else if (missingUnits.length > 0) {
-    missingTranslation = 'optional'
+  let missingTranslation: TranslationGap | undefined
+  if (sourcePresent) {
+    if (units.some((unit) => !(drafts[unit.locale]?.text ?? unit.target)?.trim())) {
+      missingTranslation = 'target'
+    }
+  } else if (units.some((unit) => unit.target)) {
+    missingTranslation = 'source'
   }
 
   const onMissing = scope?.onMissing
@@ -505,6 +510,7 @@ function ManagedFieldContent({
             target_revision: baseline?.target_revision ?? null,
             text: value.value,
             confirm_protected_removal: Boolean(confirmed),
+            article_source: draft.articleSource,
           })
         }
 
@@ -525,7 +531,10 @@ function ManagedFieldContent({
             if (!baseline || !next[locale]) {
               continue
             }
-            if (next[locale].text === draft.text) {
+            if (
+              next[locale].text === draft.text &&
+              next[locale].articleSource === draft.articleSource
+            ) {
               delete next[locale]
             } else {
               next[locale] = { ...next[locale], baseline }
@@ -558,53 +567,79 @@ function ManagedFieldContent({
     const missing =
       !issue?.invalid && (Boolean(issue) || (sourcePresent && unit && missingTranslationUnit(unit)))
 
-    let translationHint
-    if (missing) {
-      if (isTranslationRequired(unit)) {
-        translationHint = m.requiredMissing
-      } else {
-        translationHint = m.missing
-      }
-    }
+    const translationHint = missing ? m.requiredMissing : undefined
+    const savedOrigin =
+      draft?.text !== undefined && draft.text !== unit?.target
+        ? 'unknown'
+        : (unit?.article_source ?? 'unknown')
 
     return (
-      <EditingTextField
-        key={locale}
-        {...fieldChange(draft?.text ?? unit?.target ?? '', unit?.target ?? '')}
-        data-admin-field-missing={missing || undefined}
-        error={issue?.invalid}
-        helperText={issue?.message || translationHint}
-        fullWidth
-        languageFlag={languageFlag}
-        multiline={long}
-        markdown={long && isMarkdownField(field)}
-        {...textRows}
-        value={draft?.text ?? unit?.target ?? ''}
-        disabled={!sourcePresent || Boolean(id && !unit)}
-        slotProps={{
-          htmlInput: {
-            'aria-label': `${label} · ${messages.galleryLanguages[locale]}`,
-            'aria-required': isTranslationRequired(unit) || undefined,
-            lang: locale,
-            maxLength,
-          },
-        }}
-        onChange={(event) => {
-          setError('')
-          const value = event.target.value
-          updateDrafts((before) => {
-            const next = { ...before }
-            const context = before[locale]?.baseline || unit
-            if (value === (context?.target ?? '')) {
-              delete next[locale]
-            } else {
-              next[locale] = { text: value, baseline: context }
-            }
+      <Stack key={locale} spacing={1}>
+        <EditingTextField
+          {...fieldChange(draft?.text ?? unit?.target ?? '', unit?.target ?? '')}
+          data-admin-field-missing={missing || undefined}
+          error={issue?.invalid}
+          helperText={issue?.message || translationHint}
+          fullWidth
+          languageFlag={languageFlag}
+          multiline={long}
+          markdown={long && isMarkdownField(field)}
+          {...textRows}
+          value={draft?.text ?? unit?.target ?? ''}
+          disabled={!sourcePresent || Boolean(id && !unit)}
+          slotProps={{
+            htmlInput: {
+              'aria-label': `${label} · ${messages.galleryLanguages[locale]}`,
+              lang: locale,
+              maxLength,
+            },
+          }}
+          onChange={(event) => {
+            setError('')
+            const value = event.target.value
+            updateDrafts((before) => {
+              const next = { ...before }
+              const context = before[locale]?.baseline || unit
+              if (value === (context?.target ?? '') && !next[locale]?.articleSource) {
+                delete next[locale]
+              } else {
+                next[locale] = { ...before[locale], text: value, baseline: context }
+              }
 
-            return next
-          })
-        }}
-      />
+              return next
+            })
+          }}
+        />
+        {field === 'hike.description_markdown' && (draft?.text ?? unit?.target)?.trim() && (
+          <TextField
+            select
+            size="small"
+            label={m.articleSource}
+            disabled={!sourcePresent || Boolean(id && !unit)}
+            value={draft?.articleSource ?? savedOrigin}
+            onChange={(event) => {
+              const articleSource = event.target.value as ArticleSource
+              updateDrafts((before) => {
+                const existing = before[locale]
+                return {
+                  ...before,
+                  [locale]: {
+                    text: existing?.text ?? unit?.target ?? '',
+                    baseline: existing?.baseline ?? unit,
+                    articleSource,
+                  },
+                }
+              })
+            }}
+          >
+            <MenuItem value="unknown">{m.unknownOrigin}</MenuItem>
+            <MenuItem value={editorialSourceLocale}>
+              {messages.galleryLanguages[editorialSourceLocale]}
+            </MenuItem>
+            {locale === 'sv' && <MenuItem value="en">{messages.galleryLanguages.en}</MenuItem>}
+          </TextField>
+        )}
+      </Stack>
     )
   }
 
@@ -619,7 +654,7 @@ function ManagedFieldContent({
     updateDrafts((old) => {
       const next = { ...old }
       const draft = next[conflict]
-      if (useSaved || draft?.text === (latest.target ?? '')) {
+      if (useSaved || (draft?.text === (latest.target ?? '') && !draft?.articleSource)) {
         delete next[conflict]
       } else if (draft) {
         next[conflict] = { ...draft, baseline: latest }
@@ -680,7 +715,7 @@ function ManagedFieldContent({
     <EditingTextField
       {...editor}
       fullWidth
-      languageFlag={long ? undefined : englishFlag}
+      languageFlag={long ? undefined : sourceFlag}
       {...textRows}
       slotProps={{
         ...editor.slotProps,
@@ -708,23 +743,23 @@ function ManagedFieldContent({
                   onClick={toggleSource}
                   size="small"
                   className={styles.translate}
-                  data-source={language === 'en' || undefined}
+                  data-source={language === editorialSourceLocale || undefined}
                 >
                   {visible ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                 </IconButton>
               </Tooltip>
               <TranslationFlag
-                locale="en"
-                selected={language === 'en'}
+                locale={editorialSourceLocale}
+                selected={language === editorialSourceLocale}
                 onSelect={() => {
-                  setLanguage('en')
+                  setLanguage(editorialSourceLocale)
                   closeMenu(false)
                 }}
               />
               {targetFlags}
             </Stack>
           </Stack>
-          {language === 'en' ? (
+          {language === editorialSourceLocale ? (
             sourceEditor
           ) : (
             <TranslationComparison
@@ -742,7 +777,7 @@ function ManagedFieldContent({
                   <Typography
                     variant="body2"
                     color="text.secondary"
-                    data-required-label={isTranslationRequired(target(language)) || undefined}
+                    data-required-label={sourcePresent || undefined}
                   >
                     {m.languageTranslation.replace(
                       '{language}',
@@ -758,11 +793,7 @@ function ManagedFieldContent({
       ) : (
         <EditorFieldRow>
           <Box data-editor-control>
-            <FormLabel
-              component="span"
-              data-editor-label
-              required={requiredLabel || units.some((unit) => isTranslationRequired(unit))}
-            >
+            <FormLabel component="span" data-editor-label required={requiredLabel}>
               {label}
             </FormLabel>
             <Stack data-editor-input className={styles.fields}>

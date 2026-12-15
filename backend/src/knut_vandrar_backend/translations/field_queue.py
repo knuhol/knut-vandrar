@@ -16,7 +16,7 @@ from knut_vandrar_backend.translations.configuration import (
     request_configuration,
 )
 from knut_vandrar_backend.translations.editorial import editorial_items
-from knut_vandrar_backend.translations.fields import FIELDS, STORES, TargetLocale, TextField
+from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, STORES, TargetLocale, TextField
 from knut_vandrar_backend.translations.lifecycle import (
     UNRESOLVED_OUTCOMES,
     Unit,
@@ -30,6 +30,7 @@ def eligible(unit: Unit) -> bool:
     return bool(
         unit.source_fingerprint
         and not unit.protected
+        and not unit.source_review_required
         and (not unit.current or unit.retranslation_requested)
     )
 
@@ -107,6 +108,7 @@ def enqueue(
             entity_type=field.owner,
             entity_id=owner_id,
             target_locale=locale,
+            source_locale=SOURCE,
             source_token=unit.source_revision,
             source_fingerprint=unit.source_fingerprint,
             target_token=unit.revision,

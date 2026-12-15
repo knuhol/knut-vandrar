@@ -82,43 +82,14 @@
   }
 }
 
-.title {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-forest);
-}
-
 .description {
   color: var(--color-muted);
 }
 
-.footer {
-  border-top-style: solid;
-  border-top-width: 1px;
-  border-color: var(--color-beige);
-  background-color: var(--color-cream);
-  padding-inline: calc(var(--spacing) * 5);
-  padding-block: calc(var(--spacing) * 4);
-  @include viewport.from(tablet) {
-    padding-inline: calc(var(--spacing) * 6);
-  }
-}
-
-.feedback {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: calc(var(--spacing) * 4);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  font-weight: var(--font-weight-semibold);
+.notesLink {
   color: var(--color-forest);
-}
-
-.externalIcon {
-  margin-top: var(--spacing);
-  width: calc(var(--spacing) * 4);
-  height: calc(var(--spacing) * 4);
-  flex-shrink: 0;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
 }
 
 .trigger[aria-expanded='true'] .chevron {

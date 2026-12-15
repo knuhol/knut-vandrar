@@ -40,7 +40,7 @@ export function isHikePublicationField(path: string[], status: Json) {
       ...requiredHikeDates(status),
     ].includes(path[0])
   }
-  return path.length === 2 && path[0] === 'english' && path[1] === 'title'
+  return path.length === 2 && path[0] === 'source' && path[1] === 'title'
 }
 
 export function hikeSectionState(section: string, hike: Record<string, Json>) {
@@ -90,10 +90,10 @@ export function hikeSectionState(section: string, hike: Record<string, Json>) {
           .join(' · '),
       }
     }
-    case 'englishContent': {
-      const title = text(record(hike.english).title).trim()
+    case 'sourceContent': {
+      const title = text(record(hike.source).title).trim()
       return {
-        missingFields: title ? [] : ['english.title'],
+        missingFields: title ? [] : ['source.title'],
         progress: title ? ('ready' as const) : ('missing' as const),
         summary: title,
       }
@@ -137,10 +137,10 @@ export function initialHikeSection(hike: Json, saved: Json) {
     hikeTranslationBlockerSection(item.field_type),
   )
   const next =
-    ['journey', 'route', 'englishContent'].find(
+    ['journey', 'route', 'sourceContent'].find(
       (section) => hikeSectionState(section, record(hike))?.progress === 'missing',
     ) ?? missing.at(0)
 
-  // English titles are edited in General.
-  return next === 'englishContent' ? 'journey' : (next ?? 'publish')
+  // Czech titles are edited in General.
+  return next === 'sourceContent' ? 'journey' : (next ?? 'publish')
 }

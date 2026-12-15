@@ -30,7 +30,7 @@ PATH = "/api/admin/tags"
 
 
 def create_tag(client: TestClient, name: str, **fields: object) -> str:
-    response = client.post(PATH, json={"english": {"name": name}, "icon": "tag", **fields})
+    response = client.post(PATH, json={"source": {"name": name}, "icon": "tag", **fields})
     assert response.status_code == 201, response.text
 
     return str(response.json()["id"])
@@ -84,7 +84,7 @@ def test_group_order_member_moves_and_deletion_preserve_assignments(
     trail = editor_client.post(
         "/api/locations",
         json={
-            "english": {"name": "Coastal path"},
+            "source": {"name": "Coastal path"},
             "country_codes": ["SE"],
             "tag_ids": [first, last],
         },
@@ -95,12 +95,12 @@ def test_group_order_member_moves_and_deletion_preserve_assignments(
     saved = editor_client.get(PATH).json()
     assert [row["id"] for row in saved["order"]] == [last, third, second, first]
     assert all(row["applies_to"] == ["trail"] for row in saved["tags"][1:])
-    detail = editor_client.get("/api/locations/" + trail.json()["id"]).json()
+    detail = editor_client.get("/api/locations/" + trail.json()["id"] + "?locale=cs").json()
     assert [tag["id"] for tag in detail["tags"]] == [last, first]
     assert delete_confirmed(editor_client, f"{PATH}/{first}").status_code == 204
-    assert editor_client.get("/api/locations/" + trail.json()["id"]).json()["tags"] == [
-        detail["tags"][0]
-    ]
+    assert editor_client.get("/api/locations/" + trail.json()["id"] + "?locale=cs").json()[
+        "tags"
+    ] == [detail["tags"][0]]
 
 
 def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClient) -> None:
@@ -108,7 +108,7 @@ def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClien
     duplicate = editor_client.post(
         PATH,
         json={
-            "english": {"name": "  COASTAL\t RIDGE  "},
+            "source": {"name": "  COASTAL\t RIDGE  "},
             "icon": "tag",
             "similarity_acknowledgment": "a" * 64,
         },
@@ -116,14 +116,14 @@ def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClien
     assert duplicate.status_code == 422
     assert duplicate.json()["detail"][0]["code"] == "duplicate_tag"
     fuzzy = editor_client.post(
-        PATH, json={"english": {"name": "Ridge, coastal"}, "icon": "mountain"}
+        PATH, json={"source": {"name": "Ridge, coastal"}, "icon": "mountain"}
     )
     assert fuzzy.status_code == 422
     assert fuzzy.json()["detail"][0]["matches"][0]["id"] == tag
     create_tag(editor_client, "Ridge, coastal", similarity_acknowledgment=acknowledge_name(fuzzy))
     assert (
         editor_client.post(
-            PATH, json={"english": {"name": "River"}, "icon": "unknown-icon"}
+            PATH, json={"source": {"name": "River"}, "icon": "unknown-icon"}
         ).status_code
         == 422
     )
@@ -132,7 +132,7 @@ def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClien
 def test_incompatible_scope_membership_and_atomic_editor_write(editor_client: TestClient) -> None:
     group = editor_client.post(f"{PATH}/groups", json={"name": "Waymarking"}).json()["id"]
     marked = create_tag(editor_client, "Marked", group_id=group)
-    unmarked_fields = {"english": {"name": "Unmarked"}, "icon": "tag", "group_id": group}
+    unmarked_fields = {"source": {"name": "Unmarked"}, "icon": "tag", "group_id": group}
     unmarked = create_tag(
         editor_client,
         "Unmarked",
@@ -140,17 +140,17 @@ def test_incompatible_scope_membership_and_atomic_editor_write(editor_client: Te
         similarity_acknowledgment=acknowledge_name(editor_client.post(PATH, json=unmarked_fields)),
     )
     standalone = create_tag(editor_client, "Paint blazes")
-    base = {"english": {"name": "Forest"}, "country_codes": ["SE"], "kind": "area"}
+    base = {"source": {"name": "Forest"}, "country_codes": ["SE"], "kind": "area"}
     created = editor_client.post("/api/locations", json={**base, "tag_ids": [marked, standalone]})
     assert created.is_success, created.text
     path = "/api/locations/" + created.json()["id"]
     rejected = editor_client.put(
-        path, json={**base, "english": {"name": "Wrong"}, "tag_ids": [marked, unmarked]}
+        path, json={**base, "source": {"name": "Wrong"}, "tag_ids": [marked, unmarked]}
     )
     assert rejected.status_code == 422
     assert rejected.json()["detail"][0]["loc"] == ["tag_ids"]
     assert "Remove one" in rejected.json()["detail"][0]["msg"]
-    assert editor_client.get(path).json()["name"] == "Forest"
+    assert editor_client.get(path + "?locale=cs").json()["name"] == "Forest"
     incompatible = editor_client.put(
         f"{PATH}/groups/{group}",
         json={"name": "Waymarking", "applies_to": ["trail"]},
@@ -372,7 +372,7 @@ def test_changes_to_tags_leave_compiled_route_and_hike_projection_intact(
         json={
             "changes": [
                 {
-                    "path": ["english", "name"],
+                    "path": ["source", "name"],
                     "before": "High alpine traverse",
                     "value": "Entire route",
                 }
@@ -419,7 +419,7 @@ def test_tag_search_and_group_usage_return_all_relationship_counts(
             json={
                 "kind": "trail",
                 "country_codes": ["SE"],
-                "english": {"name": name},
+                "source": {"name": name},
                 "tag_ids": [tag],
             },
         )
@@ -430,7 +430,7 @@ def test_tag_search_and_group_usage_return_all_relationship_counts(
         json={
             "kind": "area",
             "country_codes": ["SE"],
-            "english": {"name": "Low valley"},
+            "source": {"name": "Low valley"},
             "tag_ids": [tag],
         },
     )
@@ -462,8 +462,8 @@ def test_deletion_requires_the_current_assignments_and_members(
         tag_path = f"{PATH}/{tag}"
         no_usage = deletion_preview(editor, tag_path)
         assert no_usage["assignments"] == []
-        a = {"english": {"name": "First trail"}, "country_codes": ["SE"]}
-        b = {"english": {"name": "Second area"}, "kind": "area", "country_codes": ["SE"]}
+        a = {"source": {"name": "First trail"}, "country_codes": ["SE"]}
+        b = {"source": {"name": "Second area"}, "kind": "area", "country_codes": ["SE"]}
         first = other.post("/api/locations", json={**a, "tag_ids": [tag]})
         assert first.is_success, first.text
         first_path = "/api/locations/" + first.json()["id"]
@@ -498,13 +498,13 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(
     editor_client: TestClient,
 ) -> None:
     match = create_tag(editor_client, "Coastal ridge")
-    proposed = {"english": {"name": "Ridge coastal"}, "icon": "tag"}
+    proposed = {"source": {"name": "Ridge coastal"}, "icon": "tag"}
     signature = acknowledge_name(editor_client.post(PATH, json=proposed))
     changed = editor_client.post(
         PATH,
         json={
             **proposed,
-            "english": {"name": "Coastal, ridge"},
+            "source": {"name": "Coastal, ridge"},
             "similarity_acknowledgment": signature,
         },
     )
@@ -513,7 +513,7 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(
         f"{PATH}/{match}",
         json={
             "changes": [
-                {"path": ["english", "name"], "before": "Coastal ridge", "value": "Ridge, coastal"}
+                {"path": ["source", "name"], "before": "Coastal ridge", "value": "Ridge, coastal"}
             ],
         },
     )
@@ -523,7 +523,7 @@ def test_similarity_signature_changes_with_proposal_and_matching_names(
     )
     assert replacement != signature
 
-    related = {"english": {"name": "Coastal ridge!"}, "icon": "tag"}
+    related = {"source": {"name": "Coastal ridge!"}, "icon": "tag"}
     related_signature = acknowledge_name(editor_client.post(PATH, json=related))
     assert editor_client.post(
         PATH, json={**related, "similarity_acknowledgment": related_signature}
@@ -718,7 +718,7 @@ def test_assignment_applicability_follows_the_persisted_owner_kind(
             assert invalid_tags.value.field == "tag_ids"
             assert assignments(db, owner) == [UUID(hike_tag)]
 
-    base = {"english": {"name": "Woodland"}, "country_codes": ["SE"]}
+    base = {"source": {"name": "Woodland"}, "country_codes": ["SE"]}
     trail = editor_client.post("/api/locations", json={**base, "tag_ids": [trail_tag]}).json()
     path = "/api/locations/" + trail["id"]
     invalid = editor_client.put(path, json={**base, "kind": "area", "tag_ids": [trail_tag]})
