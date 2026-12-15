@@ -1,0 +1,92 @@
+"""Exercise the actual mounted editorial API and its separate management identity."""
+
+import secrets
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.orm import Session, sessionmaker
+
+from knut_vandrar_backend.api import api_access
+from knut_vandrar_backend.editorial import access
+from knut_vandrar_backend.settings import settings
+
+MANAGE = "/api/admin/api-access"
+API = "https://testserver/api/editorial/v1"
+READ = "read_hikes"
+DRAFT = "write_draft_hikes"
+PUBLISHED = "write_published_hikes"
+
+
+@pytest.fixture
+def proof(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    proxy = secrets.token_urlsafe(32)
+    configured = replace(
+        settings,
+        deployment_environment="local",
+        api_access_proxy_secret=SecretStr(proxy),
+        editorial_binding_key=SecretStr(secrets.token_urlsafe(32)),
+    )
+    monkeypatch.setattr(access, "settings", configured)
+    monkeypatch.setattr(api_access, "settings", configured)
+
+    return {"X-API-Access-Proof": proxy}
+
+
+@pytest.mark.parametrize("grants", [[DRAFT], [PUBLISHED], [DRAFT, PUBLISHED], [], [READ, READ]])
+def test_require_explicit_read(
+    editor_client: TestClient, proof: dict[str, str], grants: list[str]
+) -> None:
+    response = editor_client.post(
+        MANAGE + "/credentials", headers=proof, json={"name": "Test", "permissions": grants}
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "grants", [[READ], [READ, DRAFT], [READ, PUBLISHED], [READ, DRAFT, PUBLISHED]]
+)
+def test_credential_lifecycle(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    proof: dict[str, str],
+    grants: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = reader_client.get(API + "/identity")
+    assert identity.json() == {"environment": "local", "issuer": access.deployment().issuer}
+    assert reader_client.get(API + "/context").status_code == 401
+    assert editor_client.get(MANAGE + "/credentials").status_code == 403
+    assert reader_client.get(MANAGE + "/credentials", headers=proof).status_code == 401
+    created = editor_client.post(
+        MANAGE + "/credentials", headers=proof, json={"name": "Delivery", "permissions": grants}
+    )
+    assert created.status_code == 201
+    token = created.json()["token"]
+    credential_id = created.json()["credential"]["id"]
+    headers = {"Authorization": "Bearer " + token}
+    assert reader_client.get(API + "/context", headers=headers).json()["permissions"] == grants
+    assert reader_client.get(MANAGE + "/credentials", headers=headers).status_code == 401
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            access,
+            "settings",
+            replace(access.settings, editorial_binding_key=SecretStr(secrets.token_urlsafe(32))),
+        )
+        assert reader_client.get(API + "/context", headers=headers).status_code == 401
+    listed = editor_client.get(MANAGE + "/credentials", headers=proof)
+    assert listed.json()[0]["last_used_at"] and token not in listed.text
+    result = editor_client.post(f"{MANAGE}/credentials/{credential_id}/revoke", headers=proof)
+    assert result.status_code == 200 and result.json()["revoked_at"]
+    assert reader_client.get(API + "/context", headers=headers).status_code == 401
+    events = editor_client.get(
+        MANAGE + "/events", params={"credential_id": credential_id}, headers=proof
+    )
+    assert [row["operation"] for row in events.json()["items"]] == [
+        "editorial_request",
+        "revoke_credential",
+        "create_credential",
+    ]
+    assert token not in events.text

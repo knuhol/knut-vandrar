@@ -1,0 +1,211 @@
+"""Check independent editorial operations through the same mounted API clients use."""
+
+import secrets
+from dataclasses import replace
+from pathlib import Path
+from time import time
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.orm import Session, sessionmaker
+
+from knut_vandrar_backend.api import api_access
+from knut_vandrar_backend.editorial import access, operations
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.settings import settings
+from tests.helpers import _planned_payload, _png_image
+
+BASE = "https://testserver/api/editorial/v1"
+MANAGE = "/api/admin/api-access/credentials"
+READ = "read_hikes"
+DRAFT = "write_draft_hikes"
+PUBLISHED = "write_published_hikes"
+
+
+def issue(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, grants: list[str], environment: str
+) -> dict[str, str]:
+    proxy = secrets.token_urlsafe(32)
+    configured = replace(
+        settings,
+        deployment_environment=environment,
+        editorial_binding_key=SecretStr(secrets.token_urlsafe(32)),
+        api_access_proxy_secret=SecretStr(proxy),
+    )
+    for module in (access, api_access):
+        monkeypatch.setattr(module, "settings", configured)
+    result = client.post(
+        MANAGE, json={"name": "Test", "permissions": grants}, headers={"X-API-Access-Proof": proxy}
+    )
+    assert result.status_code == 201
+
+    return {"Authorization": "Bearer " + result.json()["token"]}
+
+
+def key() -> str:
+    return f"{int(time())}.{uuid4().hex}"
+
+
+def seed(editor: TestClient, db: sessionmaker[Session], published: bool) -> str:
+    response = editor.post("/_test/published-hikes", json=_planned_payload())
+    assert response.status_code == 201
+    id = str(response.json()["id"])
+    if not published:
+        with db.begin() as session:
+            row = session.get_one(Hike, UUID(id))
+            row.published = False
+
+    return id
+
+
+@pytest.mark.parametrize("environment", ["local", "dev", "prod"])
+@pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize(
+    "grants", [[READ], [READ, DRAFT], [READ, PUBLISHED], [READ, DRAFT, PUBLISHED]]
+)
+def test_text_grants_and_replay(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    api_database: sessionmaker[Session],
+    environment: str,
+    published: bool,
+    grants: list[str],
+) -> None:
+    auth = issue(editor_client, monkeypatch, grants, environment)
+    hike = seed(editor_client, api_database, published)
+    path = f"{BASE}/hikes/{hike}/text/tagline"
+    previous = reader_client.get(path, headers=auth)
+    assert previous.status_code == 200
+    headers = {**auth, "If-Match": previous.headers["etag"], "Idempotency-Key": key()}
+    body = {"values": {"cs": "Fixture CS", "en": "Fixture EN", "sv": "Fixture SV"}}
+    result = reader_client.patch(path, json=body, headers=headers)
+    expected = DRAFT
+    if published:
+        expected = PUBLISHED
+    if expected not in grants:
+        assert result.status_code == 403
+        assert reader_client.get(path, headers=auth).json() == previous.json()
+
+        return
+    assert result.status_code == 200, result.json()
+    assert result.json()["outcome"] == "committed"
+    readback = reader_client.get(path, headers=auth)
+    assert readback.json()["values"] == body["values"]
+    assert reader_client.patch(path, json=body, headers=headers).json()["replayed"]
+    receipt = reader_client.get(BASE + "/receipts/" + headers["Idempotency-Key"], headers=auth)
+    assert receipt.json()["request_id"] == result.headers["x-request-id"]
+    assert (
+        reader_client.patch(path, json={"values": {"en": "different"}}, headers=headers).status_code
+        == 409
+    )
+    assert (
+        reader_client.patch(
+            path, json=body, headers={**headers, "Idempotency-Key": key()}
+        ).status_code
+        == 412
+    )
+
+
+def test_photo_delivery_and_ownership(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from knut_vandrar_backend.api import photos
+    from knut_vandrar_backend.editorial import gallery
+
+    for module in (operations, photos, gallery):
+        monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
+    hike = seed(editor_client, api_database, False)
+    other = seed(editor_client, api_database, False)
+    path = f"{BASE}/hikes/{hike}/photos"
+
+    def conditional(target: str) -> dict[str, str]:
+        result = reader_client.get(target, headers=auth)
+        assert result.status_code == 200
+
+        return {**auth, "If-Match": result.headers["etag"], "Idempotency-Key": key()}
+
+    data = _png_image((160, 120))
+    upload = {**conditional(path), "Content-Type": "application/octet-stream"}
+    saved = reader_client.post(path, content=data, headers=upload)
+    assert saved.status_code == 201, saved.json()
+    photo = saved.json()["item_id"]
+    assert reader_client.post(path, content=data, headers=upload).json()["item_id"] == photo
+    assert (
+        reader_client.post(
+            path,
+            content=data,
+            headers={**conditional(path), "Content-Type": "application/octet-stream"},
+        ).status_code
+        == 409
+    )
+    item = path + "/" + photo
+    assert (
+        reader_client.get(f"{BASE}/hikes/{other}/photos/{photo}", headers=auth).status_code == 404
+    )
+    assert reader_client.get(item + "/images/thumbnail", headers=auth).status_code == 200
+    for field in ("alt", "caption"):
+        result = reader_client.patch(
+            item + "/" + field,
+            json={"values": {"cs": "Fixture", "en": "English", "sv": "Svenska"}},
+            headers=conditional(item + "/" + field),
+        )
+        assert result.status_code == 200, result.json()
+    cover = f"{BASE}/hikes/{hike}/cover"
+    for target, body in (
+        (cover, {"photo_id": photo}),
+        (path + "/featured", {"ids": [photo]}),
+        (path + "/order", {"ids": [photo]}),
+    ):
+        assert reader_client.put(target, json=body, headers=conditional(target)).status_code == 200
+    replace_headers = {**conditional(item), "Content-Type": "application/octet-stream"}
+    replaced = reader_client.put(item, content=_png_image((240, 160)), headers=replace_headers)
+    assert replaced.status_code == 200, replaced.json()
+    assert reader_client.delete(item, headers=conditional(item)).status_code == 409
+    removal = conditional(item)
+    target = item + "?remove_cover=true&remove_featured=true"
+    assert reader_client.delete(target, headers=removal).status_code == 200
+    assert reader_client.delete(target, headers=removal).json()["replayed"]
+    assert reader_client.get(item, headers=auth).status_code == 404
+
+
+def test_achievement_delivery(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
+    hike = seed(editor_client, api_database, False)
+    other = seed(editor_client, api_database, False)
+    collection = f"{BASE}/hikes/{hike}/achievements"
+
+    def headers(path: str) -> dict[str, str]:
+        observed = reader_client.get(path, headers=auth)
+        assert observed.status_code == 200
+
+        return {**auth, "If-Match": observed.headers["etag"], "Idempotency-Key": key()}
+
+    titles = {"cs": "Vrchol", "en": "Summit", "sv": "Topp"}
+    body = {"icon": "award", "title": {"values": titles}}
+    create = reader_client.post(collection, headers=headers(collection), json=body)
+    assert create.status_code == 201, create.json()
+    item = collection + "/" + create.json()["item_id"]
+    assert reader_client.get(item, headers=auth).json()["title"]["values"] == titles
+    foreign = item.replace(hike, other)
+    assert (
+        reader_client.patch(foreign, headers=headers(item), json={"sort_order": 5}).status_code
+        == 404
+    )
+    edit = reader_client.patch(item, headers=headers(item), json={"sort_order": 5})
+    assert edit.status_code == 200, edit.json()
+    assert reader_client.get(item, headers=auth).json()["sort_order"] == 5
+    assert reader_client.delete(item, headers=headers(item)).status_code == 200
+    assert reader_client.get(item, headers=auth).status_code == 404

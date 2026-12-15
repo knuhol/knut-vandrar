@@ -16,7 +16,7 @@ from sqlalchemy.orm import (
 )
 
 from knut_vandrar_backend.database.base import Base
-from knut_vandrar_backend.database.session import SessionLocal
+from knut_vandrar_backend.database.session import SessionLocal as SessionLocal
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import (
     HikeGeographicLabel,

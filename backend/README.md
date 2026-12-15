@@ -143,3 +143,7 @@ responses, response digests, and query growth on SQLite and PostgreSQL. SQL ceil
 statements for hikes, 18 for locations, and 12 for the compact collection. Growing a page from 1 to
 50 rows may add at most two statements. Use `--profile-listings -s` with the PostgreSQL case of
 `test_mixed_catalogue` to measure latency on a comparable host.
+
+## Editorial REST API
+
+`/api/editorial/v1` serves deployment-bound editorial credentials and the versioned schema. Human credential management is under `/api/admin/api-access` through the authenticated admin proxy. Translation, media, visibility and concurrency checks run in the backend. [API specification and client setup](../tools/editorial/README.md)

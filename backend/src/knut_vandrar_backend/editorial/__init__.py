@@ -1,0 +1,1 @@
+"""Restricted editorial content delivery."""

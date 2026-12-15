@@ -133,7 +133,12 @@ def allocate_ports(workspace):
 def configure(checkout):
     path = checkout / ".env"
     if path.exists() or path.is_symlink():
-        settings(checkout)
+        values = settings(checkout)
+        with path.open("a") as stream:
+            for name in ("EDITORIAL_BINDING_KEY", "API_ACCESS_PROXY_SECRET"):
+                if name not in values:
+                    stream.write(f"\n{name}={secrets.token_urlsafe(32)}\n")
+
         return
     if (checkout / READY_FILE).exists() or (checkout / MEDIA_PATH).exists():
         raise ValueError("Restore this preview's missing .env before continuing.")
@@ -147,6 +152,8 @@ def configure(checkout):
             "POSTGRES_DATABASE=knut_preview\n"
             "POSTGRES_USER=knut\n"
             f"POSTGRES_PASSWORD={secrets.token_urlsafe(32)}\n"
+            f"EDITORIAL_BINDING_KEY={secrets.token_urlsafe(32)}\n"
+            f"API_ACCESS_PROXY_SECRET={secrets.token_urlsafe(32)}\n"
             f"API_WRITE_TOKEN={secrets.token_urlsafe(32)}\n"
             "SITE_URL=http://localhost:${FRONTEND_PORT}\n"
             "NEXT_PUBLIC_API_URL=http://localhost:${BACKEND_PORT}\n"

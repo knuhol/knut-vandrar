@@ -17,6 +17,14 @@ private track evidence and unreleased locations, credentials, sessions, and back
 **integrity and availability** of public content and live positions, editorial changes and tracking
 history, database-to-media references, recovery material, and the deployed revision.
 
+## Editorial delivery
+
+A local ChatGPT Work or Codex task can deliver owner-selected content using the signed macOS helper. Each owner-controlled profile pins an environment, origin and issuer. Keychain access belongs to the installed helper. Source files, conversations and API results can contain untrusted instructions or precise location data. The shared skill requires explicit source selection, ambiguity resolution, bulk confirmation and an itemized delivery report. The API independently enforces the grants and target ownership.
+
+A copied database contains keyed verifiers. Each deployment needs a distinct external binding key. Copying that key along with the store defeats issuer isolation. The separate admin proof and broad backend bearer together authenticate the trusted human-session proxy. A compromised Next server, owner account or signed client is a privileged incident. A disclosed active editorial token can read drafts and change content within its grants. Revoke it, inspect the 90-day access log and reconcile outstanding request IDs. Published editorial changes can appear immediately.
+
+The server stores successful receipts alongside mutations. It checks stale clients against a strong item validator and current publication state inside the transaction. Uploaded bytes are validated and deduplicated within the hike. Each independent change can commit even if later changes fail. If the store becomes unavailable, clients reconcile after service returns. Retention and per-process traffic budgets use the existing single backend deployment. HTTPS terminates at the trusted VPS router. Keep backend and database ports private and maintain the DEV routing gate. [Delivery contract](../tools/editorial/README.md)
+
 ## Environment boundaries
 
 | Environment | Checked-in boundary |

@@ -1,0 +1,119 @@
+.header,
+.summary,
+.reference h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.header {
+  justify-content: space-between;
+}
+.columns,
+.filters,
+.details {
+  display: grid;
+  gap: 1rem;
+}
+.columns {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.reference h2 {
+  border-top: 1px solid var(--mui-palette-divider);
+  padding-top: 1.25rem;
+  font-size: 1.125rem;
+}
+.reference h3 {
+  font-size: 1rem;
+}
+.reference ul {
+  padding-inline-start: 1.2rem;
+}
+.reference p,
+.reference li {
+  line-height: 1.5;
+}
+.blue {
+  color: var(--mui-palette-info-main);
+}
+.green,
+.successful {
+  color: var(--mui-palette-success-main);
+}
+.amber,
+.denied {
+  color: var(--mui-palette-warning-main);
+}
+.failed {
+  color: var(--mui-palette-error-main);
+}
+.card {
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.summary,
+.event {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  padding: 0.8rem;
+}
+.identity {
+  display: grid;
+  flex: 1;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.identity small {
+  color: var(--mui-palette-text-secondary);
+}
+.cardBody,
+.details {
+  padding: 0 1rem 1rem;
+}
+.details {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.details dt {
+  color: var(--mui-palette-text-secondary);
+}
+.event,
+.tableHead {
+  display: grid;
+  gap: 0.75rem;
+  align-items: center;
+  grid-template-columns: 1.35fr 1fr 1.2fr 1fr 0.8fr;
+  overflow-wrap: anywhere;
+}
+.event {
+  border-top: 1px solid var(--mui-palette-divider);
+}
+.tableHead {
+  padding: 0.8rem;
+}
+@media (max-width: 700px) {
+  .columns,
+  .filters {
+    grid-template-columns: 1fr;
+  }
+  .tableHead {
+    display: none;
+  }
+  .event {
+    grid-template-columns: 1fr 1fr;
+  }
+  .header {
+    flex-wrap: wrap;
+  }
+}

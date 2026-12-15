@@ -7,6 +7,7 @@ import { DevelopmentTools } from '../developmentTools/DevelopmentTools/Developme
 import { FieldShell } from '../field/FieldShell/FieldShell'
 import { FieldWorkspace } from '../field/FieldWorkspace/FieldWorkspace'
 import { AdminConfirmation } from './AdminConfirmation/AdminConfirmation'
+import { ApiAccess } from './ApiAccess/ApiAccess'
 import { AdminPage } from './AdminPage/AdminPage'
 
 import { SearchWorkspace } from './SearchWorkspace/SearchWorkspace'
@@ -124,6 +125,7 @@ export function AdminApp({
                 onDirtyChange={onDirtyChange}
               />
             )}
+            {route.workspace === 'api-access' && <ApiAccess />}
             {route.workspace === 'search' && <SearchWorkspace />}
             {route.workspace === 'resource' &&
               (route.recordId ? (

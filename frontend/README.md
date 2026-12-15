@@ -62,3 +62,7 @@ Date/time tests run in `Europe/Stockholm` to cover winter, summer, and daylight-
 Scrolling regressions live in `tests/specs/navigation/motion.spec.ts` and use controlled animation frames to cover completion, cancellation, replacement, anchor navigation state, and reduced motion without real-time delays. Markdown chapter regressions live in `tests/specs/components/collapsibleSections.spec.ts`. These replace the former `scripts/test-page-motion.mjs` checks.
 
 Use component tests for editor interactions and synchronous components. Use the [functional browser tests](../docs/quality.md#critical-journeys) for server-rendered pages, sign-in and writes through the admin proxy.
+
+## Editorial credential management
+
+The System navigation entry **API access** uses the existing authenticated admin proxy. Keep the one-time secret in the reveal dialog's component state only. Use client-local date entry and display for credentials and access-log filters. [Admin guide](../docs/admin-ui.md#api-access)

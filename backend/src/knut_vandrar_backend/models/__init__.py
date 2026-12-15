@@ -2,6 +2,7 @@
 
 from knut_vandrar_backend.database.base import Base
 from knut_vandrar_backend.models import (
+    editorial,
     hike,
     location,
     overnight,
@@ -20,6 +21,7 @@ metadata = Base.metadata
 
 __all__ = [
     "metadata",
+    "editorial",
     "hike",
     "reference",
     "location",
