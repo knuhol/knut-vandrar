@@ -188,6 +188,7 @@
 }
 
 .identity {
+  min-block-size: 1lh;
   font-family: var(--font-statistic);
   font-size: var(--text-base);
   font-weight: var(--font-weight-semibold);

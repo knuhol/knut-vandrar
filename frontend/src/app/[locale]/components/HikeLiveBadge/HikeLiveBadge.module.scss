@@ -1,4 +1,7 @@
 .departure {
+  display: inline-flex;
+  min-block-size: 1lh;
+  align-items: center;
   font-size: var(--text-sm);
   font-weight: var(--font-weight-bold);
 }

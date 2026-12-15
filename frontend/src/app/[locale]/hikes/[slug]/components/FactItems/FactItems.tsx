@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import { FactTag } from '../FactTag/FactTag'
 import styles from './FactItems.module.scss'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 export function FactItems({
   items,
@@ -21,19 +22,26 @@ export function FactItems({
     <ul className={styles.items}>
       {items.map((item) => (
         <li key={item.id} className={styles.item}>
-          <FactTag>
-            <span className={styles.quantity}>
-              {item.count !== undefined && (
-                <>
-                  <span className={styles.count}>{format.number(item.count)}</span>
-                  <span className={styles.count}>×</span>
-                </>
-              )}
-              <span className={styles.icon} aria-hidden="true">
-                {item.icon}
+          <FactTag
+            adornment={
+              <span className={styles.quantity}>
+                {item.count !== undefined && (
+                  <>
+                    <span className={styles.count}>
+                      <BadgeLabel>{format.number(item.count)}</BadgeLabel>
+                    </span>
+                    <span className={styles.count}>
+                      <BadgeLabel>×</BadgeLabel>
+                    </span>
+                  </>
+                )}
+                <span className={styles.icon} aria-hidden="true">
+                  {item.icon}
+                </span>
               </span>
-            </span>
-            <span className={styles.label}>{item.label}</span>
+            }
+          >
+            {item.label}
           </FactTag>
         </li>
       ))}

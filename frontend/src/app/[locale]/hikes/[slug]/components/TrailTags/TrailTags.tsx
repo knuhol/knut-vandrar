@@ -12,9 +12,11 @@ export function TrailTags({ tags }: { tags: NonNullable<Location['tags']> }) {
     <ul className={styles.tags} aria-label={t('label')}>
       {tags.map((tag) => (
         <li key={tag.id} className={styles.tag}>
-          <FactTag kind="characteristic">
-            <SupportedIcon icon={tag.icon} className={styles.icon} />
-            <span>{tag.name}</span>
+          <FactTag
+            kind="characteristic"
+            adornment={<SupportedIcon icon={tag.icon} className={styles.icon} />}
+          >
+            {tag.name}
           </FactTag>
         </li>
       ))}
