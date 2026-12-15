@@ -138,7 +138,7 @@ dev/rebuild:
 
 dev/status:
 	@echo 'Target: local'
-	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.ExitCode}}\t{{.Ports}}'
+	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
 
 dev/logs:
 	@$(if $(show_usage),\
