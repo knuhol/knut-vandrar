@@ -122,14 +122,25 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
     stop = asyncio.Event()
     workers = [
-        asyncio.create_task(run_periodically(stop, "mapshare", poll, interval=POLL_TICK_SECONDS)),
-        asyncio.create_task(run_periodically(stop, "discovery", enrich_discovery, interval=60)),
-        asyncio.create_task(run_periodically(stop, "overnights", advance, interval=30)),
         asyncio.create_task(
             run_periodically(stop, "route_countries", refresh_route_country_batch, interval=15)
         ),
-        asyncio.create_task(run_periodically(stop, "accommodation", enrich_next, interval=60)),
     ]
+    if not settings.local_preview:
+        workers.extend(
+            [
+                asyncio.create_task(
+                    run_periodically(stop, "mapshare", poll, interval=POLL_TICK_SECONDS)
+                ),
+                asyncio.create_task(
+                    run_periodically(stop, "discovery", enrich_discovery, interval=60)
+                ),
+                asyncio.create_task(run_periodically(stop, "overnights", advance, interval=30)),
+                asyncio.create_task(
+                    run_periodically(stop, "accommodation", enrich_next, interval=60)
+                ),
+            ]
+        )
     if local_replay:
         workers.append(
             asyncio.create_task(run_periodically(stop, "replay", tick_replay, interval=1))

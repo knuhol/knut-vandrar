@@ -6,6 +6,9 @@ Install Git, Make, Docker with the Compose plugin, and the Node.js (with npm) an
 listed in `.nvmrc` and `.python-version`. Use the repository root for the commands in this guide.
 The Compose wrapper uses a local Unix-socket Docker context.
 
+Use [local branch previews](local-previews.md) to start a Linear ticket in its own worktree,
+application stack, and writable stores.
+
 ## Start the application
 
 ```sh

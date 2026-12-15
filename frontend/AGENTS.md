@@ -8,6 +8,10 @@ When reviewing routes, rendering, or fetches, trace what reaches the browser and
 public cache. Check the client/server boundary for credentials, validate redirect destinations, and
 review HTML, Markdown, URL, and media rendering for untrusted content.
 
+Use isolated headless browser profiles when verifying a local branch preview. Share the URL for
+the owner to open. Follow the [root VPS restrictions](../AGENTS.md#restricted-vps-access) for any
+backup needed by the preview.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,0 +1,122 @@
+# Local branch previews
+
+Start a ready Linear ticket from the repository root on the Mac:
+
+```sh
+make codex KV-XX
+```
+
+The launcher reads the current Linear description, checks the issue state and its blockers, and
+reuses the exact branch and worktree or creates them from the fetched `origin/dev`. It starts the
+preview, moves a Todo issue to In Progress, and opens the interactive Codex CLI in the existing
+worktree. Each preview has a private Compose project and writable stores. Code reloads from the
+worktree. Use the printed website URL for development and owner acceptance.
+
+## One-time setup
+
+- Install the [local development tools](local-development.md#prerequisites), Compose 2.24.4 or newer,
+  and the Codex CLI on the Mac. Start the existing Docker engine and check `codex login status`.
+  Allow Docker Desktop to share the preview location if required.
+- Set `LINEAR_API_KEY` in the terminal that runs the launcher. Use a personal API key limited to the
+  Knut vandrar team with issue read and update access. The Desktop connector authenticates its own
+  tools separately. Keep the key out of checkout files and agent messages. The launcher removes it
+  from the Codex process environment. [Linear API authentication](https://linear.app/developers/graphql)
+- For production-seeded previews, the existing `knut-1-vps-codex` alias must work with batch-mode SSH
+  and strict host-key checking. [Restricted backup access](database-backups.md#restricted-codex-backups)
+- The default workspace is `~/projects/knut-vandrar-previews/`. You can set `KV_PREVIEW_HOME` to an
+  existing private directory outside Git checkouts on the same APFS volume. Use mode `0700` and
+  keep the path stable so the Docker project keeps its stores.
+
+## Everyday use
+
+| Command | Use |
+| --- | --- |
+| `make codex KV-XX DOCS=1` | Open a worktree without provisioning an application preview. |
+| `make codex KV-XX RESUME=1` | Resume the latest interactive session for this worktree. |
+| `make preview` | List preview worktrees, URLs, and Compose service state. |
+| `make preview ACTION=start ISSUE=KV-XX` | Start or finish provisioning an existing preview, then print its URLs. |
+| `make preview ACTION=stop ISSUE=KV-XX` | Stop containers while retaining the branch, database, media, and sessions. |
+| `make preview ACTION=refresh` | Refresh the seed for future previews. |
+| `make preview ACTION=remove ISSUE=KV-XX PR=123` | After owner acceptance, remove the disposable environment for the exact merged PR. |
+
+Codex defaults to GPT-6.2 Sol with High reasoning. Use `CODEX_MODEL` and `CODEX_EFFORT` to override
+them. Codex reports unavailable models and authentication errors. On first use, answer its native
+folder-trust prompt for the checkout. Use the same Codex account and local state for the terminal
+and Desktop. Point Desktop at the existing preview checkout when
+working from Desktop. Keep one active agent writing to a worktree. The CLI's `resume` command
+is the supported way to resume the terminal session. Use `DOCS=1` again when resuming a docs-only
+worktree. If the branch is checked out elsewhere, Git reports it and preserves that checkout.
+An older branch needs the preview tooling from `dev` before it can provision an application stack.
+
+Find the generated local admin password in `.env.preview-password` in the preview worktree. The
+database, API write token, session store, and session cookie name are unique to the environment.
+Frontend and API use stable loopback ports stored in the preview's `.env`. Docker assigns a
+loopback PostgreSQL port at startup. The regular checkout keeps its own Compose namespace and
+configuration. If another local service takes a stopped preview's port, update the corresponding
+port in the preview's `.env`, then start it again.
+
+Keep the preview running while the owner checks the URL. Open the PR into `dev` after functional
+and visual acceptance, then keep the preview available through independent review. Cleanup checks
+that the PR merged the local tip into `dev`, including squash merges. It keeps the branch ref and
+seed. It refuses to remove pending edits, extra ignored files, protected or staged media, and
+commits absent from the merged PR. Move anything you want to keep to private storage before
+removal. After a successful cleanup, disable any owner-enabled Tailscale serving for those ports.
+
+## How the seed works
+
+The first provisioning and any new provisioning after seven days refresh the reusable seed. The
+existing production backup clients download a matched database and media pair into private Mac
+storage. Refresh verifies the archive hashes and matching manifests. It restores the database in
+a disposable, networkless PostgreSQL container with temporary storage and discarded PostgreSQL
+logs. The [sanitizer](../scripts/preview-sanitize.sql) removes Garmin credentials and polling state,
+provider configuration, translation jobs and history, and other operational state. Admin sessions
+start empty because the application keeps them in a separate SQLite store. The verified seed retains
+editorial content, including drafts, photos, and track evidence. Treat it and its previews as private.
+
+A new preview restores the sanitized dump to its own PostgreSQL volume and runs its branch
+migrations. The media folder is a writable APFS clone of the verified seed. Edits allocate new
+blocks for that preview. If an initialized preview loses its Docker database volume, Compose
+requires you to restore it before starting. Refresh publishes the complete replacement pair only
+after both parts pass verification. A failed refresh preserves the previous seed and stops new
+provisioning. Existing previews continue with their own data. Refresh can temporarily require space for the prior seed, raw
+ZIPs, and newly verified media. It also creates owner-managed backup protections on the VPS.
+A production schema change requires reviewing the sanitizer before refreshing again. Failed APFS
+clones report an error. Use a same-volume APFS location to continue.
+
+## Optional iPhone access
+
+The owner can use Tailscale Serve on the existing Mac. Keep access within the tailnet and restrict
+the ports to the intended devices using the owner's Tailscale policy. Use two unused HTTPS ports per
+preview. Pick ports after checking `tailscale serve status`. Serve only the frontend and API
+loopback bindings. For example, with frontend port `51001` and API port `51002`:
+
+```sh
+tailscale serve --https=8443 http://127.0.0.1:51001
+tailscale serve --https=8444 http://127.0.0.1:51002
+```
+
+Run the commands in separate terminals so they stop when those foreground processes exit. In the
+preview's `.env`, set `SITE_URL` to `https://<mac-name>.ts.net:8443` and
+`NEXT_PUBLIC_API_URL` to `https://<mac-name>.ts.net:8444`, then run `make preview ACTION=start
+ISSUE=KV-XX` to apply the updated origins. The printed HTTPS URL can be opened in Safari on the
+owner's iPhone. The HTTPS origin supports browser geolocation when the owner grants Safari access.
+Other previews use separate ports and session cookies. To return to localhost, stop the two Serve
+processes and restore the original loopback URLs in the preview `.env`.
+[Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
+
+## Permissions and limits
+
+The CLI uses `workspace-write` with `on-request` approvals. The worktree and Compose settings
+keep normal application access local and isolated. The services receive preview credentials only.
+Preview Compose omits OpenAI and Garmin credentials, leaves the paid translation worker off, and
+runs the frontend with analytics disabled. Scheduled Garmin and map enrichment jobs are disabled.
+Maps still use their normal resources when you open them. Browser
+verification uses a fresh headless profile. The owner opens the acceptance URL.
+
+The Mac user, shared Docker engine, existing authenticated sessions and OS protections define the
+local trust boundary. Docker socket access can control other local containers and mounts. The same
+Mac user can read files accessible to that user, including private seed storage. The launcher drops
+the inherited SSH agent socket for Codex, but the restricted SSH identity and any separately
+available local credentials still follow the account's OS permissions. The owner's independent
+hardware-backed VPS identities and the production-only export gateway enforce the VPS boundary.
+Follow [repository authority](../AGENTS.md#restricted-vps-access) for the permitted operations.

@@ -16,6 +16,10 @@ if (!publicApiUrl) {
 }
 
 const { breakpoints, containers, featuredCoverSizes } = readPublicTokens()
+const allowedDevOrigins = ['knuholmac.tailbb043d.ts.net']
+if (process.env.ADMIN_SESSION_COOKIE && process.env.ADMIN_ORIGIN) {
+  allowedDevOrigins.push(new URL(process.env.ADMIN_ORIGIN).hostname)
+}
 
 function sassMap(values) {
   return Object.entries(values)
@@ -32,7 +36,7 @@ const nextConfig = {
     loadPaths: sassLoadPaths.map((folder) => path.join(__dirname, 'src', folder)),
     additionalData: `@use "public-viewport" as viewport with ($breakpoints: (${sassMap(breakpoints)}), $containers: (${sassMap(containers)}));`,
   },
-  allowedDevOrigins: ['knuholmac.tailbb043d.ts.net'],
+  allowedDevOrigins,
   experimental: { globalNotFound: true },
   // Let next-intl resolve the original localized URL before rewriting it.
   // Normalizing first can redirect rewritten routes back to their public URL.

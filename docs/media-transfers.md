@@ -14,6 +14,8 @@ be running. Use `local`, `dev`, or `prod`, with an explicit `--ssh` alias for re
 client reads and writes archives on the invoking machine. Set `MEDIA_REMOTE_CHECKOUTS_DIR` if the
 VPS checkouts share a different parent directory.
 
+Codex VPS access is limited to the [restricted production backup workflow](database-backups.md#restricted-codex-backups).
+
 | Command                                                                  | Purpose                                                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `./scripts/media-export.sh --from local --to /private-backups/media.zip` | Export a verified media ZIP. Use `--snapshot /private-backups/database.zip` to select an exact database backup inventory. |

@@ -40,10 +40,11 @@ untrusted. PRs that materially change a security boundary must update the affect
   without additional approval. Agents must never push directly to `dev` or `main`. Only the owner
   may merge PRs into either branch. The automated post-promotion synchronization workflow is the
   sole exception permitting direct updates to `dev`.
-- Get authorization before publishing elsewhere, messaging others, or posting to Linear. VPS access
-  and deployment belong to the owner.
-- Ask before running local Docker verification. Preserve volumes and back up matching data before
-  changing PostgreSQL generations. Follow the
+- Get authorization before publishing elsewhere, messaging others, or posting to Linear. Use
+  `knut-1-vps-codex` only for the restricted VPS operations below. The owner administers the VPS,
+  manages credentials and backup protections, deploys, and restores or edits VPS data.
+- Ask before running Docker verification outside an owner-authorized preview. Preserve volumes
+  and back up matching data before changing PostgreSQL generations. Follow the
   [backup guide](docs/database-backups.md#database-generations) before using media tools. Never
   stamp existing data across database generations.
 - Preserve the ignored root `.env`, keep `.env.example` synthetic, and follow the
@@ -53,6 +54,19 @@ untrusted. PRs that materially change a security boundary must update the affect
   Report differences found during comparison.
 - Get owner approval for changes to established product rules, designs, or engineering standards,
   for new dependencies, and for actions outside the granted authority.
+
+## Restricted VPS access
+
+- The `knut-1-vps-codex` SSH alias connects as the unprivileged `codex` account. Routine read-only
+  diagnostics are limited to identity, uptime, CPU, memory, and disk usage.
+- The production-only gateway permits matched database and media export from `knut_vandrar_prod`.
+  Use the existing [backup commands](docs/database-backups.md#restricted-codex-backups), with private
+  Mac storage outside Git checkouts. Preserve manifest and checksum verification. The gateway
+  streams archives and records media inventory protections for the owner to manage.
+- Leave SSH, firewall, sudo, server files, and backup protections to the owner. Do not use any
+  owner or deployment identity, browse unrelated files, probe internal services, access development
+  backups or production PostgreSQL directly, or perform remote sync, restore, import, cleanup,
+  backfill, editorial writes, or deployment. Local CLI approval does not grant VPS authority.
 
 ## Development workflow
 
@@ -77,3 +91,9 @@ without an associated issue.
 
 Use the feature PR title as the squash-merge commit subject. Remove any PR number GitHub appends
 to the subject. Automated releases and branch synchronization follow their existing conventions.
+
+Use the [local branch preview workflow](docs/local-previews.md) when the owner launches a ticket
+with `make codex KV-XX`. Develop and verify in the same preview. Share its URL for owner acceptance
+before opening the implementation PR. Keep the environment through review and acceptance. Use
+headless browser verification with an isolated profile. Operating the owner's browser or desktop
+requires specific permission.

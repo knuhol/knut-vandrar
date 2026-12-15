@@ -1,0 +1,34 @@
+# Used by scripts/compose.sh only for a managed preview checkout.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1::5432"
+
+  migrate:
+    volumes: !override
+      - ./backend:/app
+      - type: bind
+        source: ./backend/.media
+        target: /media
+        bind: { create_host_path: false }
+
+  backend:
+    environment:
+      KV_PREVIEW: "1"
+    volumes: !override
+      - ./backend:/app
+      - type: bind
+        source: ./backend/.media
+        target: /media
+        bind: { create_host_path: false }
+
+  frontend:
+    environment:
+      ADMIN_SESSION_COOKIE: "admin_session_${KV_LOCAL_PROJECT}"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+volumes:
+  # Provisioning creates this volume once. Compose must never replace a missing preview database.
+  postgres_data_v18:
+    name: "${KV_LOCAL_PROJECT}_postgres_data_v18"
+    external: true
