@@ -40,7 +40,9 @@ Review the diff and trace a normal path and the affected failure through their c
    the GitHub PR. To list inline comments from the CLI, use
    `gh api --paginate 'repos/{owner}/{repo}/pulls/<PR>/comments'`. Keep checking until the Codex
    summary or posted review confirms completion on the current head, including security review
-   when enabled. Use `gh event listen --resource <PR-URL> --event com.github.pull_request.review.submitted.v1 --timeout 1m`
+   when enabled. If the expected review is missing after a push, request it on the PR with
+   `@codex review` or `@codex security review`. Use
+   `gh event listen --resource <PR-URL> --event com.github.pull_request.review.submitted.v1 --timeout 1m`
    where available. Refresh the PR after a notification or timeout to catch new comments and
    edits to the review summary. Use `gh pr view` to check directly if event listening is unavailable.
 4. Verify fixes in the worktree, push to the feature branch, and repeat for the current PR head.
