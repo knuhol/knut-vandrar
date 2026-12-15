@@ -9,7 +9,17 @@ COPY maps/config.json maps/vandrar.json /maps/
 COPY frontend/src/styles/tokens.css /frontend/src/styles/tokens.css
 COPY frontend/src/maps/attribution.json /frontend/src/maps/attribution.json
 COPY backend/requirements.txt backend/constraints.txt backend/pyproject.toml ./
-RUN python -m pip install --no-cache-dir -r requirements.txt
+ARG REPORT_PYTHON_DEPENDENCIES=0
+RUN --mount=type=bind,source=scripts/python_dependency_report.py,target=/tmp/python_dependency_report.py \
+    if [ "$REPORT_PYTHON_DEPENDENCIES" = 1 ]; then \
+      report_dir="$(mktemp -d)" && \
+      TMPDIR="$report_dir" PIP_NO_CLEAN=1 python -m pip install --no-cache-dir \
+        --report "$report_dir/pip-install.json" -r requirements.txt && \
+      python -I /tmp/python_dependency_report.py "$report_dir" > /opt/python-dependencies.json && \
+      rm -rf "$report_dir"; \
+    else \
+      python -m pip install --no-cache-dir -r requirements.txt; \
+    fi
 
 FROM base AS development
 ARG API_PORT
