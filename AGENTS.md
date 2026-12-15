@@ -67,3 +67,13 @@ relevant checks and open a PR against `dev`. The integration handles subsequent 
 
 When CI starts for a ticketed feature PR against `dev`, the Linear link workflow keeps a single
 `x-ref Linear:` reference at the end of the description. Promotion PRs skip the link workflow.
+
+### Commit subjects and feature PR titles
+
+Use `<type>: <concise description> (KV-XX)` for commit subjects and feature PR titles associated
+with a Linear issue. Use a lowercase type, a concise imperative description in English, and the
+Linear issue identifier in parentheses at the end. Use `<type>: <concise description>` for work
+without an associated issue.
+
+Use the feature PR title as the squash-merge commit subject. Remove any PR number GitHub appends
+to the subject. Automated releases and branch synchronization follow their existing conventions.
