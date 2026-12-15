@@ -16,3 +16,9 @@ Send one JSON descriptor per invocation. Use the profile configured for the inte
 Every mutation requires `etag` and `key`. For creates use the collection read. JSON mutations take a private `input` file. For a text field send e.g. `{"values":{"cs":"…","en":"…","sv":"…"}}`. Omit an edition to preserve it. Set it to null to clear it. Supply observed protected target revisions in `confirm_removal` only for intentional removals. For translated articles supply known origin in `article_source` keyed by target locale. An achievement accepts icon, sort_order, and localized title/description with the same values structure. Check the target deployment's `/api/editorial/v1/openapi.json` for the complete request contract.
 
 The helper returns HTTP status, ETag and correlation identifier with the result. A transport failure can leave an operation uncertain. Use the receipt and delivery report rules in the skill.
+
+Use this report for both a completed delivery and an interrupted one. Include all planned rows, even when the first write fails.
+
+| Environment and hike (name, UUID) | Source and version | Intended change and item (ID, language) | Outcome | Request ID or operation key | Reason and remaining action |
+| --- | --- | --- | --- | --- | --- |
+| LOCAL preview · Example hike · selected UUID | Approved CS text · named draft | Replace CS tagline | Uncertain pending verification | Saved operation key | Look up the exact receipt before retrying |

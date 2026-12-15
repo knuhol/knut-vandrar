@@ -9,13 +9,16 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access, operations
+from knut_vandrar_backend.models.editorial import EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
 from tests.helpers import _planned_payload, _png_image
+from tests.test_editorial_access import PrivateHeader
 
 BASE = "https://testserver/api/editorial/v1"
 MANAGE = "/api/admin/api-access/credentials"
@@ -41,7 +44,7 @@ def issue(
     )
     assert result.status_code == 201
 
-    return {"Authorization": "Bearer " + result.json()["token"]}
+    return {"Authorization": PrivateHeader("Bearer " + result.json()["token"])}
 
 
 def key() -> str:
@@ -109,7 +112,12 @@ def test_text_grants_and_replay(
     )
 
 
+@pytest.mark.parametrize("environment", ["local", "dev", "prod"])
+@pytest.mark.parametrize("published,permission", [(False, DRAFT), (True, PUBLISHED)])
 def test_photo_delivery_and_ownership(
+    environment: str,
+    published: bool,
+    permission: str,
     editor_client: TestClient,
     reader_client: TestClient,
     api_database: sessionmaker[Session],
@@ -121,9 +129,9 @@ def test_photo_delivery_and_ownership(
 
     for module in (operations, photos, gallery):
         monkeypatch.setattr(module, "settings", replace(settings, media_root=tmp_path))
-    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
-    hike = seed(editor_client, api_database, False)
-    other = seed(editor_client, api_database, False)
+    auth = issue(editor_client, monkeypatch, [READ, permission], environment)
+    hike = seed(editor_client, api_database, published)
+    other = seed(editor_client, api_database, published)
     path = f"{BASE}/hikes/{hike}/photos"
 
     def conditional(target: str) -> dict[str, str]:
@@ -176,15 +184,20 @@ def test_photo_delivery_and_ownership(
     assert reader_client.get(item, headers=auth).status_code == 404
 
 
+@pytest.mark.parametrize("environment", ["local", "dev", "prod"])
+@pytest.mark.parametrize("published,permission", [(False, DRAFT), (True, PUBLISHED)])
 def test_achievement_delivery(
+    environment: str,
+    published: bool,
+    permission: str,
     editor_client: TestClient,
     reader_client: TestClient,
     api_database: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
-    hike = seed(editor_client, api_database, False)
-    other = seed(editor_client, api_database, False)
+    auth = issue(editor_client, monkeypatch, [READ, permission], environment)
+    hike = seed(editor_client, api_database, published)
+    other = seed(editor_client, api_database, published)
     collection = f"{BASE}/hikes/{hike}/achievements"
 
     def headers(path: str) -> dict[str, str]:
@@ -209,3 +222,41 @@ def test_achievement_delivery(
     assert reader_client.get(item, headers=auth).json()["sort_order"] == 5
     assert reader_client.delete(item, headers=headers(item)).status_code == 200
     assert reader_client.get(item, headers=auth).status_code == 404
+
+
+def test_reconcile_lost_commit_acknowledgement(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT], "local")
+    hike = seed(editor_client, api_database, False)
+    path = f"{BASE}/hikes/{hike}/text/tagline"
+    baseline = reader_client.get(path, headers=auth)
+    operation_id = key()
+    commit = Session.commit
+    interrupted = False
+
+    def lose_acknowledgement(db: Session) -> None:
+        nonlocal interrupted
+        saving = any(
+            isinstance(row, EditorialEvent) and row.operation_id == operation_id
+            for row in db.identity_map.values()
+        )
+        commit(db)
+        if saving and not interrupted:
+            interrupted = True
+            raise OperationalError("COMMIT", None, OSError("Fixture connection interrupted"))
+
+    monkeypatch.setattr(Session, "commit", lose_acknowledgement)
+    response = reader_client.patch(
+        path,
+        headers={**auth, "If-Match": baseline.headers["etag"], "Idempotency-Key": operation_id},
+        json={"values": {"cs": "Ověření"}},
+    )
+    assert interrupted
+    assert response.status_code == 200 and response.json()["outcome"] == "committed"
+    receipt = reader_client.get(BASE + "/receipts/" + operation_id, headers=auth)
+    assert receipt.json() == response.json()
+    assert reader_client.get(path, headers=auth).json()["values"]["cs"] == "Ověření"

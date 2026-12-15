@@ -21,6 +21,7 @@ from knut_vandrar_backend.editorial.access import (
     event,
     now,
 )
+from knut_vandrar_backend.editorial.credentials import Token
 from knut_vandrar_backend.media.encoding import MAX_PHOTO_BYTES
 from knut_vandrar_backend.models.editorial import EditorialCredential
 
@@ -82,7 +83,11 @@ def record_rejection(request: Request, status: int, reason: str) -> None:
         if status in {401, 403, 404, 405, 429}:
             outcome = "denied"
         route = request.scope.get("route")
-        operation = getattr(route, "name", None) or "editorial_request"
+        operation = (
+            getattr(request.state, "editorial_operation", None)
+            or getattr(route, "name", None)
+            or "editorial_request"
+        )
         record = event(deployment(), operation, outcome, row)
         record.id = request.state.correlation
         record.reason = reason[:240]
@@ -95,6 +100,32 @@ def record_rejection(request: Request, status: int, reason: str) -> None:
         record.locales = getattr(request.state, "locales", None)
         db.add(record)
         db.commit()
+
+
+scope_denials = Budgets()
+
+
+def record_scope_denial(request: Request, raw: str) -> UUID | None:
+    """Attribute a protected parent-route denial only after verifying the presented secret."""
+    if Token.parse(raw) is None:
+        return None
+    source = "unknown"
+    if request.client:
+        source = request.client.host
+    if not scope_denials.admit(source, "protected", 30):
+        return None
+    try:
+        request.state.credential_id = identify(raw)
+    except InactiveCredential as error:
+        request.state.credential_id = error.identity
+    except HTTPException:
+        return None
+
+    correlation = uuid4()
+    request.state.correlation = correlation
+    record_rejection(request, 401, "This operation requires an authorized human administrator.")
+
+    return correlation
 
 
 REASONS = {
@@ -238,6 +269,9 @@ class EditorialAdmission:
                     headers={"Cache-Control": "private, no-store"},
                 )(scope, receive, send)
         except SQLAlchemyError:
+            getLogger("uvicorn.error").warning(
+                "Editorial storage unavailable, request %s", request.state.correlation
+            )
             await JSONResponse(
                 {"detail": "Storage unavailable. Reconcile the operation receipt."},
                 status_code=503,

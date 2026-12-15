@@ -6,10 +6,12 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access
+from knut_vandrar_backend.models.editorial import EditorialCredential
 from knut_vandrar_backend.settings import settings
 
 MANAGE = "/api/admin/api-access"
@@ -17,6 +19,13 @@ API = "https://testserver/api/editorial/v1"
 READ = "read_hikes"
 DRAFT = "write_draft_hikes"
 PUBLISHED = "write_published_hikes"
+
+
+class PrivateHeader(str):
+    """Keep disposable credential values out of pytest assertion explanations."""
+
+    def __repr__(self) -> str:
+        return "<redacted>"
 
 
 @pytest.fixture
@@ -31,7 +40,7 @@ def proof(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     monkeypatch.setattr(access, "settings", configured)
     monkeypatch.setattr(api_access, "settings", configured)
 
-    return {"X-API-Access-Proof": proxy}
+    return {"X-API-Access-Proof": PrivateHeader(proxy)}
 
 
 @pytest.mark.parametrize("grants", [[DRAFT], [PUBLISHED], [DRAFT, PUBLISHED], [], [READ, READ]])
@@ -66,9 +75,11 @@ def test_credential_lifecycle(
     assert created.status_code == 201
     token = created.json()["token"]
     credential_id = created.json()["credential"]["id"]
-    headers = {"Authorization": "Bearer " + token}
+    headers = {"Authorization": PrivateHeader("Bearer " + token)}
     assert reader_client.get(API + "/context", headers=headers).json()["permissions"] == grants
-    assert reader_client.get(MANAGE + "/credentials", headers=headers).status_code == 401
+    protected = reader_client.get(MANAGE + "/credentials", headers=headers)
+    assert protected.status_code == 401
+    assert protected.headers["x-request-id"]
     with monkeypatch.context() as patch:
         patch.setattr(
             access,
@@ -87,6 +98,33 @@ def test_credential_lifecycle(
     assert [row["operation"] for row in events.json()["items"]] == [
         "editorial_request",
         "revoke_credential",
+        "list_credentials",
         "create_credential",
     ]
     assert token not in events.text
+
+
+def test_reject_legacy_malformed_write_only_row(
+    reader_client: TestClient,
+    editor_client: TestClient,
+    api_database: sessionmaker[Session],
+    proof: dict[str, str],
+) -> None:
+    created = editor_client.post(
+        MANAGE + "/credentials",
+        headers=proof,
+        json={"name": "Fixture", "permissions": [READ, DRAFT]},
+    )
+    assert created.status_code == 201
+    with api_database.begin() as db:
+        # Simulate previously imported malformed data in this disposable SQLite fixture.
+        db.execute(text("PRAGMA ignore_check_constraints = ON"))
+        try:
+            row = db.scalars(select(EditorialCredential)).one()
+            row.can_read = False
+            db.flush()
+        finally:
+            db.execute(text("PRAGMA ignore_check_constraints = OFF"))
+    headers = {"Authorization": PrivateHeader("Bearer " + created.json()["token"])}
+    assert reader_client.get(API + "/context", headers=headers).status_code == 401
+    assert reader_client.post(API + "/hikes", headers=headers).status_code == 401

@@ -1,5 +1,6 @@
 """Verify which Git refs may supply the code for a managed preview."""
 
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "scripts"), *sys.path]):
     import preview
+    import preview_seed
 
 
 class PreviewWorktreeTests(unittest.TestCase):
@@ -38,3 +40,40 @@ class PreviewWorktreeTests(unittest.TestCase):
             preview.ensure_worktree(self.checkout, self.branch)
 
         git.assert_called_with("worktree", "add", "-b", self.branch, self.checkout, "origin/dev")
+
+    def test_preview_credential_keys_are_private_to_each_checkout_and_stable(self):
+        def read(checkout):
+            return dict(
+                line.split("=", 1) for line in (checkout / ".env").read_text().splitlines() if line
+            )
+
+        other = self.checkout.with_name("kv-2")
+        keys = set()
+        with patch.object(preview, "settings", side_effect=read):
+            for checkout in (self.checkout, other):
+                checkout.mkdir()
+                preview.configure(checkout)
+                before = read(checkout)
+                preview.configure(checkout)
+                self.assertEqual(read(checkout), before)
+                keys.update(
+                    before[name] for name in ("EDITORIAL_BINDING_KEY", "API_ACCESS_PROXY_SECRET")
+                )
+        self.assertEqual(len(keys), 4)
+
+    def test_seed_cache_requires_current_sanitizer(self):
+        workspace = self.checkout.parent.resolve()
+        cached = workspace / ".seed-fixture"
+        cached.mkdir()
+        (workspace / ".seed").symlink_to(cached.name)
+        (cached / "database.dump").touch()
+        (cached / "media").mkdir()
+        with patch.object(preview_seed, "acquire_archives", side_effect=ValueError("test refresh")):
+            with self.assertRaisesRegex(ValueError, "test refresh"):
+                preview_seed.seed(workspace)
+            self.assertEqual((workspace / ".seed").resolve(), cached)
+            checksum = hashlib.sha256(
+                (preview_seed.ROOT / "scripts/preview-sanitize.sql").read_bytes()
+            ).hexdigest()
+            (cached / "sanitizer.sha256").write_text(checksum)
+            self.assertEqual(preview_seed.seed(workspace), cached)

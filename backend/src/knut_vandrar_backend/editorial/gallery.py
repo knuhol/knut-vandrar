@@ -194,7 +194,13 @@ def read_photo_item(db: Db, hike_id: UUID, item_id: UUID, response: Response) ->
     return read_item(response, hike, photo_item(db, hike, item_id))
 
 
-@router.get("/photos/{item_id:uuid}/images/{variant}")
+@router.get(
+    "/photos/{item_id:uuid}/images/{variant}",
+    response_class=FileResponse,
+    responses={
+        200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
 def image(db: Db, hike_id: UUID, item_id: UUID, variant: str) -> FileResponse:
     photo = photo_in(db, hike_id, item_id)
     if variant not in GALLERY_VARIANTS or variant not in photo.derivatives:

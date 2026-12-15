@@ -91,7 +91,18 @@ def hike_context(db: Db, hike_id: UUID) -> dict[str, Any]:
     )
 
 
-@router.get("/tracks/{kind}/{part}", response_class=Response)
+@router.get(
+    "/tracks/{kind}/{part}",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                mime: {"schema": {"type": "string", "format": "binary"}}
+                for mime in ("application/gpx+xml", "application/vnd.google-earth.kml+xml")
+            }
+        }
+    },
+)
 def read_track(db: Db, hike_id: UUID, kind: TrackKind, part: int) -> Response:
     hike = hike_record(db, hike_id)
     content = None

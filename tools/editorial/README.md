@@ -22,7 +22,9 @@ In the private directory `~/Library/Application Support/Knut vandrar/Editorial`,
 
 Use the assigned **API** port for a preview. The helper connects only to literal loopback for local profiles. DEV and PROD profiles use their pinned HTTPS origins. The DEV gate requires an additional local Keychain item with service `se.vandrar.editorial.dev-gate` and the same profile account. The helper uses the existing gate login and privately retains its expiring cookie. A disabled DEV gate or expired credential stops delivery. No port forwarding or public exposure is needed.
 
-Keep profile files and the executable outside editable repositories. Install the skill privately in each supported client. In ChatGPT Work select it with `@deliver-hike` in a local desktop task. In Codex invoke `$deliver-hike`. Both require local execution, the installed helper, access to the selected source files and reachability of the profile's API. Production configuration and any actual draft delivery remain owner-controlled.
+Keep profile files and the executable outside editable repositories. Copy the reviewed `tools/editorial/deliver-hike` directory to the personal skills directory `~/.agents/skills/deliver-hike`. Check the Skills sidebar in the local ChatGPT desktop app and the `/skills` picker in Codex. [OpenAI skill installation and invocation](https://learn.chatgpt.com/docs/build-skills)
+
+In ChatGPT Work select it with `@deliver-hike` in a local desktop task. In Codex invoke `$deliver-hike`. Both require local execution, the installed helper, access to the selected source files and reachability of the profile's API. Production configuration and any actual draft delivery remain owner-controlled.
 
 ## API contract
 

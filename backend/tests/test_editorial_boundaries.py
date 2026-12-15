@@ -121,3 +121,48 @@ def test_waiting_writer_uses_committed_publication(
     assert (
         postgres_reader_client.get(path, headers=auth).json()["values"] == baseline.json()["values"]
     )
+
+
+def test_editorial_content_limits_even_with_all_grants(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    api_database: sessionmaker[Session],
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ, DRAFT, PUBLISHED], "local")
+    hike = seed(editor_client, api_database, False)
+    resource = f"{BASE}/hikes/{hike}"
+    baseline = reader_client.get(resource, headers=auth).json()
+    path = resource + "/text/title"
+    headers = {
+        **auth,
+        "If-Match": reader_client.get(path, headers=auth).headers["etag"],
+        "Idempotency-Key": key(),
+    }
+    credential = reader_client.get(BASE + "/context", headers=auth).json()["credential_id"]
+    for field in ("published", "status", "distance_km", "location_id", "tracking_start_at"):
+        result = reader_client.patch(
+            path, json={"values": {"cs": "Fixture"}, field: True}, headers=headers
+        )
+        assert result.status_code == 422
+    for method, target, payload in (
+        ("PATCH", "/api/hikes/" + hike, {"published": True}),
+        ("DELETE", "/api/hikes/" + hike, None),
+        ("PATCH", "/api/settings/mapshare", {}),
+        (
+            "POST",
+            "/api/admin/api-access/credentials",
+            {"permissions": [READ, PUBLISHED], "name": "Fixture"},
+        ),
+    ):
+        result = reader_client.request(method, target, json=payload, headers=auth)
+        assert result.status_code == 401
+    assert (
+        reader_client.patch(
+            f"/api/admin/api-access/credentials/{credential}",
+            json={"permissions": [PUBLISHED]},
+            headers=auth,
+        ).status_code
+        == 404
+    )
+    assert reader_client.get(resource, headers=auth).json() == baseline

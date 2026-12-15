@@ -44,6 +44,7 @@ from knut_vandrar_backend.api.translations import router as translations_router
 from knut_vandrar_backend.database.revision import require_current_schema
 from knut_vandrar_backend.database.session import SessionLocal, engine
 from knut_vandrar_backend.editorial.access import purge_expired_events
+from knut_vandrar_backend.editorial.admission import record_scope_denial
 from knut_vandrar_backend.editorial.api import editorial
 from knut_vandrar_backend.hikes.errors import (
     HikeConflict,
@@ -274,6 +275,15 @@ async def indexing_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    authorization = request.headers.get("authorization", "")
+    if (
+        response.status_code in {401, 403}
+        and authorization.startswith("Bearer kve1.")
+        and not request.url.path.startswith("/api/editorial/")
+    ):
+        correlation = await asyncio.to_thread(record_scope_denial, request, authorization[7:])
+        if correlation:
+            response.headers["X-Request-ID"] = str(correlation)
     if request.url.path.startswith(("/api/hikes", "/api/photos")):
         response.headers.add_vary_header("Authorization")
         if "cache-control" not in response.headers:

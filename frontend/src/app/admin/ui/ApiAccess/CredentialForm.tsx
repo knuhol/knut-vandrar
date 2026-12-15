@@ -120,6 +120,11 @@ export function CredentialForm({
                 label={copy[key]}
                 control={
                   <Checkbox
+                    slotProps={{
+                      input: {
+                        'aria-describedby': key === 'read_hikes' ? 'read-prerequisite' : undefined,
+                      },
+                    }}
                     checked={permissions.includes(key)}
                     disabled={
                       busy ||
@@ -131,7 +136,7 @@ export function CredentialForm({
                   />
                 }
               />
-              {key === 'read_hikes' && <small>{copy.readNote}</small>}
+              {key === 'read_hikes' && <small id="read-prerequisite">{copy.readNote}</small>}
             </div>
           ))}
         </fieldset>

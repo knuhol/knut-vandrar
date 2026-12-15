@@ -11,7 +11,9 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.database import dependencies
@@ -128,6 +130,7 @@ def mutate(
     media: bool = False,
 ) -> dict[str, Any]:
     request = condition.request
+    request.state.editorial_operation = operation
     request.state.field_name = field
     request.state.locales = ",".join(locales) or None
     target = deployment()
@@ -140,6 +143,8 @@ def mutate(
     if not hike.published and not row.write_draft:
         raise HTTPException(403, "Write draft hikes is required for this hike.")
     age = now(db).timestamp() - int(condition.key.split(".")[0])
+    if isinstance(payload, BaseModel):
+        payload = payload.model_dump(exclude_unset=True)
     signature = target.digest(
         "operation",
         canonical([request.method, request.url.path, operation, condition.etag, payload]),
@@ -215,7 +220,17 @@ def mutate(
     db.flush()
     if not valid_at(row, now(db)):
         raise HTTPException(401, "The credential expired before commit.")
-    db.commit()
+    credential_id = row.id
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        # COMMIT may have reached PostgreSQL even if the response connection was lost.
+        db.close()
+        with dependencies.SessionLocal() as verify:
+            saved = receipt(verify, credential_id, condition.key)
+            if saved and saved.fingerprint == signature and saved.receipt:
+                return saved.receipt
+        raise
 
     return result
 

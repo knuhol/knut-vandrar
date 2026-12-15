@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import LocalAuthentication
 import Security
@@ -113,6 +114,30 @@ struct Operation: Decodable {
   let output: String?
   let removeCover: Bool?
   let removeFeatured: Bool?
+
+  static func decode(_ data: Data) throws -> Operation {
+    let allowed: Set<String> = [
+      "operation", "hike", "item", "field", "query", "pageOffset", "part",
+      "etag", "key", "input", "output", "removeCover", "removeFeatured",
+    ]
+    guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      Set(object.keys).isSubset(of: allowed)
+    else {
+      throw DeliveryError.message("Choose a documented operation and its supported fields.")
+    }
+    return try JSONDecoder().decode(Operation.self, from: data)
+  }
+
+  func committed(_ object: Any?, profile: Profile) -> Bool {
+    guard let receipt = object as? [String: Any], let hike, let key,
+      let requestID = receipt["request_id"] as? String, UUID(uuidString: requestID) != nil
+    else { return false }
+    return receipt["outcome"] as? String == "committed"
+      && receipt["environment"] as? String == profile.environment.rawValue
+      && receipt["issuer"] as? String == profile.issuer
+      && receipt["operation_id"] as? String == key
+      && receipt["hike_id"] as? String == hike.uuidString.lowercased()
+  }
 
   var hikePath: String {
     get throws {
@@ -293,7 +318,9 @@ func devCookie(_ keys: Keychain, profile: Profile, session: URLSession) async th
   return value
 }
 
-@main
+#if !EDITORIAL_CLIENT_TEST
+  @main
+#endif
 enum Delivery {
   static func run() async throws {
     guard CommandLine.arguments.count == 2 else {
@@ -303,7 +330,7 @@ enum Delivery {
     let name = CommandLine.arguments[1]
     let bytes = try FileHandle.standardInput.read(upToCount: 16385) ?? Data()
     try require(bytes.count <= 16384, "Operation descriptor is too large.")
-    let op = try JSONDecoder().decode(Operation.self, from: bytes)
+    let op = try Operation.decode(bytes)
     let profile = try Profile.load(name)
     let origin = try profile.origin
     var request = try op.request(origin: origin)
@@ -358,31 +385,68 @@ enum Delivery {
     ]
     report["hike"] = op.hike?.uuidString
     report["operation_id"] = op.key
+    var parsed: Any?
+    if response.mimeType == "application/json" {
+      parsed = try? JSONSerialization.jsonObject(with: result)
+    }
     if request.httpMethod != "GET" {
       switch response.statusCode {
-      case 200..<300: report["outcome"] = "committed"
-      case 400..<500: report["outcome"] = "failed"
+      case 200..<300 where op.committed(parsed, profile: profile): report["outcome"] = "committed"
+      case 400..<500
+      where response.statusCode != 408
+        && response.value(forHTTPHeaderField: "X-Request-ID").flatMap(UUID.init(uuidString:)) != nil:
+        report["outcome"] = "failed"
       default: report["outcome"] = "uncertain pending verification"
       }
     }
     report["request_id"] = response.value(forHTTPHeaderField: "X-Request-ID")
     report["etag"] = response.value(forHTTPHeaderField: "ETag")
     if binary, (200..<300).contains(response.statusCode), let output = op.output {
-      try result.write(to: URL(fileURLWithPath: output), options: .withoutOverwriting)
+      let allowed =
+        op.operation == "read-image"
+        ? ["image/webp"] : ["application/gpx+xml", "application/vnd.google-earth.kml+xml"]
+      guard allowed.contains(response.mimeType ?? "") else {
+        try jsonOutput([
+          "operation": op.operation, "outcome": "failed", "error": "Unexpected download format.",
+        ])
+        exit(1)
+      }
+      do {
+        try result.write(to: URL(fileURLWithPath: output), options: .withoutOverwriting)
+      } catch {
+        try jsonOutput([
+          "operation": op.operation, "outcome": "failed",
+          "error": "Choose a new private output file.",
+        ])
+        exit(1)
+      }
       report["output"] = output
-    } else if response.mimeType == "application/json" {
-      report["result"] = try JSONSerialization.jsonObject(with: result)
+    } else {
+      report["result"] = parsed
+      if request.httpMethod == "GET", (200..<300).contains(response.statusCode), parsed == nil {
+        try jsonOutput([
+          "operation": op.operation, "outcome": "failed",
+          "error": "Expected a JSON response from the editorial API.",
+        ])
+        exit(1)
+      }
     }
     try jsonOutput(report)
-    if !(200..<300).contains(response.statusCode) { exit(1) }
+    if !(200..<300).contains(response.statusCode)
+      || report["outcome"] as? String == "uncertain pending verification"
+    {
+      exit(1)
+    }
   }
   static func main() async {
+    umask(S_IRWXG | S_IRWXO)
     do { try await run() } catch DeliveryError.message(let message) {
       try? jsonOutput(["error": message, "outcome": "not attempted"])
       exit(1)
     } catch {
       try? jsonOutput([
-        "error": "Delivery could not be verified. Check the exact receipt before retrying."
+        "outcome": "not attempted",
+        "error": "Check the operation file, profile and deployment connectivity.",
       ])
       exit(1)
     }

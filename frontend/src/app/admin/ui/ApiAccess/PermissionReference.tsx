@@ -1,4 +1,4 @@
-import { IconEye, IconPencil, IconLock } from '@tabler/icons-react'
+import { IconEye, IconPencil, IconLock, IconShieldLock } from '@tabler/icons-react'
 import { grantKeys } from './access'
 import styles from './ApiAccess.module.scss'
 import messages from '@/admin/messages/en.json'
@@ -6,8 +6,8 @@ import messages from '@/admin/messages/en.json'
 const copy = messages.apiAccess
 const categories = [
   { name: copy.editable, items: copy.editableItems, Icon: IconPencil, color: styles.green },
-  { name: copy.readOnly, items: copy.readItems, Icon: IconEye, color: styles.blue },
-  { name: copy.adminOnly, items: copy.adminItems, Icon: IconLock, color: styles.amber },
+  { name: copy.readOnly, items: copy.readItems, Icon: IconLock, color: styles.blue },
+  { name: copy.adminOnly, items: copy.adminItems, Icon: IconShieldLock, color: styles.amber },
 ]
 
 export function PermissionReference() {
