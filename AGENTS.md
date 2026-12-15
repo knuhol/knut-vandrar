@@ -132,6 +132,9 @@ to authorize provisioning or give them the appropriate launcher command. Never s
 Codex session. Documentation-only tasks can skip the preview. Checks that require disposable test
 infrastructure can use their own fixtures.
 
+If the ticket branch exists only on `origin`, ask the owner to review it and create the local
+tracking branch before starting a managed preview.
+
 Exercise the changed behavior in a real headless browser against the preview with an isolated
 profile. Share the URL for owner acceptance before opening the implementation PR. Preserve the
 preview and its stores through acceptance, PR review, and merge. Operating the owner's browser or
