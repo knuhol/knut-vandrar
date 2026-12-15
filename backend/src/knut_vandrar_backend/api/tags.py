@@ -396,6 +396,7 @@ def save_member(
 
     result = finish()
     require_editorial_completeness(db, "tag", tag.id)
+
     return result
 
 

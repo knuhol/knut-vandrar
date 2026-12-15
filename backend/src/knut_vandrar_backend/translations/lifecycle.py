@@ -310,7 +310,10 @@ def apply_action(
             if article_source and present(value):
                 store = STORES[unit.field.owner]
                 row = store.read(db, unit.owner_id, unit.locale)
-                origin = None if article_source == "unknown" else article_source
+                origin = None
+                if article_source != "unknown":
+                    origin = article_source
+
                 if row.article_source_locale != origin:
                     row.article_source_locale = origin
                     if unit.state is not None:
@@ -479,9 +482,9 @@ def write_target(
         if generation is not None:
             row.article_source_locale = SOURCE
         elif unit.target != value or article_source is not None:
-            row.article_source_locale = (
-                article_source if article_source != "unknown" and present(value) else None
-            )
+            row.article_source_locale = None
+            if article_source != "unknown" and present(value):
+                row.article_source_locale = article_source
 
     setattr(row, field.name, value)
     if generation is None:

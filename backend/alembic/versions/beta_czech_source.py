@@ -193,11 +193,15 @@ def rebase_states(connection, tables, rows, fields):
         field, owner, locale = job["field_type"], job["entity_id"], job["target_locale"]
         key = field, owner, locale
         old = states.get(key)
+        content_token = None
+        if old is not None:
+            content_token = old["content_revision"]
+
         versions = fields.get((field, owner), {})
         if (
             job["source_fingerprint"] is None
             or job["source_fingerprint"] != digest(versions.get("en"))
-            or job["target_content_token"] != (old["content_revision"] if old else None)
+            or job["target_content_token"] != content_token
         ):
             continue
         prior = latest.get(key)
@@ -343,7 +347,10 @@ def rebase_states(connection, tables, rows, fields):
             was_current = (
                 old["source_fingerprint"] is not None and old["source_fingerprint"] == english_hash
             )
-            source_hash = czech_hash if was_current else None
+            source_hash = None
+            if was_current:
+                source_hash = czech_hash
+
             hold = (
                 czech_needs_review or czech_hash is None or (field, owner_id, locale) in unresolved
             )
@@ -364,7 +371,10 @@ def rebase_tags(connection, table, rows, fields):
     proposed = defaultdict(list)
     for row in rows[table.name]:
         source = fields["tag.name", row["id"]]["cs"]
-        normalized = " ".join(source.split()).casefold() if present(source) else row["name_key"]
+        normalized = row["name_key"]
+        if present(source):
+            normalized = " ".join(source.split()).casefold()
+
         proposed[normalized].append(row["id"])
     conflicts = [", ".join(map(str, owners)) for owners in proposed.values() if len(owners) > 1]
     if conflicts:

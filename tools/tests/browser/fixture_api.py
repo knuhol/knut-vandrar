@@ -259,9 +259,11 @@ def serve(directory):
             )
 
         # The comparison also runs against the original English-source revision.
-        target_configuration = {
-            ("czech" if SOURCE == "en" else "english"): {"instructions": "", "glossary": []}
-        }
+        target = "english"
+        if SOURCE == "en":
+            target = "czech"
+
+        target_configuration = {target: {"instructions": "", "glossary": []}}
         policy = TranslationConfiguration(
             id=UUID("d0000000-0000-4000-8000-000000000001"),
             name="Fixture content",
@@ -278,7 +280,10 @@ def serve(directory):
             if not field.manual_default:
                 configuration_id = policy.id
 
-            legacy_policy = {"missing": field.default_missing} if SOURCE == "en" else {}
+            legacy_policy = {}
+            if SOURCE == "en":
+                legacy_policy["missing"] = field.default_missing
+
             db.add(
                 TranslationFieldPolicy(
                     field_type=field.key,

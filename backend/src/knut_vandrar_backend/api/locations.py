@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select, true
+from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import AdminViewer
@@ -130,7 +130,10 @@ def list_locations(
     limit: Limit = 10,
     offset: Offset = 0,
 ) -> Page[LocationRead]:
-    visible = true() if admin else ~location_missing(db, HikingLocation.id, locale)
+    visible: ColumnElement[bool] = true()
+    if not admin:
+        visible = ~location_missing(db, HikingLocation.id, locale)
+
     entities = db.scalars(
         select(HikingLocation)
         .where(visible)

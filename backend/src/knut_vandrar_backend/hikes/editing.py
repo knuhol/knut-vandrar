@@ -430,6 +430,7 @@ def _update_source(
             **source_fields,
         )
         db.add(source)
+
         return source
 
     if any(getattr(source, field) != value for field, value in source_fields.items()):

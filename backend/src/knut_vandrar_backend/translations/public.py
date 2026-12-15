@@ -30,7 +30,10 @@ def project_row(kind: str, row: Any) -> Any:
     values = {}
     for field in FIELDS_BY_OWNER[kind]:
         value = getattr(row, field.name, None)
-        values[field.name] = value if present(value) else field.empty
+        if not present(value):
+            value = field.empty
+
+        values[field.name] = value
 
     return SimpleNamespace(**values)
 
@@ -92,6 +95,7 @@ def location_tag_ids(location_id: Any) -> Any:
 def location_missing(db: Session, location_id: Any, locale: str) -> ColumnElement[bool]:
     tag = FIELDS["tag.name"]
     tags = missing_owners(db, tag, locale, lambda key: key.in_(location_tag_ids(location_id)))
+
     return or_(missing_for_owner(db, "location", location_id, locale), tags.exists())
 
 
@@ -235,6 +239,7 @@ def _public_editorial_locale(db: Session, locale: str) -> ColumnElement[bool]:
         Hike.provisional.is_(False),
         and_(*(available_hike_locale_sql(db, code) for code in other_locales)),
     )
+
     return and_(available_hike_locale_sql(db, locale), provisional_ready)
 
 
@@ -268,6 +273,7 @@ def owner_is_published(db: Session, kind: str, owner_id: UUID) -> bool:
             .join(location)
             .where(location.published, LocationTag.tag_id == owner_id)
         )
+
         return bool(db.scalar(select(or_(hikes.exists(), locations.exists()))))
 
     owner = db.get(STORES[kind].owner, owner_id)
@@ -275,11 +281,17 @@ def owner_is_published(db: Session, kind: str, owner_id: UUID) -> bool:
         return False
 
     hike_id = STORES[kind].hike_id(owner)
-    hike = db.get(Hike, hike_id) if hike_id else None
+    if hike_id is None:
+        return False
+
+    hike = db.get(Hike, hike_id)
+
     return bool(hike and hike.published)
 
 
 def owner_translation_gaps(db: Session, kind: str, owner_id: UUID) -> list[dict[str, Any]]:
+    sections: dict[str, str] = dict.fromkeys(TARGETS, "translation_blockers")
+    sections[SOURCE] = "source"
     checks = []
     for locale in (SOURCE, *TARGETS):
         for field in FIELDS_BY_OWNER[kind]:
@@ -300,11 +312,7 @@ def owner_translation_gaps(db: Session, kind: str, owner_id: UUID) -> list[dict[
 
     return [
         {
-            "loc": [
-                "source" if locale == SOURCE else "translation_blockers",
-                locale,
-                field.key,
-            ],
+            "loc": [sections[locale], locale, field.key],
             "msg": f"{field.label} is required for publication ({locale}).",
             "owner_id": str(missing_id),
         }

@@ -132,6 +132,9 @@ def _complete_location(
         if not (value := source.get(field)):
             continue
         for locale in ("en", "sv"):
-            text = (swedish or {}).get(field, value) if locale == "sv" else value
+            text = value
+            if locale == "sv" and swedish is not None:
+                text = swedish.get(field, value)
+
             result = _save_translation(client, "location", field, owner, locale, text)
             assert result.is_success, result.text

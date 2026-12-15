@@ -423,7 +423,10 @@ def get_ongoing_hike(
     if replay and (not admin or not local_replay_available() or not hike.published):
         return None
 
-    display_locale = SOURCE_LOCALE if replay else locale
+    display_locale = locale
+    if replay:
+        display_locale = SOURCE_LOCALE
+
     translation = _display_translation(db, hike, display_locale, preview=admin)
     if translation is None:
         return None
@@ -973,6 +976,14 @@ def _detail(
 
     summary = _summary_fields(hike, request, locale, actual_stop=actual_stop)
 
+    source_title = None
+    if admin:
+        source_title = titles.get(SOURCE_LOCALE)
+
+    article_source = None
+    if translation.locale_code == locale:
+        article_source = translation.article_source_locale
+
     return HikeRead(
         id=hike.id,
         status=hike.status,
@@ -989,13 +1000,11 @@ def _detail(
         tags=tags,
         has_geographic_label=has_label,
         english_title=titles.get(PUBLIC_DEFAULT_LOCALE),
-        source_title=titles.get(SOURCE_LOCALE) if admin else None,
+        source_title=source_title,
         location=location,
         cover_photo_id=cover_photo_id,
         translation=_localized(db, translation, locale),
-        article_source_locale=translation.article_source_locale
-        if translation.locale_code == locale
-        else None,
+        article_source_locale=article_source,
         available_translations=_available_translations(db, hike),
         cards=cards,
         achievements=achievements(db, hike, locale),
@@ -1138,6 +1147,7 @@ def _localized_page(db: Session, rows: Sequence[HikeTranslation]) -> dict[UUID, 
             )
         )
     }
+
     return {
         row.hike_id: _localized_read(
             row, row.locale_code, labels.get((row.hike_id, row.locale_code))
@@ -1160,7 +1170,10 @@ def _localized_read(
     locale: str,
     label: HikeGeographicLabelTranslation | None,
 ) -> HikeLocalizedRead:
-    target = translation if translation.locale_code == locale else None
+    target = None
+    if translation.locale_code == locale:
+        target = translation
+
     text = project_row("hike", target)
     label_text = project_row("hike_geographic_label", label)
 
