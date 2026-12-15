@@ -60,7 +60,8 @@ the matching database recovery set.
 ## Editorial deployment keys
 
 Generate each `EDITORIAL_BINDING_KEY` and `API_ACCESS_PROXY_SECRET` independently from 32 random
-bytes and encode it as URL-safe base64. Set `DEPLOYMENT_ENVIRONMENT` explicitly to `local`, `dev`,
+bytes and encode it as unpadded URL-safe base64. Python’s `secrets.token_urlsafe(32)` produces this
+format. Set `DEPLOYMENT_ENVIRONMENT` explicitly to `local`, `dev`,
 or `prod`. The environment label is public and can be stored in plaintext. The binding key belongs
 only to FastAPI. The proxy proof belongs to FastAPI and the Next server. Keep both out of public
 configuration, container builds, client profiles and databases. Encrypt both keys in the tracked
