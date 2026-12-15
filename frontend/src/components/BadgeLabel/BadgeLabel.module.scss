@@ -3,7 +3,7 @@
 
   @supports (text-box: trim-both cap alphabetic) {
     text-box: trim-both cap alphabetic;
-    /* Mixed-case labels carry more ink around the x-height than at the cap edge. */
-    transform: translateY(calc((1ex - 1cap) / 3));
+    /* Place the optical center halfway between the cap and lowercase centers. */
+    transform: translateY(calc((1ex - 1cap) / 4));
   }
 }
