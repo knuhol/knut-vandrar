@@ -11,11 +11,6 @@ jest.mock('@/components/Shell/Shell', () => ({
   Header: () => <header data-site-header />,
   Footer: () => <footer />,
 }))
-jest.mock('@/styles/fonts', () => ({
-  heading: { variable: 'heading-font' },
-  body: { variable: 'body-font' },
-  numbers: { variable: 'numbers-font' },
-}))
 
 test('invalid top-level segments share the global branded fallback', () => {
   expect(RootNotFound).toBe(GlobalNotFound)
@@ -41,6 +36,9 @@ test.each(['sv', 'en', 'cs'] as const)(
     expect(html).toContain('<header data-site-header')
     expect(html).toContain('<footer')
     expect(html).toContain('id="content"')
+    expect(html).toContain('/fonts/montserrat-latin.')
+    expect(html).toContain('/fonts/source-sans-3-latin.')
+    expect(html).not.toContain('/fonts/roboto-')
     expect(html).not.toContain('This page could not be found.')
     expect(await generateMetadata()).toMatchObject({ robots: { index: false, follow: false } })
   },

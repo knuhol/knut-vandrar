@@ -24,3 +24,6 @@ dependencies. Keep upstream attribution with bundled assets.
 - [Terrain data credits and configuration](../maps/TOPOGRAPHY.md)
 - [Natural Earth locator and geographic data](hike-locator-geography.md)
 - [Accommodation artwork and Tabler notice](accommodation-icons.md)
+- Bundled web fonts retain their SIL Open Font License notices.
+  [Barlow Condensed](licenses/barlowcondensed-OFL.txt), [Montserrat](licenses/montserrat-OFL.txt),
+  [Roboto](licenses/roboto-OFL.txt), and [Source Sans 3](licenses/sourcesans3-OFL.txt).

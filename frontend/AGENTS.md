@@ -4,6 +4,10 @@ Follow the [repository instructions](../AGENTS.md), the [engineering standards](
 
 For admin, Field, or shared admin changes, read the [scoped admin instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing.
 
+When reviewing routes, rendering, or fetches, trace what reaches the browser and what can enter a
+public cache. Check the client/server boundary for credentials, validate redirect destinations, and
+review HTML, Markdown, URL, and media rendering for untrusted content.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
