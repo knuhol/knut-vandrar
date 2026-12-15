@@ -37,6 +37,13 @@ export async function checkEditorialAccess(page, origin) {
   const response = await page.request.get(origin + '/api/admin/backend/admin/api-access/credentials')
   assert.equal(response.status(), 200)
   const credential = (await response.json()).find((row) => row.name === 'Browser fixture')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const summary = page.getByRole('button', { name: /Browser fixture/ })
+    await summary.waitFor()
+    assert.ok((await summary.innerText()).includes('View details'))
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  }
   assert.equal(new Date(credential.expires_at).toISOString(), '2099-07-14T22:00:00.000Z')
   await page.getByRole('button', { name: /Browser fixture/ }).click()
   await page.getByRole('button', { name: 'Revoke credential' }).click()

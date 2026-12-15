@@ -49,6 +49,8 @@
     "revoked": "Revoked",
     "active": "Active",
     "expired": "Expired",
+    "viewDetails": "View details",
+    "hideDetails": "Hide details",
     "viewActivity": "View activity",
     "revoke": "Revoke credential",
     "revokeDetail": "Revoking this credential ends its access immediately.",

@@ -1,9 +1,11 @@
 .header,
+.header h1,
+.nameAndStatus,
 .summary,
 .reference h3 {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: calc(1.25 * var(--mui-spacing));
 }
 .header {
   justify-content: space-between;
@@ -12,7 +14,7 @@
 .filters,
 .details {
   display: grid;
-  gap: 1rem;
+  gap: calc(2 * var(--mui-spacing));
 }
 .columns {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -22,14 +24,14 @@
 }
 .reference h2 {
   border-top: 1px solid var(--mui-palette-divider);
-  padding-top: 1.25rem;
-  font-size: 1.125rem;
+  padding-top: calc(2.5 * var(--mui-spacing));
+  font-size: var(--text-lg);
 }
 .reference h3 {
-  font-size: 1rem;
+  font-size: var(--text-base);
 }
 .reference ul {
-  padding-inline-start: 1.2rem;
+  padding-inline-start: calc(2.5 * var(--mui-spacing));
 }
 .reference p,
 .reference li {
@@ -51,8 +53,8 @@
 }
 .card {
   border: 1px solid var(--mui-palette-divider);
-  border-radius: 0.5rem;
-  margin-bottom: 0.65rem;
+  border-radius: calc(2 * var(--mui-shape-borderRadius));
+  margin-bottom: calc(1.25 * var(--mui-spacing));
 }
 .summary,
 .event {
@@ -63,20 +65,26 @@
   border: 0;
   cursor: pointer;
   text-align: start;
-  padding: 0.8rem;
+  padding: calc(1.5 * var(--mui-spacing));
 }
 .identity {
   display: grid;
   flex: 1;
-  gap: 0.25rem;
+  gap: calc(0.5 * var(--mui-spacing));
   overflow-wrap: anywhere;
+}
+.nameAndStatus {
+  flex-wrap: wrap;
+}
+.summary[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
 }
 .identity small {
   color: var(--mui-palette-text-secondary);
 }
 .cardBody,
 .details {
-  padding: 0 1rem 1rem;
+  padding: 0 calc(2 * var(--mui-spacing)) calc(2 * var(--mui-spacing));
 }
 .details {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
@@ -91,7 +99,7 @@
 .event,
 .tableHead {
   display: grid;
-  gap: 0.75rem;
+  gap: calc(1.5 * var(--mui-spacing));
   align-items: center;
   grid-template-columns: 1.35fr 1fr 1.2fr 1fr 0.8fr;
   overflow-wrap: anywhere;
@@ -100,7 +108,7 @@
   border-top: 1px solid var(--mui-palette-divider);
 }
 .tableHead {
-  padding: 0.8rem;
+  padding: calc(1.5 * var(--mui-spacing));
 }
 @media (max-width: 700px) {
   .columns,

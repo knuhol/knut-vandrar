@@ -71,7 +71,7 @@ export function ApiAccess() {
     <Stack spacing={3}>
       <header className={styles.header}>
         <Typography variant="h4" component="h1">
-          {copy.title}
+          <IconKey size={22} aria-hidden /> {copy.title}
         </Typography>
         {!tab && (
           <Button
@@ -108,13 +108,15 @@ export function ApiAccess() {
                     setExpanded(expanded === row.id ? '' : row.id)
                   }}
                 >
-                  <IconKey size={18} />
                   <span className={styles.identity}>
-                    <strong>{row.name}</strong>
+                    <span className={styles.nameAndStatus}>
+                      <strong>{row.name}</strong>
+                      <small>{credentialStatus(row, now)}</small>
+                    </span>
                     <small>{row.permissions.map((key) => copy[key]).join(' · ')}</small>
                   </span>
-                  <span>{credentialStatus(row, now)}</span>
-                  <IconChevronDown size={18} />
+                  <span>{expanded === row.id ? copy.hideDetails : copy.viewDetails}</span>
+                  <IconChevronDown size={18} aria-hidden />
                 </button>
                 {expanded === row.id && (
                   <div className={styles.cardBody}>
