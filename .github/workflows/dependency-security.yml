@@ -1,0 +1,255 @@
+name: Critical dependency alerts
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  vulnerability-alerts: read
+
+concurrency:
+  group: dependency-security
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.repository == 'knuhol/knut-vandrar' && github.ref == 'refs/heads/main' && vars.DEPENDENCY_SECURITY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dependency-security
+    steps:
+      - name: Reconcile critical Dependabot alerts with Linear
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_CLIENT_ID: ${{ secrets.LINEAR_CLIENT_ID }}
+          LINEAR_CLIENT_SECRET: ${{ secrets.LINEAR_CLIENT_SECRET }}
+          LINEAR_TEAM_ID: ${{ vars.LINEAR_TEAM_ID }}
+          LINEAR_TODO_ID: ${{ vars.LINEAR_TODO_ID }}
+          LINEAR_TECH_INFRA_LABEL_ID: ${{ vars.LINEAR_TECH_INFRA_LABEL_ID }}
+          LINEAR_OWNER_PROFILE_URL: ${{ vars.LINEAR_OWNER_PROFILE_URL }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import http.client
+          import json
+          import os
+          import re
+          import subprocess
+          from urllib.parse import urlencode
+
+
+          def post(host, path, body, headers):
+              connection = http.client.HTTPSConnection(host, timeout=20)
+              try:
+                  connection.request("POST", path, body, headers)
+                  response = connection.getresponse()
+                  if response.status != 200:
+                      raise RuntimeError(f"Linear request failed (HTTP {response.status}).")
+                  return json.loads(response.read())
+              finally:
+                  connection.close()
+
+
+          def linear(token, query, **variables):
+              result = post(
+                  "api.linear.app", "/graphql",
+                  json.dumps({"query": query, "variables": variables}),
+                  {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+              )
+              if result.get("errors"):
+                  operation = query.split()[1].split("(")[0]
+                  raise RuntimeError(f"Linear rejected {operation}. Check access, settings and quota.")
+              return result["data"]
+
+
+          def dependabot_alerts(repository):
+              result = subprocess.run(
+                  ["gh", "api", "--paginate", "--slurp",
+                   f"repos/{repository}/dependabot/alerts?state=open&severity=critical&per_page=100"],
+                  capture_output=True, text=True, timeout=60,
+              )
+              if result.returncode:
+                  raise RuntimeError("Cannot list Dependabot alerts. Check repository settings and workflow permissions.")
+              return {
+                  alert["number"]: alert
+                  for page in json.loads(result.stdout)
+                  for alert in page
+                  if alert["state"] == "open" and alert["security_vulnerability"]["severity"] == "critical"
+              }
+
+
+          def finding(repository, number, alert, owner):
+              dependency = alert["dependency"]
+              package = dependency["package"]
+              advisory = alert["security_advisory"]
+              vulnerability = alert["security_vulnerability"]
+              patch = vulnerability.get("first_patched_version") or {}
+              # Put advisory-supplied values inside code spans, without Markdown or mentions.
+              values = {
+                  "Package": f"{package['ecosystem']}/{package['name']}",
+                  "Manifest": dependency.get("manifest_path") or "Unknown",
+                  "Scope": dependency.get("scope") or "Unknown",
+                  "Advisory": advisory["ghsa_id"],
+                  "Affected range": vulnerability["vulnerable_version_range"],
+                  "First patched version": patch.get("identifier") or "Check advisory for mitigation",
+              }
+              details = []
+              for name, value in values.items():
+                  value = " ".join(value.replace("`", "'").split())
+                  details.append(f"- {name}: `{value}`")
+              return "\n".join([
+                  f"{owner} please triage this critical dependency finding.",
+                  "",
+                  f"Dependabot alert ID: {repository}#{number}",
+                  f"[Open Dependabot alert](https://github.com/{repository}/security/dependabot/{number})",
+                  *details,
+              ])
+
+
+          def authored_by_app(record, actor, client_id):
+              bot = record["botActor"] or {}
+              return record["author"] == {"id": actor} or (
+                  bot.get("type") == "oauthClient" and bot.get("id") in (actor, client_id)
+              )
+
+
+          def reconcile():
+              repository = os.environ["GITHUB_REPOSITORY"]
+              alerts = dependabot_alerts(repository)
+              if not alerts:
+                  return
+
+              team = os.environ["LINEAR_TEAM_ID"]
+              todo = os.environ["LINEAR_TODO_ID"]
+              label = os.environ["LINEAR_TECH_INFRA_LABEL_ID"]
+              owner = os.environ["LINEAR_OWNER_PROFILE_URL"]
+              client_id = os.environ["LINEAR_CLIENT_ID"]
+              if not re.fullmatch(r"https://linear\.app/[\w-]+/profiles/[\w.-]+", owner):
+                  raise RuntimeError("Set LINEAR_OWNER_PROFILE_URL to the owner's Linear profile URL.")
+
+              token = post(
+                  "api.linear.app", "/oauth/token",
+                  urlencode({
+                      "grant_type": "client_credentials",
+                      "scope": "read,issues:create,comments:create",
+                      "client_id": client_id,
+                      "client_secret": os.environ["LINEAR_CLIENT_SECRET"],
+                  }),
+                  {"Content-Type": "application/x-www-form-urlencoded"},
+              )["access_token"]
+              context = linear(token, """
+                  query AlertContext($todo: String!) {
+                      viewer { id app }
+                      workflowState(id: $todo) { name team { id } }
+                  }
+              """, todo=todo)
+              if not context["viewer"]["app"]:
+                  raise RuntimeError("The Linear credential must use a dedicated app actor.")
+              actor = context["viewer"]["id"]
+              if context["workflowState"] != {"name": "Todo", "team": {"id": team}}:
+                  raise RuntimeError("LINEAR_TODO_ID must identify Todo in the configured team.")
+
+              title = f"Critical Dependabot findings for {repository}"
+              marker = re.compile(rf"^Dependabot alert ID: {re.escape(repository)}#(\d+)$", re.MULTILINE)
+              recorded = set()
+              eligible = []
+              cursor = None
+              # Include historical tickets for deduplication, and only use active Todo for writes.
+              while True:
+                  history = linear(token, """
+                      query AlertHistory($filter: IssueFilter!, $cursor: String) {
+                          issues(filter: $filter, includeArchived: true, first: 25, after: $cursor) {
+                              nodes {
+                                  id description archivedAt state { id }
+                                  author: creator { id } botActor { id type }
+                              }
+                              pageInfo { hasNextPage endCursor }
+                          }
+                      }
+                  """, filter={"team": {"id": {"eq": team}}, "title": {"eq": title}}, cursor=cursor)["issues"]
+                  for issue in history["nodes"]:
+                      if not authored_by_app(issue, actor, client_id):
+                          continue
+                      recorded.update(map(int, marker.findall(issue["description"] or "")))
+                      if issue["archivedAt"] is None and issue["state"]["id"] == todo:
+                          eligible.append(issue["id"])
+                      after = None
+                      while True:
+                          comments = linear(token, """
+                              query FindingHistory($issue: String!, $after: String) {
+                                  issue(id: $issue) {
+                                      comments(first: 50, after: $after, includeArchived: true) {
+                                          nodes { body author: user { id } botActor { id type } }
+                                          pageInfo { hasNextPage endCursor }
+                                      }
+                                  }
+                              }
+                          """, issue=issue["id"], after=after)["issue"]["comments"]
+                          for comment in comments["nodes"]:
+                              if authored_by_app(comment, actor, client_id):
+                                  recorded.update(map(int, marker.findall(comment["body"])))
+                          if not comments["pageInfo"]["hasNextPage"]:
+                              break
+                          after = comments["pageInfo"]["endCursor"]
+                  if not history["pageInfo"]["hasNextPage"]:
+                      break
+                  cursor = history["pageInfo"]["endCursor"]
+
+              if len(eligible) > 1:
+                  raise RuntimeError("More than one automation-owned Todo exists. Resolve the duplicate in Linear.")
+              issue_id = next(iter(eligible), None)
+              for number in sorted(alerts.keys() - recorded):
+                  body = finding(repository, number, alerts[number], owner)
+                  if issue_id:
+                      current = linear(token, """
+                          query ConfirmTodo($id: String!) {
+                              issue(id: $id) {
+                                  archivedAt title team { id } state { id }
+                                  author: creator { id } botActor { id type }
+                              }
+                          }
+                      """, id=issue_id)["issue"]
+                      if (
+                          current["archivedAt"] is not None or current["title"] != title
+                          or current["team"]["id"] != team or current["state"]["id"] != todo
+                          or not authored_by_app(current, actor, client_id)
+                      ):
+                          issue_id = None
+                  if issue_id:
+                      result = linear(token, """
+                          mutation AppendFinding($input: CommentCreateInput!) {
+                              commentCreate(input: $input) { success }
+                          }
+                      """, input={"issueId": issue_id, "body": body})["commentCreate"]
+                  else:
+                      result = linear(token, """
+                          mutation CreateTodo($input: IssueCreateInput!) {
+                              issueCreate(input: $input) {
+                                  success issue { id state { id } author: creator { id } botActor { id type } }
+                              }
+                          }
+                      """, input={
+                          "teamId": team, "stateId": todo, "labelIds": [label],
+                          "priority": 1, "title": title, "description": body,
+                      })["issueCreate"]
+                      if result["success"]:
+                          created = result["issue"]
+                          if created["state"]["id"] != todo or not authored_by_app(created, actor, client_id):
+                              raise RuntimeError(
+                                  "Unexpected issue status or ownership. Pause the workflow and check Linear."
+                              )
+                          issue_id = created["id"]
+                  if not result["success"]:
+                      raise RuntimeError("Linear did not confirm the write. Check the issue before retrying.")
+
+
+          if __name__ == "__main__":
+              try:
+                  reconcile()
+              except (RuntimeError, ValueError, KeyError, OSError,
+                      subprocess.SubprocessError, http.client.HTTPException) as error:
+                  # Public workflow logs must not include request bodies or alert details.
+                  reason = str(error) if type(error) is RuntimeError else type(error).__name__
+                  raise SystemExit(f"Dependency alert reconciliation failed: {reason}") from None
+          PY
