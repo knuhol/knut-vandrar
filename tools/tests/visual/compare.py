@@ -55,9 +55,11 @@ def build_frontend(workspace, api_origin):
         check=True,
     )
 
+    frontend = workspace / "frontend"
     return sorted(
         hashlib.sha256(font.read_bytes()).hexdigest()
-        for font in (workspace / "frontend/.next/static").rglob("*.woff*")
+        for directory in (frontend / ".next/static", frontend / "public/fonts")
+        for font in directory.rglob("*.woff*")
     )
 
 
@@ -118,6 +120,7 @@ def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient)
             cwd=workspace / "frontend",
             env=env,
             timeout=120 + 90 * len(widths),
+            check=False,
         )
         manifest = area / "capture.json"
         if capture.returncode or not manifest.is_file():

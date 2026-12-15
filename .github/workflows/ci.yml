@@ -126,7 +126,9 @@ jobs:
           # A test-only change still runs the browser, with only the candidate build.
           if git diff --quiet "$BASE" "$CANDIDATE" -- frontend/src frontend/public frontend/next.config.mjs \
             frontend/package.json frontend/tsconfig.json backend/src backend/alembic backend/pyproject.toml \
-            backend/constraints.txt maps .nvmrc .python-version .npmrc package.json package-lock.json; then
+            backend/constraints.txt maps .nvmrc .python-version .npmrc package.json package-lock.json \
+            ':(exclude,glob)**/AGENTS.md' ':(exclude,glob)frontend/src/**/*.md' \
+            ':(exclude,glob)backend/**/*.md' ':(exclude,glob)maps/**/*.md'; then
             make -f Makefile BACKEND_PYTHON="$(command -v python)" CANDIDATE="$CANDIDATE" test-browser
           else
             make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" CANDIDATE="$CANDIDATE" check-visual
