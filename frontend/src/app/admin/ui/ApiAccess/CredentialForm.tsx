@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField } from '@mui/material'
 import { AdminDialog } from '../AdminDialog/AdminDialog'
 import { accessRequest, changeGrant, grantKeys, localBoundary, type Grant } from './access'
+import styles from './ApiAccess.module.scss'
 import messages from '@/admin/messages/en.json'
 
 const copy = messages.apiAccess
@@ -20,6 +21,15 @@ export function CredentialForm({
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [copyStatus, setCopyStatus] = useState('')
+  async function copyValue(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopyStatus(label)
+    } catch {
+      setCopyStatus(copy.copyManually)
+    }
+  }
   const sending = useRef(false)
   async function create() {
     if (sending.current || !name.trim() || permissions.length === 0) {
@@ -53,19 +63,17 @@ export function CredentialForm({
         actions={<Button onClick={onClose}>{copy.done}</Button>}
       >
         <p>{copy.tokenHelp}</p>
-        <p>
-          {copy.issuer} <code>{issuer}</code>
-        </p>
-        <TextField
-          label={copy.tokenTitle}
-          fullWidth
-          multiline
-          value={token}
-          slotProps={{ input: { readOnly: true } }}
-          onFocus={(event) => {
-            event.target.select()
-          }}
-        />
+        {[
+          [copy.secret, token, copy.copyToken, copy.tokenCopied],
+          [copy.issuer, issuer, copy.copyIssuer, copy.issuerCopied],
+        ].map(([label, value, action, success]) => (
+          <div className={styles.reveal} key={label}>
+            <strong>{label}</strong>
+            <code>{value}</code>
+            <Button onClick={() => void copyValue(value, success)}>{action}</Button>
+          </div>
+        ))}
+        <span role="status">{copyStatus}</span>
       </AdminDialog>
     )
   }

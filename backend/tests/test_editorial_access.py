@@ -88,6 +88,7 @@ def test_credential_lifecycle(
         )
         assert reader_client.get(API + "/context", headers=headers).status_code == 401
     listed = editor_client.get(MANAGE + "/credentials", headers=proof)
+    assert listed.json()[0]["issuer"] == identity.json()["issuer"]
     assert listed.json()[0]["last_used_at"] and token not in listed.text
     result = editor_client.post(f"{MANAGE}/credentials/{credential_id}/revoke", headers=proof)
     assert result.status_code == 200 and result.json()["revoked_at"]

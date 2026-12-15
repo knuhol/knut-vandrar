@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Stack, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Button, Chip, Stack, Tab, Tabs, Typography } from '@mui/material'
 import { IconChevronDown, IconKey } from '@tabler/icons-react'
 import { useEditorRead } from '../useEditorRead'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
@@ -18,13 +18,13 @@ const read = (signal: AbortSignal) =>
 
 function credentialStatus(row: Credential, now: number) {
   if (row.revoked_at) {
-    return copy.revoked
+    return 'revoked'
   }
   if (row.expires_at && Date.parse(row.expires_at) <= now) {
-    return copy.expired
+    return 'expired'
   }
 
-  return copy.active
+  return 'active'
 }
 
 export function ApiAccess() {
@@ -98,66 +98,85 @@ export function ApiAccess() {
       {tab === 0 ? (
         <>
           <div>
-            {result.data?.map((row) => (
-              <section className={styles.card} key={row.id}>
-                <button
-                  className={styles.summary}
-                  type="button"
-                  aria-expanded={expanded === row.id}
-                  onClick={() => {
-                    setExpanded(expanded === row.id ? '' : row.id)
-                  }}
-                >
-                  <span className={styles.identity}>
-                    <span className={styles.nameAndStatus}>
-                      <strong>{row.name}</strong>
-                      <small>{credentialStatus(row, now)}</small>
-                    </span>
-                    <small>{row.permissions.map((key) => copy[key]).join(' · ')}</small>
-                  </span>
-                  <span>{expanded === row.id ? copy.hideDetails : copy.viewDetails}</span>
-                  <IconChevronDown size={18} aria-hidden />
-                </button>
-                {expanded === row.id && (
-                  <div className={styles.cardBody}>
-                    <dl className={styles.details}>
-                      {[
-                        [copy.created, stamp(row.created_at)],
-                        [copy.lastUsed, row.last_used_at ? stamp(row.last_used_at) : copy.never],
-                        [copy.expires, row.expires_at ? stamp(row.expires_at) : copy.noExpiry],
-                        [copy.id, row.id],
-                      ].map(([label, value]) => (
-                        <div key={label}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
+            {result.data?.map((row) => {
+              const status = credentialStatus(row, now)
+              const open = expanded === row.id
+              const disclosure = open ? copy.hideDetails : copy.viewDetails
+
+              return (
+                <section className={styles.card} key={row.id}>
+                  <div className={styles.summary}>
+                    <div className={styles.identity}>
+                      <div className={styles.nameAndStatus}>
+                        <Typography variant="listingName" component="h2">
+                          {row.name}
+                        </Typography>
+                        <Chip variant="outlined" label={copy[status]} className={styles[status]} />
+                      </div>
+                      <Typography variant="listingMetadata" color="text.secondary">
+                        {row.permissions.map((key) => copy[key]).join(' · ')}
+                      </Typography>
+                    </div>
                     <Button
+                      className={styles.disclosure}
+                      variant="text"
+                      aria-expanded={open}
+                      aria-label={disclosure + ' · ' + row.name}
                       onClick={() => {
-                        setFilter(row.id)
-                        setTab(1)
+                        setExpanded(open ? '' : row.id)
                       }}
                     >
-                      {copy.viewActivity}
+                      <span>{disclosure}</span>
+                      <IconChevronDown size={18} aria-hidden />
                     </Button>
-                    {!row.revoked_at && (
-                      <Button
-                        color="error"
-                        onClick={() => {
-                          setError('')
-                          setRevoke(row)
-                        }}
-                      >
-                        {copy.revoke}
-                      </Button>
-                    )}
                   </div>
-                )}
-              </section>
-            ))}
+                  {open && (
+                    <div className={styles.cardBody}>
+                      <dl className={styles.dates}>
+                        {[
+                          [copy.created, stamp(row.created_at)],
+                          [copy.lastUsed, row.last_used_at ? stamp(row.last_used_at) : copy.never],
+                          [copy.expires, row.expires_at ? stamp(row.expires_at) : copy.noExpiry],
+                        ].map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <div className={styles.actions}>
+                        <Button
+                          onClick={() => {
+                            setFilter(row.id)
+                            setTab(1)
+                          }}
+                        >
+                          {copy.viewActivity}
+                        </Button>
+                        {!row.revoked_at && (
+                          <Button
+                            color="error"
+                            onClick={() => {
+                              setError('')
+                              setRevoke(row)
+                            }}
+                          >
+                            {copy.revoke}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )
+            })}
             {result.data?.length === 0 && <p>{copy.noCredentials}</p>}
             <small>{copy.environment}</small>
+            {result.data?.[0] && (
+              <div className={styles.deployment}>
+                <small>{copy.issuer}</small> <code>{result.data[0].issuer}</code>
+              </div>
+            )}
           </div>
           <PermissionReference />
         </>

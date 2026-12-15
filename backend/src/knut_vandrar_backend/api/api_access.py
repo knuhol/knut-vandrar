@@ -69,6 +69,7 @@ UtcInstant = Annotated[datetime, AfterValidator(utc)]
 
 
 class CredentialRead(BaseModel):
+    issuer: str
     id: UUID
     name: str
     permissions: list[Permission]
@@ -86,6 +87,7 @@ class IssuedCredential(BaseModel):
 
 def describe(row: EditorialCredential) -> CredentialRead:
     return CredentialRead(
+        issuer=row.issuer,
         id=row.id,
         name=row.name,
         permissions=permissions(row),

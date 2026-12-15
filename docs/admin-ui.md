@@ -235,6 +235,6 @@ Field and map playback conventions. [Tracking and replay](dynamic-maps.md#local-
 
 ## API access
 
-Open **System → API access** to create, inspect or revoke an editorial credential. Choose Read hikes for discovery. Either write permission selects and locks Read. Clearing both writes leaves Read selected and editable. Published writes can change visible content immediately. Use separate credentials when integrations need independent revocation. Record the deployment identifier and transfer the one-time token directly to its local Keychain item.
+Open **System → API access** to create, inspect or revoke an editorial credential. Choose Read hikes for discovery. Either write permission selects and locks Read. Clearing both writes leaves Read selected and editable. Published writes can change visible content immediately. Use separate credentials when integrations need independent revocation. Save the one-time token in the private curl configuration for that environment. The deployment identifier remains visible below the credential list.
 
 **View activity** opens the Access log filtered to the credential, including after revocation. Filter by outcome and inclusive client-local dates. Expand an event for the content item, environment, request ID and reason. Operational timestamps, expiry, retry windows and retention use UTC. Hike scheduling keeps its existing timezone behavior. Events expire after 90 days. [Delivery workflow](../tools/editorial/README.md)

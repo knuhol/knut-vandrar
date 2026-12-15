@@ -95,7 +95,7 @@ Automated releases and branch synchronization retain their existing conventions.
 
 ## Hike content delivery
 
-Use the [shared delivery skill](tools/editorial/deliver-hike/SKILL.md) and its restricted API for owner-authorized content delivery. Resolve environment, hike and source before writing and report outcomes per item. Existing VPS and deployment authority still applies.
+Use the [Codex delivery skill](tools/editorial/deliver-hike/SKILL.md) and its restricted API for owner-authorized content delivery. Resolve environment, hike and source before writing and report outcomes per item. Existing VPS and deployment authority still applies.
 
 ## Code review
 

@@ -12469,6 +12469,10 @@ export const openapi = {
       },
       "CredentialRead": {
         "properties": {
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -12529,6 +12533,7 @@ export const openapi = {
         },
         "type": "object",
         "required": [
+          "issuer",
           "id",
           "name",
           "permissions",

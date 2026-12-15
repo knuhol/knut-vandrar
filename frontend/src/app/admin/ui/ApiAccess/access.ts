@@ -4,6 +4,7 @@ import type { Json } from '@/admin/resources'
 export const grantKeys = ['read_hikes', 'write_draft_hikes', 'write_published_hikes'] as const
 export type Grant = (typeof grantKeys)[number]
 export type Credential = {
+  issuer: string
   id: string
   name: string
   permissions: Grant[]

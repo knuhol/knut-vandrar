@@ -39,7 +39,7 @@
 
 ## Editorial API credentials
 
-The versioned editorial API authenticates dedicated deployment-bound credentials. The owner issues or revokes them in the admin UI. Either write grant requires explicit Read hikes. Each mutation rechecks the credential and the target's current publication state under locks held through commit. Editorial writes preserve public visibility and exclude hike administration. The human management proxy adds a separate server-only proof after its session and origin checks. Treat the signed macOS helper, its Keychain ACL and deployment keys as part of this boundary. [Editorial API and client](tools/editorial/README.md)
+The versioned editorial API authenticates dedicated deployment-bound credentials. The owner issues or revokes them in the admin UI. Either write grant requires explicit Read hikes. Each mutation rechecks the credential and the target's current publication state under locks held through commit. Editorial writes preserve public visibility and exclude hike administration. The human management proxy adds a separate server-only proof after its session and origin checks. Keep each bearer in its environment’s private curl configuration. Codex can read that file. Deployment keys remain server-side. [Editorial API and client](tools/editorial/README.md)
 
 ## Reviewing changes
 
