@@ -307,6 +307,18 @@ export const openapi = {
             }
           },
           {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Page Size"
+            }
+          },
+          {
             "name": "X-API-Access-Proof",
             "in": "header",
             "required": false,
@@ -12469,10 +12481,6 @@ export const openapi = {
       },
       "CredentialRead": {
         "properties": {
-          "issuer": {
-            "type": "string",
-            "title": "Issuer"
-          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -12533,7 +12541,6 @@ export const openapi = {
         },
         "type": "object",
         "required": [
-          "issuer",
           "id",
           "name",
           "permissions",
@@ -16464,10 +16471,6 @@ export const openapi = {
       },
       "IssuedCredential": {
         "properties": {
-          "issuer": {
-            "type": "string",
-            "title": "Issuer"
-          },
           "credential": {
             "$ref": "#/components/schemas/CredentialRead"
           },
@@ -16478,7 +16481,6 @@ export const openapi = {
         },
         "type": "object",
         "required": [
-          "issuer",
           "credential",
           "token"
         ],

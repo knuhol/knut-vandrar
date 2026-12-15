@@ -34,7 +34,7 @@ export const adminNavigation = [
     label: messages.adminNavigation.translations,
     names: ['translations', 'translation-configurations'],
   },
-  { label: messages.adminNavigation.system, names: ['api-access', 'garmin-inreach', 'dev-tools'] },
+  { label: messages.adminNavigation.system, names: ['garmin-inreach', 'api-access', 'dev-tools'] },
 ].map(({ label, names }) => ({
   label,
   destinations: names.map((name) => {

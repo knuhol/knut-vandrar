@@ -31,3 +31,51 @@ test('a human can match a committed change to the client operation key', async (
   expect(screen.getByText(operationKey)).toBeInTheDocument()
   expect(screen.getByText('server-request')).toBeInTheDocument()
 })
+
+test('pages the filtered access log with the admin page sizes and resets filters', async () => {
+  const events = Array.from({ length: 24 }, (_, index) => ({
+    id: 'event-' + String(index),
+    occurred_at: '2026-12-15T10:00:00Z',
+    credential_name: 'Selected',
+    operation: 'update_hike_text',
+    field: 'tagline',
+    environment: 'local',
+    hike_name: 'Hike ' + String(index + 1),
+    outcome: 'successful',
+  }))
+  jest.mocked(access.accessRequest).mockImplementation((path) => {
+    const params = new URLSearchParams(path.split('?')[1])
+    const size = Number(params.get('page_size'))
+    const offset = (Number(params.get('page')) - 1) * size
+    const selected = params.has('credential_id') ? events.slice(0, 21) : events
+
+    return Promise.resolve({ items: selected.slice(offset, offset + size), total: selected.length })
+  })
+  render(
+    <AccessLog
+      credentials={[
+        {
+          id: 'selected',
+          name: 'Selected',
+          permissions: ['read_hikes'],
+          created_at: '2026-11-01T10:00:00Z',
+          revoked_at: '2026-12-15T10:00:00Z',
+          last_used_at: null,
+          expires_at: null,
+        },
+      ]}
+      initial="selected"
+    />,
+  )
+  expect(await screen.findByText('1–12 of 21 results')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByText('13–21 of 21 results')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  await screen.findByText('1–12 of 21 results')
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Items per page' }))
+  fireEvent.click(await screen.findByRole('option', { name: '20' }))
+  expect(await screen.findByText('1–20 of 21 results')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(await screen.findByText('1–20 of 24 results')).toBeInTheDocument()
+})

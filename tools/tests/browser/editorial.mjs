@@ -4,6 +4,11 @@ import assert from 'node:assert/strict'
 export async function checkEditorialAccess(page, origin) {
   await page.goto(origin + '/admin/api-access')
   await page.getByRole('heading', { name: 'API access', exact: true }).waitFor()
+  const system = page.locator('[data-admin-sidebar] section[aria-label="System"] a')
+  assert.deepEqual(
+    (await system.evaluateAll((links) => links.map((link) => link.pathname))).slice(0, 2),
+    ['/admin/garmin-inreach', '/admin/api-access'],
+  )
   await page.getByRole('button', { name: 'Create credential' }).click()
   const dialog = page.getByRole('dialog')
   const read = dialog.getByRole('checkbox', { name: 'Read hikes' })
@@ -31,7 +36,8 @@ export async function checkEditorialAccess(page, origin) {
   await read.check()
   await dialog.getByRole('button', { name: 'Create credential' }).click()
   await page.getByRole('heading', { name: 'Save your credential' }).waitFor()
-  const issuer = await dialog.locator('code').nth(1).textContent()
+  assert.equal(await dialog.locator('code').count(), 1)
+  assert.equal(await dialog.getByText(/deployment identifier/i).count(), 0)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
@@ -43,18 +49,13 @@ export async function checkEditorialAccess(page, origin) {
       ),
     )
   }
-  for (const [index, label] of ['Copy token', 'Copy deployment identifier'].entries()) {
-    await dialog.getByRole('button', { name: label, exact: true }).click()
-    await page
-      .getByText(index === 0 ? 'Token copied.' : 'Deployment identifier copied.', { exact: true })
-      .waitFor()
-    assert.ok(
-      await dialog
-        .locator('code')
-        .nth(index)
-        .evaluate(async (node) => (await navigator.clipboard.readText()) === node.textContent),
-    )
-  }
+  await dialog.getByRole('button', { name: 'Copy token' }).click()
+  await dialog.getByText('Token copied.', { exact: true }).waitFor()
+  assert.ok(
+    await dialog
+      .locator('code')
+      .evaluate(async (node) => (await navigator.clipboard.readText()) === node.textContent),
+  )
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
   const response = await page.request.get(
@@ -62,7 +63,8 @@ export async function checkEditorialAccess(page, origin) {
   )
   assert.equal(response.status(), 200)
   const credential = (await response.json()).find((row) => row.name === 'Browser fixture')
-  await page.getByText(issuer, { exact: true }).waitFor()
+  assert.ok(!('issuer' in credential))
+  assert.equal(await page.getByText(/deployment identifier/i).count(), 0)
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     const summary = page.getByRole('button', {
@@ -90,6 +92,17 @@ export async function checkEditorialAccess(page, origin) {
   await page.getByRole('button', { name: 'Revoke credential' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke credential' }).click()
   await page.getByRole('button', { name: 'View activity' }).click()
-  await page.getByRole('button', { name: /revoke credential/ }).click()
+  await page.getByRole('button', { name: /Revoke credential/ }).click()
   await page.getByText('Request ID', { exact: true }).waitFor()
+  await page.getByText('1–2 of 2 results').waitFor()
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  }
+  await page.getByRole('combobox', { name: 'Items per page' }).click()
+  await page.getByRole('option', { name: '20', exact: true }).click()
+  await page.getByText('1–2 of 2 results').waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Previous', exact: true }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: 'Next', exact: true }).isDisabled())
+  await page.getByRole('button', { name: 'Clear filters' }).click()
 }

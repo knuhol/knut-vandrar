@@ -88,7 +88,8 @@ def test_credential_lifecycle(
         )
         assert reader_client.get(API + "/context", headers=headers).status_code == 401
     listed = editor_client.get(MANAGE + "/credentials", headers=proof)
-    assert listed.json()[0]["issuer"] == identity.json()["issuer"]
+    assert "issuer" not in created.json()
+    assert "issuer" not in listed.json()[0]
     assert listed.json()[0]["last_used_at"] and token not in listed.text
     result = editor_client.post(f"{MANAGE}/credentials/{credential_id}/revoke", headers=proof)
     assert result.status_code == 200 and result.json()["revoked_at"]
@@ -103,6 +104,27 @@ def test_credential_lifecycle(
         "create_credential",
     ]
     assert token not in events.text
+
+
+def test_access_log_pages_keep_the_filtered_count(
+    editor_client: TestClient, proof: dict[str, str]
+) -> None:
+    for name in ("First", "Second", "Third"):
+        created = editor_client.post(
+            MANAGE + "/credentials", headers=proof, json={"name": name, "permissions": [READ]}
+        )
+        assert created.status_code == 201
+    params = {"outcome": "successful", "page_size": "2"}
+    first = editor_client.get(MANAGE + "/events", params=params, headers=proof).json()
+    second = editor_client.get(
+        MANAGE + "/events", params={**params, "page": "2"}, headers=proof
+    ).json()
+    assert first["total"] == second["total"] == 3
+    assert [row["credential_name"] for row in first["items"]] == ["Third", "Second"]
+    assert [row["credential_name"] for row in second["items"]] == ["First"]
+    for size in (0, 51):
+        response = editor_client.get(MANAGE + "/events", params={"page_size": size}, headers=proof)
+        assert response.status_code == 422
 
 
 def test_reject_legacy_malformed_write_only_row(

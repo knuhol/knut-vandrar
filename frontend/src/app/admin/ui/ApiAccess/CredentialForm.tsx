@@ -17,15 +17,14 @@ export function CredentialForm({
   const [name, setName] = useState('')
   const [date, setDate] = useState('')
   const [permissions, setPermissions] = useState<Grant[]>([])
-  const [issuer, setIssuer] = useState('')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
-  async function copyValue(value: string, label: string) {
+  async function copyToken() {
     try {
-      await navigator.clipboard.writeText(value)
-      setCopyStatus(label)
+      await navigator.clipboard.writeText(token)
+      setCopyStatus(copy.tokenCopied)
     } catch {
       setCopyStatus(copy.copyManually)
     }
@@ -39,12 +38,11 @@ export function CredentialForm({
     setBusy(true)
     setError('')
     try {
-      const result = await accessRequest<{ token: string; issuer: string }>('credentials', 'POST', {
+      const result = await accessRequest<{ token: string }>('credentials', 'POST', {
         name: name.trim(),
         permissions,
         expires_at: date ? localBoundary(date, true) : null,
       })
-      setIssuer(result.issuer)
       setToken(result.token)
       onCreated()
     } catch (error_) {
@@ -63,16 +61,11 @@ export function CredentialForm({
         actions={<Button onClick={onClose}>{copy.done}</Button>}
       >
         <p>{copy.tokenHelp}</p>
-        {[
-          [copy.secret, token, copy.copyToken, copy.tokenCopied],
-          [copy.issuer, issuer, copy.copyIssuer, copy.issuerCopied],
-        ].map(([label, value, action, success]) => (
-          <div className={styles.reveal} key={label}>
-            <strong>{label}</strong>
-            <code>{value}</code>
-            <Button onClick={() => void copyValue(value, success)}>{action}</Button>
-          </div>
-        ))}
+        <div className={styles.reveal}>
+          <strong>{copy.secret}</strong>
+          <code>{token}</code>
+          <Button onClick={() => void copyToken()}>{copy.copyToken}</Button>
+        </div>
         <span role="status">{copyStatus}</span>
       </AdminDialog>
     )

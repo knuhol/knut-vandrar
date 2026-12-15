@@ -1,6 +1,5 @@
 {
   "apiAccess": {
-    "issuer": "Deployment identifier",
     "title": "API access",
     "credentials": "Credentials",
     "log": "Access log",
@@ -57,9 +56,7 @@
     "tokenTitle": "Save your credential",
     "secret": "Credential token",
     "copyToken": "Copy token",
-    "copyIssuer": "Copy deployment identifier",
     "tokenCopied": "Token copied.",
-    "issuerCopied": "Deployment identifier copied.",
     "copyManually": "Select the value and copy it manually.",
     "tokenHelp": "Save the token in this environment’s private curl configuration. You can see the token only once.",
     "done": "Done",
@@ -88,7 +85,20 @@
     "languages": "Languages",
     "reason": "Reason",
     "env": "Environment",
-    "page": "Page",
+    "clearFilters": "Clear filters",
+    "timesIn": "Times in {zone}",
+    "newestFirst": "Newest first",
+    "operations": {
+      "description_markdown": "Update article",
+      "summary_markdown": "Update summary",
+      "title": "Update title",
+      "tagline": "Update tagline",
+      "caption": "Update caption",
+      "alt": "Update alt text",
+      "order_photos": "Reorder gallery",
+      "select_cover": "Select cover photo",
+      "select_featured": "Select featured photos"
+    },
     "filterError": "Choose an end date on or after the start date.",
     "unknown": "Unidentified",
     "permissions": "Permissions",

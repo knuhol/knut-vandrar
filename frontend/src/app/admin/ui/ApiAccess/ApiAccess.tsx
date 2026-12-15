@@ -172,11 +172,6 @@ export function ApiAccess() {
             })}
             {result.data?.length === 0 && <p>{copy.noCredentials}</p>}
             <small>{copy.environment}</small>
-            {result.data?.[0] && (
-              <div className={styles.deployment}>
-                <small>{copy.issuer}</small> <code>{result.data[0].issuer}</code>
-              </div>
-            )}
           </div>
           <PermissionReference />
         </>

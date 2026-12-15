@@ -1,14 +1,105 @@
 import { useCallback, useState } from 'react'
-import { MenuItem, Stack, TextField } from '@mui/material'
-import { OrderPageButtons } from '../EditorTablePagination/EditorTablePagination'
+import { Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { IconArrowDown, IconChevronDown } from '@tabler/icons-react'
+import { EntityIcon } from '../EntityList/DirectoryParts/DirectoryParts'
+import {
+  OrderPageButtons,
+  OrderPageSize,
+  pageSizes,
+} from '../EditorTablePagination/EditorTablePagination'
 import { ReadError } from '../ReadError'
 import { useEditorRead } from '../useEditorRead'
-import { accessRequest, localBoundary, stamp, type Credential, type EventRow } from './access'
+import { accessRequest, localBoundary, type Credential, type EventRow } from './access'
 import styles from './ApiAccess.module.scss'
 import messages from '@/admin/messages/en.json'
 
 const copy = messages.apiAccess
 const outcomes = { successful: copy.successful, failed: copy.failedOutcome, denied: copy.denied }
+
+const eventTime = new Intl.DateTimeFormat(undefined, {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+function operationLabel(row: EventRow) {
+  const operation =
+    row.field && (row.operation === 'update_hike_text' || row.operation === 'update_photo_text')
+      ? row.field
+      : row.operation
+  const labels: Record<string, string> = copy.operations
+
+  return (
+    labels[operation] ??
+    row.operation.charAt(0).toUpperCase() + row.operation.slice(1).replaceAll('_', ' ')
+  )
+}
+
+function EventEntry({
+  row,
+  expanded,
+  onToggle,
+}: {
+  row: EventRow
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const hike = row.hike_name || row.hike_id
+
+  return (
+    <div>
+      <button className={styles.event} type="button" aria-expanded={expanded} onClick={onToggle}>
+        <time dateTime={row.occurred_at}>{eventTime.format(new Date(row.occurred_at))}</time>
+        <span className={styles.credential}>
+          <span>{copy.credential}</span> {row.credential_name || copy.unknown}
+        </span>
+        <span className={styles.operation}>{operationLabel(row)}</span>
+        <span className={styles.hike}>
+          {hike && <EntityIcon entity="hike" size={16} />}
+          {hike || '—'}
+        </span>
+        <Chip
+          component="span"
+          variant="outlined"
+          className={styles[row.outcome]}
+          label={outcomes[row.outcome]}
+        />
+        <IconChevronDown className={styles.chevron} size={24} aria-hidden />
+      </button>
+      {expanded && (
+        <dl className={styles.details}>
+          {[
+            [copy.item, row.item_id],
+            [copy.field, row.field],
+            [copy.languages, row.locales?.toUpperCase()],
+            [copy.env, row.environment.toUpperCase()],
+            [copy.id, row.credential_id],
+            [copy.correlation, row.id],
+            [copy.operationKey, row.operation_id],
+            [copy.hike, row.hike_id],
+          ].map(
+            ([label, value]) =>
+              value && (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ),
+          )}
+          {row.reason && (
+            <div className={styles.reason}>
+              <dt className={styles[row.outcome]}>{copy.reason}</dt>
+              <dd>{row.reason}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </div>
+  )
+}
 
 export function AccessLog({
   credentials,
@@ -22,11 +113,13 @@ export function AccessLog({
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
+  const [size, setSize] = useState<number>(pageSizes[0])
+  const filtered = Boolean(credential || outcome || from || to)
   const [expanded, setExpanded] = useState('')
   const invalid = Boolean(from && to && from > to)
   const read = useCallback(
     (signal: AbortSignal) => {
-      const params = new URLSearchParams({ page: String(page) })
+      const params = new URLSearchParams({ page: String(page), page_size: String(size) })
       if (credential) {
         params.set('credential_id', credential)
       }
@@ -47,13 +140,16 @@ export function AccessLog({
         signal,
       )
     },
-    [page, credential, outcome, from, to],
+    [page, size, credential, outcome, from, to],
   )
   const result = useEditorRead(invalid ? undefined : read)
   const rows = result.data?.items
+  const total = result.data?.total ?? 0
+  const start = (page - 1) * size
+  const end = start + (rows?.length ?? 0)
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} className={styles.log}>
       <div className={styles.filters}>
         <TextField
           select
@@ -112,72 +208,71 @@ export function AccessLog({
           helperText={invalid && copy.filterError}
           slotProps={{ inputLabel: { shrink: true } }}
         />
+        <Button
+          variant="text"
+          disabled={!filtered}
+          onClick={() => {
+            setCredential('')
+            setOutcome('')
+            setFrom('')
+            setTo('')
+            setPage(1)
+            setExpanded('')
+          }}
+        >
+          {copy.clearFilters}
+        </Button>
       </div>
+      <Typography variant="body2" color="text.secondary">
+        <span className={styles.mobileOrder}>{copy.newestFirst} · </span>
+        {copy.timesIn.replace('{zone}', eventTime.resolvedOptions().timeZone)}
+      </Typography>
       {result.error && <ReadError message={result.error} retry={result.refresh} />}
       {result.refreshing && !invalid && <p role="status">{messages.loading}</p>}
-      {rows?.length === 0 && (
-        <p>{credential || outcome || from || to ? copy.noMatches : copy.empty}</p>
-      )}
+      {rows?.length === 0 && <p>{filtered ? copy.noMatches : copy.empty}</p>}
       {rows && rows.length > 0 && (
-        <div>
+        <div className={styles.table}>
           <div className={styles.tableHead}>
-            {[copy.timestamp, copy.credential, copy.operation, copy.hike, copy.outcome].map(
-              (label) => (
-                <strong key={label}>{label}</strong>
-              ),
-            )}
+            <span>
+              {copy.timestamp} <IconArrowDown size={14} aria-label={copy.newestFirst} />
+            </span>
+            <span>{copy.credential}</span>
+            <span>{copy.operation}</span>
+            <span>{copy.hike}</span>
+            <span>{copy.outcome}</span>
           </div>
           {rows.map((row) => (
-            <div key={row.id}>
-              <button
-                className={styles.event}
-                type="button"
-                aria-expanded={expanded === row.id}
-                onClick={() => {
-                  setExpanded(expanded === row.id ? '' : row.id)
-                }}
-              >
-                <time dateTime={row.occurred_at}>{stamp(row.occurred_at)}</time>
-                <span>{row.credential_name || copy.unknown}</span>
-                <span>{row.operation.replaceAll('_', ' ')}</span>
-                <span>{row.hike_name || row.hike_id || '—'}</span>
-                <strong className={styles[row.outcome]}>{outcomes[row.outcome]}</strong>
-              </button>
-              {expanded === row.id && (
-                <dl className={styles.details}>
-                  {[
-                    [copy.correlation, row.id],
-                    [copy.operationKey, row.operation_id],
-                    [copy.id, row.credential_id],
-                    [copy.env, row.environment],
-                    [copy.hike, row.hike_id],
-                    [copy.item, row.item_id],
-                    [copy.field, row.field],
-                    [copy.languages, row.locales],
-                    [copy.reason, row.reason],
-                  ].map(
-                    ([label, value], index) =>
-                      value && (
-                        <div key={index}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ),
-                  )}
-                </dl>
-              )}
-            </div>
+            <EventEntry
+              key={row.id}
+              row={row}
+              expanded={expanded === row.id}
+              onToggle={() => {
+                setExpanded(expanded === row.id ? '' : row.id)
+              }}
+            />
           ))}
         </div>
       )}
-      {(result.data?.total ?? 0) > 10 && (
-        <>
-          <span>
-            {copy.page} {page} / {Math.ceil((result.data?.total ?? 0) / 10)}
-          </span>
+      {rows && (total > 0 || page > 1) && (
+        <Stack direction="row" className={styles.pagination}>
+          <Typography variant="body2" color="text.secondary">
+            {messages.entityList.pageRange
+              .replace('{first}', String(Math.min(start + 1, total)))
+              .replace('{last}', String(Math.min(end, total)))
+              .replace('{total}', String(total))}
+          </Typography>
+          <OrderPageSize
+            size={size}
+            disabled={result.refreshing}
+            label={messages.templatePreparation.itemsPerPage}
+            onChange={(nextSize) => {
+              setSize(nextSize)
+              setPage(Math.floor(start / nextSize) + 1)
+            }}
+          />
           <OrderPageButtons
-            previousDisabled={page <= 1}
-            nextDisabled={page * 10 >= (result.data?.total ?? 0)}
+            previousDisabled={page <= 1 || result.refreshing}
+            nextDisabled={end >= total || result.refreshing}
             onPrevious={() => {
               setPage(page - 1)
             }}
@@ -185,9 +280,11 @@ export function AccessLog({
               setPage(page + 1)
             }}
           />
-        </>
+        </Stack>
       )}
-      <small>{copy.retention}</small>
+      <Typography variant="body2" color="text.secondary">
+        {copy.retention}
+      </Typography>
     </Stack>
   )
 }

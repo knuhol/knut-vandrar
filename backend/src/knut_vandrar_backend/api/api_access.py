@@ -69,7 +69,6 @@ UtcInstant = Annotated[datetime, AfterValidator(utc)]
 
 
 class CredentialRead(BaseModel):
-    issuer: str
     id: UUID
     name: str
     permissions: list[Permission]
@@ -80,14 +79,12 @@ class CredentialRead(BaseModel):
 
 
 class IssuedCredential(BaseModel):
-    issuer: str
     credential: CredentialRead
     token: str
 
 
 def describe(row: EditorialCredential) -> CredentialRead:
     return CredentialRead(
-        issuer=row.issuer,
         id=row.id,
         name=row.name,
         permissions=permissions(row),
@@ -139,7 +136,7 @@ def create_credential(body: CredentialCreate, db: Db) -> IssuedCredential:
     db.add(row)
     db.flush()
     db.add(event(target, "create_credential", "successful", row))
-    result = IssuedCredential(issuer=target.issuer, credential=describe(row), token=token.reveal())
+    result = IssuedCredential(credential=describe(row), token=token.reveal())
     db.commit()
 
     return result
@@ -191,6 +188,7 @@ def list_events(
     start: AwareDatetime | None = None,
     end: AwareDatetime | None = None,
     page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> EventPage:
     target = deployment()
     query = select(EditorialEvent).where(
@@ -211,8 +209,8 @@ def list_events(
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(
         query.order_by(EditorialEvent.occurred_at.desc(), EditorialEvent.id.desc())
-        .offset((page - 1) * 10)
-        .limit(10)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
 
     return EventPage(items=[EventRead.model_validate(row) for row in rows], total=total)
