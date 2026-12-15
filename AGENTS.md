@@ -97,3 +97,15 @@ with `make codex KV-XX`. Develop and verify in the same preview. Share its URL f
 before opening the implementation PR. Keep the environment through review and acceptance. Use
 headless browser verification with an isolated profile. Operating the owner's browser or desktop
 requires specific permission.
+
+Interactive launcher cleanup requires one explicit owner confirmation for the listed merged PRs.
+Keep the requested preview, active worktrees and sessions, and previews with uncertain merge or
+activity status. Use the same safeguards as the
+[manual preview removal command](docs/local-previews.md#everyday-use).
+
+Ordinary local development and branch previews use the owner-configured
+[`ADMIN_PASSWORD_HASH` from the ordinary LOCAL checkout](docs/local-development.md#editor-access).
+Preserve independent preview session stores, cookie names, database credentials and API tokens.
+Keep LOCAL, VPS DEV and PROD credentials separate. Use disposable passwords for automated checks.
+The owner verifies autofill with one 1Password Login for `http://localhost` using the default
+website-wide behavior.

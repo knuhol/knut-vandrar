@@ -8,4 +8,6 @@ When reviewing admin or Field changes, trace access through the Next.js session 
 checks to FastAPI authorization. Check private reads, stale edits, and destructive actions at the
 server boundary even when the interface already checks them.
 
-Verify admin authentication in isolated headless profiles. Each [branch preview](../../../../docs/local-previews.md) has its own admin password, session store, and cookie name.
+Verify admin authentication in isolated headless profiles with a disposable password. All
+[LOCAL checkouts](../../../../docs/local-development.md#editor-access) use the ordinary LOCAL admin
+password. Each branch preview keeps its own session store and cookie name.

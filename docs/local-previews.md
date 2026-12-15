@@ -48,19 +48,32 @@ is the supported way to resume the terminal session. Use `DOCS=1` again when res
 worktree. If the branch is checked out elsewhere, Git reports it and preserves that checkout.
 An older branch needs the preview tooling from `dev` before it can provision an application stack.
 
-Find the generated local admin password in `.env.preview-password` in the preview worktree. The
-database, API write token, session store, and session cookie name are unique to the environment.
+Sign in with the [ordinary LOCAL administration password](local-development.md#editor-access).
+Use one 1Password Login for `http://localhost` with the default website-wide autofill behavior.
+Restart each existing preview using `make preview ACTION=start ISSUE=KV-XX` to apply the shared
+hash. The launcher removes its old generated password file on successful startup. Sign in again
+if the previously active password changed. The database, API write token, session store, and
+session cookie name belong to each environment.
 Frontend and API use stable loopback ports stored in the preview's `.env`. Docker assigns a
 loopback PostgreSQL port at startup. The regular checkout keeps its own Compose namespace and
 configuration. If another local service takes a stopped preview's port, update the corresponding
 port in the preview's `.env`, then start it again.
 
 Keep the preview running while the owner checks the URL. Open the PR into `dev` after functional
-and visual acceptance, then keep the preview available through independent review. Cleanup checks
-that the PR merged the local tip into `dev`, including squash merges. It keeps the branch ref and
-seed. It refuses to remove pending edits, extra ignored files, protected or staged media, and
-commits absent from the merged PR. Move anything you want to keep to private storage before
-removal. After a successful cleanup, disable any owner-enabled Tailscale serving for those ports.
+and visual acceptance, then keep the preview available through independent review.
+
+On an interactive `make codex KV-XX` launch or resume, the launcher offers one confirmation for
+eligible merged previews, with their PR numbers. Answer **yes** to remove the listed previews or
+press Enter to skip cleanup and continue. The launcher keeps the requested worktree, running
+previews, worktrees in use, and previews with unarchived Codex sessions. To make a finished preview
+eligible, stop it and archive its finished Codex sessions. Noninteractive invocations and unavailable
+GitHub or activity checks leave the affected previews in place.
+
+Automatic and manual cleanup both verify that the same-repository PR merged the exact local branch
+tip into `dev`, including squash merges. Cleanup keeps branch refs and the shared seed. Pending
+edits, extra ignored files, and protected or staged media prevent removal. Use the manual command in
+the table when you want to remove a particular preview. Move anything you want to keep to private
+storage before removal. Disable any owner-enabled Tailscale serving for the removed preview.
 
 ## How the seed works
 
@@ -111,7 +124,8 @@ processes and restore the original loopback URLs in the preview `.env`.
 ## Permissions and limits
 
 The CLI uses `workspace-write` with `on-request` approvals. The worktree and Compose settings
-keep normal application access local and isolated. The services receive preview credentials only.
+keep normal application access local and isolated. The preview frontend receives the shared LOCAL
+admin hash. Other application credentials belong to the preview.
 Preview Compose omits OpenAI and Garmin credentials, leaves the paid translation worker off, and
 runs the frontend with analytics disabled. Scheduled Garmin and map enrichment jobs are disabled.
 Maps still use their normal resources when you open them. Browser

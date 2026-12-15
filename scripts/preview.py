@@ -2,7 +2,6 @@
 
 import argparse
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -11,11 +10,12 @@ import signal
 import socket
 import subprocess
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from config import load
 from local_storage import local_project
+from preview_activity import unarchived_session, worktree_in_use
 from preview_linear import ready_issue, start_issue
 from preview_seed import ROOT, clone_media, docker, seed
 
@@ -23,13 +23,16 @@ ISSUE_ID = re.compile(r"KV-[1-9][0-9]*")
 DEFAULT_MODEL = "gpt-6.2-sol"
 REPO = "knuhol/knut-vandrar"
 READY_FILE = ".env.preview-ready"
-PASSWORD_FILE = ".env.preview-password"
+LEGACY_PASSWORD_FILE = ".env.preview-password"
+SESSION_LOCK = ".env.preview-session"
 MEDIA_PATH = "backend/.media"
 PENDING_SEED = ".preview-seed.dump"
+PR_FIELDS = "state,baseRefName,headRefName,headRefOid,isCrossRepository"
 DISPOSABLE_PATHS = (
     ".env",
     READY_FILE,
-    PASSWORD_FILE,
+    LEGACY_PASSWORD_FILE,
+    SESSION_LOCK,
     MEDIA_PATH,
     "frontend/.preview",
     ".tools",
@@ -134,15 +137,6 @@ def configure(checkout):
         raise ValueError("Restore this preview's missing .env before continuing.")
 
     frontend, backend = allocate_ports(checkout.parent)
-    password_path = checkout / PASSWORD_FILE
-    if not password_path.exists():
-        with password_path.open("x") as stream:
-            stream.write(secrets.token_urlsafe(24) + "\n")
-    password = password_path.read_text().strip()
-    salt = secrets.token_hex(32)
-    digest = hashlib.scrypt(
-        password.encode(), salt=salt.encode(), n=16384, r=8, p=1, dklen=64
-    ).hex()
     with path.open("x") as stream:
         stream.write(
             "KV_PREVIEW=1\n"
@@ -152,7 +146,6 @@ def configure(checkout):
             "POSTGRES_USER=knut\n"
             f"POSTGRES_PASSWORD={secrets.token_urlsafe(32)}\n"
             f"API_WRITE_TOKEN={secrets.token_urlsafe(32)}\n"
-            f"ADMIN_PASSWORD_HASH=scrypt:{salt}:{digest}\n"
             "SITE_URL=http://localhost:${FRONTEND_PORT}\n"
             "NEXT_PUBLIC_API_URL=http://localhost:${BACKEND_PORT}\n"
             "ADMIN_ORIGIN=${SITE_URL}\n"
@@ -240,6 +233,7 @@ def start(checkout):
 
     pending_seed.unlink(missing_ok=True)
     compose(checkout, "up", "--detach", "--wait")
+    (checkout / LEGACY_PASSWORD_FILE).unlink(missing_ok=True)
     values = settings(checkout)
     print(f"Preview: {values['SITE_URL']}", flush=True)
     print(f"Admin:   {values['ADMIN_ORIGIN']}/admin")
@@ -248,10 +242,16 @@ def start(checkout):
     return values["SITE_URL"]
 
 
+def preview_worktrees(workspace):
+    return [
+        checkout
+        for checkout in sorted(workspace.glob("kv-*"))
+        if ISSUE_ID.fullmatch(checkout.name.upper()) and (checkout / ".git").is_file()
+    ]
+
+
 def list_previews(workspace):
-    for checkout in sorted(workspace.glob("kv-*")):
-        if not ISSUE_ID.fullmatch(checkout.name.upper()) or not (checkout / ".git").is_file():
-            continue
+    for checkout in preview_worktrees(workspace):
         branch = worktree_branch(checkout)
         print(f"\n{checkout.name.upper()}  {branch}  {checkout}")
         if (checkout / READY_FILE).exists():
@@ -267,13 +267,15 @@ def list_previews(workspace):
             print("Provisioning incomplete.")
 
 
-def remove(checkout, pr):
+def removal_ref(checkout):
     branch = worktree_branch(checkout)
     if not (checkout / ".env").exists() and (
         (checkout / READY_FILE).exists() or (checkout / MEDIA_PATH).exists()
     ):
         raise ValueError("Restore this preview's missing .env before continuing.")
     sha = git("rev-parse", "HEAD", cwd=checkout)
+    if (checkout / git("rev-parse", "--git-path", "locked", cwd=checkout)).exists():
+        raise ValueError("The Git worktree is locked.")
     if git("status", "--porcelain", "--untracked-files=all", cwd=checkout):
         raise ValueError("The worktree has local changes. Commit or move them before removing it.")
     ignored = git(
@@ -297,28 +299,41 @@ def remove(checkout, pr):
             raise ValueError(
                 "The preview contains protected or staged media. Move or resolve it before removal."
             )
-    pull = json.loads(
-        subprocess.check_output(
-            [
-                "gh",
-                "pr",
-                "view",
-                pr,
-                "--repo",
-                REPO,
-                "--json",
-                "state,baseRefName,headRefName,headRefOid,isCrossRepository",
-            ],
-            text=True,
-        )
+
+    return branch, sha
+
+
+def github_pr(*args, fields=PR_FIELDS):
+    result = subprocess.run(
+        ["gh", "pr", *args, "--repo", REPO, "--json", fields],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
     )
-    if (
-        pull["state"] != "MERGED"
-        or pull["baseRefName"] != "dev"
-        or pull["isCrossRepository"]
-        or pull["headRefName"] != branch
-        or pull["headRefOid"] != sha
-    ):
+    data = json.loads(result.stdout)
+    if args[0] == "list":
+        if not isinstance(data, list) or not all(isinstance(pull, dict) for pull in data):
+            raise ValueError("GitHub returned an invalid PR list.")
+    elif not isinstance(data, dict):
+        raise ValueError("GitHub returned an invalid PR.")
+
+    return data
+
+
+def matches_merged_pr(pull, branch, sha):
+    return (
+        pull.get("state") == "MERGED"
+        and pull.get("baseRefName") == "dev"
+        and pull.get("isCrossRepository") is False
+        and pull.get("headRefName") == branch
+        and pull.get("headRefOid") == sha
+    )
+
+
+def remove(checkout, pr):
+    branch, sha = removal_ref(checkout)
+    if not matches_merged_pr(github_pr("view", str(pr)), branch, sha):
         raise ValueError(
             "The supplied PR must be merged into dev from this exact branch and commit."
         )
@@ -342,6 +357,106 @@ def remove(checkout, pr):
     if volumes:
         docker("volume", "rm", *volumes)
     print(f"Removed the preview worktree and disposable stores. Kept {branch}.")
+
+
+@contextmanager
+def preview_session(checkout):
+    with (checkout / SESSION_LOCK).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("A launcher session is already using this worktree.") from None
+        yield
+
+
+def require_inactive(checkout):
+    if (checkout / ".env").exists():
+        project = local_project(checkout, preview=True)
+        running = docker(
+            "ps",
+            "--quiet",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=5,
+        )
+        if running.stdout.strip():
+            raise ValueError("The preview still has running containers.")
+    if worktree_in_use(checkout):
+        raise ValueError("A local process is using this worktree.")
+    if unarchived_session(checkout):
+        raise ValueError("A Codex session for this worktree is still unarchived.")
+
+
+def offer_cleanup(workspace, requested):
+    candidates = [path for path in preview_worktrees(workspace) if path not in {requested, ROOT}]
+    if not candidates or not sys.stdin.isatty() or not sys.stdout.isatty():
+        return
+
+    eligible = []
+    for checkout in candidates:
+        try:
+            branch, sha = removal_ref(checkout)
+        except ValueError as error:
+            print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
+            continue
+        except (OSError, subprocess.SubprocessError):
+            print(f"Skipping {checkout.name.upper()}. Could not verify its worktree.", flush=True)
+            continue
+        try:
+            pulls = github_pr(
+                "list",
+                "--state",
+                "merged",
+                "--base",
+                "dev",
+                "--head",
+                branch,
+                fields=f"number,{PR_FIELDS}",
+            )
+            pr = next(
+                (pull["number"] for pull in pulls if matches_merged_pr(pull, branch, sha)), None
+            )
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            print("Skipping preview cleanup. GitHub merge status is unavailable.", flush=True)
+            return
+        if pr is None:
+            print(f"Skipping {checkout.name.upper()}. No exact merged PR into dev.", flush=True)
+            continue
+        try:
+            with preview_session(checkout):
+                require_inactive(checkout)
+        except ValueError as error:
+            print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
+        except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+            print(f"Skipping {checkout.name.upper()}. Could not verify activity.", flush=True)
+        else:
+            eligible.append((checkout, pr))
+
+    if not eligible:
+        return
+    names = ", ".join(f"{checkout.name.upper()} (PR #{pr})" for checkout, pr in eligible)
+    try:
+        answer = input(f"Remove these merged previews and continue? {names} [y/N] ")
+    except EOFError:
+        return
+    if answer.strip().lower() not in {"y", "yes"}:
+        return
+    for checkout, pr in eligible:
+        try:
+            with preview_session(checkout):
+                require_inactive(checkout)
+                remove(checkout, pr)
+        except ValueError as error:
+            print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
+        except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+            print(
+                f"Stopped preview cleanup at {checkout.name.upper()}. A check or removal failed.",
+                flush=True,
+            )
+            break
 
 
 def launch(checkout, issue, url, args):
@@ -373,7 +488,18 @@ def launch(checkout, issue, url, args):
             f"Use this worktree for implementation and verification. {issue['url']}\n"
             f"{context}\n{issue['description']}"
         )
-    os.execvpe("codex", command, env)
+
+    with subprocess.Popen(command, env=env) as process:
+        try:
+            return process.wait()
+        except KeyboardInterrupt:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            raise
 
 
 def main():
@@ -416,7 +542,7 @@ def main():
     if workspace.stat().st_uid != os.getuid() or workspace.stat().st_mode & 0o077:
         parser.error("The preview workspace must be private and owned by the current user.")
 
-    with (workspace / ".lock").open("a") as lock:
+    with (workspace / ".lock").open("a") as lock, ExitStack() as lifetime:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.action == "codex":
             existing = checkout.exists()
@@ -425,6 +551,8 @@ def main():
             issue = ready_issue(args.issue, linear_key, existing=existing)
             subprocess.run(["codex", "login", "status"], check=True)
             ensure_worktree(checkout, issue["branchName"])
+            lifetime.enter_context(preview_session(checkout))
+            offer_cleanup(workspace, checkout)
             url = None
             if not args.docs:
                 url = start(checkout)
@@ -442,8 +570,11 @@ def main():
         else:
             seed(workspace, refresh=True)
 
-    if args.action == "codex":
-        launch(checkout, issue, url, args)
+        if args.action == "codex":
+            # Keep the worktree lease during Codex, and let other previews use the launcher.
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+            return launch(checkout, issue, url, args)
 
 
 def interrupt(_signal, _frame):
@@ -454,7 +585,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGHUP, interrupt)
     signal.signal(signal.SIGTERM, interrupt)
     try:
-        main()
+        sys.exit(main())
     except KeyboardInterrupt:
         sys.exit("Preview interrupted. Use the same command to continue.")
     except ValueError as error:

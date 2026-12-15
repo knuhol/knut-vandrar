@@ -32,7 +32,6 @@ DEPLOYMENT_SECRETS = {
 PORTS = {"POSTGRES_PORT", "FRONTEND_PORT", "BACKEND_PORT"}
 PREVIEW_LOCAL_SETTINGS = {
     "ADMIN_ORIGIN",
-    "ADMIN_PASSWORD_HASH",
     "API_WRITE_TOKEN",
     "BACKEND_PORT",
     "CORS_ORIGINS",
@@ -91,6 +90,33 @@ COMPOSE = (
 
 def select(values, names):
     return {name: values[name] for name in names if name in values}
+
+
+def local_admin_hash(root, values):
+    preview = values.get("KV_PREVIEW") == "1"
+    source = values.get("KV_LOCAL_ADMIN_CHECKOUT")
+    if preview and source:
+        primary = Path(source).expanduser().resolve()
+    else:
+        worktrees = subprocess.check_output(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=root, text=True
+        )
+        primary = Path(worktrees.split("\0", 1)[0].removeprefix("worktree "))
+
+    if primary == root:
+        ordinary = values
+    elif (primary / ".env").exists():
+        ordinary = load(primary, "local", {})
+    else:
+        return ""
+
+    if ordinary.get("KV_PREVIEW") == "1" or ordinary.get("DEPLOYMENT_ENVIRONMENT", "local") not in {
+        "",
+        "local",
+    }:
+        raise ValueError("Use the .env from an ordinary LOCAL checkout for admin sign-in.")
+
+    return ordinary.get("ADMIN_PASSWORD_HASH", "")
 
 
 def ensure_local_input(root):
@@ -357,7 +383,7 @@ def local_compose(args):
     require_paths = not (preview and action in {"down", "ps"})
     if preview:
         # Use the preview's own ports and settings even when the calling shell has overrides.
-        values = select(load(ROOT, "local", {}), PREVIEW_LOCAL_SETTINGS)
+        values = load(ROOT, "local", {})
         if require_paths and not (ROOT / "backend/.media/tracks").is_dir():
             raise ValueError(
                 "Preview media is missing. Use the preview launcher or restore its media."
@@ -367,8 +393,12 @@ def local_compose(args):
             or args == ["up", "--detach", "--wait", "postgres"]
         ):
             raise ValueError("Initialize this checkout with make preview ISSUE=KV-XX ACTION=start.")
+    admin_hash = local_admin_hash(ROOT, values)
+    if preview:
+        values = select(values, PREVIEW_LOCAL_SETTINGS)
     storage = local_storage(ROOT, values, setup=action == "setup", require_paths=require_paths)
     env.update(select(values, COMPOSE - {"COMPOSE_PROFILES", "DATABASE_URL", "MEDIA_ROOT"}))
+    env["ADMIN_PASSWORD_HASH"] = admin_hash
     env.update(storage, NEXT_PUBLIC_SOURCE_REVISION=revision(ROOT))
     env["COMPOSE_FILE"] = values.get("COMPOSE_FILE") or "docker-compose.yml"
     if preview:
