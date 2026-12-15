@@ -48,11 +48,14 @@ Dependabot is the sole automated vulnerability source for this project.
 The native Python graph job reported the direct requirements but omitted resolved transitives.
 The existing CI records pip's actual production Docker install and backend development install
 separately. For source builds it retains pip's isolated environments long enough to read their
-installed package metadata. The capture uses pip's current build-environment layout and fails
-if a source build has no captured build metadata. Check this capture when upgrading pip. The
-build set includes tools fetched when a dependency builds from source. The editable project and
-vendored copies are outside the submitted PyPI package sets. Capture covers the Linux CI runner
-and production image platform built by the current CI run.
+installed package metadata. The capture uses pip's current build-environment layout. If an install
+uses source and its combined build set is empty, the check fails. This guard cannot identify a
+missing individual build environment when the install captured others. Check the build evidence
+when upgrading pip. The build set includes tools fetched when a dependency builds from source.
+The editable project and vendored copies are outside the submitted PyPI package sets. Pip's
+editable-install report does not distinguish the project's direct dependencies from transitives,
+so unknown relationships are left unspecified. Capture covers the Linux CI runner and production
+image platform built by the current CI run.
 
 After the owner releases the change to `main`, confirm **Submit resolved Python dependencies**
 succeeded for that commit. Export the GitHub dependency graph SBOM and compare its versioned

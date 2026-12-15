@@ -18,9 +18,13 @@ def collect(directory: Path) -> dict:
     if report["version"] != "1":
         raise ValueError("Unsupported pip installation report version.")
 
+    packages = report["install"]
+    has_editable = any(
+        package["download_info"].get("dir_info", {}).get("editable") for package in packages
+    )
     installed = {}
     built_from_source = False
-    for package in report["install"]:
+    for package in packages:
         metadata = package["metadata"]
         download = package["download_info"]
         if not urlsplit(download["url"]).path.endswith(".whl"):
@@ -29,10 +33,14 @@ def collect(directory: Path) -> dict:
             # The editable entry is this repository, so it has no PyPI version to report.
             continue
         purl = package_url(metadata["name"], metadata["version"])
-        relationship = "indirect"
+        dependency = {"package_url": purl}
         if package["requested"]:
-            relationship = "direct"
-        installed[purl] = {"package_url": purl, "relationship": relationship}
+            dependency["relationship"] = "direct"
+        elif not has_editable:
+            dependency["relationship"] = "indirect"
+        # With an editable project, pip's flag cannot distinguish the project's direct
+        # dependencies from its transitives. Leave unknown relationships unspecified.
+        installed[purl] = dependency
 
     build = {}
     # Read site-packages roots, including pip's normal and overlay prefixes. A recursive

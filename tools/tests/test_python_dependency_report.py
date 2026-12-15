@@ -21,7 +21,7 @@ class PythonDependencyReportTests(unittest.TestCase):
                         {
                             "metadata": {"name": "Some_Package", "version": "1.0"},
                             "download_info": {"url": "https://example.test/source.tar.gz"},
-                            "requested": True,
+                            "requested": False,
                         },
                         {
                             "metadata": {"name": "local-project", "version": "1.0"},
@@ -58,8 +58,31 @@ class PythonDependencyReportTests(unittest.TestCase):
 
         recorded = collect(self.root)
         self.assertEqual(set(recorded["installed"]), {"pkg:pypi/some-package@1.0"})
+        self.assertNotIn("relationship", recorded["installed"]["pkg:pypi/some-package@1.0"])
         self.assertEqual(set(recorded["build"]), {"pkg:pypi/wheel@1.0", "pkg:pypi/wheel@2.0"})
 
     def test_source_build_without_isolated_evidence_fails(self):
         with self.assertRaisesRegex(ValueError, "no isolated build dependencies"):
             collect(self.root)
+
+    def test_noneditable_install_retains_reported_relationships(self):
+        path = self.root / "pip-install.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "version": "1",
+                    "install": [
+                        {
+                            "metadata": {"name": name, "version": "1.0"},
+                            "download_info": {"url": "https://example.test/fixture.whl"},
+                            "requested": requested,
+                        }
+                        for name, requested in (("first", True), ("second", False))
+                    ],
+                }
+            )
+        )
+
+        installed = collect(self.root)["installed"]
+        self.assertEqual(installed["pkg:pypi/first@1.0"]["relationship"], "direct")
+        self.assertEqual(installed["pkg:pypi/second@1.0"]["relationship"], "indirect")
