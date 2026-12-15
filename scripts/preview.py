@@ -543,6 +543,8 @@ def main():
     )
     args = parser.parse_args()
     linear_key = os.environ.pop("LINEAR_API_KEY", None)
+    if args.action == "cleanup" and (args.issue or args.pr is not None):
+        parser.error("Use remove with an issue and PR number to select a single preview.")
     if args.action not in {"list", "refresh", "cleanup"} and not ISSUE_ID.fullmatch(args.issue):
         parser.error("Use a Linear issue identifier such as KV-53.")
     if args.action == "remove" and (not args.pr or not args.pr.isdecimal()):
@@ -597,7 +599,7 @@ def main():
             remove(checkout, args.pr)
         elif args.action == "refresh":
             seed(workspace, refresh=True)
-        else:
+        elif args.action == "cleanup":
             offer_cleanup(workspace)
 
         if args.action == "codex":
