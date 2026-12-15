@@ -15,7 +15,7 @@ from config import DOCKER_INPUTS, OS_INPUTS, select
 from local_storage import local_docker_context
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED_SCHEMA = "beta_001"
+SEED_SCHEMAS = ("beta_001", "beta_002_czech_source")
 MAX_SEED_AGE = 7 * 24 * 60 * 60
 POSTGRES_IMAGE = "postgres:18.6-alpine"
 
@@ -76,7 +76,12 @@ def acquire_archives(directory):
             )
 
 
-def sanitize(raw_dump, seed_dump):
+def sanitize(raw_dump, seed_dump, schema):
+    if schema not in SEED_SCHEMAS:
+        raise ValueError(
+            "Unsupported production schema for preview sanitization. "
+            f"Supported revisions: {', '.join(SEED_SCHEMAS)}."
+        )
     container = "kv-preview-sanitize-" + secrets.token_hex(8)
     started = False
 
@@ -143,6 +148,10 @@ def sanitize(raw_dump, seed_dump):
                 "postgres",
                 "-v",
                 "ON_ERROR_STOP=1",
+                "-c",
+                f"SET kv.preview_schema TO '{schema}'",
+                "-f",
+                "-",
                 stdin=source,
                 stdout=subprocess.DEVNULL,
             )
@@ -191,14 +200,8 @@ def build_seed(archives, destination):
             verify_dump(archive, backup, output=stream)
     except (ValueError, BadZipFile):
         raise ValueError("The production database archive failed verification.") from None
-    if backup.manifest.schema != SEED_SCHEMA:
-        raise ValueError(
-            f"The production schema differs from the preview sanitizer's {SEED_SCHEMA}. "
-            "Review the sanitizer against the deployed schema before refreshing."
-        )
-
     print("Sanitizing the database in disposable local PostgreSQL.", flush=True)
-    sanitize(raw, destination / "database.dump")
+    sanitize(raw, destination / "database.dump", backup.manifest.schema)
     raw.unlink()
     print("Checking the matched media inventory and extracting verified files.", flush=True)
     media = destination / "media"

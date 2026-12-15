@@ -1,5 +1,6 @@
 """Native Beta schema contract and rejection of other database generations."""
 
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -8,8 +9,9 @@ import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, inspect, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
@@ -358,3 +360,74 @@ def test_czech_cutover_rejects_an_incomplete_published_hike_without_hiding_it(
             db.scalar(text("SELECT title FROM hike_translations WHERE hike_id=:id"), {"id": owner})
             == "Still published"
         )
+
+
+@pytest.fixture
+def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
+    url = make_url(postgres_url)
+    name = f"kv_seed_test_{uuid4().hex}"
+    admin = create_engine(url, isolation_level="AUTOCOMMIT")
+    engine = create_engine(url.set(database=name))
+    try:
+        with admin.connect() as control:
+            control.exec_driver_sql(f"CREATE DATABASE {name}")
+            try:
+                yield engine
+            finally:
+                engine.dispose()
+                control.exec_driver_sql(f"DROP DATABASE {name}")
+    finally:
+        admin.dispose()
+
+
+@pytest.mark.parametrize("revision", ["beta_001", "beta_002_czech_source"])
+def test_preview_sanitizer_removes_private_translation_profiles(
+    preview_seed_database: Engine, revision: str
+) -> None:
+    with preview_seed_database.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, revision)
+        db.execute(text("INSERT INTO garmin_settings DEFAULT VALUES"))
+        if revision == "beta_002_czech_source":
+            db.execute(
+                text("""
+                    INSERT INTO translation_configuration_history (id, source_locale, snapshot)
+                    VALUES (:id, 'en', '{"instructions": "private test profile"}')
+                """),
+                {"id": uuid4()},
+            )
+
+    sanitizer = (Path(__file__).resolve().parents[2] / "scripts/preview-sanitize.sql").read_text()
+    with preview_seed_database.connect().execution_options(isolation_level="AUTOCOMMIT") as db:
+        pages = db.scalar(text("SELECT count(*) FROM page_locales WHERE published"))
+        configurations = db.scalar(text("SELECT count(*) FROM translation_configurations"))
+        assert configurations and pages
+
+        wrong_schema = "beta_001"
+        if revision == "beta_001":
+            wrong_schema = "beta_002_czech_source"
+
+        for rejected in (wrong_schema, "beta_unknown"):
+            db.execute(
+                text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": rejected}
+            )
+            with pytest.raises(DBAPIError, match="Unsupported or mismatched production schema"):
+                db.exec_driver_sql(sanitizer)
+
+            db.exec_driver_sql("ROLLBACK")
+            assert (
+                db.scalar(text("SELECT count(*) FROM translation_configurations")) == configurations
+            )
+            assert db.scalar(text("SELECT count(*) FROM garmin_settings")) == 1
+
+        db.execute(
+            text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": revision}
+        )
+        db.exec_driver_sql(sanitizer)
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == revision
+        assert db.scalar(text("SELECT count(*) FROM page_locales WHERE published")) == pages
+        assert db.scalar(text("SELECT count(*) FROM translation_configurations")) == 0
+        assert db.scalar(text("SELECT count(*) FROM garmin_settings")) == 0
+        if revision == "beta_002_czech_source":
+            assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 0

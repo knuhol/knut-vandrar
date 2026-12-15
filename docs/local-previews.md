@@ -112,9 +112,10 @@ existing production backup clients download a matched database and media pair in
 storage. Refresh verifies the archive hashes and matching manifests. It restores the database in
 a disposable, networkless PostgreSQL container with temporary storage and discarded PostgreSQL
 logs. The [sanitizer](../scripts/preview-sanitize.sql) removes Garmin credentials and polling state,
-provider configuration, translation jobs and history, and other operational state. Admin sessions
-start empty because the application keeps them in a separate SQLite store. The verified seed retains
-editorial content, including drafts, photos, and track evidence. Treat it and its previews as private.
+provider configuration, archived translation profiles, translation jobs and history, and other
+operational state. Admin sessions start empty because the application keeps them in a separate
+SQLite store. The verified seed retains editorial content, including drafts, photos, and track
+evidence. Treat it and its previews as private.
 
 A new preview restores the sanitized dump to its own PostgreSQL volume and runs its branch
 migrations. The media folder is a writable APFS clone of the verified seed. Edits allocate new
@@ -123,8 +124,9 @@ requires you to restore it before starting. Refresh publishes the complete repla
 after both parts pass verification. A failed refresh preserves the previous seed and stops new
 provisioning. Existing previews continue with their own data. Refresh can temporarily require space for the prior seed, raw
 ZIPs, and newly verified media. It also creates owner-managed backup protections on the VPS.
-A production schema change requires reviewing the sanitizer before refreshing again. Failed APFS
-clones report an error. Use a same-volume APFS location to continue.
+The sanitizer accepts `beta_001` and `beta_002_czech_source`. Review it against any later production
+schema before refreshing again. Failed APFS clones report an error. Use a same-volume APFS location
+to continue.
 
 Docker Desktop can report a missing bind path after a checkout is removed and recreated at the
 same path. If the directory exists on the Mac and retrying gives the same error, check Docker
