@@ -103,6 +103,47 @@ def test_group_order_member_moves_and_deletion_preserve_assignments(
     ] == [detail["tags"][0]]
 
 
+def test_draft_tag_without_czech_name_stays_editable_and_assigned(
+    editor_client: TestClient,
+) -> None:
+    from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
+
+    created = editor_client.post(
+        "/api/locations", json={"source": {"name": "Pobřeží"}, "country_codes": ["SE"]}
+    )
+    assert created.is_success, created.text
+    location_id = UUID(created.json()["id"])
+    with _db_session(editor_client) as db:
+        tag = Tag(name_key="legacy cliff", icon="tag", position=100)
+        db.add(tag)
+        db.flush()
+        tag_id = tag.id
+        db.add(TagTranslation(tag_id=tag_id, locale_code="en", name="Legacy cliff"))
+        db.add(LocationTag(location_id=location_id, tag_id=tag_id))
+        db.commit()
+
+    known_tag = editor_client.get(f"{PATH}/{tag_id}")
+    assert known_tag.is_success, known_tag.text
+    assert known_tag.json()["name"] == ""
+    listing = editor_client.get(f"{PATH}/listing").json()["items"]
+    assert str(tag_id) in {item["id"] for item in listing}
+    location_path = f"/api/locations/{location_id}"
+    assert editor_client.get(location_path, params={"locale": "cs"}).json()["tags"] == [
+        {"id": str(tag_id), "name": "", "icon": "tag"}
+    ]
+    edited = editor_client.patch(
+        location_path,
+        json={
+            "changes": [{"path": ["official_url"], "before": None, "value": "https://example.com"}]
+        },
+    )
+    assert edited.is_success, edited.text
+    with _db_session(editor_client) as db:
+        assert db.get(LocationTag, (location_id, tag_id)) is not None
+        original = db.get(TagTranslation, (tag_id, "en"))
+        assert original is not None and original.name == "Legacy cliff"
+
+
 def test_duplicate_names_similarity_and_icon_validation(editor_client: TestClient) -> None:
     tag = create_tag(editor_client, "Coastal ridge")
     duplicate = editor_client.post(

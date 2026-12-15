@@ -261,6 +261,25 @@ def hike_locale_row_condition(
     return or_(and_(Hike.published.is_(True), public), and_(Hike.published.is_(False), draft))
 
 
+def owner_supports_public_hike(db: Session, kind: str, owner_id: UUID) -> bool:
+    """Check linked content before the edit so an incomplete discovery can still be repaired."""
+    if kind == "location":
+        linked = Hike.location_id == owner_id
+    elif kind == "tag":
+        locations = select(LocationTag.location_id).where(LocationTag.tag_id == owner_id)
+        linked = Hike.location_id.in_(locations)
+    else:
+        return False
+
+    return bool(
+        db.scalar(
+            select(Hike.id)
+            .where(linked, or_(*(public_hike(db, locale) for locale in (SOURCE, *TARGETS))))
+            .limit(1)
+        )
+    )
+
+
 def owner_is_published(db: Session, kind: str, owner_id: UUID) -> bool:
     if kind == "location":
         owner = db.get(STORES[kind].owner, owner_id)

@@ -16,20 +16,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from knut_vandrar_backend.models.translation import TranslationJob
+from knut_vandrar_backend.models.translation import FieldTranslation, TranslationJob
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations import field_provider, worker
 from knut_vandrar_backend.translations.core import make_slug
 from knut_vandrar_backend.translations.field_provider import FieldResult, ProviderFailure
 from knut_vandrar_backend.translations.field_queue import enqueue
-from knut_vandrar_backend.translations.fields import FIELDS
+from knut_vandrar_backend.translations.fields import FIELDS, fingerprint
 from knut_vandrar_backend.translations.lifecycle import (
     Generation,
     apply_action,
     lock_owner,
     read_unit,
 )
-from tests.helpers import _db_session
+from tests.helpers import _db_session, _save_translation
 from tests.test_field_translations import change, edit_source, location, read
 
 
@@ -157,6 +157,76 @@ def test_edit_during_provider_call_supersedes_one_job(
     assert editor_client.get("/api/translations/processing").json()["models"][0]["counts"] == {
         "superseded": 1
     }
+
+
+@pytest.mark.parametrize("outcome", ["failed", "uncertain"])
+def test_legacy_empty_target_needs_a_settled_failure_and_explicit_retry(
+    editor_client: TestClient, worker_factory: sessionmaker[Session], outcome: str
+) -> None:
+    location_path, endpoint = location(editor_client)
+    owner = location_path.rsplit("/", 1)[-1]
+    owner_id = UUID(owner)
+    field = FIELDS["location.season_note"]
+    assert edit_source(editor_client, location_path, "season_note", "Summer", "Léto").is_success
+    assert _save_translation(
+        editor_client, "location", "season_note", owner, "en", "Summer"
+    ).is_success
+    with worker_factory.begin() as db:
+        assert enqueue(db, field, owner_id, "sv", "test-model")
+        original = db.scalars(select(TranslationJob)).one()
+        original.source_locale = "en"
+        original.source_fingerprint = fingerprint("Summer")
+        original.status = "failed"
+        original.provider_outcome = outcome
+        job_id = original.id
+        db.add(
+            FieldTranslation(
+                field_type=field.key,
+                owner_id=owner_id,
+                target_locale="sv",
+                revision=uuid4(),
+                content_revision=uuid4(),
+                source_review_required=True,
+                approved=False,
+                protected=False,
+            )
+        )
+
+    with worker_factory.begin() as db:
+        assert not enqueue(db, field, owner_id, "sv", "test-model")
+    assert not worker.run_once(lambda **_: pytest.fail("A held job dispatched"), worker_factory)
+    progress = editor_client.get("/api/translations/processing").json()["jobs"]["items"]
+    original = next(row for row in progress if row["id"] == str(job_id))
+    retry_path = f"/api/translations/processing/{job_id}/retry"
+    payload = {"model": "test-model", "confirm_paid": True, "confirm_additional_charge": True}
+    retry = editor_client.post(retry_path, json=payload)
+    if outcome == "uncertain":
+        assert original["retry_model"] is None
+        assert retry.status_code == 409, retry.text
+
+        return
+
+    assert original["retry_model"] == "test-model"
+    assert retry.json() == {"queued": 1, "skipped": 0}
+    assert editor_client.post(retry_path, json=payload).status_code == 409
+
+    def translate(**kwargs: Any) -> FieldResult:
+        assert kwargs["source"] == "Léto"
+        assert kwargs["locale"] == "sv"
+        assert kwargs["configuration"]["source_locale"] == "cs"
+
+        return FieldResult("Sommar", "test-model", {})
+
+    assert worker.run_once(translate, worker_factory)
+    assert read(editor_client, endpoint)["target"] == "Sommar"
+    with worker_factory() as db:
+        preserved = db.get(TranslationJob, job_id)
+        assert preserved is not None
+        assert (preserved.source_locale, preserved.status, preserved.provider_outcome) == (
+            "en",
+            "failed",
+            "failed",
+        )
 
 
 def test_backoff_limit_and_explicit_retry(

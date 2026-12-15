@@ -33,6 +33,7 @@ from knut_vandrar_backend.translations.field_queue import (
     eligible,
     enqueue,
     enqueue_model,
+    settled_legacy_retry,
 )
 from knut_vandrar_backend.translations.fields import (
     FIELDS,
@@ -54,7 +55,10 @@ from knut_vandrar_backend.translations.lifecycle import (
     normalize_text,
     read_unit,
 )
-from knut_vandrar_backend.translations.public import enabled_translation_locales
+from knut_vandrar_backend.translations.public import (
+    enabled_translation_locales,
+    owner_supports_public_hike,
+)
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 router = APIRouter(
@@ -172,8 +176,9 @@ def persist_target_changes(
         raise HTTPException(404, "Translation owner not found")
 
     require_draft_owner(db, draft_owner, STORES[field.owner].hike_id(entity))
+    was_public = owner_supports_public_hike(db, field.owner, owner_id)
     apply_field_changes(db, field, owner_id, changes)
-    require_editorial_completeness(db, field.owner, owner_id)
+    require_editorial_completeness(db, field.owner, owner_id, was_linked_to_public_hike=was_public)
     normalize_discoveries(db)
     result = [field_read(db, read_unit(db, field, owner_id, locale)) for locale in changes]
     db.commit()
@@ -503,7 +508,9 @@ def retry_model(db: Session, job: TranslationJob) -> str | None:
         config = None
 
     unit = read_unit(db, field, job.entity_id, job.target_locale)
-    if config is None or not eligible(unit) or active_unit(db, unit):
+    if config is None or active_unit(db, unit):
+        return None
+    if not eligible(unit) and not settled_legacy_retry(db, unit, job):
         return None
     if (
         db.scalar(select(TranslationJob.id).where(TranslationJob.retry_of == job.id).limit(1))

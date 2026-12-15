@@ -57,7 +57,12 @@ def _collection_values(db: Session, ids: Collection[UUID]) -> dict[UUID, dict[st
 
 
 def read_locations(
-    db: Session, entities: Sequence[HikingLocation], request: Request, locales: Collection[str]
+    db: Session,
+    entities: Sequence[HikingLocation],
+    request: Request,
+    locales: Collection[str],
+    *,
+    admin: bool = False,
 ) -> dict[tuple[UUID, str], LocationRead]:
     if not entities:
         return {}
@@ -85,7 +90,7 @@ def read_locations(
             )
         )
     }
-    tags = tags_for_owners(db, entities, locales)
+    tags = tags_for_owners(db, entities, locales, include_unnamed=admin)
     result = {}
     for entity in entities:
         key = entity.id
@@ -129,6 +134,6 @@ def read_locations(
 
 
 def read_location(
-    db: Session, entity: HikingLocation, request: Request, locale: str
+    db: Session, entity: HikingLocation, request: Request, locale: str, *, admin: bool = False
 ) -> LocationRead:
-    return read_locations(db, [entity], request, [locale])[entity.id, locale]
+    return read_locations(db, [entity], request, [locale], admin=admin)[entity.id, locale]

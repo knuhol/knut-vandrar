@@ -16,13 +16,22 @@ from knut_vandrar_backend.translations.configuration import (
     request_configuration,
 )
 from knut_vandrar_backend.translations.editorial import editorial_items
-from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, STORES, TargetLocale, TextField
+from knut_vandrar_backend.translations.fields import (
+    FIELDS,
+    SOURCE,
+    STORES,
+    TargetLocale,
+    TextField,
+    fingerprint,
+    present,
+)
 from knut_vandrar_backend.translations.lifecycle import (
     UNRESOLVED_OUTCOMES,
     Unit,
     active_unit,
     lock_owner,
     read_unit,
+    record_history,
 )
 
 
@@ -33,6 +42,46 @@ def eligible(unit: Unit) -> bool:
         and not unit.source_review_required
         and (not unit.current or unit.retranslation_requested)
     )
+
+
+def settled_legacy_retry(db: Session, unit: Unit, job: TranslationJob) -> bool:
+    """Let an editor explicitly retry a settled English-source failure with an empty target."""
+    if (
+        job.source_locale != "en"
+        or job.status != "failed"
+        or job.provider_outcome in UNRESOLVED_OUTCOMES
+        or job.field_type != unit.field.key
+        or job.entity_id != unit.owner_id
+        or job.target_locale != unit.locale
+        or not unit.source_review_required
+        or not present(unit.source)
+        or present(unit.target)
+        or (
+            job.target_content_token is not None
+            and job.target_content_token != unit.content_revision
+        )
+    ):
+        return False
+
+    original = STORES[unit.field.owner].read(db, unit.owner_id, "en")
+    old_source = fingerprint(getattr(original, unit.field.name, None))
+    if old_source is None or job.source_fingerprint != old_source:
+        return False
+
+    legacy = select(TranslationJob.id).where(
+        TranslationJob.source_locale == "en",
+        TranslationJob.field_type == job.field_type,
+        TranslationJob.entity_id == job.entity_id,
+        TranslationJob.target_locale == job.target_locale,
+    )
+    if db.scalar(legacy.where(TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES)).limit(1)):
+        return False
+
+    latest = db.scalar(
+        legacy.order_by(TranslationJob.created_at.desc(), TranslationJob.id.desc()).limit(1)
+    )
+
+    return latest == job.id
 
 
 class WorkloadExpanded(ValueError):
@@ -58,7 +107,12 @@ def enqueue(
 
     unit = read_unit(db, field, owner_id, locale)
     if not eligible(unit):
-        return False
+        if retry_of is None:
+            return False
+
+        previous_job = db.get(TranslationJob, retry_of)
+        if previous_job is None or not settled_legacy_retry(db, unit, previous_job):
+            return False
 
     policy = policy_for(db, field, lock=True)
     if policy.configuration_id is None:
@@ -95,6 +149,11 @@ def enqueue(
         previous = unresolved
     if db.scalar(previous.limit(1)) is not None:
         return False
+
+    if unit.state is not None and unit.source_review_required:
+        unit.state.source_review_required = False
+        unit.state.revision = uuid4()
+        record_history(db, unit, unit.state, "retry_after_source_switch", unit.target)
 
     snapshot = request_configuration(configuration, locale)
     if retry_of:

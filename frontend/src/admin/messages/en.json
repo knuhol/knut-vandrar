@@ -1608,6 +1608,7 @@
       "unavailable": "Unavailable"
     },
     "enterName": "Enter a Czech name.",
+    "missingName": "Tag without a Czech name",
     "enterGroupName": "Enter a group name.",
     "pendingChanges": "Pending member changes",
     "undoOrder": "Undo order changes",

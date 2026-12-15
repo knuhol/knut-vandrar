@@ -1120,6 +1120,64 @@ def test_discovery_is_public_bounded_and_uses_only_existing_translations(
         assert editor_client.get("/api/discovery/hikes", params=query).status_code == 422
 
 
+def test_draft_area_and_tag_edits_keep_public_discoveries_available(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
+
+    created = editor_client.post(
+        "/api/locations", json={"kind": "area", "source": {"name": "Les"}, "country_codes": ["SE"]}
+    )
+    assert created.is_success, created.text
+    area_id = created.json()["id"]
+    area = f"/api/locations/{area_id}"
+    _complete_location(editor_client, area)
+    with _db_session(editor_client) as db:
+        hike = Hike(
+            location_id=UUID(area_id),
+            status=HikeStatus.ONGOING,
+            published=True,
+            provisional=True,
+            actual_start_at=datetime(2026, 9, 1, tzinfo=UTC),
+        )
+        tag = Tag(name_key="wooded", icon="tag", position=100)
+        db.add_all([hike, tag])
+        db.flush()
+        hike_id, tag_id = hike.id, tag.id
+        for locale in ("cs", "en", "sv"):
+            db.add(
+                HikeTranslation(
+                    hike_id=hike_id,
+                    locale_code=locale,
+                    title="Hike",
+                    slug="hike",
+                    summary_markdown="Discovered hike",
+                )
+            )
+            db.add(TagTranslation(tag_id=tag_id, locale_code=locale, name="Wooded"))
+        db.add(LocationTag(location_id=UUID(area_id), tag_id=tag_id))
+        db.commit()
+
+    route = f"/api/hikes/{hike_id}"
+    assert reader_client.get(route).is_success
+    incomplete = editor_client.patch(
+        area,
+        json={"changes": [{"path": ["source", "season_note"], "before": None, "value": "Léto"}]},
+    )
+    assert incomplete.status_code == 422, incomplete.text
+    assert {issue["loc"][-1] for issue in incomplete.json()["detail"]} == {"location.season_note"}
+    for kind, field, owner in (("tag", "name", str(tag_id)), ("location", "name", area_id)):
+        cleared = _save_translation(editor_client, kind, field, owner, "sv", None, confirm=True)
+        assert cleared.status_code == 422, cleared.text
+        assert cleared.json()["detail"][0]["loc"] == [
+            "translation_blockers",
+            "sv",
+            f"{kind}.{field}",
+        ]
+    assert reader_client.get(route).is_success
+    assert editor_client.get(area, params={"locale": "cs"}).json()["season_note"] is None
+
+
 @pytest.mark.parametrize("locale", ["en", "sv"])
 def test_hike_neighbors_follow_localized_listing_order_without_wrapping(
     editor_client: TestClient, locale: str

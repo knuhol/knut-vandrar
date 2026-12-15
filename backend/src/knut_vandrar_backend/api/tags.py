@@ -174,7 +174,7 @@ def registry_listing(
         .with_only_columns(
             literal("tag").label("kind"),
             Tag.id,
-            TagTranslation.name,
+            func.coalesce(TagTranslation.name, "").label("name"),
             Tag.icon,
             Tag.applies_to,
             Tag.position,

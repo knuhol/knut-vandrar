@@ -211,9 +211,11 @@ def editable_fields(model: type[BaseModel], detail: dict[str, Any]) -> dict[str,
     return {key: source.get(key) for key in model.model_fields}
 
 
-def require_editorial_completeness(db: Session, kind: str, owner_id: UUID) -> None:
+def require_editorial_completeness(
+    db: Session, kind: str, owner_id: UUID, *, was_linked_to_public_hike: bool = False
+) -> None:
     db.flush()
-    if owner_is_published(db, kind, owner_id):
+    if was_linked_to_public_hike or owner_is_published(db, kind, owner_id):
         gaps = owner_translation_gaps(db, kind, owner_id)
         if gaps:
             raise HTTPException(422, gaps)

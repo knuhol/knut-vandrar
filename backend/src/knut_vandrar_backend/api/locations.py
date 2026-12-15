@@ -48,7 +48,7 @@ from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import location_missing
+from knut_vandrar_backend.translations.public import location_missing, owner_supports_public_hike
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -141,7 +141,7 @@ def list_locations(
         .limit(limit)
         .offset(offset)
     ).all()
-    locations = read_locations(db, entities, request, [locale])
+    locations = read_locations(db, entities, request, [locale], admin=admin)
 
     return Page(
         items=[locations[entity.id, locale] for entity in entities],
@@ -156,7 +156,7 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     entity = HikingLocation(id=uuid4())
     finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
-    result = read_location(db, entity, request, SOURCE)
+    result = read_location(db, entity, request, SOURCE, admin=True)
     result.section_translations = finish_translations() or None
     require_editorial_completeness(db, "location", entity.id)
     db.commit()
@@ -171,7 +171,7 @@ def get_location(
     if not admin and db.scalar(select(location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
-    return read_location(db, require_location(db, location_id), request, locale)
+    return read_location(db, require_location(db, location_id), request, locale, admin=admin)
 
 
 @router.patch("/{location_id}", response_model=LocationRead)
@@ -184,7 +184,8 @@ def patch_location(
         raise HTTPException(404, "Location not found")
 
     current = editable_fields(
-        LocationWrite, read_location(db, entity, request, SOURCE).model_dump(mode="json")
+        LocationWrite,
+        read_location(db, entity, request, SOURCE, admin=True).model_dump(mode="json"),
     )
 
     if patch.context:
@@ -194,15 +195,16 @@ def patch_location(
 
     updated = patch.validate_values(LocationWrite, patch.apply(current, context=context))
     finish_translations = patch.prepare_translations(db, location_id, "location")
+    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(
         db,
         entity,
         updated,
         patch.protected_translation_removals,
     )
-    result = read_location(db, entity, request, SOURCE)
+    result = read_location(db, entity, request, SOURCE, admin=True)
     result.section_translations = finish_translations() or None
-    require_editorial_completeness(db, "location", entity.id)
+    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
 
     return result
@@ -217,11 +219,12 @@ def update_location(
     if entity is None:
         raise HTTPException(404, "Location not found")
 
+    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(db, entity, payload)
-    require_editorial_completeness(db, "location", entity.id)
+    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
 
-    return read_location(db, entity, request, SOURCE)
+    return read_location(db, entity, request, SOURCE, admin=True)
 
 
 class LocationPublication(BaseModel):
@@ -255,7 +258,7 @@ def set_location_publication(
         require_editorial_completeness(db, "location", entity.id)
         normalize_discoveries(db, location_id=entity.id)
 
-    result = read_location(db, entity, request, SOURCE)
+    result = read_location(db, entity, request, SOURCE, admin=True)
     db.commit()
 
     return result
@@ -341,7 +344,7 @@ def upload_location_logo(
     db.add(logo)
     db.commit()
 
-    return read_location(db, entity, request, SOURCE)
+    return read_location(db, entity, request, SOURCE, admin=True)
 
 
 @router.get(
