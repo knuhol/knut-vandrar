@@ -31,70 +31,44 @@ Docker engine. Browser assertions cover interaction, layout, keyboard focus and 
 
 Use Jest for editor and map interactions that need precise failure or input control. Use the production browser for navigation, localization, actual proxy writes and responsive behavior. Exercise extension review and downloads with synthetic provider responses, alongside the backend archive import checks and repeatable packaging.
 
-Review the diff and trace a normal path and the affected failure through their callers. In the PR, record what changed, the meaningful checks and any gaps. Have another reviewer inspect changes that can affect access, persistence or deployment. The owner resolves product or design changes and merges application PRs. [Repository authority](../AGENTS.md#authority)
+Review the diff and trace a normal path and the affected failure through their callers. In the PR,
+record what changed, the meaningful checks and any gaps. Have another reviewer inspect changes
+that can affect access, persistence or deployment. The local reviewer fulfills this requirement
+for agent-led PRs. The owner resolves product or design changes and merges application PRs.
+[Repository authority](../AGENTS.md#authority)
 
-## Monitor a feature PR
+## Verify and hand off a feature PR
 
-Follow the [feature PR workflow](../AGENTS.md#feature-pr-follow-through) and its review limits.
+Follow the [agent-led feature PR workflow](../AGENTS.md#agent-led-feature-prs). CI runs on draft
+PRs when they open or their heads change. The transition to ready for review does not trigger
+another CI run.
 
-1. Open a draft PR against `dev` after the relevant local verification, unless the owner explicitly
-   requests acceptance before PR creation. Run `gh pr checks <PR> --watch` after opening the PR and
-   after each push. Use `gh run view <run-id> --log-failed` to investigate failing Actions jobs.
-2. When required CI passes on the current head, run `gh pr ready <PR>` if the PR is still a draft.
-   Confirm `gh pr view <PR> --json isDraft --jq .isDraft` returns `false`. Review can proceed while
-   owner acceptance is pending. Check for any new jobs or reviews after the transition.
-3. Read the current head, review decision, review requests, reviews and comments with
-   `gh pr view <PR> --json headRefOid,reviewDecision,reviewRequests,reviews,comments`.
-   Check the Codex review summary, pending requests, and inline threads in the GitHub PR. To list
-   inline comments from the CLI, use
-   `gh api --paginate 'repos/{owner}/{repo}/pulls/<PR>/comments'`.
-   Let configured automatic reviews start and complete. Never send a duplicate request for
-   the same commit, or send one while that reviewer has a pending or running request. If the
-   initial review is still missing after allowing the automatic trigger time to start, request
-   the missing review once with `@codex review` or `@codex security review`, as appropriate.
-   Use
-   `gh event listen --resource <PR-URL> --event com.github.pull_request.review.submitted.v1 --timeout 1m`
-   where available. Refresh the PR after a notification or timeout to catch new comments and
-   edits to the review summary. Use `gh pr view` to check directly if event listening is unavailable.
-4. Evaluate completed code and security reviews together. Validate actionable findings, batch
-   fixes, run targeted regression tests and relevant checks, then push the verified changes
-   together. Watch CI for the new head. After verifying each fix on the pushed branch, use
-   GitHub's **Resolve conversation** action or the review-thread tool to close the addressed
-   thread and confirm its resolution. Leave threads open while findings need work or an owner
-   decision.
-5. A new commit does not automatically require a new full review. Narrow corrections verified
-   with targeted checks do not need discretionary re-review. Request a fresh review of the
-   appropriate type only for substantial new implementation, changes to behavior or security
-   boundaries beyond the previous review's scope, or required merge gates. Use any scheduled
-   or completed automatic follow-up rather than requesting another. Normally limit discretionary
-   reviews to the initial round and one substantive follow-up round; consult the owner before
-   initiating another discretionary round. Never skip mandatory reviews or ignore valid findings.
-6. Stop monitoring when required CI passes on the current head, applicable reviews are complete,
-   and actionable findings and addressed threads have been dealt with. If a narrow correction
-   did not need another full review, report the last reviewed commit and the targeted verification
-   performed on the current head. Report unresolved blockers and pending owner acceptance or
-   final human code review. Only the owner may merge.
+1. Use `gh pr checks <PR> --required --watch` to monitor required checks and
+   `gh run view <run-id> --log-failed` to investigate failures. After any push, confirm the new
+   head with `gh pr view <PR> --json headRefOid`. Match its results against every check required
+   by the base branch. Treat any missing or expected check as pending.
+2. After owner acceptance, independent review, and green required CI on the current head, run
+   `gh pr ready <PR>` and confirm `gh pr view <PR> --json isDraft --jq .isDraft` returns `false`.
+   Summarize the last reviewed revision, any targeted checks on later fixes, and current-head CI.
+   End the session's work on the PR until the owner asks you to address feedback.
 
-Keep the active watch running when possible. If it must pause, record the PR URL, head, and what
-is pending in the same thread. `codex queue --resume` can send an immediate follow-up to an idle
-local session. For a scheduled follow-up, use the
-[desktop app's existing-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat)
-with the local computer and app running. Before relying on it, confirm that a scheduled run
-actually resumes that thread in the assigned worktree and can query GitHub with its unattended
-permissions. Scope any follow-up to the PR. Stop when the CI and review workflow is complete, the PR
-is closed, or an owner decision blocks further work. If no verified follow-up is available,
-resume the same Codex session and continue from the recorded state.
+On owner-requested follow-up, verify the fixes on the pushed branch before resolving addressed
+GitHub conversations. Keep unresolved threads open and report any owner decisions still needed.
 
 ## Verify a promotion PR
 
-Feature PRs into `dev` follow the review and fix cycle above. For a same-repository `dev` → `main`
-promotion, the [review exception](../AGENTS.md#promotion-prs) covers previously accepted changes.
-Review any previously unreviewed changes in the promotion. Complete the required CI
-and [release verification](vps-deployment.md#branch-behavior). GitHub's required
-approvals still apply, and only the owner may merge.
+For a same-repository `dev` → `main` promotion, the
+[review exception](../AGENTS.md#promotion-prs) covers previously accepted changes. Review any
+previously unreviewed changes. Complete the required CI and
+[release verification](vps-deployment.md#branch-behavior). GitHub's required approvals still
+apply, and only the owner may merge.
 
-The repository rules guide what Codex reviews. Automatic review triggers are managed separately in
-[Codex code review settings](https://chatgpt.com/codex/cloud/settings/code-review). The
-[published settings](https://learn.chatgpt.com/docs/third-party/github#enable-automatic-reviews)
-describe repository and review-trigger controls. A `dev` → `main` branch-pair exclusion is
-undocumented.
+## Manual GitHub Codex reviews
+
+The owner can request an optional GitHub review by commenting `@codex review` or
+`@codex security review` on a PR. To switch off automatic requests, open
+[Codex code review settings](https://chatgpt.com/settings/code-review) and select
+**knuhol/knut-vandrar**. Turn off **Automatic review** under **Review code** and
+**Auto security review** under **Review security vulnerabilities**, if available. If the repository
+follows **Personal preferences** for automatic code reviews, set the repository override to off.
+Keep the repository connected for manual reviews. [Codex GitHub review guide](https://learn.chatgpt.com/docs/third-party/github)
