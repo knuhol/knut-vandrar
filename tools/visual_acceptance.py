@@ -64,18 +64,39 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def capture_states(archive, side, report):
+    capture = json.loads(archive.read(f"{side}/capture.json"))
+    require("failure" not in capture and capture["browser"] == report["chromium"], "Bad capture")
+    states = capture["states"]
+    images = {
+        name for name in archive.namelist() if name.startswith(side + "/") and name.endswith(".png")
+    }
+    require(images == {f"{side}/{key}.png" for key in states}, "Screenshot inventory mismatch")
+    require(states.keys() == report["states"].keys(), "Missing comparison state")
+
+    return states
+
+
 def evidence(archive, base, candidate, paired):
     """Read data only. Never unpack PR files or run an artifact."""
+    # The publisher runs on a separate runner without image libraries or PR artifacts.
+    from PIL import Image
+    from tools.tests.visual.pixels import DELTA, LIMIT, compare_png, state_regions
+
     report = json.loads(archive.read("report.json"))
     require("failure" not in report and report["candidate"] == candidate, "Failed or stale capture")
     require(report["matrix"] == "pr" and {390, 1440} <= set(report["widths"]), "Wrong matrix")
-    require(report["channelDelta"] == 16 and report["regionFraction"] == 0.002, "Changed budgets")
+    require(
+        report["channelDelta"] == DELTA and report["regionFraction"] == LIMIT, "Changed budgets"
+    )
     require(report["candidateFonts"] and report["chromium"], "Missing browser or fonts")
     if not paired:
         require(report["base"] is None and report["reviewRequired"] == [], "Unexpected comparison")
         return {"changes": [], "pairs": {}}
 
     require(report["base"] == base and report["states"] and report["baseFonts"], "Missing baseline")
+    left = capture_states(archive, "base", report)
+    right = capture_states(archive, "candidate", report)
     changes = []
     pairs = {}
     if report["baseFonts"] != report["candidateFonts"]:
@@ -84,19 +105,34 @@ def evidence(archive, base, candidate, paired):
     pairs["fonts"] = [
         digest(json.dumps(report[key]).encode()) for key in ("baseFonts", "candidateFonts")
     ]
-    for key, regions in report["states"].items():
+    for key, claimed in report["states"].items():
         require(re.fullmatch(r"[a-z0-9-]+", key) and key != "fonts", "Invalid capture name")
-        require(set(regions) == {"top", "content", "target"}, "Incomplete region measurements")
-        if any(row["changed"] / row["pixels"] > 0.002 for row in regions.values()):
+        before = archive.read(f"base/{key}.png")
+        after = archive.read(f"candidate/{key}.png")
+        measured, diff = compare_png(
+            io.BytesIO(before),
+            io.BytesIO(after),
+            state_regions(left[key], right[key]),
+            expected_size=left[key]["size"],
+        )
+        require(measured == claimed, f"Reported pixels disagree with screenshots for {key}")
+        if any(row["ratio"] > LIMIT for row in measured.values()):
             changes.append(key)
 
-        pairs[key] = [digest(archive.read(f"{side}/{key}.png")) for side in ("base", "candidate")]
+        pairs[key] = [digest(before), digest(after)]
         if key in changes or "fonts" in changes:
-            require(archive.getinfo(f"differences/{key}.png").file_size > 0, "Missing difference")
+            data = archive.read(f"differences/{key}.png")
+            with Image.open(io.BytesIO(data), formats=["PNG"]) as highlighted:
+                require(
+                    highlighted.size == diff.size
+                    and highlighted.mode == diff.mode
+                    and highlighted.tobytes() == diff.tobytes(),
+                    f"Incorrect highlighted difference for {key}",
+                )
 
     require(changes == report["reviewRequired"], "Inconsistent review request")
 
-    return {"changes": changes, "pairs": pairs}
+    return {"changes": changes, "pairs": pairs, "widths": report["widths"]}
 
 
 def comparison(run, attempt, base, candidate):
@@ -417,9 +453,19 @@ def verify_changes(result, records):
     """Only carry changes through a continuous chain of reviewed renderings."""
     for key in result["changes"]:
         expected, final = result["pairs"][key]
+        screen = re.fullmatch(r"(?:admin|public-(?:en|cs))-(\d+)-[a-z-]+", key)
         reviewed = False
         for record in records:
             if not record["pairs"]:
+                continue
+
+            if key not in record["pairs"]:
+                # A later feature can introduce a new breakpoint. Earlier receipts cannot
+                # advance its hash. The next observed image must still match exactly.
+                require(
+                    screen and int(screen[1]) not in {390, 1440, *record["widths"]},
+                    f"Missing required capture for {key}",
+                )
                 continue
 
             before, after = record["pairs"][key]
@@ -466,4 +512,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # With -I, allow imports only from the checked-out verifier and installed libraries.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     main()

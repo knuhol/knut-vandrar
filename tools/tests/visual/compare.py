@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 import fixture_api
-from pixels import DELTA, LIMIT, compare_png
+from pixels import DELTA, LIMIT, compare_png, state_regions
 from sources import comparison_sources, export_revision
 
 HERE = Path(__file__).resolve().parent
@@ -180,18 +180,11 @@ def compare_states(output, left, right, report):
 
     for key, before in left["states"].items():
         after = right["states"][key]
-        # Union the two target boxes so movement cannot reduce the reviewed area.
-        a, b = before["target"], after["target"]
-        width, height = before["size"]
-        regions = {
-            "top": [0, 0, width, 96],
-            "content": [0, 96, width, height],
-            "target": [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])],
-        }
         measured, diff = compare_png(
             output / "base" / (key + ".png"),
             output / "candidate" / (key + ".png"),
-            regions,
+            state_regions(before, after),
+            expected_size=before["size"],
         )
         report["states"][key] = measured
         changed = any(row["ratio"] > LIMIT for row in measured.values())
@@ -239,6 +232,9 @@ def main():
     changed = set(args.breakpoint)
     if args.base:
         changed.update(breakpoint_changes(args.base, args.candidate))
+        # Keep comparing widths introduced by earlier features until they are promoted.
+        if release_base := os.environ.get("VISUAL_RELEASE_BASE"):
+            changed.update(breakpoint_changes(release_base, args.base))
     widths.update(width + side for width in changed for side in (-1, 1))
     inputs = {
         "base": args.base,

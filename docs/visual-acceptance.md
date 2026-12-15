@@ -20,7 +20,9 @@
 
 CI uses the protected `dev` harness for feature PRs. The [verifier](../.github/workflows/visual-acceptance.yml)
 runs from `main` after CI succeeds. It verifies the source workflow, live PR and test merge parents,
-artifact digest, comparison mode and measurements. The publisher checks the current revisions and
+artifact digest and comparison mode. Inspection and release jobs independently decode each PNG pair
+and remeasure the top, content and combined target regions. A mismatch with the capture manifests,
+reported counts or highlighted image blocks the run. The publisher checks the current revisions and
 CI attempt again and verifies the owner review for this run. Screenshots expire after 14 days.
 
 The Actions token posts a compact Ed25519-signed receipt in the PR comment. Its hidden JSON records
@@ -43,6 +45,11 @@ images or fonts and include an owner decision for that item. Candidate-only PRs 
 step. Rebase can change commit IDs. The dev reset can also rebase later squashes, so the verifier
 matches their original author, message and tree and checks both tree boundaries.
 
+Feature comparisons keep testing widths around pending breakpoint changes relative to `main`.
+Earlier features may predate a new width. Their receipts cannot advance that screen's hash.
+The next captured image must match the preceding one or the release baseline exactly, and an
+owner decision must cover the changed screen. A missing state at a tested width blocks release.
+
 Valid changes need no second approval. Missing evidence, new aggregate differences and unexpected
 output block deployment. The owner should investigate the first mismatching feature or state.
 Use a corrective feature PR for a real regression. If a sequence of small changes first crosses
@@ -51,12 +58,11 @@ intended result together for review.
 
 ## Initial setup by the owner
 
-1. Separate credentials first. Give agents a distinct, non-administrative identity with only
-   fork and PR access. Keep the owner browser, GitHub connector, CLI sessions, SSH keys, keychain,
-   tokens and recovery material outside the agent's machine or isolated account. Do not expose
-   upstream workflow, deployments, checks, environment, settings or merge privileges. Review
-   untrusted PR code before running it. An agent using the owner's credentials can act as the
-   owner. Repository instructions alone cannot enforce this boundary.
+1. Retain the KV-53 local development setup. No separate macOS account, GitHub identity or fork
+   is required. This workflow guard verifies the GitHub identity that reviewed the run. It cannot
+   distinguish the owner from a process acting with the owner's administrative GitHub credentials.
+   The owner alone approves, administers protections and manages keys. Review untrusted PR code
+   before running it. Keep signing keys and recovery material out of checkouts and agent access.
 2. Create a private GitHub App installed only on this repository. Disable webhooks and grant only
    **Checks — Read and write** plus GitHub's mandatory metadata read access. Give it no ruleset
    bypass. Keep the promotion and synchronization credentials separate.
@@ -76,15 +82,29 @@ intended result together for review.
    openssl base64 -A -in receipt.pem | gh secret set VISUAL_SIGNING_KEY --env visual-publisher --repo knuhol/knut-vandrar
    ```
 
-5. Pause unrelated merges for bootstrap. Review and release the workflow alone under the existing
-   checks, with no pending visual changes. The verifier starts once it reaches the default branch.
-   Use a clean test PR to observe the new App check. In the strict `dev` ruleset require **Visual
-   acceptance** with this specific App as source. Require **Verify visual release** from GitHub
-   Actions on `main`. Keep **Production visual comparison** on both branches, the development
-   deployment and **Deploy to VPS** on `main`, and the existing sync-only bypass on `dev`.
-6. Before resuming merges, test a disposable PR with a visible change and a font-only change.
-   Confirm that the owner can reject or approve, another account cannot, and a new commit blocks
-   again. Confirm a broken browser assertion never reaches approval. Close the test PR.
+## Bootstrap and test without merging the test branch
+
+1. Pause unrelated merges. Finish any pending promotion and wait for `dev` synchronization.
+   Update the workflow PR against that tip. Release the workflow alone under the existing rules,
+   with no outstanding visual changes. Confirm **Verify visual release** passes in the promotion
+   and on the `main` push. Wait for synchronization again. The acceptance workflow starts only
+   after reaching the default branch. Recheck older open PRs against the new `dev`.
+2. From the synchronized `dev`, open one disposable feature PR targeting `dev` with a documentation
+   edit only. Expect the browser job, no owner prompt, a signed receipt and **Visual acceptance**
+   from the dedicated App. Leave auto-merge off throughout.
+3. Require **Visual acceptance** from that specific App on `dev` and **Verify visual release** from
+   GitHub Actions on `main`. Retain strict updates, **Production visual comparison** on both branches,
+   development deployment and **Deploy to VPS** on `main`, and the sync-only bypass on `dev`.
+4. On the disposable branch add a visible change, such as an inset 12px colored border using
+   `box-shadow` on `body` in `frontend/src/app/globals.css`. Check the merge is blocked. Inspect the
+   three image sets and reject the review. Verify no successful App check for that merge. Change
+   the color, push again, inspect and approve your own change. Verify the signed receipt and
+   App check refer to the current revisions.
+5. Revert the CSS on the branch and copy one existing WOFF2 file under another unused name in
+   `frontend/public/fonts/`. Verify the previous approval no longer applies and that `fonts` alone
+   prompts for review. Reject it. Remove the copy and temporarily force horizontal overflow on
+   the public page. The browser check must fail without offering visual approval. Close the test
+   PR without merging. Resume normal merges only after the expected results.
 
 ## Maintenance and recovery
 

@@ -123,6 +123,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           TESTED_SHA: ${{ github.sha }}
+          VISUAL_RELEASE_BASE: ${{ github.base_ref == 'dev' && 'origin/main' || '' }}
           VISUAL_OUTPUT: tmp/kv-visual
         run: |
           CANDIDATE="${TESTED_SHA:-$(git rev-parse HEAD)}"
@@ -148,6 +149,8 @@ jobs:
           if-no-files-found: error
           path: |
             tmp/kv-visual/report.json
+            tmp/kv-visual/base/capture.json
+            tmp/kv-visual/candidate/capture.json
             tmp/kv-visual/base/*.png
             tmp/kv-visual/candidate/*.png
             tmp/kv-visual/differences/*.png
@@ -203,11 +206,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Install the pinned PNG decoder
+        run: python -I -m pip install --only-binary=Pillow -c backend/constraints.txt Pillow
       - name: Match the promoted trees and accepted rendering before deployment
         env:
           GH_TOKEN: ${{ github.token }}
           VISUAL_PUBLIC_KEYS: ${{ vars.VISUAL_PUBLIC_KEYS }}
-        run: python3 -I tools/visual_acceptance.py release
+        run: python -I tools/visual_acceptance.py release
 
   deploy:
     name: Deploy selected revision

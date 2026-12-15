@@ -45,10 +45,15 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 - **Visual acceptance.** The feature job uses the protected base harness on a disposable runner.
   Builds execute submitted code. Inspect changes to build scripts, dependencies, fixtures and the
   harness for interference with measurement. The verifier on `main` reads the run artifact as data
-  and compares Git objects without checking out the proposed revision. Only a separate publisher
-  receives the signing and App keys. It checks the owner's numeric GitHub ID for differences.
+  and compares Git objects without checking out the proposed revision. Inspection and release
+  jobs recompute pixel measurements from the PNGs on separate runners. They can detect conflicting
+  counts and highlights but still rely on the capture runner for genuine images and target bounds.
+  Only the separate publisher receives the signing and App keys. It checks the owner's numeric
+  GitHub ID for differences.
   Only authenticated receipts can carry decisions across releases. Deleted records can block
-  deployment. A compromised runner, owner session or administrator can defeat these controls.
+  deployment. KV-53 retains the shared local development setup. The gate cannot provide independent
+  authorization against a process with the owner's administrative GitHub access. A compromised
+  runner, owner session or administrator can defeat these controls.
   [Visual acceptance and recovery](visual-acceptance.md)
 
 - **Editor and workers.** The editor can publish or withdraw content, delete or replace records and
