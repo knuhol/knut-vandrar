@@ -97,7 +97,9 @@ def ensure_worktree(checkout, branch):
     if f"refs/heads/{branch}" in branches:
         git("worktree", "add", checkout, branch)
     elif f"refs/remotes/origin/{branch}" in branches:
-        git("worktree", "add", "--track", "-b", branch, checkout, f"origin/{branch}")
+        raise ValueError(
+            f"Review origin/{branch} and create its local tracking branch before launching a preview."
+        )
     else:
         git("worktree", "add", "-b", branch, checkout, "origin/dev")
 

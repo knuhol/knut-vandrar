@@ -74,6 +74,11 @@ Use `DOCS=1` again when resuming a docs-only worktree. If the branch is checked 
 Git reports it and preserves that checkout.
 An older branch needs the preview tooling from `dev` before it can provision an application stack.
 
+Run production-seeded previews only with owner-trusted code. If a ticket branch exists only on
+`origin`, review its code before running `git branch --track <branch> origin/<branch>`. Then run the
+launcher from the same repository. New ticket branches still start from `origin/dev`, and existing
+local branches and previews are reused.
+
 Sign in with the [ordinary LOCAL administration password](local-development.md#editor-access).
 Use one 1Password Login for `http://localhost` with the default website-wide autofill behavior.
 Restart each existing preview using `make preview ACTION=start ISSUE=KV-XX` to apply the shared
@@ -158,8 +163,10 @@ Maps still use their normal resources when you open them. Browser
 verification uses a fresh headless profile. The owner opens the acceptance URL.
 
 The Mac user, shared Docker engine, existing authenticated sessions and OS protections define the
-local trust boundary. Docker socket access can control other local containers and mounts. The same
-Mac user can read files accessible to that user, including private seed storage. The launcher drops
+local trust boundary. Starting a preview runs scripts and Compose configuration from its branch
+before Codex starts, so its branch code must be trusted by the owner. Docker socket access can
+control other local containers and mounts. The same Mac user can read files accessible to that
+user, including private seed storage. The launcher drops
 the inherited SSH agent socket for Codex, but the restricted SSH identity and any separately
 available local credentials still follow the account's OS permissions. The owner's independent
 hardware-backed VPS identities and the production-only export gateway enforce the VPS boundary.

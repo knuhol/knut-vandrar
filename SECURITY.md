@@ -22,6 +22,10 @@
   and matched database, media, revision, and keys. Follow the documented dry run, confirmation, and
   rollback steps where applicable.
   [Backup and restore](docs/database-backups.md) · [Media transfers](docs/media-transfers.md)
+- **Trust preview code before loading private data.** Managed previews run owner-trusted branch
+  code. The launcher leaves remote-only ticket branches for local review before checkout. Use
+  synthetic fixtures and a separate environment for untrusted code.
+  [Preview permissions and limits](docs/local-previews.md#permissions-and-limits)
 - **Keep privileged operations in the approved workflow.** Review authority covers the repository
   and authorized test data. Codex has standing authorization through `knut-1-vps-codex` for the
   read-only diagnostics and allowlisted production-only matched database and media exports defined

@@ -65,6 +65,11 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 
 ## Residual risks
 
+- Preview startup runs the selected branch's scripts and Compose configuration under the local
+  account before Codex starts. A local branch is an operator trust decision. The launcher refuses
+  remote-only ticket branches until they have been reviewed and made local. Keep production-derived
+  seed data in previews for owner-trusted code and use synthetic fixtures for untrusted code.
+  [Preview permissions and limits](local-previews.md#permissions-and-limits)
 - Admin and Field use the same editor privilege. Loss of an admin session or the environment bearer
   can expose privileged data and writes. The shared login attempt budget can also delay the owner’s
   sign-in. Browsers can send host-only cookies across ports on the same LOCAL hostname. Managed
