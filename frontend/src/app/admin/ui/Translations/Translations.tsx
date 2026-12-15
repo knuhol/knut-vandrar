@@ -43,7 +43,7 @@ import { modelWarnings, useTranslationModels } from '../useTranslationModels'
 import styles from './Translations.module.scss'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales, editorialSourceLocale } from '@/admin/locales'
+import { adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { adminHref } from '@/admin/routes'
 import { commandEnterShortcut, isCommandEnter, submitSaveForm } from '@/admin/shortcuts'
 import messages from '@/admin/messages/en.json'
@@ -862,7 +862,7 @@ function HumanTranslationItem({
           source={
             <Stack className={styles.language}>
               <Stack className={styles.languageHeader} direction="row">
-                <TranslationFlag locale={editorialSourceLocale} compact />
+                <TranslationFlag locale={EDITORIAL_SOURCE_LOCALE} compact />
                 <Typography color="text.secondary" variant="body2">
                   {m.source}
                 </Typography>

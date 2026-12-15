@@ -48,7 +48,7 @@ import { fieldChange } from '@/admin/persistence'
 import type { TranslationGap } from '@/admin/editorStructure'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales, editorialSourceLocale } from '@/admin/locales'
+import { adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   readTranslation,
   isMarkdownField,
@@ -333,7 +333,7 @@ export function TranslationFlag({
   )
 }
 
-const sourceFlag = <TranslationFlag locale={editorialSourceLocale} />
+const sourceFlag = <TranslationFlag locale={EDITORIAL_SOURCE_LOCALE} />
 const noUnits: TranslationUnit[] = []
 
 type ArticleSource = 'en' | 'cs' | 'unknown'
@@ -371,7 +371,7 @@ function ManagedFieldContent({
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
-  const [language, setLanguage] = useState<Locale>(editorialSourceLocale)
+  const [language, setLanguage] = useState<Locale>(EDITORIAL_SOURCE_LOCALE)
   const [visible, toggleSource] = useTranslationSourceVisibility()
   type Drafts = Partial<Record<TargetLocale, TargetDraft>>
   const [drafts, setDrafts] = useState<Drafts>({})
@@ -633,8 +633,8 @@ function ManagedFieldContent({
             }}
           >
             <MenuItem value="unknown">{m.unknownOrigin}</MenuItem>
-            <MenuItem value={editorialSourceLocale}>
-              {messages.galleryLanguages[editorialSourceLocale]}
+            <MenuItem value={EDITORIAL_SOURCE_LOCALE}>
+              {messages.galleryLanguages[EDITORIAL_SOURCE_LOCALE]}
             </MenuItem>
             {locale === 'sv' && <MenuItem value="en">{messages.galleryLanguages.en}</MenuItem>}
           </TextField>
@@ -743,23 +743,23 @@ function ManagedFieldContent({
                   onClick={toggleSource}
                   size="small"
                   className={styles.translate}
-                  data-source={language === editorialSourceLocale || undefined}
+                  data-source={language === EDITORIAL_SOURCE_LOCALE || undefined}
                 >
                   {visible ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                 </IconButton>
               </Tooltip>
               <TranslationFlag
-                locale={editorialSourceLocale}
-                selected={language === editorialSourceLocale}
+                locale={EDITORIAL_SOURCE_LOCALE}
+                selected={language === EDITORIAL_SOURCE_LOCALE}
                 onSelect={() => {
-                  setLanguage(editorialSourceLocale)
+                  setLanguage(EDITORIAL_SOURCE_LOCALE)
                   closeMenu(false)
                 }}
               />
               {targetFlags}
             </Stack>
           </Stack>
-          {language === editorialSourceLocale ? (
+          {language === EDITORIAL_SOURCE_LOCALE ? (
             sourceEditor
           ) : (
             <TranslationComparison

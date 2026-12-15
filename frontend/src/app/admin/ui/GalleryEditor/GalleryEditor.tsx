@@ -1,6 +1,6 @@
 'use client'
 
-import { editorialSourceLocale } from '@/admin/locales'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
@@ -71,7 +71,7 @@ function sameSelection(left: readonly string[], right: readonly string[]) {
 
 async function fetchPage(hikeId: string, offset: number, limit: number, signal?: AbortSignal) {
   const value = await api(
-    `hikes/${hikeId}/photos?locale=${editorialSourceLocale}&limit=${String(limit)}&offset=${String(offset)}`,
+    `hikes/${hikeId}/photos?locale=${EDITORIAL_SOURCE_LOCALE}&limit=${String(limit)}&offset=${String(offset)}`,
     'GET',
     undefined,
     signal,
@@ -171,7 +171,7 @@ export function GalleryEditor({
     const draft = drafts[photo.id]
     return (
       draft !== undefined &&
-      photoTextChanged(draft, photoText(editBases[photo.id] ?? photo, editorialSourceLocale))
+      photoTextChanged(draft, photoText(editBases[photo.id] ?? photo, EDITORIAL_SOURCE_LOCALE))
     )
   }
 
@@ -296,7 +296,7 @@ export function GalleryEditor({
       )
       const targetChanges = await targets.prepare()
       if ((draft && changed(photo)) || targetChanges.length > 0) {
-        const submitted = draft ?? photoText(photo, editorialSourceLocale)
+        const submitted = draft ?? photoText(photo, EDITORIAL_SOURCE_LOCALE)
         let acknowledged: Photo
         try {
           acknowledged = (await saveFields(
@@ -337,7 +337,7 @@ export function GalleryEditor({
         validation.clear(photo.id)
         setEditBases((current) => ({ ...current, [photo.id]: acknowledged }))
         setDrafts((current) => {
-          const canonical = photoText(acknowledged, editorialSourceLocale)
+          const canonical = photoText(acknowledged, EDITORIAL_SOURCE_LOCALE)
           const local = acknowledgedFields(submitted, current[photo.id] ?? submitted, canonical)
           const next = { ...current, [photo.id]: local }
           if (!photoTextChanged(local, canonical)) {
@@ -832,7 +832,7 @@ export function GalleryEditor({
                   <Stack>
                     <ManagedTranslationScope.Provider value={translationScope}>
                       {(['alt', 'caption'] as const).map((textKey) => {
-                        const saved = photoText(photo, editorialSourceLocale)
+                        const saved = photoText(photo, EDITORIAL_SOURCE_LOCALE)
                         const draft = drafts[photo.id] || saved
                         const label = messages[galleryTextFields[textKey].label]
 
@@ -851,8 +851,8 @@ export function GalleryEditor({
                                 helperText: validation.issues[photo.id + '.' + textKey],
                                 slotProps: {
                                   htmlInput: {
-                                    'aria-label': `${label} · ${messages.galleryLanguages[editorialSourceLocale]}`,
-                                    lang: editorialSourceLocale,
+                                    'aria-label': `${label} · ${messages.galleryLanguages[EDITORIAL_SOURCE_LOCALE]}`,
+                                    lang: EDITORIAL_SOURCE_LOCALE,
                                     maxLength: galleryTextFields[textKey].maxLength,
                                   },
                                 },
@@ -873,7 +873,7 @@ export function GalleryEditor({
                                         next,
                                         photoText(
                                           editBases[photo.id] || photo,
-                                          editorialSourceLocale,
+                                          EDITORIAL_SOURCE_LOCALE,
                                         ),
                                       ) &&
                                       !pending.includes(photo.id)

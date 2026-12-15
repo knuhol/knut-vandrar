@@ -1,6 +1,6 @@
 'use client'
 
-import { editorialSourceLocale } from '@/admin/locales'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   Fragment,
   memo,
@@ -174,7 +174,7 @@ export function ResourceEditor({ resource, recordId, onDirtyChange, developer }:
     async (signal: AbortSignal) => {
       const atStart = lastWrite.current
       const saved = record(
-        await api(`${name}/${id}?locale=${editorialSourceLocale}`, 'GET', undefined, signal),
+        await api(`${name}/${id}?locale=${EDITORIAL_SOURCE_LOCALE}`, 'GET', undefined, signal),
       )
 
       // A retry can overlap a write. Prefer the snapshot acknowledged since this read began.
@@ -1478,7 +1478,7 @@ function Editor({
       : []),
     ...(translationBlockers.some(
       (item) =>
-        item.locale === editorialSourceLocale &&
+        item.locale === EDITORIAL_SOURCE_LOCALE &&
         item.field_type.startsWith('location.') &&
         item.owner.id === locationId,
     )
@@ -1597,7 +1597,9 @@ function Editor({
   }
   const sourceGapSections = new Set([
     ...translationBlockers.flatMap((item) =>
-      item.locale === editorialSourceLocale ? [hikeTranslationBlockerSection(item.field_type)] : [],
+      item.locale === EDITORIAL_SOURCE_LOCALE
+        ? [hikeTranslationBlockerSection(item.field_type)]
+        : [],
     ),
     ...Object.entries(missingTranslations).flatMap(([field, missing]) =>
       missing === 'source' ? [hikeTranslationBlockerSection(field)] : [],
@@ -1605,7 +1607,9 @@ function Editor({
   ])
   const targetGapSections = new Set([
     ...translationBlockers.flatMap((item) =>
-      item.locale !== editorialSourceLocale ? [hikeTranslationBlockerSection(item.field_type)] : [],
+      item.locale !== EDITORIAL_SOURCE_LOCALE
+        ? [hikeTranslationBlockerSection(item.field_type)]
+        : [],
     ),
     ...Object.entries(missingTranslations).flatMap(([field, missing]) =>
       missing === 'target' ? [hikeTranslationBlockerSection(field)] : [],

@@ -1,4 +1,4 @@
-import { editorialSourceLocale } from '@/admin/locales'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import type {
   BaseRecord,
   DataProvider,
@@ -219,7 +219,7 @@ export const dataProvider: DataProvider = {
     const pageSize = pagination?.pageSize || 10
     const current = pagination?.currentPage || 1
     const query = new URLSearchParams({
-      locale: editorialSourceLocale,
+      locale: EDITORIAL_SOURCE_LOCALE,
       limit: String(pageSize),
       offset: String((current - 1) * pageSize),
     })
@@ -241,7 +241,7 @@ export const dataProvider: DataProvider = {
     return { data: value.items as TData[], total: value.total }
   },
   getOne: async <TData extends BaseRecord>({ resource, id }: GetOneParams) => ({
-    data: (await api(`${resource}/${String(id)}?locale=${editorialSourceLocale}`)) as TData,
+    data: (await api(`${resource}/${String(id)}?locale=${EDITORIAL_SOURCE_LOCALE}`)) as TData,
   }),
   create: async <TData extends BaseRecord, TVariables>({
     resource,

@@ -1,6 +1,6 @@
 'use client'
 
-import { editorialSourceLocale } from '@/admin/locales'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { memo, useContext, type ComponentType, type ReactNode } from 'react'
 
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
@@ -846,10 +846,10 @@ function ScalarFieldControl({
       },
       htmlInput: {
         'aria-label': managed
-          ? `${labelText} · ${messages.galleryLanguages[editorialSourceLocale]}`
+          ? `${labelText} · ${messages.galleryLanguages[EDITORIAL_SOURCE_LOCALE]}`
           : undefined,
         'aria-required': mandatory || required || undefined,
-        lang: managed ? editorialSourceLocale : undefined,
+        lang: managed ? EDITORIAL_SOURCE_LOCALE : undefined,
         min: field.minimum,
         max: field.maximum,
         minLength: field.minLength,
