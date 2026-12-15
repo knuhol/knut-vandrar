@@ -20,9 +20,7 @@ class PythonDependencyReportTests(unittest.TestCase):
                     "install": [
                         {
                             "metadata": {"name": "Some_Package", "version": "1.0"},
-                            "download_info": {
-                                "url": "https://example.test/source.tar.gz"
-                            },
+                            "download_info": {"url": "https://example.test/source.tar.gz"},
                             "requested": True,
                         },
                         {
@@ -60,9 +58,7 @@ class PythonDependencyReportTests(unittest.TestCase):
 
         recorded = collect(self.root)
         self.assertEqual(set(recorded["installed"]), {"pkg:pypi/some-package@1.0"})
-        self.assertEqual(
-            set(recorded["build"]), {"pkg:pypi/wheel@1.0", "pkg:pypi/wheel@2.0"}
-        )
+        self.assertEqual(set(recorded["build"]), {"pkg:pypi/wheel@1.0", "pkg:pypi/wheel@2.0"})
 
     def test_source_build_without_isolated_evidence_fails(self):
         with self.assertRaisesRegex(ValueError, "no isolated build dependencies"):

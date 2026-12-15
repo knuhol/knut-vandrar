@@ -50,9 +50,8 @@ def collect(directory: Path) -> dict:
     if not installed:
         raise ValueError("The pip report contains no installed distributions.")
     if built_from_source and not build:
-        raise ValueError(
-            "Pip built from source but no isolated build dependencies were captured."
-        )
+        raise ValueError("Pip built from source but no isolated build dependencies were captured.")
+
     return {"installed": installed, "build": build}
 
 
