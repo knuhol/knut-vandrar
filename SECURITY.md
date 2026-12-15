@@ -36,6 +36,10 @@
   deployment authority. Only the owner merges into `dev` and `main`.
   [KV-53 owner-approved requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments) ·
   [Repository authority](AGENTS.md#authority) · [Release workflow](docs/vps-deployment.md#branch-behavior)
+- **Keep dependency findings private.** Use the dedicated Linear app and a `main`-restricted GitHub
+  environment for critical Dependabot notices. Review app scopes and team access before enabling
+  the workflow. Keep credentials and finding details out of public workflow output.
+  [Owner setup](docs/dependency-maintenance.md#owner-setup-for-critical-alerts)
 
 ## Editorial API credentials
 

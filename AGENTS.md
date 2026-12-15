@@ -27,6 +27,9 @@ Do not introduce complexity to enforce simplicity.
   dependencies, and actions outside the granted authority. Get authorization before publishing
   elsewhere, messaging others, or posting to Linear. The design repository is read-only unless
   design work is explicitly authorized; report differences found during comparison.
+- The public-facing showcase is entirely out of scope for agents unless the owner explicitly tasks
+  them to work on it. Do not proactively modify, regenerate, refresh or otherwise maintain showcase
+  content during unrelated tasks, audits or routine maintenance.
 - Ask before Docker verification outside an owner-authorized preview. Preserve volumes and matched
   backups before changing PostgreSQL generations; never stamp across generations. Follow the
   [backup guide](docs/database-backups.md#database-generations) before using media tools.
