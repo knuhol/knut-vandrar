@@ -194,9 +194,9 @@ global ordering context around filtered results.
 ## Translation editors
 
 Use Czech, English, Swedish order in source-and-target editors and English, Swedish order in
-target-only controls. Use the shared inline editor for single-line translations and a language
-switch with Czech comparison for longer text. Page locales are authored independently. Offer the
-shared Markdown preview where the field supports Markdown.
+target-only controls. Target textareas wrap and grow with their content in inline editors and in
+human review. Longer editor fields use a language switch with Czech comparison. Page locales are
+authored independently. Offer the shared Markdown preview where the field supports Markdown.
 
 Human review queues navigate by entity and field, while retaining individual language states. Save
 and advance only after acknowledgement, preserve the draft on failure, and keep saved and

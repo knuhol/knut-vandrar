@@ -18,54 +18,27 @@ test('Czech notice links to the Czech-only notes after opening', () => {
   )
 })
 
-test.each(['sv', 'en'] as const)('%s verified notice uses its existing wording', (locale) => {
-  render(
-    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <TranslationNotice articleSourceLocale="cs" />
-    </NextIntlClientProvider>,
-  )
-  fireEvent.click(screen.getByRole('button'))
-  expect(screen.queryByRole('link')).not.toBeInTheDocument()
-})
-
 test.each([
   [
     'en',
-    false,
-    'Translated from Czech',
-    'I wrote this article in Czech, and the English version was translated directly from the original.',
+    'Automated translation from Czech',
+    'I write my articles in Czech and use AI to translate them into English. I review and refine the translations to preserve my voice and the meaning of the original text.',
   ],
   [
     'sv',
-    false,
-    'Översatt från tjeckiska',
-    'Jag skrev den här artikeln på tjeckiska och den svenska versionen har översatts direkt från originaltexten.',
+    'Automatisk översättning från tjeckiska',
+    'Jag skriver mina artiklar på tjeckiska och använder AI för att översätta dem till svenska. Jag granskar och bearbetar översättningarna för att bevara min personliga ton och originaltextens innebörd.',
   ],
-  [
-    'sv',
-    true,
-    'Översatt från engelska',
-    'Jag skrev den här artikeln på engelska och den svenska versionen har översatts från originaltexten.',
-  ],
-] as const)('uses the verified origin for %s / legacy: %s', (locale, legacy, label, copy) => {
-  render(
-    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <TranslationNotice articleSourceLocale={legacy ? 'en' : 'cs'} />
-    </NextIntlClientProvider>,
-  )
-  fireEvent.click(screen.getByRole('button', { name: label }))
-  expect(screen.getByText(copy)).toBeVisible()
-})
-
-test.each([
-  ['en', 'About the translations', '/en/translation-notes'],
-  ['sv', 'Om översättningarna', '/sv/oversattningsanteckningar'],
-] as const)('uses factual information when %s article origin is unknown', (locale, title, href) => {
-  render(
-    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <TranslationNotice />
-    </NextIntlClientProvider>,
-  )
-  fireEvent.click(screen.getByRole('button', { name: title }))
-  expect(screen.getByRole('link')).toHaveAttribute('href', href)
-})
+] as const)(
+  'uses the exact editorial process notice without links in %s',
+  (locale, title, copy) => {
+    render(
+      <NextIntlClientProvider locale={locale} messages={messages[locale]}>
+        <TranslationNotice />
+      </NextIntlClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: title }))
+    expect(screen.getByText(copy)).toBeVisible()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  },
+)

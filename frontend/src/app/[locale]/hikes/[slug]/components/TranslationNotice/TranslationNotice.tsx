@@ -8,22 +8,9 @@ import styles from './TranslationNotice.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 
-export function TranslationNotice({
-  articleSourceLocale,
-}: {
-  articleSourceLocale?: string | null
-}) {
+export function TranslationNotice() {
   const locale = useLocale()
   const t = useTranslations('Site')
-  const notesPath = staticPages[PageKey.CzechTranslationNotes].href
-  const legacy = locale === 'sv' && articleSourceLocale === 'en'
-  const unverified = locale !== 'cs' && articleSourceLocale !== 'cs' && !legacy
-  let label = t('translationNoticeLabel')
-  if (legacy) {
-    label = t('legacyTranslationNoticeLabel')
-  } else if (unverified) {
-    label = t('unverifiedTranslationNoticeLabel')
-  }
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -84,7 +71,7 @@ export function TranslationNotice({
         }}
       >
         <IconInfoCircle className={styles.icon} aria-hidden="true" />
-        {label}
+        {t('translationNoticeLabel')}
         <IconChevronDown className={styles.chevron} aria-hidden="true" />
       </button>
       <div id={id} hidden={!open} className={styles.popover}>
@@ -102,16 +89,7 @@ export function TranslationNotice({
                       </Link>
                     ),
                   })
-                : !unverified &&
-                  t(legacy ? 'legacyTranslationNoticeDescription' : 'translationNoticeDescription')}
-              {unverified &&
-                t.rich('unverifiedTranslationNoticeDescription', {
-                  link: (children) => (
-                    <Link href={notesPath} className={styles.notesLink}>
-                      {children}
-                    </Link>
-                  ),
-                })}
+                : t('translationNoticeDescription')}
             </p>
           </div>
         </div>

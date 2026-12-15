@@ -409,7 +409,7 @@ def rebase_profiles(connection, tables, rows, archive):
             if entry.get("do_not_translate")
             and entry.get("target_term") in (None, entry["source_term"])
         ]
-        if shared.startswith(OLD_PROFILE_OPENING):
+        if OLD_PROFILE_OPENING in shared and "\nCZECH\n" in shared:
             common, sep, localized = shared.partition("\nCZECH\n")
             _, sep_sv, localized_sv = localized.partition("\nSWEDISH\n")
             localized_sv, sep_final, closing = localized_sv.partition("\nBEFORE RETURNING\n")
@@ -426,8 +426,8 @@ def rebase_profiles(connection, tables, rows, archive):
             shared = common.rstrip().replace(OLD_PROFILE_OPENING, NEW_PROFILE_OPENING, 1)
             shared += geography + "\n\nBEFORE RETURNING\n" + closing.lstrip()
             swedish = "\n\n".join(part for part in (swedish, localized_sv.strip()) if part)
-        elif any(lang in shared.casefold() for lang in ("english", "czech", "swedish")):
-            raise RuntimeError(f"Review source-specific instructions for profile {row['id']}.")
+        else:
+            shared = shared.replace(OLD_PROFILE_OPENING, NEW_PROFILE_OPENING, 1)
 
         temporary_name = str(uuid4())
         connection.execute(

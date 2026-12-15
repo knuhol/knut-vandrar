@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -395,7 +396,8 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
 
 
 @pytest.mark.parametrize(
-    "revision", ["beta_001", "beta_002_czech_source", "beta_003_czech_editorial"]
+    "revision",
+    ["beta_001", "beta_002_czech_source", "beta_003_czech_editorial", "beta_004_czech_terminology"],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
@@ -447,3 +449,87 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         assert db.scalar(text("SELECT count(*) FROM garmin_settings")) == 0
         if revision != "beta_001":
             assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 0
+
+
+def test_terminology_follow_up_preserves_profile_customizations_and_later_edits(
+    empty_postgres: Engine,
+) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_003_czech_editorial")
+        script = ScriptDirectory.from_config(config)
+        batch_one = script.get_revision("beta_003_czech_editorial")
+        assert batch_one is not None
+        profile = db.scalar(text("SELECT id FROM translation_configurations ORDER BY name LIMIT 1"))
+        custom = "Keep the established English and Swedish names for the club."
+        instructions = batch_one.module.SHARED_INSTRUCTIONS + "\n\n" + custom
+        db.execute(
+            text("""
+                UPDATE translation_configurations
+                SET instructions=:instructions,
+                    swedish=jsonb_build_object('instructions', 'Use genomvandring or gå hela leden for a thru-hike. Keep club names.',
+                      'glossary', '[{"source_term":"Sörmlandsleden","do_not_translate": true}]'::jsonb)
+                WHERE id=:id
+            """),
+            {"id": profile, "instructions": instructions},
+        )
+        # A later migration must leave protections set by editors after the original cutover.
+        db.execute(text("UPDATE field_translations SET protected=true"))
+        state = text("SELECT * FROM field_translations ORDER BY field_type,owner_id,target_locale")
+        policy = text("SELECT * FROM translation_field_policies ORDER BY field_type")
+        before_state = db.execute(state).all()
+        before_policy = db.execute(policy).all()
+        assert before_state and before_policy
+        profile_parts = text(
+            "SELECT name,model,reasoning_effort,english,swedish->'glossary' FROM translation_configurations WHERE id=:id"
+        )
+        before_parts = db.execute(profile_parts, {"id": profile}).one()
+
+        command.upgrade(config, "head")
+        current = db.execute(
+            text(
+                "SELECT instructions, swedish->>'instructions' AS swedish FROM translation_configurations WHERE id=:id"
+            ),
+            {"id": profile},
+        ).one()
+        assert current.instructions.endswith(custom)
+        assert current.instructions.count("CS: do Degerforse") == 1
+        assert current.instructions.count("between resupply and food carry") == 1
+        assert "vandra hela leden or gå hela leden i ett svep" in current.instructions
+        assert "vandra hela leden or gå hela leden i ett svep" in current.swedish
+        assert current.swedish.endswith("Keep club names.")
+        assert "Use genomvandring or gå hela leden" not in current.instructions
+        assert "Use genomvandring or gå hela leden" not in current.swedish
+        assert db.execute(profile_parts, {"id": profile}).one() == before_parts
+        assert db.execute(state).all() == before_state
+        assert db.execute(policy).all() == before_policy
+
+        page = db.scalar(
+            text(
+                "SELECT content FROM page_locales WHERE page_key='czech-translation-notes' AND locale='cs'"
+            )
+        )
+        assert page["title"] == "Proč píšu hike a trail"
+        assert (
+            page["introduction"]
+            == "Jak se mi do češtiny dostalo hikování a proč mi na jeden hike občas nestačí jeden trail."
+        )
+        assert (
+            sha256(page["body_markdown"].encode()).hexdigest()
+            == "6b0a98402213db3f0a29ce7e6e34e4be053769995a180cf4d84ef26a2934dc58"
+        )
+
+        later_edit = current.instructions + "\n\nAn editor added this after migration."
+        db.execute(
+            text("UPDATE translation_configurations SET instructions=:instructions WHERE id=:id"),
+            {"id": profile, "instructions": later_edit},
+        )
+        command.upgrade(config, "head")
+        assert (
+            db.scalar(
+                text("SELECT instructions FROM translation_configurations WHERE id=:id"),
+                {"id": profile},
+            )
+            == later_edit
+        )

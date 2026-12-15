@@ -66,8 +66,8 @@ predecessor databases while establishing which copy is active.
 ## Database generations
 
 The current database generation starts at `beta_001`. The Czech-source migration is
-`beta_002_czech_source` and the editorial follow-up is `beta_003_czech_editorial`. Keep Alpha
-archives with their compatible application, files, and keys. Keep generation-specific stores and writers separate. Retain
+`beta_002_czech_source`, followed by `beta_003_czech_editorial` and `beta_004_czech_terminology`.
+Keep Alpha archives with their compatible application, files, and keys. Keep generation-specific stores and writers separate. Retain
 historical translation profiles and ordered glossaries in the private matched archive under their
 original profile IDs. Preserve predecessor recovery sets until the owner approves retirement.
 

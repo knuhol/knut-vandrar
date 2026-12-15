@@ -137,6 +137,19 @@ async function editDraft(page, writeUrl) {
   await page.getByRole('button', { name: 'Add Les' }).click()
   const swedish = page.getByRole('textbox', { name: 'Title · Swedish' })
   const english = page.getByRole('textbox', { name: 'Title · English', exact: true })
+  for (const target of [english, swedish]) {
+    await target.waitFor()
+    const short = await target.evaluate((node) => {
+      if (node.tagName !== 'TEXTAREA') throw new Error('Expected a translation textarea')
+      return node.clientHeight
+    })
+    await target.fill('A longer translation that should wrap within the available field width. '.repeat(3))
+    const expanded = await target.evaluate((node) => ({
+      height: node.clientHeight,
+      fits: node.scrollWidth <= node.clientWidth + 1,
+    }))
+    assert.ok(expanded.height > short && expanded.fits, 'Translation should grow without horizontal scrolling')
+  }
   const swedishTitle = 'Morgonvandring vid Enåsen'
   const czechTitle = 'Ranní výšlap u jalovců'
   await title.fill(czechTitle)

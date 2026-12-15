@@ -1023,10 +1023,9 @@ const ReviewTarget = memo(function ReviewTarget({
         helperText={error}
         fullWidth
         disabled={disabled}
-        multiline={unit.long}
+        multiline
         markdown={unit.long && isMarkdownField(unit.field_type)}
         minRows={unit.long ? 4 : undefined}
-        maxRows={unit.long ? 8 : undefined}
         value={value}
         onChange={(event) => {
           onChange(unit.locale, event.target.value)

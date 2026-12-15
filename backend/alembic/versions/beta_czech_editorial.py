@@ -56,6 +56,7 @@ NEW_EDITIONS = {
     },
 }
 OBSERVED_SHARED_PROFILE = "025dc1639f4211a35d4afc0632be1210f0c58890a52f592ccc1afa1e6720fc95"
+OBSERVED_SHARED_PROFILE_LENGTH = 5684
 REBASED_SHARED_PROFILE = "a90a404753299903147cbbfc4bd4334599c4a97b998e3d52be524af8fc8de2c0"
 SHARED_INSTRUCTIONS = """Translate one Czech field for the Knut vandrar website into the requested language, English (en) or Swedish (sv). Translate directly from the Czech source, never through an intermediate language.
 
@@ -132,26 +133,33 @@ def update_translation_settings(connection, tables):
     originals = connection.execute(sa.select(archive.c.snapshot)).scalars()
     for original in originals:
         instructions = original["instructions"]
-        if hashlib.sha256(instructions.encode("utf-8")).hexdigest() != OBSERVED_SHARED_PROFILE:
+        # Match the archived baseline exactly and carry any appended editorial instructions forward.
+        baseline = instructions[:OBSERVED_SHARED_PROFILE_LENGTH]
+        if hashlib.sha256(baseline.encode("utf-8")).hexdigest() != OBSERVED_SHARED_PROFILE:
             continue
+
+        appendix = instructions[OBSERVED_SHARED_PROFILE_LENGTH:]
+        if appendix and not appendix.startswith("\n\n"):
+            continue
+
+        approved = SHARED_INSTRUCTIONS + appendix
 
         active = (
             connection.execute(sa.select(configs).where(configs.c.name == original["name"]))
             .mappings()
             .one_or_none()
         )
-        if active is None or active["instructions"] == SHARED_INSTRUCTIONS:
+        if active is None or active["instructions"] == approved:
             continue
-        active_hash = hashlib.sha256(active["instructions"].encode("utf-8")).hexdigest()
-        if active_hash != REBASED_SHARED_PROFILE:
+        active_base = active["instructions"].removesuffix(appendix)
+        active_hash = hashlib.sha256(active_base.encode("utf-8")).hexdigest()
+        if active_hash != REBASED_SHARED_PROFILE or not active["instructions"].endswith(appendix):
             raise RuntimeError(
                 "Review the updated shared translation profile before applying the approved prompt."
             )
 
         connection.execute(
-            configs.update()
-            .where(configs.c.id == active["id"])
-            .values(instructions=SHARED_INSTRUCTIONS)
+            configs.update().where(configs.c.id == active["id"]).values(instructions=approved)
         )
 
     fields = tables["field_translations"]

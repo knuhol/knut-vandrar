@@ -247,7 +247,7 @@ function HikePageContent({ hike, locale }: DetailProps) {
           {hasArticle && <FootstepTrail />}
           <HikeSection id="story" title={t('about')} as="article" heading="prominent">
             <div className={styles.article} data-has-article={hasArticle || undefined}>
-              <HikeArticle {...article} articleSourceLocale={hike.article_source_locale} />
+              <HikeArticle {...article} />
             </div>
           </HikeSection>
         </div>

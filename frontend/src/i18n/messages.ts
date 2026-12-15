@@ -279,15 +279,9 @@ export const messages = {
       aborted: 'Avbruten',
       days: '{count, plural, one {# dag} other {# dagar}}',
       ascent: 'Stigning',
-      translationNoticeLabel: 'Översatt från tjeckiska',
+      translationNoticeLabel: 'Automatisk översättning från tjeckiska',
       translationNoticeDescription:
-        'Jag skrev den här artikeln på tjeckiska och den svenska versionen har översatts direkt från originaltexten.',
-      unverifiedTranslationNoticeLabel: 'Om översättningarna',
-      unverifiedTranslationNoticeDescription:
-        '<link>Läs hur de svenska artikelversionerna kommer till.</link> Äldre artiklar kan ha en annan språkhistoria.',
-      legacyTranslationNoticeLabel: 'Översatt från engelska',
-      legacyTranslationNoticeDescription:
-        'Jag skrev den här artikeln på engelska och den svenska versionen har översatts från originaltexten.',
+        'Jag skriver mina artiklar på tjeckiska och använder AI för att översätta dem till svenska. Jag granskar och bearbetar översättningarna för att bevara min personliga ton och originaltextens innebörd.',
       pageContents: 'På den här sidan',
       breadcrumbs: 'Länkstig',
       about: 'Om vandringen',
@@ -664,12 +658,9 @@ export const messages = {
       aborted: 'Ended early',
       days: '{count, plural, one {# day} other {# days}}',
       ascent: 'Ascent',
-      unverifiedTranslationNoticeLabel: 'About the translations',
-      unverifiedTranslationNoticeDescription:
-        '<link>Read how I make the English editions.</link> Earlier articles may have a different language history.',
-      translationNoticeLabel: 'Translated from Czech',
+      translationNoticeLabel: 'Automated translation from Czech',
       translationNoticeDescription:
-        'I wrote this article in Czech, and the English version was translated directly from the original.',
+        'I write my articles in Czech and use AI to translate them into English. I review and refine the translations to preserve my voice and the meaning of the original text.',
       pageContents: 'On this page',
       breadcrumbs: 'Breadcrumbs',
       about: 'About the hike',
@@ -1059,8 +1050,6 @@ export const messages = {
       aborted: 'Předčasně ukončený',
       days: '{count, plural, one {# den} few {# dny} other {# dní}}',
       ascent: 'Stoupání',
-      unverifiedTranslationNoticeLabel: 'Poznámka k terminologii',
-      unverifiedTranslationNoticeDescription: '',
       translationNoticeLabel: 'Poznámka k terminologii',
       translationNoticeDescription:
         'Proč v češtině používám výrazy jako „hike“ a „trail“, vysvětluju v textu <link>Proč píšu hike a trail</link>.',

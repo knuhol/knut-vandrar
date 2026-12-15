@@ -126,6 +126,10 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     expect(target).toBeEnabled()
   })
   expect(screen.getAllByRole('textbox')).toHaveLength(3)
+  expect(target).toBeInstanceOf(HTMLTextAreaElement)
+  expect(screen.getByRole('textbox', { name: /title · english/i })).toBeInstanceOf(
+    HTMLTextAreaElement,
+  )
   fireEvent.change(target, { target: { value: 'Vandring' } })
   const saved = {
     ...base,
@@ -657,4 +661,31 @@ it('sends the latest source and both targets before the source preview responds'
       ],
     })
   })
+})
+
+it('keeps both gallery caption drafts in textareas and accepts a longer wrapped caption', async () => {
+  const caption = { ...base, field_type: 'photo.caption', label: 'Caption' }
+  const english = { ...caption, locale: 'en', target: 'Along the shore' }
+  const swedish = { ...caption, locale: 'sv', target: 'Längs stranden' }
+  const item = {
+    ...english,
+    key: 'photo.caption:photo-1',
+    owner: { entity: 'photo', id: 'photo-1', title: 'The trail', path: '/admin/hikes/hike-1' },
+  }
+  const focus = { item, other_target: swedish, total: 1, position: 1, next: null, previous: null }
+  request.mockImplementation((path) =>
+    Promise.resolve(
+      path === 'translations/editorial-counts' ? { ai: 0, manual: 1, review: 1 } : focus,
+    ),
+  )
+  render(<TranslationRequest />)
+  const en = await screen.findByRole('textbox', { name: 'English' })
+  const sv = screen.getByRole('textbox', { name: 'Swedish' })
+  expect(en).toBeInstanceOf(HTMLTextAreaElement)
+  expect(sv).toBeInstanceOf(HTMLTextAreaElement)
+  const longer =
+    'Along the shore, just outside the forest.' + '\n' + 'The light was changing as we walked.'
+  fireEvent.change(en, { target: { value: longer } })
+  expect(en).toHaveValue(longer)
+  expect(sv).toHaveValue('Längs stranden')
 })

@@ -582,9 +582,9 @@ function ManagedFieldContent({
           helperText={issue?.message || translationHint}
           fullWidth
           languageFlag={languageFlag}
-          multiline={long}
+          multiline
           markdown={long && isMarkdownField(field)}
-          {...textRows}
+          minRows={textRows.minRows}
           value={draft?.text ?? unit?.target ?? ''}
           disabled={!sourcePresent || Boolean(id && !unit)}
           slotProps={{
