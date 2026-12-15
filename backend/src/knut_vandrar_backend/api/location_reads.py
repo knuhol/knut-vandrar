@@ -62,7 +62,7 @@ def read_locations(
     request: Request,
     locales: Collection[str],
     *,
-    admin: bool = False,
+    include_unnamed_tags: bool = False,
 ) -> dict[tuple[UUID, str], LocationRead]:
     if not entities:
         return {}
@@ -90,7 +90,7 @@ def read_locations(
             )
         )
     }
-    tags = tags_for_owners(db, entities, locales, include_unnamed=admin)
+    tags = tags_for_owners(db, entities, locales, include_unnamed=include_unnamed_tags)
     result = {}
     for entity in entities:
         key = entity.id
@@ -134,6 +134,13 @@ def read_locations(
 
 
 def read_location(
-    db: Session, entity: HikingLocation, request: Request, locale: str, *, admin: bool = False
+    db: Session,
+    entity: HikingLocation,
+    request: Request,
+    locale: str,
+    *,
+    include_unnamed_tags: bool = False,
 ) -> LocationRead:
-    return read_locations(db, [entity], request, [locale], admin=admin)[entity.id, locale]
+    return read_locations(
+        db, [entity], request, [locale], include_unnamed_tags=include_unnamed_tags
+    )[entity.id, locale]

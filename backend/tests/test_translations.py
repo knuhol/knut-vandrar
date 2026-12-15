@@ -16,7 +16,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from knut_vandrar_backend.models.translation import FieldTranslation, TranslationJob
+from knut_vandrar_backend.models.translation import (
+    FieldTranslation,
+    FieldTranslationHistory,
+    TranslationJob,
+)
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations import field_provider, worker
 from knut_vandrar_backend.translations.core import make_slug
@@ -180,6 +184,16 @@ def test_legacy_empty_target_needs_a_settled_failure_and_explicit_retry(
         original.provider_outcome = outcome
         job_id = original.id
         db.add(
+            FieldTranslationHistory(
+                field_type=field.key,
+                owner_id=owner_id,
+                target_locale="sv",
+                source_locale="en",
+                action="source_cutover_retry_hold",
+                snapshot={"job_id": str(job_id)},
+            )
+        )
+        db.add(
             FieldTranslation(
                 field_type=field.key,
                 owner_id=owner_id,
@@ -195,6 +209,9 @@ def test_legacy_empty_target_needs_a_settled_failure_and_explicit_retry(
     with worker_factory.begin() as db:
         assert not enqueue(db, field, owner_id, "sv", "test-model")
     assert not worker.run_once(lambda **_: pytest.fail("A held job dispatched"), worker_factory)
+    assert _save_translation(
+        editor_client, "location", "season_note", owner, "en", "Summer revision"
+    ).is_success
     progress = editor_client.get("/api/translations/processing").json()["jobs"]["items"]
     original = next(row for row in progress if row["id"] == str(job_id))
     retry_path = f"/api/translations/processing/{job_id}/retry"

@@ -8,7 +8,11 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
+from knut_vandrar_backend.models.translation import (
+    FieldTranslationHistory,
+    TranslationConfiguration,
+    TranslationJob,
+)
 from knut_vandrar_backend.translations import model_catalog
 from knut_vandrar_backend.translations.configuration import (
     configuration_fingerprint,
@@ -22,7 +26,6 @@ from knut_vandrar_backend.translations.fields import (
     STORES,
     TargetLocale,
     TextField,
-    fingerprint,
     present,
 )
 from knut_vandrar_backend.translations.lifecycle import (
@@ -63,25 +66,26 @@ def settled_legacy_retry(db: Session, unit: Unit, job: TranslationJob) -> bool:
     ):
         return False
 
-    original = STORES[unit.field.owner].read(db, unit.owner_id, "en")
-    old_source = fingerprint(getattr(original, unit.field.name, None))
-    if old_source is None or job.source_fingerprint != old_source:
+    hold = select(FieldTranslationHistory.id).where(
+        FieldTranslationHistory.field_type == job.field_type,
+        FieldTranslationHistory.owner_id == job.entity_id,
+        FieldTranslationHistory.target_locale == job.target_locale,
+        FieldTranslationHistory.source_locale == "en",
+        FieldTranslationHistory.action == "source_cutover_retry_hold",
+        FieldTranslationHistory.snapshot["job_id"].as_string() == str(job.id),
+    )
+    if db.scalar(hold.limit(1)) is None:
         return False
 
-    legacy = select(TranslationJob.id).where(
+    unsettled = select(TranslationJob.id).where(
         TranslationJob.source_locale == "en",
         TranslationJob.field_type == job.field_type,
         TranslationJob.entity_id == job.entity_id,
         TranslationJob.target_locale == job.target_locale,
-    )
-    if db.scalar(legacy.where(TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES)).limit(1)):
-        return False
-
-    latest = db.scalar(
-        legacy.order_by(TranslationJob.created_at.desc(), TranslationJob.id.desc()).limit(1)
+        TranslationJob.provider_outcome.in_(UNRESOLVED_OUTCOMES),
     )
 
-    return latest == job.id
+    return db.scalar(unsettled.limit(1)) is None
 
 
 class WorkloadExpanded(ValueError):

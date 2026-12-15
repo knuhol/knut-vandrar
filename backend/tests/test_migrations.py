@@ -340,6 +340,63 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
         }
 
 
+def test_czech_cutover_links_held_empty_target_to_its_predecessor_job(
+    empty_postgres: Engine,
+) -> None:
+    owner = uuid4()
+    job = uuid4()
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_001")
+        db.execute(
+            text(
+                "INSERT INTO hikes(id,status,initial_status,published) VALUES (:id,'planned','planned',false)"
+            ),
+            {"id": owner},
+        )
+        for locale, title in (("en", "Original title"), ("cs", "Původní název")):
+            db.execute(
+                text("""
+                INSERT INTO hike_translations(id,hike_id,locale_code,title,summary_markdown,slug)
+                VALUES (:id,:owner,:locale,:title,'','draft-hike')
+                """),
+                {"id": uuid4(), "owner": owner, "locale": locale, "title": title},
+            )
+        db.execute(
+            text("""
+            INSERT INTO translation_jobs(id,entity_type,entity_id,field_type,target_locale,
+                status,reason,profile_fingerprint,configuration,source_fingerprint,provider_outcome)
+            VALUES (:id,'hike',:owner,'hike.title','sv','failed',
+                'explicit_request','old-fingerprint','{}',:fingerprint,'failed')
+            """),
+            {"id": job, "owner": owner, "fingerprint": sha256(b"Original title").hexdigest()},
+        )
+        command.upgrade(config, "head")
+
+        state = db.execute(
+            text(
+                "SELECT target_locale,source_review_required FROM field_translations WHERE owner_id=:owner AND target_locale='sv'"
+            ),
+            {"owner": owner},
+        ).one()
+        assert state == ("sv", True)
+        archived = db.execute(
+            text("""
+            SELECT source_locale, target_locale, snapshot->>'job_id'
+            FROM field_translation_history WHERE owner_id=:owner AND action='source_cutover_retry_hold'
+            """),
+            {"owner": owner},
+        ).one()
+        assert archived == ("en", "sv", str(job))
+        preserved = db.execute(
+            text("SELECT source_locale,status,provider_outcome FROM translation_jobs WHERE id=:id"),
+            {"id": job},
+        ).one()
+        assert preserved == ("en", "failed", "failed")
+        assert db.scalar(text("SELECT count(*) FROM translation_jobs")) == 1
+
+
 def test_czech_cutover_rejects_an_incomplete_published_hike_without_hiding_it(
     empty_postgres: Engine,
 ) -> None:

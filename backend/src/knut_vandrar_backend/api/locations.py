@@ -141,7 +141,7 @@ def list_locations(
         .limit(limit)
         .offset(offset)
     ).all()
-    locations = read_locations(db, entities, request, [locale], admin=admin)
+    locations = read_locations(db, entities, request, [locale])
 
     return Page(
         items=[locations[entity.id, locale] for entity in entities],
@@ -156,7 +156,7 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     entity = HikingLocation(id=uuid4())
     finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
-    result = read_location(db, entity, request, SOURCE, admin=True)
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     result.section_translations = finish_translations() or None
     require_editorial_completeness(db, "location", entity.id)
     db.commit()
@@ -171,7 +171,13 @@ def get_location(
     if not admin and db.scalar(select(location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
-    return read_location(db, require_location(db, location_id), request, locale, admin=admin)
+    return read_location(
+        db,
+        require_location(db, location_id),
+        request,
+        locale,
+        include_unnamed_tags=admin and locale == SOURCE,
+    )
 
 
 @router.patch("/{location_id}", response_model=LocationRead)
@@ -185,7 +191,9 @@ def patch_location(
 
     current = editable_fields(
         LocationWrite,
-        read_location(db, entity, request, SOURCE, admin=True).model_dump(mode="json"),
+        read_location(db, entity, request, SOURCE, include_unnamed_tags=True).model_dump(
+            mode="json"
+        ),
     )
 
     if patch.context:
@@ -202,7 +210,7 @@ def patch_location(
         updated,
         patch.protected_translation_removals,
     )
-    result = read_location(db, entity, request, SOURCE, admin=True)
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     result.section_translations = finish_translations() or None
     require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
@@ -224,7 +232,7 @@ def update_location(
     require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
     db.commit()
 
-    return read_location(db, entity, request, SOURCE, admin=True)
+    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
 class LocationPublication(BaseModel):
@@ -258,7 +266,7 @@ def set_location_publication(
         require_editorial_completeness(db, "location", entity.id)
         normalize_discoveries(db, location_id=entity.id)
 
-    result = read_location(db, entity, request, SOURCE, admin=True)
+    result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     db.commit()
 
     return result
@@ -344,7 +352,7 @@ def upload_location_logo(
     db.add(logo)
     db.commit()
 
-    return read_location(db, entity, request, SOURCE, admin=True)
+    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
 @router.get(

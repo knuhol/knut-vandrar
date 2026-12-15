@@ -963,7 +963,9 @@ def _detail(
         for problem in publication_translation_blockers(db, hike):
             blockers.append(TranslationBlocker.model_validate(problem))
 
-    tags = tags_for(db, hike, locale, include_unnamed=admin and not public_route)
+    tags = tags_for(
+        db, hike, locale, include_unnamed=admin and not public_route and locale == SOURCE_LOCALE
+    )
     has_label = db.get(HikeGeographicLabel, hike.id) is not None
     titles = {item.locale_code: item.title for item in hike.translations}
     location = None

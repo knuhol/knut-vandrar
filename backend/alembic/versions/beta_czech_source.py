@@ -288,6 +288,14 @@ def rebase_states(connection, tables, rows, fields):
             old = states.get((field, owner_id, locale))
             if not present(versions[locale]):
                 if (field, owner_id, locale) in unresolved:
+                    job = latest[field, owner_id, locale]
+                    archive_state(
+                        connection,
+                        tables,
+                        {"field_type": field, "owner_id": owner_id, "job_id": job["id"]},
+                        locale,
+                        "source_cutover_retry_hold",
+                    )
                     if old is None:
                         connection.execute(
                             state.insert().values(
