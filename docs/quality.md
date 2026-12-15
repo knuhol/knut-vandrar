@@ -31,7 +31,11 @@ Docker engine. Browser assertions cover interaction, layout, keyboard focus and 
 
 Use Jest for editor and map interactions that need precise failure or input control. Use the production browser for navigation, localization, actual proxy writes and responsive behavior. Exercise extension review and downloads with synthetic provider responses, alongside the backend archive import checks and repeatable packaging.
 
-Review the diff and trace a normal path and the affected failure through their callers. In the PR, record what changed, the meaningful checks and any gaps. The owner resolves product or design changes and merges application PRs. [Repository authority](../AGENTS.md#authority)
+Review the diff and trace a normal path and the affected failure through their callers. In the PR,
+record what changed, the meaningful checks and any gaps. Have another reviewer inspect changes
+that can affect access, persistence or deployment. The local reviewer fulfills this requirement
+for agent-led PRs. The owner resolves product or design changes and merges application PRs.
+[Repository authority](../AGENTS.md#authority)
 
 ## Verify and hand off a feature PR
 
@@ -41,7 +45,8 @@ another CI run.
 
 1. Use `gh pr checks <PR> --required --watch` to monitor required checks and
    `gh run view <run-id> --log-failed` to investigate failures. After any push, confirm the new
-   head with `gh pr view <PR> --json headRefOid` and verify the required checks for that revision.
+   head with `gh pr view <PR> --json headRefOid`. Match its results against every check required
+   by the base branch. Treat any missing or expected check as pending.
 2. After owner acceptance, independent review, and green required CI on the current head, run
    `gh pr ready <PR>` and confirm `gh pr view <PR> --json isDraft --jq .isDraft` returns `false`.
    Summarize the last reviewed revision, any targeted checks on later fixes, and current-head CI.
