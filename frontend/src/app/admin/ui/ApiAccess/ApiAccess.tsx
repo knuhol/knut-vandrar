@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Chip, Stack, Tab, Tabs, Typography } from '@mui/material'
-import { IconChevronDown, IconKey } from '@tabler/icons-react'
+import { Button, Chip, Stack, Tab, Tabs, Typography } from '@mui/material'
+import { EditorSection } from '../EditorSection/EditorSection'
+import { EditorSections, EditorSectionList } from '../EditorSections/EditorSections'
+import { EntityAction, EntityActions } from '../EditorActions/EditorActions'
+import { ResourceListHeader } from '../ResourceListHeader/ResourceListHeader'
 import { useEditorRead } from '../useEditorRead'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
-import { AdminDialog } from '../AdminDialog/AdminDialog'
 import { ReadError } from '../ReadError'
+import { AccessLogOptions, useAccessLogOptions } from './AccessLogOptions'
 import { AccessLog } from './AccessLog'
 import { CredentialForm } from './CredentialForm'
 import { PermissionReference } from './PermissionReference'
 import { accessRequest, stamp, type Credential } from './access'
 import styles from './ApiAccess.module.scss'
+import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 
 const copy = messages.apiAccess
+const statusColors = { active: 'success', expired: 'warning', revoked: 'default' } as const
 const read = (signal: AbortSignal) =>
   accessRequest<Credential[]>('credentials', 'GET', undefined, signal)
 
@@ -44,51 +49,47 @@ export function ApiAccess() {
       window.clearInterval(timer)
     }
   }, [])
-  const [filter, setFilter] = useState('')
+  const options = useAccessLogOptions(result.data ?? [])
   const [create, setCreate] = useState(false)
-  const [expanded, setExpanded] = useState('')
-  const [revoke, setRevoke] = useState<Credential>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function revokeCredential() {
-    if (!revoke || busy) {
+  const [error, setError] = useState<{ id: string; message: string }>()
+  async function revokeCredential(row: Credential) {
+    if (busy || !(await confirmAdmin('revokeCredential', copy.revokeDetail, row.name))) {
       return
     }
     setBusy(true)
-    setError('')
+    setError(undefined)
     try {
-      await accessRequest('credentials/' + revoke.id + '/revoke', 'POST')
-      setRevoke(undefined)
+      await accessRequest('credentials/' + row.id + '/revoke', 'POST')
       result.refresh()
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : copy.failed)
+      setError({ id: row.id, message: error_ instanceof Error ? error_.message : copy.failed })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Stack spacing={3}>
-      <header className={styles.header}>
-        <Typography variant="h4" component="h1">
-          <IconKey size={22} aria-hidden /> {copy.title}
-        </Typography>
-        {!tab && (
+    <Stack spacing={2}>
+      <ResourceListHeader resource="api-access" label={copy.title}>
+        {tab === 0 ? (
           <Button
-            variant="contained"
             onClick={() => {
               setCreate(true)
             }}
           >
             {copy.create}
           </Button>
+        ) : (
+          <AccessLogOptions options={options} />
         )}
-      </header>
+      </ResourceListHeader>
       <Tabs
+        aria-label={copy.title}
         value={tab}
         onChange={(_, value: number) => {
+          options.reset()
           setTab(value)
-          setFilter('')
         }}
       >
         <Tab label={copy.credentials} />
@@ -97,42 +98,29 @@ export function ApiAccess() {
       {result.error && <ReadError message={result.error} retry={result.refresh} />}
       {tab === 0 ? (
         <>
-          <div>
-            {result.data?.map((row) => {
-              const status = credentialStatus(row, now)
-              const open = expanded === row.id
-              const disclosure = open ? copy.hideDetails : copy.viewDetails
-
-              return (
-                <section className={styles.card} key={row.id}>
-                  <div className={styles.summary}>
-                    <div className={styles.identity}>
-                      <div className={styles.nameAndStatus}>
-                        <Typography variant="listingName" component="h2">
-                          {row.name}
-                        </Typography>
-                        <Chip variant="outlined" label={copy[status]} className={styles[status]} />
-                      </div>
-                      <Typography variant="listingMetadata" color="text.secondary">
-                        {row.permissions.map((key) => copy[key]).join(' · ')}
+          {result.data?.length === 0 && <Typography>{copy.noCredentials}</Typography>}
+          <EditorSections>
+            <EditorSectionList className={styles.credentials}>
+              {result.data?.map((row) => {
+                const status = credentialStatus(row, now)
+                return (
+                  <EditorSection
+                    key={row.id}
+                    title={row.name}
+                    status={
+                      <Chip
+                        component="span"
+                        variant="outlined"
+                        color={statusColors[status]}
+                        label={copy[status]}
+                      />
+                    }
+                  >
+                    <Stack spacing={2}>
+                      <Typography variant="body2">
+                        {row.permissions.map((key) => copy[key]).join(messages.separator)}
                       </Typography>
-                    </div>
-                    <Button
-                      className={styles.disclosure}
-                      variant="text"
-                      aria-expanded={open}
-                      aria-label={disclosure + ' · ' + row.name}
-                      onClick={() => {
-                        setExpanded(open ? '' : row.id)
-                      }}
-                    >
-                      <span>{disclosure}</span>
-                      <IconChevronDown size={14} aria-hidden />
-                    </Button>
-                  </div>
-                  {open && (
-                    <div className={styles.cardBody}>
-                      <dl className={styles.dates}>
+                      <dl className={styles.metadata}>
                         {[
                           [copy.created, stamp(row.created_at)],
                           [copy.lastUsed, row.last_used_at ? stamp(row.last_used_at) : copy.never],
@@ -144,39 +132,38 @@ export function ApiAccess() {
                           </div>
                         ))}
                       </dl>
-                      <div className={styles.actions}>
-                        <Button
+                      <EntityActions errors={error?.id === row.id ? [error.message] : []}>
+                        <EntityAction
                           onClick={() => {
-                            setFilter(row.id)
+                            options.change({ credential: row.id })
                             setTab(1)
                           }}
                         >
                           {copy.viewActivity}
-                        </Button>
+                        </EntityAction>
                         {!row.revoked_at && (
-                          <Button
+                          <EntityAction
+                            disabled={busy}
                             color="error"
-                            onClick={() => {
-                              setError('')
-                              setRevoke(row)
-                            }}
+                            onClick={() => void revokeCredential(row)}
                           >
                             {copy.revoke}
-                          </Button>
+                          </EntityAction>
                         )}
-                      </div>
-                    </div>
-                  )}
-                </section>
-              )
-            })}
-            {result.data?.length === 0 && <p>{copy.noCredentials}</p>}
-            <small>{copy.environment}</small>
-          </div>
+                      </EntityActions>
+                    </Stack>
+                  </EditorSection>
+                )
+              })}
+            </EditorSectionList>
+          </EditorSections>
+          <Typography variant="body2" color="text.secondary">
+            {copy.environment}
+          </Typography>
           <PermissionReference />
         </>
       ) : (
-        <AccessLog credentials={result.data ?? []} initial={filter} />
+        <AccessLog options={options} />
       )}
       {create && (
         <CredentialForm
@@ -185,36 +172,6 @@ export function ApiAccess() {
           }}
           onCreated={result.refresh}
         />
-      )}
-      {revoke && (
-        <AdminDialog
-          open
-          title={copy.revoke}
-          onClose={() => {
-            if (!busy) {
-              setRevoke(undefined)
-            }
-          }}
-          actions={
-            <>
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setRevoke(undefined)
-                }}
-              >
-                {copy.cancel}
-              </Button>
-              <Button color="error" disabled={busy} onClick={() => void revokeCredential()}>
-                {copy.revoke}
-              </Button>
-            </>
-          }
-        >
-          <strong>{revoke.name}</strong>
-          <p>{copy.revokeDetail}</p>
-          {error && <Alert severity="error">{error}</Alert>}
-        </AdminDialog>
       )}
     </Stack>
   )

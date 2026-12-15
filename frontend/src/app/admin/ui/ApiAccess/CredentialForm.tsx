@@ -1,5 +1,16 @@
 import { useRef, useState } from 'react'
-import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField } from '@mui/material'
+import {
+  Button,
+  FormControl,
+  FormLabel,
+  FormHelperText,
+  Typography,
+  Checkbox,
+  FormControlLabel,
+  Stack,
+  TextField,
+} from '@mui/material'
+import { AdminMessage } from '../AdminMessage/AdminMessage'
 import { AdminDialog } from '../AdminDialog/AdminDialog'
 import { accessRequest, changeGrant, grantKeys, localBoundary, type Grant } from './access'
 import styles from './ApiAccess.module.scss'
@@ -58,15 +69,21 @@ export function CredentialForm({
         open
         onClose={onClose}
         title={copy.tokenTitle}
-        actions={<Button onClick={onClose}>{copy.done}</Button>}
+        actions={
+          <Button variant="contained" onClick={onClose}>
+            {copy.done}
+          </Button>
+        }
       >
-        <p>{copy.tokenHelp}</p>
+        <Typography>{copy.tokenHelp}</Typography>
         <div className={styles.reveal}>
-          <strong>{copy.secret}</strong>
+          <Typography variant="subtitle2">{copy.secret}</Typography>
           <code>{token}</code>
           <Button onClick={() => void copyToken()}>{copy.copyToken}</Button>
         </div>
-        <span role="status">{copyStatus}</span>
+        <Typography variant="body2" role="status">
+          {copyStatus}
+        </Typography>
       </AdminDialog>
     )
   }
@@ -82,15 +99,15 @@ export function CredentialForm({
       title={copy.create}
       actions={
         <>
-          <Button disabled={busy} onClick={onClose}>
-            {copy.cancel}
-          </Button>
           <Button
             variant="contained"
             disabled={busy || !name.trim() || permissions.length === 0}
             onClick={() => void create()}
           >
             {copy.create}
+          </Button>
+          <Button variant="outlined" color="inherit" disabled={busy} onClick={onClose}>
+            {copy.cancel}
           </Button>
         </>
       }
@@ -113,8 +130,8 @@ export function CredentialForm({
           }}
           slotProps={{ inputLabel: { shrink: true } }}
         />
-        <fieldset>
-          <legend>{copy.permissions}</legend>
+        <FormControl component="fieldset">
+          <FormLabel component="legend">{copy.permissions}</FormLabel>
           {grantKeys.map((key) => (
             <div key={key}>
               <FormControlLabel
@@ -137,11 +154,13 @@ export function CredentialForm({
                   />
                 }
               />
-              {key === 'read_hikes' && <small id="read-prerequisite">{copy.readNote}</small>}
+              {key === 'read_hikes' && (
+                <FormHelperText id="read-prerequisite">{copy.readNote}</FormHelperText>
+              )}
             </div>
           ))}
-        </fieldset>
-        {error && <Alert severity="error">{error}</Alert>}
+        </FormControl>
+        {error && <AdminMessage severity="error" message={error} />}
       </Stack>
     </AdminDialog>
   )

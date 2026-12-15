@@ -48,8 +48,6 @@
     "revoked": "Revoked",
     "active": "Active",
     "expired": "Expired",
-    "viewDetails": "View details",
-    "hideDetails": "Hide details",
     "viewActivity": "View activity",
     "revoke": "Revoke credential",
     "revokeDetail": "Revoking this credential ends its access immediately.",
@@ -85,7 +83,6 @@
     "languages": "Languages",
     "reason": "Reason",
     "env": "Environment",
-    "clearFilters": "Clear filters",
     "timesIn": "Times in {zone}",
     "newestFirst": "Newest first",
     "operations": {
@@ -1156,6 +1153,12 @@
     }
   },
   "confirmActions": {
+    "revokeCredential": {
+      "title": "Revoke “{subject}”?",
+      "button": "Revoke credential",
+      "destructive": true,
+      "destructivePrimary": true
+    },
     "enableStageWands": {
       "title": "Enable all stage wands?",
       "button": "Enable all wands",

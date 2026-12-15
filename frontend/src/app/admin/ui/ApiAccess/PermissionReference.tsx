@@ -1,3 +1,4 @@
+import { Stack, Divider, Typography } from '@mui/material'
 import { IconEye, IconPencil, IconLock, IconShieldLock } from '@tabler/icons-react'
 import { grantKeys } from './access'
 import styles from './ApiAccess.module.scss'
@@ -12,38 +13,44 @@ const categories = [
 
 export function PermissionReference() {
   return (
-    <section className={styles.reference}>
-      <h2>{copy.reference}</h2>
+    <Stack component="section" spacing={2} className={styles.reference}>
+      <Divider />
+      <Typography variant="h6" component="h2">
+        {copy.reference}
+      </Typography>
       <div className={styles.columns}>
         {grantKeys.map((key, index) => {
           const Icon = key === 'read_hikes' ? IconEye : IconPencil
           return (
             <div key={key}>
-              <h3>
+              <Typography variant="subtitle1" component="h3">
                 <Icon size={18} className={styles.blue} />
                 {copy[key]}
-              </h3>
-              <p>{copy.grantNotes[index]}</p>
+              </Typography>
+              <Typography variant="body2">{copy.grantNotes[index]}</Typography>
             </div>
           )
         })}
       </div>
-      <h2>{copy.scope}</h2>
+      <Divider />
+      <Typography variant="h6" component="h2">
+        {copy.scope}
+      </Typography>
       <div className={styles.columns}>
         {categories.map(({ name, items, Icon, color }) => (
           <div key={name}>
-            <h3>
+            <Typography variant="subtitle1" component="h3">
               <Icon size={18} className={color} />
               {name}
-            </h3>
-            <ul>
+            </Typography>
+            <Typography component="ul" variant="body2">
               {items.map((item) => (
                 <li key={item}>{item}</li>
               ))}
-            </ul>
+            </Typography>
           </div>
         ))}
       </div>
-    </section>
+    </Stack>
   )
 }

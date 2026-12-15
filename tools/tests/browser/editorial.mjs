@@ -65,44 +65,68 @@ export async function checkEditorialAccess(page, origin) {
   const credential = (await response.json()).find((row) => row.name === 'Browser fixture')
   assert.ok(!('issuer' in credential))
   assert.equal(await page.getByText(/deployment identifier/i).count(), 0)
+  const summary = page.getByRole('button', { name: /Browser fixture/ })
+  await summary.waitFor()
+  assert.equal(
+    await summary.locator('xpath=ancestor::*[contains(@class,"MuiAccordion-root")]').count(),
+    1,
+  )
+  assert.equal(await page.getByRole('button', { name: /View details|Hide details/ }).count(), 0)
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
-    const summary = page.getByRole('button', {
-      name: /View details · Browser fixture/,
-    })
-    const card = summary.locator('xpath=ancestor::section[1]')
-    assert.equal(
-      await card.evaluate((node) => getComputedStyle(node).backgroundColor),
-      'rgb(30, 30, 30)',
-    )
-    assert.equal(await summary.locator('span').first().isVisible(), width > 700)
-    assert.equal(Math.round((await summary.boundingBox()).height), 44)
-    assert.ok(await card.getByText('Active', { exact: true }).isVisible())
-    await summary.click()
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false')
+    assert.ok(await summary.getByText('Active', { exact: true }).isVisible())
+    await summary.press('Enter')
+    await page.getByRole('button', { name: 'View activity' }).waitFor()
+    assert.equal(await summary.getAttribute('aria-expanded'), 'true')
     const activity = await page.getByRole('button', { name: 'View activity' }).boundingBox()
     const revoke = await page.getByRole('button', { name: 'Revoke credential' }).boundingBox()
     assert.ok(
       revoke.x >= activity.x + activity.width + 7 || revoke.y >= activity.y + activity.height + 7,
     )
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-    await page.getByRole('button', { name: /Hide details · Browser fixture/ }).click()
+    await summary.click()
   }
   assert.equal(new Date(credential.expires_at).toISOString(), '2099-07-14T22:00:00.000Z')
-  await page.getByRole('button', { name: /View details · Browser fixture/ }).click()
+  await summary.click()
   await page.getByRole('button', { name: 'Revoke credential' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke credential' }).click()
+  await summary.getByText('Revoked', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'View activity' }).click()
   await page.getByRole('button', { name: /Revoke credential/ }).click()
   await page.getByText('Request ID', { exact: true }).waitFor()
   await page.getByText('1–2 of 2 results').waitFor()
+  await page.getByRole('status').filter({ hasText: 'Browser fixture' }).waitFor()
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  }
+  const next = page.getByRole('button', { name: 'Next', exact: true })
+  const options = page.getByRole('button', { name: 'List options' })
+  const edge = async (locator) => locator.evaluate((node) => node.getBoundingClientRect().right)
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    assert.ok(Math.abs((await edge(next)) - (await edge(options))) < 2)
+    await options.click()
+    assert.ok(
+      (await dialog.getByRole('combobox', { name: 'Credential' }).innerText()).includes(
+        'Browser fixture',
+      ),
+    )
+    assert.ok(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await dialog.waitFor({ state: 'hidden' })
   }
   await page.getByRole('combobox', { name: 'Items per page' }).click()
   await page.getByRole('option', { name: '20', exact: true }).click()
   await page.getByText('1–2 of 2 results').waitFor()
   assert.ok(await page.getByRole('button', { name: 'Previous', exact: true }).isDisabled())
   assert.ok(await page.getByRole('button', { name: 'Next', exact: true }).isDisabled())
-  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await options.click()
+  await dialog.getByRole('combobox', { name: 'Outcome' }).click()
+  await page.getByRole('option', { name: 'Denied' }).click()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.getByText('No events match these filters.').waitFor()
+  await page.getByRole('button', { name: 'Reset list' }).click()
+  await page.getByText('1–2 of 2 results').waitFor()
 }

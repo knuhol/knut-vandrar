@@ -1,12 +1,24 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { AccessLog } from '@/app/admin/ui/ApiAccess/AccessLog'
+import { AccessLogOptions, useAccessLogOptions } from '@/app/admin/ui/ApiAccess/AccessLogOptions'
 import * as access from '@/app/admin/ui/ApiAccess/access'
 
 jest.mock('@/app/admin/ui/ApiAccess/access', () => ({
   ...jest.requireActual<typeof access>('@/app/admin/ui/ApiAccess/access'),
   accessRequest: jest.fn(),
 }))
+
+function TestLog({ credentials, initial }: { credentials: access.Credential[]; initial: string }) {
+  const options = useAccessLogOptions(credentials, initial)
+
+  return (
+    <>
+      <AccessLogOptions options={options} />
+      <AccessLog options={options} />
+    </>
+  )
+}
 
 test('a human can match a committed change to the client operation key', async () => {
   const operationKey = '1797210000.' + 'a'.repeat(32)
@@ -25,7 +37,7 @@ test('a human can match a committed change to the client operation key', async (
     ],
     total: 1,
   })
-  render(<AccessLog credentials={[]} initial="" />)
+  render(<TestLog credentials={[]} initial="" />)
   fireEvent.click(await screen.findByRole('button', { name: /Example hike/ }))
   expect(screen.getByText('Operation key')).toBeInTheDocument()
   expect(screen.getByText(operationKey)).toBeInTheDocument()
@@ -52,7 +64,7 @@ test('pages the filtered access log with the admin page sizes and resets filters
     return Promise.resolve({ items: selected.slice(offset, offset + size), total: selected.length })
   })
   render(
-    <AccessLog
+    <TestLog
       credentials={[
         {
           id: 'selected',
@@ -76,6 +88,23 @@ test('pages the filtered access log with the admin page sizes and resets filters
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Items per page' }))
   fireEvent.click(await screen.findByRole('option', { name: '20' }))
   expect(await screen.findByText('1–20 of 21 results')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset list' }))
   expect(await screen.findByText('1–20 of 24 results')).toBeInTheDocument()
+})
+
+test('List options validates date order and restores defaults in the dialog', async () => {
+  jest.mocked(access.accessRequest).mockResolvedValue({ items: [], total: 0 })
+  render(<TestLog credentials={[]} initial="" />)
+  await screen.findByText('No access events yet.')
+  fireEvent.click(screen.getByRole('button', { name: 'List options' }))
+  expect(screen.getByRole('button', { name: 'Reset list' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-15' } })
+  fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2026-12-14' } })
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Reset list' }))
+  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+  expect(screen.getByLabelText('From')).toHaveValue('')
+  expect(screen.getByRole('button', { name: 'Reset list' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await screen.findByText('No access events yet.')
 })

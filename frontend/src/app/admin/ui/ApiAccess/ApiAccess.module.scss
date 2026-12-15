@@ -1,37 +1,22 @@
-.header,
-.header h1,
-.nameAndStatus,
-.summary,
+.credentials {
+  overflow-wrap: anywhere;
+}
 .reference h3 {
   display: flex;
   align-items: center;
-  gap: calc(1.25 * var(--mui-spacing));
-}
-.header {
-  justify-content: space-between;
+  gap: var(--mui-spacing);
+  svg {
+    flex-shrink: 0;
+  }
 }
 .columns,
-.details {
+.metadata {
   display: grid;
   gap: calc(2 * var(--mui-spacing));
-}
-.columns {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.reference h2 {
-  border-top: 1px solid var(--mui-palette-divider);
-  padding-top: calc(2.5 * var(--mui-spacing));
-  font-size: var(--text-lg);
-}
-.reference h3 {
-  font-size: var(--text-base);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 .reference ul {
   padding-inline-start: calc(2.5 * var(--mui-spacing));
-}
-.reference p,
-.reference li {
-  line-height: 1.5;
 }
 .blue {
   color: var(--mui-palette-primary-main);
@@ -41,83 +26,6 @@
 }
 .amber {
   color: var(--mui-palette-warning-main);
-}
-.card {
-  background: var(--mui-admin-surface-raised);
-  border-radius: var(--mui-shape-borderRadius);
-  margin-bottom: var(--mui-spacing);
-}
-.summary {
-  min-height: 72px;
-  padding: 8px 16px;
-  gap: 16px;
-}
-.identity {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 4px;
-  overflow-wrap: anywhere;
-}
-.nameAndStatus,
-.actions,
-.cardBody,
-.dates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.nameAndStatus {
-  gap: 10px;
-}
-.active.active {
-  color: var(--mui-admin-readiness-ready);
-  border-color: currentColor;
-}
-.revoked.revoked {
-  color: var(--mui-admin-publication-draft);
-  border-color: var(--mui-admin-surface-controlOutline);
-}
-.expired.expired {
-  color: var(--mui-admin-readiness-incomplete);
-  border-color: currentColor;
-}
-.disclosure.disclosure {
-  align-self: center;
-  font-size: 0.875rem;
-  color: var(--mui-palette-text-primary);
-  background: var(--mui-palette-action-hover);
-  padding: 0 10px;
-  min-width: 44px;
-  min-height: 44px;
-  gap: 8px;
-  flex-shrink: 0;
-  svg {
-    color: var(--mui-palette-text-secondary);
-  }
-  &[aria-expanded='true'] svg {
-    transform: rotate(180deg);
-  }
-}
-.cardBody {
-  border-top: 1px solid var(--mui-palette-divider);
-  padding: 12px 16px 16px;
-  justify-content: space-between;
-  gap: 16px;
-}
-.dates {
-  margin: 0;
-  gap: 24px;
-  dt {
-    font-size: 0.875rem;
-    color: var(--mui-palette-text-secondary);
-  }
-  dd {
-    margin: 2px 0 0;
-  }
-}
-.actions {
-  gap: 12px;
 }
 .reveal {
   min-width: 0;
@@ -130,29 +38,30 @@
   container-type: inline-size;
   min-width: 0;
 }
-.filters {
-  display: grid;
-  grid-template-columns: minmax(0, 250px) minmax(0, 180px) repeat(2, 164px) auto;
-  justify-content: start;
-  gap: 12px;
-}
+
 .table {
   border: 1px solid var(--mui-palette-divider);
   border-radius: var(--mui-shape-borderRadius);
-  background: var(--mui-admin-surface-raised);
+}
+.entry.entry::before {
+  display: none;
+}
+.entry.entry {
+  border-radius: 0;
+  border-top: 1px solid var(--mui-palette-divider);
 }
 .event,
 .tableHead {
   display: grid;
-  gap: 12px;
+  gap: calc(1.5 * var(--mui-spacing));
   align-items: center;
-  grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 114px 24px;
-  padding: 8px 16px;
+  grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 114px;
   overflow-wrap: anywhere;
   font-size: 0.875rem;
   line-height: 1.4;
 }
 .tableHead {
+  padding: var(--mui-spacing) 32px var(--mui-spacing) 16px;
   min-height: 44px;
   font-weight: 500;
   color: var(--mui-palette-text-secondary);
@@ -164,45 +73,14 @@
   gap: 6px;
 }
 .event {
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  min-height: 46px;
   width: 100%;
-  border: 0;
-  border-top: 1px solid var(--mui-palette-divider);
-  cursor: pointer;
-  text-align: start;
-  &:hover,
-  &[aria-expanded='true'] {
-    background-color: var(--mui-palette-action-hover);
-  }
-  &[aria-expanded='true'] .chevron {
-    transform: rotate(180deg);
-  }
-}
-.chevron {
-  color: var(--mui-palette-text-secondary);
+  min-width: 0;
 }
 .event :global(.MuiChip-root) {
   justify-self: start;
-  border-color: currentColor;
 }
-.successful.successful {
-  color: var(--mui-admin-readiness-ready);
-}
-.denied.denied {
-  color: var(--mui-admin-persistence-unsaved);
-}
-.failed.failed {
-  color: var(--mui-admin-persistence-failed);
-}
-.details {
+.metadata {
   margin: 0;
-  padding: 14px 16px;
-  background: var(--mui-palette-background-paper);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  border-top: 1px solid var(--mui-palette-divider);
   font-size: 0.875rem;
   dd {
     margin: 2px 0 0;
@@ -217,6 +95,7 @@
 }
 .pagination {
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--mui-spacing);
 }
@@ -225,26 +104,15 @@
   display: none;
 }
 @container (max-width: 56rem) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    button {
-      justify-self: end;
-      grid-column: 1 / -1;
-    }
-  }
   .tableHead {
     display: none;
   }
   .event {
-    grid-template-columns: minmax(0, 1fr) auto 24px;
-    padding: 12px;
-    gap: 8px 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--mui-spacing);
+    padding-right: var(--mui-spacing);
     time {
       color: var(--mui-palette-text-secondary);
-    }
-    .chevron {
-      grid-column: 3;
-      grid-row: 1;
     }
   }
   .operation,
@@ -267,65 +135,5 @@
   .mobileOrder {
     display: inline;
     color: var(--mui-palette-text-secondary);
-  }
-}
-@container (max-width: 37rem) {
-  .filters > :nth-child(-n + 2) {
-    grid-column: 1 / -1;
-  }
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-}
-@container (max-width: 21rem) {
-  .filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 700px) {
-  .summary {
-    min-height: 0;
-    padding: 12px 16px;
-    gap: 12px;
-  }
-  .disclosure.disclosure {
-    width: 44px;
-    padding: 0;
-    span {
-      display: none;
-    }
-    svg {
-      width: 20px;
-      height: 20px;
-    }
-  }
-  .cardBody,
-  .dates {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-  .dates {
-    gap: 8px;
-    div {
-      display: grid;
-      grid-template-columns: 96px 1fr;
-      gap: 8px;
-      align-items: center;
-    }
-    dd {
-      margin: 0;
-    }
-  }
-  .actions {
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .columns {
-    grid-template-columns: 1fr;
-  }
-  .header {
-    flex-wrap: wrap;
   }
 }

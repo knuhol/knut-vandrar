@@ -1,5 +1,12 @@
 import { useCallback, useState } from 'react'
-import { Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  Chip,
+  Stack,
+  Typography,
+} from '@mui/material'
 import { IconArrowDown, IconChevronDown } from '@tabler/icons-react'
 import { EntityIcon } from '../EntityList/DirectoryParts/DirectoryParts'
 import {
@@ -7,14 +14,16 @@ import {
   OrderPageSize,
   pageSizes,
 } from '../EditorTablePagination/EditorTablePagination'
+import { AppliedOptions } from '../EntityList/ListOptions/ListOptions'
 import { ReadError } from '../ReadError'
 import { useEditorRead } from '../useEditorRead'
-import { accessRequest, localBoundary, type Credential, type EventRow } from './access'
+import { outcomes, type LogOptions } from './AccessLogOptions'
+import { accessRequest, localBoundary, type EventRow } from './access'
 import styles from './ApiAccess.module.scss'
 import messages from '@/admin/messages/en.json'
 
 const copy = messages.apiAccess
-const outcomes = { successful: copy.successful, failed: copy.failedOutcome, denied: copy.denied }
+const tones = { successful: 'success', failed: 'error', denied: 'warning' } as const
 
 const eventTime = new Intl.DateTimeFormat(undefined, {
   day: '2-digit',
@@ -50,27 +59,34 @@ function EventEntry({
   const hike = row.hike_name || row.hike_id
 
   return (
-    <div>
-      <button className={styles.event} type="button" aria-expanded={expanded} onClick={onToggle}>
-        <time dateTime={row.occurred_at}>{eventTime.format(new Date(row.occurred_at))}</time>
-        <span className={styles.credential}>
-          <span>{copy.credential}</span> {row.credential_name || copy.unknown}
+    <Accordion
+      expanded={expanded}
+      onChange={onToggle}
+      disableGutters
+      elevation={0}
+      className={styles.entry}
+    >
+      <AccordionSummary expandIcon={<IconChevronDown size={16} />}>
+        <span className={styles.event}>
+          <time dateTime={row.occurred_at}>{eventTime.format(new Date(row.occurred_at))}</time>
+          <span className={styles.credential}>
+            <span>{copy.credential}</span> {row.credential_name || copy.unknown}
+          </span>
+          <span className={styles.operation}>{operationLabel(row)}</span>
+          <span className={styles.hike}>
+            {hike && <EntityIcon entity="hike" size={16} />}
+            {hike || '—'}
+          </span>
+          <Chip
+            component="span"
+            variant="outlined"
+            color={tones[row.outcome]}
+            label={outcomes[row.outcome]}
+          />
         </span>
-        <span className={styles.operation}>{operationLabel(row)}</span>
-        <span className={styles.hike}>
-          {hike && <EntityIcon entity="hike" size={16} />}
-          {hike || '—'}
-        </span>
-        <Chip
-          component="span"
-          variant="outlined"
-          className={styles[row.outcome]}
-          label={outcomes[row.outcome]}
-        />
-        <IconChevronDown className={styles.chevron} size={24} aria-hidden />
-      </button>
-      {expanded && (
-        <dl className={styles.details}>
+      </AccordionSummary>
+      <AccordionDetails>
+        <dl className={styles.metadata}>
           {[
             [copy.item, row.item_id],
             [copy.field, row.field],
@@ -91,32 +107,25 @@ function EventEntry({
           )}
           {row.reason && (
             <div className={styles.reason}>
-              <dt className={styles[row.outcome]}>{copy.reason}</dt>
+              <dt>{copy.reason}</dt>
               <dd>{row.reason}</dd>
             </div>
           )}
         </dl>
-      )}
-    </div>
+      </AccordionDetails>
+    </Accordion>
   )
 }
 
-export function AccessLog({
-  credentials,
-  initial,
-}: {
-  credentials: Credential[]
-  initial: string
-}) {
-  const [credential, setCredential] = useState(initial)
-  const [outcome, setOutcome] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [page, setPage] = useState(1)
+export function AccessLog({ options }: { options: LogOptions }) {
+  const {
+    filters: { credential, outcome, from, to },
+    page,
+    setPage,
+    invalid,
+  } = options
   const [size, setSize] = useState<number>(pageSizes[0])
-  const filtered = Boolean(credential || outcome || from || to)
   const [expanded, setExpanded] = useState('')
-  const invalid = Boolean(from && to && from > to)
   const read = useCallback(
     (signal: AbortSignal) => {
       const params = new URLSearchParams({ page: String(page), page_size: String(size) })
@@ -150,86 +159,17 @@ export function AccessLog({
 
   return (
     <Stack spacing={2} className={styles.log}>
-      <div className={styles.filters}>
-        <TextField
-          select
-          label={copy.credential}
-          value={credential}
-          onChange={(event) => {
-            setCredential(event.target.value)
-            setPage(1)
-          }}
-          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        >
-          <MenuItem value="">{copy.allCredentials}</MenuItem>
-          {credentials.map((row) => (
-            <MenuItem key={row.id} value={row.id}>
-              {row.name}
-              {row.revoked_at ? ' · ' + copy.revoked : ''}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          select
-          label={copy.outcome}
-          value={outcome}
-          onChange={(event) => {
-            setOutcome(event.target.value)
-            setPage(1)
-          }}
-          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-        >
-          <MenuItem value="">{copy.allOutcomes}</MenuItem>
-          {Object.entries(outcomes).map(([key, label]) => (
-            <MenuItem key={key} value={key}>
-              {label}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          type="date"
-          label={copy.from}
-          value={from}
-          onChange={(event) => {
-            setFrom(event.target.value)
-            setPage(1)
-          }}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <TextField
-          type="date"
-          label={copy.to}
-          value={to}
-          onChange={(event) => {
-            setTo(event.target.value)
-            setPage(1)
-          }}
-          error={invalid}
-          helperText={invalid && copy.filterError}
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-        <Button
-          variant="text"
-          disabled={!filtered}
-          onClick={() => {
-            setCredential('')
-            setOutcome('')
-            setFrom('')
-            setTo('')
-            setPage(1)
-            setExpanded('')
-          }}
-        >
-          {copy.clearFilters}
-        </Button>
-      </div>
+      <AppliedOptions options={options} total={total} />
+      {invalid && <Typography color="error">{copy.filterError}</Typography>}
       <Typography variant="body2" color="text.secondary">
         <span className={styles.mobileOrder}>{copy.newestFirst} · </span>
         {copy.timesIn.replace('{zone}', eventTime.resolvedOptions().timeZone)}
       </Typography>
       {result.error && <ReadError message={result.error} retry={result.refresh} />}
-      {result.refreshing && !invalid && <p role="status">{messages.loading}</p>}
-      {rows?.length === 0 && <p>{filtered ? copy.noMatches : copy.empty}</p>}
+      {result.refreshing && !invalid && <Typography role="status">{messages.loading}</Typography>}
+      {rows?.length === 0 && (
+        <Typography>{options.active ? copy.noMatches : copy.empty}</Typography>
+      )}
       {rows && rows.length > 0 && (
         <div className={styles.table}>
           <div className={styles.tableHead}>
