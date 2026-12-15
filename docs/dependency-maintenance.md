@@ -134,16 +134,18 @@ Complete these steps only after approving the setup. The workflow is inactive by
    cannot replace another label. Keep the repository variable `DEPENDENCY_SECURITY_ENABLED` unset
    during setup. The workflow uses the built-in token with Dependabot alerts read access.
 4. Before activation, use the app credential in an owner-approved test team or workspace with
-   synthetic content. Verify receipt of a native Linear mention notification from an issue
-   description at creation and from a new comment on that issue. Confirm both records are attributed
-   to the app and that the issue starts in Todo without assignment and carries **Tech/Infra**,
+   synthetic content. In one execution, supply two new critical findings and verify that the
+   issue description mentions the owner once and the consolidation comment has no mention.
+   Confirm receipt of one native Linear email. Confirm both records are attributed to the app,
+   and that the issue starts in Todo without assignment and carries **Tech/Infra**,
    **Maintenance** and **Security**. Add an owner label and remove **Security** from the test Todo.
-   Verify that the next distinct finding restores **Security** and preserves the owner label.
+   Verify that the next distinct finding restores **Security**, preserves the owner label, and
+   adds a comment to the existing Todo without a mention or an additional email.
    Check that notifications open the right issue and the desired channel is enabled. Read both
    records back through the Linear API, confirm the alert ID lines survive, and replay the same
-   synthetic IDs to check that no
-   additional issue, comment or notification is created. Keep test credentials private and separate
-   from the live workflow configuration. Linear controls delivery according to personal settings.
+   synthetic IDs to check that no additional issue, comment or notification is created. Keep test
+   credentials private and separate from the live workflow configuration. Linear controls
+   delivery according to personal settings.
 5. After verification and approval, set repository variable `DEPENDENCY_SECURITY_ENABLED` to
    `true`. The workflow runs daily at 07:23 UTC on `main`. It reconciles current open critical
    alerts, including those already open at activation. The owner may rerun it from GitHub Actions
@@ -152,13 +154,17 @@ Complete these steps only after approving the setup. The workflow is inactive by
 
 The first new critical alert goes into an Urgent Todo with **Tech/Infra**, **Maintenance** and
 **Security**. The workflow validates all three labels before any Linear write. When appending to
-an eligible Todo, it adds any missing required labels and preserves owner-applied labels. Native
-Linear @mentions are reserved for new critical findings, in the issue description at creation or
-in a separate comment on an existing Todo. Previously reported and noncritical findings send no
-direct notifications. GitHub serializes the runs. Preserve the automation title,
-issue description and finding comments, including in archived tickets, so old alert IDs stay
-recognizable. The owner moves the issue and decides what to fix. Avoid moving it during a run
+an eligible Todo, it adds any missing required labels and preserves owner-applied labels. The
+workflow mentions the owner once in the new issue description. Additional findings are recorded
+as separate comments without mentions, including within the same execution. Previously reported
+and noncritical findings send no direct notifications. GitHub serializes the runs. Preserve the
+automation title, issue description and finding comments, including in archived tickets, so old
+alert IDs stay recognizable. The owner moves the issue and decides what to fix. Avoid moving it during a run
 because Linear cannot make the final status check and comment atomic. Review exact affected pins
 and exposure using the private Dependabot link. The workflow records the manifest requirement,
 advisory range and known fixed version where available. Finding details stay out of public Actions
 logs and artifacts.
+
+After releasing a notification change, coordinate verification with the owner. Replay existing
+findings to confirm that the workflow adds nothing. Use genuine new findings to verify one email
+at creation and silence on consolidation, and record the results in KV-65 before closing it.
