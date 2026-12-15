@@ -37,7 +37,11 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert len(scripts.get_heads()) == 1
+    assert scripts.get_heads() == ["beta_005_about_copy"]
+    assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_005_about_copy", "beta_001"),
+        ("beta_001", None),
+    ]
 
 
 def test_native_beta_catalogue(migrated_postgres: sessionmaker[Session]) -> None:
@@ -213,6 +217,7 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
     alias = uuid4()
     job = uuid4()
     history = uuid4()
+    manual_content_revision = uuid4()
     values = [
         {"locale": "cs", "title": "Český  název ", "body": "## Příběh\n\nČeský text\u00a0 "},
         {"locale": "en", "title": "English name", "body": "## Story\n\nEnglish text  "},
@@ -267,7 +272,7 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
             VALUES ('hike.description_markdown',:owner,'sv',:revision,:content_revision,
                 true,true,'2026-07-01T10:00:00+00:00')
         """),
-            {"owner": owner, "revision": uuid4(), "content_revision": uuid4()},
+            {"owner": owner, "revision": uuid4(), "content_revision": manual_content_revision},
         )
         db.execute(
             text("""
@@ -283,23 +288,23 @@ def test_czech_cutover_preserves_stored_editions_and_old_work(empty_postgres: En
             FROM hike_translations WHERE hike_id=:id ORDER BY locale_code
         """)
         before = db.execute(editions, {"id": owner}).all()
-        command.upgrade(config, "beta_002_czech_source")
-        automatic = text("""
+        command.upgrade(config, "head")
+        automatic = db.scalar(
+            text("""
             SELECT count(*) FROM field_translations f
             JOIN translation_field_policies p USING (field_type)
             WHERE f.protected AND p.configuration_id IS NOT NULL
-        """)
-        manual = text("""
-            SELECT f.field_type, f.owner_id, f.target_locale, f.content_revision, f.approved
-            FROM field_translations f JOIN translation_field_policies p USING (field_type)
-            WHERE f.protected AND p.configuration_id IS NULL ORDER BY 1, 2, 3
-        """)
-        assert db.scalar(automatic)
-        manual_before = db.execute(manual).all()
-        assert any(row.field_type == "hike.description_markdown" for row in manual_before)
-        command.upgrade(config, "head")
-        assert db.scalar(automatic) == 0
-        assert db.execute(manual).all() == manual_before
+            """)
+        )
+        assert automatic == 0
+        manual = db.execute(
+            text("""
+            SELECT protected,content_revision,approved FROM field_translations
+            WHERE field_type='hike.description_markdown' AND owner_id=:owner AND target_locale='sv'
+            """),
+            {"owner": owner},
+        ).one()
+        assert manual == (True, manual_content_revision, True)
         assert db.execute(editions, {"id": owner}).all() == before
         assert (
             db.scalar(text("SELECT slug FROM hike_slug_aliases WHERE id=:id"), {"id": alias})
@@ -453,16 +458,7 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         admin.dispose()
 
 
-@pytest.mark.parametrize(
-    "revision",
-    [
-        "beta_001",
-        "beta_002_czech_source",
-        "beta_003_czech_editorial",
-        "beta_004_czech_terminology",
-        "beta_005_about_copy",
-    ],
-)
+@pytest.mark.parametrize("revision", ["beta_001", "beta_005_about_copy"])
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
 ) -> None:
@@ -488,9 +484,9 @@ def test_preview_sanitizer_removes_private_translation_profiles(
 
         wrong_schema = "beta_001"
         if revision == "beta_001":
-            wrong_schema = "beta_002_czech_source"
+            wrong_schema = "beta_005_about_copy"
 
-        for rejected in (wrong_schema, "beta_unknown"):
+        for rejected in (wrong_schema, "beta_003_czech_editorial", "beta_unknown"):
             db.execute(
                 text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": rejected}
             )
@@ -515,19 +511,21 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             assert db.scalar(text("SELECT count(*) FROM translation_configuration_history")) == 0
 
 
-def test_terminology_follow_up_preserves_profile_customizations_and_later_edits(
-    empty_postgres: Engine,
-) -> None:
+def test_cutover_preserves_profile_customizations_and_later_edits(empty_postgres: Engine) -> None:
     with empty_postgres.begin() as db:
         config = Config("alembic.ini")
         config.attributes["connection"] = db
-        command.upgrade(config, "beta_003_czech_editorial")
-        script = ScriptDirectory.from_config(config)
-        batch_one = script.get_revision("beta_003_czech_editorial")
-        assert batch_one is not None
-        profile = db.scalar(text("SELECT id FROM translation_configurations ORDER BY name LIMIT 1"))
+        command.upgrade(config, "beta_001")
+        original = db.execute(
+            text(
+                "SELECT id,name,model,reasoning_effort FROM translation_configurations ORDER BY name LIMIT 1"
+            )
+        ).one()
         custom = "Keep the established English and Swedish names for the club."
-        instructions = batch_one.module.SHARED_INSTRUCTIONS + "\n\n" + custom
+        instructions = (
+            "Translate one English field for the Knut vandrar website into the requested language, "
+            "Czech (cs) or Swedish (sv).\n\n" + custom
+        )
         db.execute(
             text("""
                 UPDATE translation_configurations
@@ -536,38 +534,46 @@ def test_terminology_follow_up_preserves_profile_customizations_and_later_edits(
                       'glossary', '[{"source_term":"Sörmlandsleden","do_not_translate": true}]'::jsonb)
                 WHERE id=:id
             """),
-            {"id": profile, "instructions": instructions},
+            {"id": original.id, "instructions": instructions},
         )
-        # A later migration must leave protections set by editors after the original cutover.
-        db.execute(text("UPDATE field_translations SET protected=true"))
-        state = text("SELECT * FROM field_translations ORDER BY field_type,owner_id,target_locale")
-        policy = text("SELECT * FROM translation_field_policies ORDER BY field_type")
-        before_state = db.execute(state).all()
+        policy = text("""
+            SELECT p.field_type, c.name FROM translation_field_policies p
+            LEFT JOIN translation_configurations c ON c.id=p.configuration_id ORDER BY p.field_type
+        """)
         before_policy = db.execute(policy).all()
-        assert before_state and before_policy
-        profile_parts = text(
-            "SELECT name,model,reasoning_effort,english,swedish->'glossary' FROM translation_configurations WHERE id=:id"
-        )
-        before_parts = db.execute(profile_parts, {"id": profile}).one()
 
         command.upgrade(config, "head")
         current = db.execute(
-            text(
-                "SELECT instructions, swedish->>'instructions' AS swedish FROM translation_configurations WHERE id=:id"
-            ),
-            {"id": profile},
+            text("""
+                SELECT id,name,model,reasoning_effort,instructions,
+                    swedish->>'instructions' AS swedish,swedish->'glossary' AS glossary
+                FROM translation_configurations WHERE name=:name
+            """),
+            {"name": original.name},
         ).one()
-        assert current.instructions.endswith(custom)
+        profile = current.id
+        assert profile != original.id
+        assert (current.name, current.model, current.reasoning_effort) == (
+            original.name,
+            original.model,
+            original.reasoning_effort,
+        )
+        assert current.instructions.startswith("Translate one Czech field")
+        assert custom in current.instructions
         assert current.instructions.count("CS: do Degerforse") == 1
         assert current.instructions.count("between resupply and food carry") == 1
-        assert "vandra hela leden or gå hela leden i ett svep" in current.instructions
         assert "vandra hela leden or gå hela leden i ett svep" in current.swedish
         assert current.swedish.endswith("Keep club names.")
-        assert "Use genomvandring or gå hela leden" not in current.instructions
         assert "Use genomvandring or gå hela leden" not in current.swedish
-        assert db.execute(profile_parts, {"id": profile}).one() == before_parts
-        assert db.execute(state).all() == before_state
+        assert current.glossary == [{"source_term": "Sörmlandsleden", "do_not_translate": True}]
         assert db.execute(policy).all() == before_policy
+        archived = db.scalar(
+            text(
+                "SELECT snapshot->>'instructions' FROM translation_configuration_history WHERE id=:id"
+            ),
+            {"id": original.id},
+        )
+        assert archived == instructions
 
         page = db.scalar(
             text(
@@ -599,7 +605,7 @@ def test_terminology_follow_up_preserves_profile_customizations_and_later_edits(
         )
 
 
-def test_about_copy_upgrade_preserves_page_identity_and_previous_acceptance(
+def test_cutover_about_copy_preserves_page_identity_and_unrelated_pages(
     empty_postgres: Engine,
 ) -> None:
     copy_file = Path(__file__).resolve().parents[1] / "alembic/beta/about_kv67.json"
@@ -607,7 +613,7 @@ def test_about_copy_upgrade_preserves_page_identity_and_previous_acceptance(
     with empty_postgres.begin() as db:
         config = Config("alembic.ini")
         config.attributes["connection"] = db
-        command.upgrade(config, "beta_004_czech_terminology")
+        command.upgrade(config, "beta_001")
         db.execute(
             text("UPDATE page_locales SET indexable=false WHERE page_key='about' AND locale='en'")
         )
@@ -615,14 +621,10 @@ def test_about_copy_upgrade_preserves_page_identity_and_previous_acceptance(
             "SELECT id,locale,published,indexable,content FROM page_locales WHERE page_key='about' ORDER BY locale"
         )
         other = text(
-            "SELECT * FROM page_locales WHERE page_key <> 'about' ORDER BY page_key,locale"
+            "SELECT * FROM page_locales WHERE page_key NOT IN ('about','czech-translation-notes') ORDER BY page_key,locale"
         )
-        translation = text("SELECT * FROM translation_configurations ORDER BY id")
-        states = text("SELECT * FROM field_translations ORDER BY field_type,owner_id,target_locale")
         before = db.execute(about).all()
         other_before = db.execute(other).all()
-        translation_before = db.execute(translation).all()
-        states_before = db.execute(states).all()
         assert {row.locale for row in before} == set(copy) == {"cs", "en", "sv"}
 
         command.upgrade(config, "head")
@@ -633,8 +635,6 @@ def test_about_copy_upgrade_preserves_page_identity_and_previous_acceptance(
             assert updated.content["portrait_alt"] == original.content["portrait_alt"]
 
         assert db.execute(other).all() == other_before
-        assert db.execute(translation).all() == translation_before
-        assert db.execute(states).all() == states_before
         db.execute(
             text("UPDATE page_locales SET content=CAST(:content AS json) WHERE id=:id"),
             {

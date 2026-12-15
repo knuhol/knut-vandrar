@@ -1,9 +1,11 @@
-"""Rebase managed translations on Czech without modifying localized text."""
+"""Switch managed translations to Czech and apply the approved editorial copy."""
 
 import hashlib
+import json
 import logging
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
@@ -11,11 +13,12 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alembic import op
 
-revision = "beta_002_czech_source"
+revision = "beta_005_about_copy"
 down_revision = "beta_001"
 branch_labels = None
 depends_on = None
 
+SNAPSHOT = Path(__file__).resolve().parents[1] / "beta"
 logger = logging.getLogger("alembic.runtime.migration")
 LOCALES = ("cs", "en", "sv")
 STORES = (
@@ -60,17 +63,6 @@ NOTES_BASELINES = {
     "4dc91deba9c480de7dc31c4feb6b0d56123f8e154784b1479825812addf56813",
     "b29477ebc80a428156bc9fd2c07a68c5409477932f0e5f926ef219a5d7483b53",
 }
-SUBTITLE = (
-    "Proč v českých článcích používám anglické výrazy a jak vznikají anglické a švédské verze."
-)
-ARTICLE_WORDING = "Články píšu česky a anglická i švédská verze vznikají přímým překladem z hotového českého textu."
-GLOSSARY_FEEDBACK = (
-    "Pokud ti ve slovníčku nějaký výraz chybí nebo ti něco není jasné, budu rád, když mi dáš vědět."
-)
-NOTES_LINK = (
-    "Proč v češtině používám výrazy jako „hike“ a „trail“, vysvětluju v textu "
-    "[Proč píšu hike a trail](/cs/poznamky-k-prekladum)."
-)
 ENGLISH_INSTRUCTIONS = (
     "Write natural international English in the author's first-person voice. "
     "Keep the tone direct and conversational. Use established hiking vocabulary, preserve "
@@ -80,10 +72,42 @@ OLD_PROFILE_OPENING = (
     "Translate one English field for the Knut vandrar website into the requested language, "
     "Czech (cs) or Swedish (sv)."
 )
-NEW_PROFILE_OPENING = (
-    "Translate one Czech field for the Knut vandrar website directly into the requested language, "
-    "English (en) or Swedish (sv)."
+NOTES_PAGE = "czech-translation-notes"
+OBSERVED_SHARED_PROFILE = "025dc1639f4211a35d4afc0632be1210f0c58890a52f592ccc1afa1e6720fc95"
+OBSERVED_SHARED_PROFILE_LENGTH = 5684
+OBSOLETE_NOTICE_SENTENCES = {
+    "en": " An article’s notice identifies its original language when I can verify it.",
+    "sv": " I artikelns notis anger jag originalspråket när jag kan bekräfta det.",
+}
+
+APPROVED_OPENING = (
+    "Translate one Czech field for the Knut vandrar website into the requested language, "
+    "English (en) or Swedish (sv). Translate directly from the Czech source, never through an intermediate language."
 )
+CANONICAL_NAMES = """Recognize Czech-inflected geographic names and restore their canonical forms in the target language. Do not carry Czech case endings into English or Swedish.
+
+Preserve the distinction between the place name itself and the grammatical relationship expressed by the Czech source.
+
+Examples:
+
+CS: do Degerforse
+EN: to Degerfors
+SV: till Degerfors
+
+CS: v Trose
+EN: in Trosa
+SV: i Trosa
+
+CS: do Blankhultu
+EN: to Blankhult
+SV: till Blankhult"""
+HIKING_TERMS = """Preserve the author's distinction between a hike as an outing and a trail as an established hiking route.
+
+Preserve the distinctions between thru-hiking and section hiking, supported, self-supported and unsupported hiking, and between resupply and food carry.
+
+Use the appropriate established terminology in the target language. Do not collapse distinct concepts into generic hiking vocabulary."""
+OLD_SWEDISH_THRU_HIKE = "Use genomvandring or gå hela leden for a thru-hike."
+NEW_SWEDISH_THRU_HIKE = "For a thru-hike, prefer natural expressions such as vandra hela leden or gå hela leden i ett svep, depending on context."
 
 
 def present(value):
@@ -399,16 +423,68 @@ def rebase_tags(connection, table, rows, fields):
         connection.execute(table.update().where(table.c.id == owner_id).values(name_key=key))
 
 
+def insert_guidance(instructions, guidance):
+    if guidance in instructions:
+        return instructions
+
+    anchor = "\n\nENGLISH\n"
+    if anchor not in instructions:
+        return f"{instructions}\n\n{guidance}"
+
+    return instructions.replace(anchor, f"\n\n{guidance}{anchor}", 1)
+
+
+def profile_instructions(row, approved):
+    shared = row["instructions"]
+    swedish = row["swedish"]["instructions"]
+    baseline = shared[:OBSERVED_SHARED_PROFILE_LENGTH]
+    appendix = shared[OBSERVED_SHARED_PROFILE_LENGTH:]
+    if OLD_PROFILE_OPENING in shared and "\nCZECH\n" in shared:
+        common, sep, localized = shared.partition("\nCZECH\n")
+        _, sep_sv, localized_sv = localized.partition("\nSWEDISH\n")
+        localized_sv, sep_final, closing = localized_sv.partition("\nBEFORE RETURNING\n")
+        if not (sep and sep_sv and sep_final):
+            raise RuntimeError(f"Review source-specific instructions for profile {row['id']}.")
+        common, _, geography = common.partition("\nGEOGRAPHIC LABELS AND CAPITALIZATION\n")
+        if geography:
+            geography = (
+                "\n\nUse the established English or Swedish name for regions where one exists. "
+                "For example, use Central Sweden, Northern Sweden and Southern Sweden in English, "
+                "and Mellersta Sverige, Norra Sverige and Södra Sverige in Swedish. "
+                "Keep official names and use normal capitalization for the target language."
+            )
+        shared = common.rstrip().replace(OLD_PROFILE_OPENING, APPROVED_OPENING, 1)
+        shared += geography + "\n\nBEFORE RETURNING\n" + closing.lstrip()
+        swedish = "\n\n".join(part for part in (swedish, localized_sv.strip()) if part)
+    else:
+        shared = shared.replace(OLD_PROFILE_OPENING, APPROVED_OPENING, 1)
+
+    if digest(baseline) == OBSERVED_SHARED_PROFILE and (
+        not appendix or appendix.startswith("\n\n")
+    ):
+        shared = approved + appendix
+
+    if APPROVED_OPENING in shared:
+        shared = insert_guidance(shared, CANONICAL_NAMES)
+        shared = insert_guidance(shared, HIKING_TERMS)
+        shared = shared.replace(OLD_SWEDISH_THRU_HIKE, NEW_SWEDISH_THRU_HIKE)
+        swedish = swedish.replace(OLD_SWEDISH_THRU_HIKE, NEW_SWEDISH_THRU_HIKE)
+
+    return shared, swedish
+
+
 def rebase_profiles(connection, tables, rows, archive):
     configs = tables["translation_configurations"]
     policies = tables["translation_field_policies"]
+    approved = (
+        (SNAPSHOT / "shared_instructions_kv67.txt").read_text(encoding="utf-8").removesuffix("\n")
+    )
     for row in rows[configs.name]:
         original = {key: keep_json(value) for key, value in row.items()}
         connection.execute(
             archive.insert().values(id=row["id"], source_locale="en", snapshot=original)
         )
-        shared = row["instructions"]
-        swedish = row["swedish"]["instructions"]
+        shared, swedish = profile_instructions(row, approved)
         # An invariant term can be reused in either direction. Keep other former Czech target
         # entries in the original profile history for editorial review.
         english_glossary = [
@@ -417,25 +493,6 @@ def rebase_profiles(connection, tables, rows, archive):
             if entry.get("do_not_translate")
             and entry.get("target_term") in (None, entry["source_term"])
         ]
-        if OLD_PROFILE_OPENING in shared and "\nCZECH\n" in shared:
-            common, sep, localized = shared.partition("\nCZECH\n")
-            _, sep_sv, localized_sv = localized.partition("\nSWEDISH\n")
-            localized_sv, sep_final, closing = localized_sv.partition("\nBEFORE RETURNING\n")
-            if not (sep and sep_sv and sep_final):
-                raise RuntimeError(f"Review source-specific instructions for profile {row['id']}.")
-            common, _, geography = common.partition("\nGEOGRAPHIC LABELS AND CAPITALIZATION\n")
-            if geography:
-                geography = (
-                    "\n\nUse the established English or Swedish name for regions where one exists. "
-                    "For example, use Central Sweden, Northern Sweden and Southern Sweden in English, "
-                    "and Mellersta Sverige, Norra Sverige and Södra Sverige in Swedish. "
-                    "Keep official names and use normal capitalization for the target language."
-                )
-            shared = common.rstrip().replace(OLD_PROFILE_OPENING, NEW_PROFILE_OPENING, 1)
-            shared += geography + "\n\nBEFORE RETURNING\n" + closing.lstrip()
-            swedish = "\n\n".join(part for part in (swedish, localized_sv.strip()) if part)
-        else:
-            shared = shared.replace(OLD_PROFILE_OPENING, NEW_PROFILE_OPENING, 1)
 
         temporary_name = str(uuid4())
         connection.execute(
@@ -463,36 +520,71 @@ def rebase_profiles(connection, tables, rows, archive):
         connection.execute(configs.delete().where(configs.c.id == row["id"]))
 
 
-def update_pages(connection, table, rows):
-    for row in rows[table.name]:
-        if row["locale"] != "cs":
-            continue
-        page = dict(row["content"])
-        body = page["body_markdown"]
-        if row["page_key"] == "czech-translation-notes":
-            if (
-                page["introduction"] == SUBTITLE
-                and ARTICLE_WORDING in body
-                and GLOSSARY_FEEDBACK in body
-            ):
-                continue
-            if digest(body) not in NOTES_BASELINES:
+def clear_automatic_protections(connection, tables):
+    fields = tables["field_translations"]
+    policies = tables["translation_field_policies"]
+    automatic = sa.select(policies.c.field_type).where(policies.c.configuration_id.is_not(None))
+    connection.execute(
+        fields.update()
+        .where(
+            fields.c.field_type.in_(automatic),
+            fields.c.target_locale.in_(("en", "sv")),
+            fields.c.protected,
+        )
+        .values(protected=False)
+    )
+
+
+def update_terminology(connection, table, rows):
+    approved = json.loads((SNAPSHOT / "terminology_kv67.json").read_text(encoding="utf-8"))
+    editions = {row["locale"]: row for row in rows if row["page_key"] == NOTES_PAGE}
+    czech = editions.get("cs")
+    for locale, edition in editions.items():
+        page = dict(edition["content"])
+        if locale == "cs":
+            body = page["body_markdown"]
+            if body != approved["cs"]["body_markdown"] and digest(body) not in NOTES_BASELINES:
                 raise RuntimeError(
                     "Review and apply the approved Czech terminology copy to the edited Page."
                 )
-            before, _, old = body.partition("## Jak vznikají české články")
-            _, _, glossary = old.partition("## Malý slovníček")
-            glossary, _, _ = glossary.partition("## Co je záměr a co chyba")
-            page["introduction"] = SUBTITLE
-            page["body_markdown"] = (
-                f"{before}## Jak vznikají články\n\n{ARTICLE_WORDING}\n\n"
-                f"## Malý slovníček{glossary.rstrip()}\n\n{GLOSSARY_FEEDBACK}"
+            page.update(approved["cs"])
+        elif locale in OBSOLETE_NOTICE_SENTENCES:
+            page["body_markdown"] = page["body_markdown"].replace(
+                OBSOLETE_NOTICE_SENTENCES[locale], "", 1
             )
-        elif row["page_key"] == "about" and NOTES_LINK not in body:
-            page["body_markdown"] = body + "\n\n" + NOTES_LINK
-        else:
+
+        if page != edition["content"]:
+            connection.execute(
+                table.update().where(table.c.id == edition["id"]).values(content=page)
+            )
+
+    if czech is not None:
+        for locale in ("en", "sv"):
+            if locale not in editions:
+                connection.execute(
+                    table.insert().values(
+                        id=uuid4(),
+                        page_key=NOTES_PAGE,
+                        locale=locale,
+                        published=czech["published"],
+                        indexable=czech["indexable"],
+                        content=approved[locale],
+                    )
+                )
+
+
+def update_about(connection, table, rows):
+    approved = json.loads((SNAPSHOT / "about_kv67.json").read_text(encoding="utf-8"))
+    for edition in rows:
+        locale = edition["locale"]
+        if edition["page_key"] != "about" or locale not in approved:
             continue
-        connection.execute(table.update().where(table.c.id == row["id"]).values(content=page))
+
+        content = {**edition["content"], **approved[locale]}
+        if content != edition["content"]:
+            connection.execute(
+                table.update().where(table.c.id == edition["id"]).values(content=content)
+            )
 
 
 def upgrade():
@@ -562,7 +654,9 @@ def upgrade():
     rebase_states(connection, tables, rows, fields)
     rebase_tags(connection, tables["tags"], rows, fields)
     rebase_profiles(connection, tables, rows, archive)
-    update_pages(connection, tables["page_locales"], rows)
+    clear_automatic_protections(connection, tables)
+    update_terminology(connection, tables["page_locales"], rows["page_locales"])
+    update_about(connection, tables["page_locales"], rows["page_locales"])
     connection.execute(
         tables["languages"].update().values(is_source=tables["languages"].c.code == "cs")
     )

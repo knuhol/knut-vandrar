@@ -15,13 +15,7 @@ from config import DOCKER_INPUTS, OS_INPUTS, select
 from local_storage import local_docker_context
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED_SCHEMAS = (
-    "beta_001",
-    "beta_002_czech_source",
-    "beta_003_czech_editorial",
-    "beta_004_czech_terminology",
-    "beta_005_about_copy",
-)
+SEED_SCHEMAS = ("beta_001", "beta_005_about_copy")
 MAX_SEED_AGE = 7 * 24 * 60 * 60
 POSTGRES_IMAGE = "postgres:18.6-alpine"
 
