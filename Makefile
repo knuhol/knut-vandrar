@@ -10,43 +10,59 @@ COMPOSE := ./scripts/compose.sh
 export BASE
 BASE_ARG := $(if $(BASE),--base "$$BASE")
 
-dev_targets := dev/setup dev/start dev/stop dev/restart dev/rebuild dev/status dev/logs \
+# Record assignments before overriding the variables that implement validation.
+override arguments := $(strip $(foreach name,$(.VARIABLES),$(if $(filter command line,$(origin $(name))),$(name))) $(if $(filter command line,$(origin name)),name))
+
+# MAKECMDGOALS selects which public command's parameters are valid.
+ifneq ($(filter MAKECMDGOALS,$(arguments)),)
+$(error Unknown parameter: MAKECMDGOALS)
+endif
+
+override dev_targets := dev/setup dev/start dev/stop dev/restart dev/rebuild dev/status dev/logs \
 	dev/format/check dev/format/fix dev/lint dev/test/quick dev/test/all dev/generate-api \
 	dev/preview/list dev/preview/start dev/preview/stop dev/preview/remove \
 	dev/preview/refresh dev/preview/cleanup
-data_targets := data/db/backup data/db/restore data/media/sync data/media/export \
+override data_targets := data/db/backup data/db/restore data/media/sync data/media/export \
 	data/media/import data/media/cleanup data/media/backfill data/retranslate \
 	data/content/config data/content/skill
 
 # One allowlist per public command that takes assignments.
-parameters_dev/logs := service
-parameters_dev/preview/start := issue
-parameters_dev/preview/stop := issue
-parameters_dev/preview/remove := issue pr
-parameters_data/db/backup := from to ssh verbose
-parameters_data/db/restore := from to ssh reconcile database dry-run verbose
-parameters_data/media/sync := from to ssh snapshot dry-run verbose
-parameters_data/media/export := from to ssh snapshot verbose
-parameters_data/media/import := from to ssh verbose
-parameters_data/media/cleanup := target ssh release retire-legacy dry-run verbose
-parameters_data/media/backfill := target ssh dry-run verbose
-parameters_data/retranslate := model authorized-count confirm-paid
+override parameters_dev/logs := service
+override parameters_dev/preview/start := issue
+override parameters_dev/preview/stop := issue
+override parameters_dev/preview/remove := issue pr
+override parameters_data/db/backup := from to ssh verbose
+override parameters_data/db/restore := from to ssh reconcile database dry-run verbose
+override parameters_data/media/sync := from to ssh snapshot dry-run verbose
+override parameters_data/media/export := from to ssh snapshot verbose
+override parameters_data/media/import := from to ssh verbose
+override parameters_data/media/cleanup := target ssh release retire-legacy dry-run verbose
+override parameters_data/media/backfill := target ssh dry-run verbose
+override parameters_data/retranslate := model authorized-count confirm-paid
 
-public_goals := $(filter help help/dev help/data dev data $(dev_targets) $(data_targets),$(MAKECMDGOALS))
-parameter_goals := $(foreach goal,$(public_goals),$(if $(parameters_$(goal)),$(goal)))
-arguments := $(foreach name,$(.VARIABLES),$(if $(filter command line,$(origin $(name))),$(name)))
-boolean_parameters := help dry-run verbose retire-legacy confirm-paid
+override public_goals := $(filter help help/dev help/data dev data $(dev_targets) $(data_targets),$(MAKECMDGOALS))
+override parameter_goals := $(foreach goal,$(public_goals),$(if $(parameters_$(goal)),$(goal)))
+override boolean_parameters := help dry-run verbose retire-legacy confirm-paid
+
+override define argument_newline
+
+
+endef
 
 ifneq ($(word 2,$(parameter_goals)),)
 $(error Run one parameterised command per invocation)
 endif
 ifneq ($(strip $(public_goals))$(if $(MAKECMDGOALS),,default),)
-allowed := $(if $(parameter_goals),help $(parameters_$(strip $(parameter_goals))))
-unknown := $(filter-out $(allowed),$(arguments))
+override allowed := $(if $(parameter_goals),help $(parameters_$(strip $(parameter_goals))))
+override unknown := $(filter-out $(allowed),$(arguments))
 ifneq ($(unknown),)
 $(error Unknown parameter(s) for $(or $(public_goals),help): $(unknown))
 endif
-invalid_booleans := $(foreach name,$(filter $(boolean_parameters),$(arguments)),\
+override invalid_newlines := $(strip $(foreach name,$(arguments),$(if $(findstring $(argument_newline),$(value $(name))),$(name))))
+ifneq ($(invalid_newlines),)
+$(error Parameter values cannot contain newlines: $(invalid_newlines))
+endif
+override invalid_booleans := $(foreach name,$(filter $(boolean_parameters),$(arguments)),\
 	$(if $(word 2,x$(value $(name))x),$(name),$(if $(filter xyesx xnox,x$(value $(name))x),,$(name))))
 ifneq ($(strip $(invalid_booleans)),)
 $(error Use yes or no for $(strip $(invalid_booleans)))

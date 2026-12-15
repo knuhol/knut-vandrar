@@ -38,6 +38,21 @@ DISPOSABLE_PATHS = (
     ".tools",
 )
 
+GENERATED_DIRECTORIES = (
+    ".ruff_cache",
+    "backend/.mypy_cache",
+    "backend/.pytest_cache",
+    "backend/.ruff_cache",
+    "backend/.venv",
+    "backend/src/knut_vandrar_backend.egg-info",
+    "frontend/.next",
+    "node_modules",
+)
+
+
+class RemovalError(Exception):
+    """The preview removal could not complete."""
+
 
 def git(*args, cwd=ROOT):
     return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
@@ -276,6 +291,20 @@ def list_previews(workspace):
             print("Provisioning incomplete.")
 
 
+def disposable_ignored_path(checkout, path):
+    if path in DISPOSABLE_PATHS or path.endswith("/__pycache__"):
+        return True
+    if path == "frontend/next-env.d.ts":
+        artifact = checkout / path
+        return not artifact.is_symlink() and artifact.is_file()
+    for directory in GENERATED_DIRECTORIES:
+        if path == directory or path.startswith(f"{directory}/"):
+            artifact = checkout / directory
+            return not artifact.is_symlink() and artifact.is_dir()
+
+    return False
+
+
 def removal_ref(checkout):
     branch = worktree_branch(checkout)
     if not (checkout / ".env").exists() and (
@@ -285,28 +314,44 @@ def removal_ref(checkout):
     sha = git("rev-parse", "HEAD", cwd=checkout)
     if (checkout / git("rev-parse", "--git-path", "locked", cwd=checkout)).exists():
         raise ValueError("The Git worktree is locked.")
-    if git("status", "--porcelain", "--untracked-files=all", cwd=checkout):
-        raise ValueError("The worktree has local changes. Commit or move them before removing it.")
-    ignored = git(
-        "ls-files",
-        "--others",
-        "--ignored",
-        "--exclude-standard",
-        "--directory",
+    # Matching mode keeps explicitly ignored directories grouped without hiding bytecode
+    # inside a parent directory that is not itself ignored.
+    status = subprocess.check_output(
+        [
+            "git",
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+            "--ignored=matching",
+        ],
         cwd=checkout,
     )
-    for entry in ignored.splitlines():
-        if entry.rstrip("/") not in DISPOSABLE_PATHS and not entry.rstrip("/").endswith(
-            "/__pycache__"
-        ):
-            raise ValueError(
-                "The worktree contains extra ignored data. Move it out before removing the preview."
-            )
+    changes = []
+    ignored = []
+    for entry in status.split(b"\0"):
+        if not entry:
+            continue
+        code, path = os.fsdecode(entry[:2]), os.fsdecode(entry[3:]).rstrip("/")
+        if code != "!!":
+            changes.append(f"  {code} {path!r}")
+        elif not disposable_ignored_path(checkout, path):
+            ignored.append(f"  {path!r}")
+
+    details = []
+    if changes:
+        details.extend(["Local changes (Git status and path):", *changes])
+    if ignored:
+        details.extend(["Ignored paths outside cleanup policy:", *ignored])
+    if details:
+        raise ValueError("\n".join(details))
     for name in (".media-pins", ".media-staging"):
         path = checkout / MEDIA_PATH / name
         if path.exists() and any(path.iterdir()):
             raise ValueError(
-                "The preview contains protected or staged media. Move or resolve it before removal."
+                f"Protected or staged media in {path.relative_to(checkout)}. Move or resolve it before removal."
             )
 
     return branch, sha
@@ -349,24 +394,31 @@ def remove(checkout, pr):
 
     with preview_session(checkout):
         require_inactive(checkout)
-        volumes = []
-        if (checkout / ".env").exists():
-            settings(checkout)
-            project = local_project(checkout, preview=True)
-            volumes = docker(
-                "volume",
-                "ls",
-                "--quiet",
-                "--filter",
-                f"label=com.docker.compose.project={project}",
-                stdout=subprocess.PIPE,
-                text=True,
-            ).stdout.splitlines()
-            compose(checkout, "down", "--rmi", "local")
+        step = "identify the preview stores"
+        try:
+            volumes = []
+            if (checkout / ".env").exists():
+                settings(checkout)
+                project = local_project(checkout, preview=True)
+                volumes = docker(
+                    "volume",
+                    "ls",
+                    "--quiet",
+                    "--filter",
+                    f"label=com.docker.compose.project={project}",
+                    stdout=subprocess.PIPE,
+                    text=True,
+                ).stdout.splitlines()
+                step = "stop the preview stack"
+                compose(checkout, "down", "--rmi", "local")
 
-        git("worktree", "remove", checkout)
-        if volumes:
-            docker("volume", "rm", *volumes)
+            step = "remove the Git worktree"
+            git("worktree", "remove", checkout)
+            if volumes:
+                step = "remove the Docker volumes"
+                docker("volume", "rm", *volumes)
+        except (OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            raise RemovalError(f"Could not {step}.") from error
     print(f"Removed the preview worktree and disposable stores. Kept {branch}.")
 
 
@@ -416,7 +468,10 @@ def offer_cleanup(workspace, requested=None):
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
             continue
         except (OSError, subprocess.SubprocessError):
-            print(f"Skipping {checkout.name.upper()}. Could not verify its worktree.", flush=True)
+            print(
+                f"Skipping {checkout.name.upper()}. Could not verify its worktree.",
+                flush=True,
+            )
             continue
         try:
             pulls = github_pr(
@@ -430,13 +485,20 @@ def offer_cleanup(workspace, requested=None):
                 fields=f"number,{PR_FIELDS}",
             )
             pr = next(
-                (pull["number"] for pull in pulls if matches_merged_pr(pull, branch, sha)), None
+                (pull["number"] for pull in pulls if matches_merged_pr(pull, branch, sha)),
+                None,
             )
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-            print("Skipping preview cleanup. GitHub merge status is unavailable.", flush=True)
+            print(
+                "Skipping preview cleanup. GitHub merge status is unavailable.",
+                flush=True,
+            )
             return
         if pr is None:
-            print(f"Skipping {checkout.name.upper()}. No exact merged PR into dev.", flush=True)
+            print(
+                f"Skipping {checkout.name.upper()}. No exact merged PR into dev.",
+                flush=True,
+            )
             continue
         try:
             with preview_session(checkout):
@@ -444,7 +506,10 @@ def offer_cleanup(workspace, requested=None):
         except ValueError as error:
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
         except (OSError, KeyError, TypeError, subprocess.SubprocessError):
-            print(f"Skipping {checkout.name.upper()}. Could not verify activity.", flush=True)
+            print(
+                f"Skipping {checkout.name.upper()}. Could not verify activity.",
+                flush=True,
+            )
         else:
             eligible.append((checkout, pr))
 
@@ -462,17 +527,27 @@ def offer_cleanup(workspace, requested=None):
         return
     if answer.strip().lower() not in {"y", "yes"}:
         return
+    result = 0
     for checkout, pr in eligible:
         try:
             remove(checkout, pr)
         except ValueError as error:
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
-        except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+            result = 1
+        except RemovalError as error:
             print(
-                f"Stopped preview cleanup at {checkout.name.upper()}. A check or removal failed.",
+                f"Stopped preview cleanup at {checkout.name.upper()}. {error}",
                 flush=True,
             )
-            break
+            return 1
+        except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+            print(
+                f"Stopped preview cleanup at {checkout.name.upper()}. Could not recheck the preview.",
+                flush=True,
+            )
+            return 1
+
+    return result
 
 
 def launch(checkout, issue, url, args):
@@ -531,7 +606,8 @@ def launch(checkout, issue, url, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["codex", "start", "stop", "list", "remove", "refresh", "cleanup"]
+        "action",
+        choices=["codex", "start", "stop", "list", "remove", "refresh", "cleanup"],
     )
     parser.add_argument("issue", nargs="?", default="")
     parser.add_argument("--docs", action="store_true")
@@ -600,7 +676,7 @@ def main():
         elif args.action == "refresh":
             seed(workspace, refresh=True)
         elif args.action == "cleanup":
-            offer_cleanup(workspace)
+            return offer_cleanup(workspace)
 
         if args.action == "codex":
             # Keep the worktree lease during Codex, and let other previews use the launcher.
@@ -620,7 +696,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         sys.exit("Preview interrupted. Use the same command to continue.")
-    except ValueError as error:
+    except (ValueError, RemovalError) as error:
         sys.exit(f"Preview: {error}")
     except (OSError, subprocess.CalledProcessError):
         sys.exit("Preview command failed. Check the preceding diagnostics and the preview guide.")
