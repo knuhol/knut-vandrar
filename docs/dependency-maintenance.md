@@ -108,7 +108,9 @@ Complete these steps only after approving the setup. The workflow is inactive by
    synthetic content. Verify receipt of a native Linear mention notification from an issue
    description at creation and from a new comment on that issue. Confirm both records are attributed
    to the app and that the issue starts in Todo without assignment. Check that notifications open
-   the right issue and the desired channel is enabled. Keep test credentials private and separate
+   the right issue and the desired channel is enabled. Read both records back through the Linear
+   API, confirm the alert ID lines survive, and replay the same synthetic IDs to check that no
+   additional issue, comment or notification is created. Keep test credentials private and separate
    from the live workflow configuration. Linear controls delivery according to personal settings.
 5. After verification and approval, set repository variable `DEPENDENCY_SECURITY_ENABLED` to
    `true`. The workflow runs daily at 07:23 UTC on `main`. It reconciles current open critical
@@ -121,5 +123,6 @@ Todo is a separate comment and mention. GitHub serializes the runs. Preserve the
 issue description and finding comments, including in archived tickets, so old alert IDs stay
 recognizable. The owner moves the issue and decides what to fix. Avoid moving it during a run
 because Linear cannot make the final status check and comment atomic. Review exact affected pins
-and exposure using the private Dependabot link. The workflow records the advisory range and known
-fixed version where available. Finding details stay out of public Actions logs and artifacts.
+and exposure using the private Dependabot link. The workflow records the manifest requirement,
+advisory range and known fixed version where available. Finding details stay out of public Actions
+logs and artifacts.

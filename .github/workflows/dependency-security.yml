@@ -89,6 +89,7 @@ jobs:
               values = {
                   "Package": f"{package['ecosystem']}/{package['name']}",
                   "Manifest": dependency.get("manifest_path") or "Unknown",
+                  "Manifest requirement": dependency.get("version_requirement") or "Unreported",
                   "Scope": dependency.get("scope") or "Unknown",
                   "Advisory": advisory["ghsa_id"],
                   "Affected range": vulnerability["vulnerable_version_range"],
@@ -102,6 +103,7 @@ jobs:
                   f"{owner} please triage this critical dependency finding.",
                   "",
                   f"Dependabot alert ID: {repository}#{number}",
+                  "",
                   f"[Open Dependabot alert](https://github.com/{repository}/security/dependabot/{number})",
                   *details,
               ])
@@ -151,7 +153,9 @@ jobs:
                   raise RuntimeError("LINEAR_TODO_ID must identify Todo in the configured team.")
 
               title = f"Critical Dependabot findings for {repository}"
-              marker = re.compile(rf"^Dependabot alert ID: {re.escape(repository)}#(\d+)$", re.MULTILINE)
+              marker = re.compile(
+                  rf"^Dependabot alert ID: {re.escape(repository)}#(\d+)[ \t]*\r?$", re.MULTILINE,
+              )
               recorded = set()
               eligible = []
               cursor = None
