@@ -32,15 +32,20 @@ Review the diff and trace a normal path and the affected failure through their c
 
 1. Run `gh pr checks <PR> --watch` after opening the PR and after each push. Use
    `gh run view <run-id> --log-failed` to investigate failing Actions jobs.
-2. Read the review decision, review requests, reviews and comments with
+2. When required CI passes on the current head, run `gh pr ready <PR>` if the PR is still a draft.
+   Confirm `gh pr view <PR> --json isDraft --jq .isDraft` returns `false`. Review can proceed while
+   owner acceptance is pending. Check for any new jobs or reviews after the transition.
+3. Read the review decision, review requests, reviews and comments with
    `gh pr view <PR> --json reviewDecision,reviewRequests,reviews,comments`. Check inline threads in
    the GitHub PR. To list inline comments from the CLI, use
-   `gh api --paginate 'repos/{owner}/{repo}/pulls/<PR>/comments'`. A green check run can finish
-   while a reviewer is still working. Verify that expected automated reviews have arrived and
-   address actionable findings.
-3. Verify fixes in the worktree, push to the feature branch, and repeat for the current PR head.
-   Before reporting readiness, confirm the required checks and reviews on that head, whether the
-   PR is mergeable, and which acceptance or authorization still belongs to the owner.
+   `gh api --paginate 'repos/{owner}/{repo}/pulls/<PR>/comments'`. Keep checking until the Codex
+   summary or posted review confirms completion on the current head, including security review
+   when enabled. Use `gh event listen --resource <PR-URL> --event com.github.pull_request.review.submitted.v1 --timeout 1m`
+   where available. Refresh the PR after a notification or timeout to catch new comments and
+   edits to the review summary. Use `gh pr view` to check directly if event listening is unavailable.
+4. Verify fixes in the worktree, push to the feature branch, and repeat for the current PR head.
+   Stop monitoring when required CI and Codex reviews are complete and actionable findings are
+   resolved. Report any owner acceptance still pending before merge.
 
 Keep the active watch running when possible. If it must pause, record the PR URL, head, and what
 is pending in the same thread. `codex queue --resume` can send an immediate follow-up to an idle
@@ -48,9 +53,9 @@ local session. For a scheduled follow-up, use the
 [desktop app's existing-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat)
 with the local computer and app running. Before relying on it, confirm that a scheduled run
 actually resumes that thread in the assigned worktree and can query GitHub with its unattended
-permissions. Scope any follow-up to the PR and stop it once the PR is ready, closed, or needs an
-owner decision, acceptance, or authorization. If no verified follow-up is available, resume the
-same Codex session and continue from the recorded state.
+permissions. Scope any follow-up to the PR. Stop when the CI and review loop is complete, the PR
+is closed, or an owner decision blocks further work. If no verified follow-up is available,
+resume the same Codex session and continue from the recorded state.
 
 ## Verify a promotion PR
 

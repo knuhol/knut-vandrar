@@ -101,12 +101,17 @@ to the subject. Automated releases and branch synchronization follow their exist
 
 ### Feature PR follow-through
 
-Own the feature PR after opening or updating it. Use `gh pr checks <PR> --watch` and inspect
-automated reviews, including inline findings. Investigate failures, make and verify necessary
-fixes, push them to the feature branch, and repeat for the latest PR head. Confirm required
-checks and reviews are satisfied and actionable findings are resolved before reporting readiness
-for owner merge. Bring the owner in only for decisions, acceptance, authorization, or blockers
-you cannot resolve independently. Only the owner may merge into `dev` or `main`.
+Own the feature PR after opening or updating it. Use `gh pr checks <PR> --watch`. Once required CI
+passes for the current head, mark a draft ready for review with `gh pr ready <PR>` and confirm it
+is out of draft. Review can proceed while owner acceptance is pending.
+
+Keep monitoring GitHub until Codex review completes on the latest head. Read the review summary,
+PR comments, and inline feedback. Investigate failures and actionable findings, verify and push
+fixes, and repeat the CI and review cycle. Stop active monitoring once required CI and Codex
+reviews are complete and actionable findings are resolved. Report owner acceptance separately.
+Bring the owner in only for decisions, acceptance, authorization, or blockers you cannot resolve
+independently. Owner acceptance remains required before merge. Only the owner may merge into
+`dev` or `main`.
 
 If the session must go idle with work pending, use a native Codex follow-up only after verifying
 it can resume the same thread and inspect the PR from the assigned worktree. Otherwise, record

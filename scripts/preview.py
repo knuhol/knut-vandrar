@@ -497,10 +497,13 @@ def launch(checkout, issue, url, args):
             f"Use this worktree for implementation and verification. {issue['url']}\n"
             f"{context}\n"
             "Own the feature PR through CI and automated review. Run `gh pr checks <PR> --watch`, "
-            "inspect review findings, verify and push necessary fixes, and repeat on the latest "
-            "head until ready for owner merge. Use the AGENTS.md follow-up workflow if this "
-            "session must go idle. Ask the owner only for decisions, acceptance, authorization, "
-            "or blockers you cannot resolve. Only the owner may merge into dev or main.\n\n"
+            "then use `gh pr ready <PR>` once required CI passes if it is still a draft. "
+            "Confirm it is out of draft. Keep checking PR comments and inline findings until "
+            "Codex review finishes on the latest head. Verify and push necessary fixes, then "
+            "repeat until required CI and Codex reviews are complete and findings are resolved. "
+            "Use the AGENTS.md follow-up workflow if this session must go idle. Ask the owner "
+            "only for decisions, acceptance, authorization, or blockers you cannot resolve. "
+            "Owner acceptance is required before merge. Only the owner may merge into dev or main.\n\n"
             f"{issue['description']}"
         )
 
