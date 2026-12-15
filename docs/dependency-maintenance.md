@@ -7,6 +7,9 @@ documents fixed-cadence recurrence with no condition for skipping an untouched T
 creation unless the owner confirms the condition is supported in team settings. Confirm the team
 timezone with the owner. The [VPS maintenance ticket](vps-maintenance.md) follows its own history.
 
+Routine reminders use only **Tech/Infra** and **Maintenance**. Leave them unassigned and omit
+@mentions and direct notifications.
+
 ## Quarterly public-facing maintenance
 
 Each quarter, check the previous **Public-facing maintenance** ticket. If it is still untouched
@@ -102,19 +105,20 @@ Complete these steps only after approving the setup. The workflow is inactive by
 3. Use the `dependency-security` GitHub environment, restricted to `main`, with no required
    reviewers or wait timer. Its secrets are `LINEAR_CLIENT_ID` and `LINEAR_CLIENT_SECRET`. Its
    variables are `LINEAR_TEAM_ID`, `LINEAR_TODO_ID`, `LINEAR_TECH_INFRA_LABEL_ID`,
-   `LINEAR_MAINTENANCE_LABEL_ID` and `LINEAR_OWNER_PROFILE_URL`. Use the UUIDs of active,
-   assignable labels available to the team. **Maintenance** must be a team label. Keep both out
-   of single-select groups so applying one cannot replace another label. Keep the repository
-   variable `DEPENDENCY_SECURITY_ENABLED` unset during setup. The workflow uses the built-in token
-   with Dependabot alerts read access.
+   `LINEAR_MAINTENANCE_LABEL_ID`, `LINEAR_SECURITY_LABEL_ID` and `LINEAR_OWNER_PROFILE_URL`. Use
+   the UUIDs of active, assignable labels available to the team. **Maintenance** and **Security**
+   must be team labels. Keep the required labels out of single-select groups so applying one
+   cannot replace another label. Keep the repository variable `DEPENDENCY_SECURITY_ENABLED` unset
+   during setup. The workflow uses the built-in token with Dependabot alerts read access.
 4. Before activation, use the app credential in an owner-approved test team or workspace with
    synthetic content. Verify receipt of a native Linear mention notification from an issue
    description at creation and from a new comment on that issue. Confirm both records are attributed
-   to the app and that the issue starts in Todo without assignment and carries both labels. Add an
-   owner label and remove one maintenance label from the test Todo, then verify the next distinct
-   finding restores the missing label and preserves the owner label. Check that notifications open
-   the right issue and the desired channel is enabled. Read both records back through the Linear
-   API, confirm the alert ID lines survive, and replay the same synthetic IDs to check that no
+   to the app and that the issue starts in Todo without assignment and carries **Tech/Infra**,
+   **Maintenance** and **Security**. Add an owner label and remove **Security** from the test Todo.
+   Verify that the next distinct finding restores **Security** and preserves the owner label.
+   Check that notifications open the right issue and the desired channel is enabled. Read both
+   records back through the Linear API, confirm the alert ID lines survive, and replay the same
+   synthetic IDs to check that no
    additional issue, comment or notification is created. Keep test credentials private and separate
    from the live workflow configuration. Linear controls delivery according to personal settings.
 5. After verification and approval, set repository variable `DEPENDENCY_SECURITY_ENABLED` to
@@ -123,10 +127,12 @@ Complete these steps only after approving the setup. The workflow is inactive by
    after resolving a failure. Unset the variable to pause writes. A repository with no activity
    for 60 days can have its scheduled workflows disabled by GitHub.
 
-The first new alert goes into an Urgent Todo with **Tech/Infra** and **Maintenance**. The workflow
-validates both labels before any Linear write. When appending to an eligible Todo, it adds any
-missing maintenance labels and preserves owner-applied labels. Each additional finding is a
-separate comment and mention. GitHub serializes the runs. Preserve the automation title,
+The first new critical alert goes into an Urgent Todo with **Tech/Infra**, **Maintenance** and
+**Security**. The workflow validates all three labels before any Linear write. When appending to
+an eligible Todo, it adds any missing required labels and preserves owner-applied labels. Native
+Linear @mentions are reserved for new critical findings, in the issue description at creation or
+in a separate comment on an existing Todo. Previously reported and noncritical findings send no
+direct notifications. GitHub serializes the runs. Preserve the automation title,
 issue description and finding comments, including in archived tickets, so old alert IDs stay
 recognizable. The owner moves the issue and decides what to fix. Avoid moving it during a run
 because Linear cannot make the final status check and comment atomic. Review exact affected pins

@@ -2,8 +2,9 @@
 
 On the first day of each month, check the previous **VPS maintenance** ticket. If it is still
 untouched in Todo, keep it and skip creation. Otherwise create a ticket in Todo with both
-**Tech/Infra** and **Maintenance** and link this runbook. Confirm the team timezone. Follow the
-manual creation rule in the [repository maintenance guide](dependency-maintenance.md).
+**Tech/Infra** and **Maintenance** only, and link this runbook. Leave the ticket unassigned and
+omit @mentions and direct notifications. Confirm the team timezone. Follow the manual creation
+rule in the [repository maintenance guide](dependency-maintenance.md).
 
 The owner runs every VPS command and makes all decisions. To work through this runbook in a fresh
 ChatGPT conversation, share this file and the applicable sections of the [VPS deployment guide](vps-deployment.md)
