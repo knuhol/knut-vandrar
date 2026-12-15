@@ -21,10 +21,13 @@
   rollback steps where applicable.
   [Backup and restore](docs/database-backups.md) · [Media transfers](docs/media-transfers.md)
 - **Keep privileged operations in the approved workflow.** Review authority covers the repository
-  and authorized test data. VPS login, tunnels, backup inventory or downloads, and remote dry runs
-  require separate owner authorization, including for read-only access. Local Docker verification
-  requires permission. Review changes to CI events, inputs, token scopes, credentials, artifacts, and
-  release scripts as changes to deployment authority. Only the owner merges into `dev` and `main`.
+  and authorized test data. Codex has standing authorization through `knut-1-vps-codex` for the
+  read-only diagnostics and allowlisted production-only matched database and media exports defined
+  in KV-53. Unrestricted VPS access, deployments, restores, configuration changes, and all other
+  VPS operations remain owner-only. Local Docker verification requires permission. Review changes to
+  CI events, inputs, token scopes, credentials, artifacts, and release scripts as changes to
+  deployment authority. Only the owner merges into `dev` and `main`.
+  [KV-53 owner-approved requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments) ·
   [Repository authority](AGENTS.md#authority) · [Release workflow](docs/vps-deployment.md#branch-behavior)
 
 ## Reviewing changes

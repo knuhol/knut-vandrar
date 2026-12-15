@@ -50,7 +50,8 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
   verifies archive hashes and schema compatibility, reports missing or corrupt media, and stages the
   replacement database before cutover. Cutover requires confirmation. Media tools verify digests
   and protect in-flight and retained files. The operator must stop writers, resolve media warnings,
-  and keep the predecessor until recovery is verified.
+  and keep the predecessor until recovery is verified. For Codex's restricted VPS access, see the
+  [security policy](../SECURITY.md#security-invariants).
   [Backup and restore](database-backups.md) · [Media transfers](media-transfers.md)
 - **GitHub and deployment.** PR code, metadata, actions, and artifacts cross the CI trust boundary.
   CI checks for private data, backups, and secrets. Deployment jobs restrict DEV to an eligible
@@ -66,7 +67,10 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 - Admin and Field use the same editor privilege. Loss of an admin session or the environment bearer
   can expose privileged data and writes. The shared login attempt budget can also delay the owner’s
   sign-in. Host-only cookies are shared across ports on the same LOCAL hostname, so local sessions
-  depend on the receiving session store and can overwrite one another's cookies.
+  depend on the receiving session store and can overwrite one another's cookies. When namespaced
+  LOCAL admin cookies land, review and update this risk in the implementation PR. Verify independent
+  sign-in and logout across concurrent previews and ordinary LOCAL development.
+  [KV-53 LOCAL login requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments)
 - Media decoders and archive parsers still consume resources. Third-party outages and incorrect
   observations can affect publishing, maps, or live progress. Published locations and cached media
   may persist in copies held by readers after withdrawal.
