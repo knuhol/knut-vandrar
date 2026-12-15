@@ -12,7 +12,7 @@ import { Header, Footer } from '@/components/Shell/Shell'
 import { messages } from '@/i18n/messages'
 import { routing } from '@/i18n/routing'
 import { siteIdentity } from '@/config/site'
-import { heading, body, numbers } from '@/styles/fonts'
+import { PublicFontPreloads } from '@/styles/PublicFontPreloads'
 
 const errorLocale = cache(async () => {
   const saved = (await cookies()).get('NEXT_LOCALE')?.value
@@ -33,7 +33,8 @@ export default async function GlobalNotFound() {
 
   return (
     <html lang={locale}>
-      <body className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}>
+      <body className={styles.page}>
+        <PublicFontPreloads />
         <NextIntlClientProvider
           locale={locale}
           messages={messages[locale]}

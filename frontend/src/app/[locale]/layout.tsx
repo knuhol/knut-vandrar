@@ -13,7 +13,7 @@ import { FocusIndicator } from '@/components/FocusIndicator'
 import '../globals.css'
 import '@/styles/publicLayout.scss'
 import '@/styles/developerTokens.css'
-import { heading, body, numbers } from '@/styles/fonts'
+import { PublicFontPreloads } from '@/styles/PublicFontPreloads'
 import { PageMotion } from '@/components/PageMotion'
 import { Footer, Header } from '@/components/Shell/Shell'
 import { routing } from '@/i18n/routing'
@@ -77,7 +77,8 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale}>
-      <body className={`${heading.variable} ${body.variable} ${numbers.variable} ${styles.page}`}>
+      <body className={styles.page}>
+        <PublicFontPreloads />
         <NextIntlClientProvider>
           <StructuredData data={identityData(locale)} />
           <PageMotion />

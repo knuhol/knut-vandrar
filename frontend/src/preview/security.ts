@@ -101,6 +101,7 @@ export function publicPreviewAsset(uri: string, method: string) {
       pathname === '/preview' ||
       pathname === '/robots.txt' ||
       pathname === '/brand/forest.svg' ||
+      /^\/fonts\/(?:montserrat|source-sans-3)-[a-z-]+\.[a-f0-9]{12}\.woff2$/.test(pathname) ||
       pathname.startsWith('/_next/static/')
     )
   } catch {

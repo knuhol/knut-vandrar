@@ -1,4 +1,4 @@
-"""Check which GitHub events can deploy and which results can clear a promotion."""
+"""Check when CI runs a visual comparison and which events and results can deploy."""
 
 import json
 import os
@@ -16,6 +16,64 @@ class CIEvents(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+
+    def test_only_runtime_inputs_select_the_paired_visual_comparison(self):
+        steps = self.workflow["jobs"]["visual"]["steps"]
+        command = next(step["run"] for step in steps if "CANDIDATE" in step.get("run", ""))
+        cases = (
+            (
+                (
+                    "AGENTS.md",
+                    "frontend/AGENTS.md",
+                    "frontend/src/app/admin/AGENTS.md",
+                    "backend/src/example/README.md",
+                    "maps/TOPOGRAPHY.md",
+                    "docs/guide.md",
+                ),
+                "test-browser",
+            ),
+            (("tools/tests/visual/capture.mjs",), "test-browser"),
+            (
+                ("frontend/src/app/admin/layout.tsx", "frontend/src/app/admin/AGENTS.md"),
+                "check-visual",
+            ),
+            (("frontend/public/fonts/type.woff2",), "check-visual"),
+            (("frontend/public/field-guide.md",), "check-visual"),
+            (("backend/src/example/main.py",), "check-visual"),
+            (("maps/config.json",), "check-visual"),
+            (("package-lock.json",), "check-visual"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=CI", "-c", "user.email=ci@example.test", *args],
+                    cwd=root,
+                    text=True,
+                ).strip()
+
+            git("init", "-q")
+            git("commit", "-qm", "base", "--allow-empty")
+            make = root / "make"
+            make.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            make.chmod(0o700)
+            for paths, target in cases:
+                with self.subTest(paths=paths):
+                    base = git("rev-parse", "HEAD")
+                    for name in paths:
+                        file = root / name
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_text(base)
+                    git("add", "--", *paths)
+                    git("commit", "-qm", target)
+                    result = subprocess.check_output(
+                        ["bash", "-euo", "pipefail", "-c", command],
+                        cwd=root,
+                        env=os.environ | {"BASE": base, "PATH": f"{tmp}:{os.environ['PATH']}"},
+                        text=True,
+                    )
+                    self.assertEqual(result.splitlines()[-1], target)
 
     def test_only_same_repository_promotions_and_main_pushes_deploy(self):
         job = self.workflow["jobs"]["deploy"]

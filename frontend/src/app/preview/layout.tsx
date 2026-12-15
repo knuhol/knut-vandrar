@@ -5,14 +5,15 @@ import '../globals.css'
 import '@/styles/publicLayout.scss'
 import styles from '../PublicLayout.module.scss'
 import { messages } from '@/i18n/messages'
-import { body, heading } from '@/styles/fonts'
+import { PublicFontPreloads } from '@/styles/PublicFontPreloads'
 
 export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 export default function PreviewLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${heading.variable} ${body.variable} ${styles.base}`}>
+      <body className={styles.base}>
+        <PublicFontPreloads statistics={false} />
         <NextIntlClientProvider locale="en" messages={messages.en}>
           {children}
         </NextIntlClientProvider>
