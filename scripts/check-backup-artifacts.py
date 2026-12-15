@@ -37,7 +37,7 @@ DEPLOYMENT_FILES = {
     ".env.production": "DOTENV_PUBLIC_KEY_PRODUCTION",
 }
 
-# The owner reviews both the public names and the exact visible text in each file.
+# Pin the reviewed public names and exact visible text in each file.
 # See docs/configuration.md before changing this disclosure policy.
 PUBLIC_SETTINGS = {
     "POSTGRES_DATABASE",
@@ -51,6 +51,7 @@ PUBLIC_SETTINGS = {
     "INTERNAL_API_URL",
     "ADMIN_ORIGIN",
     "OPENAI_REQUEST_TIMEOUT_SECONDS",
+    "DEPLOYMENT_ENVIRONMENT",
     "MEDIA_REMOTE_CHECKOUTS_DIR",
     "UMAMI_SCRIPT_URL",
     "UMAMI_WEBSITE_ID",
@@ -58,8 +59,8 @@ PUBLIC_SETTINGS = {
     "GARMIN_POLL_SECONDS",
 }
 APPROVED_PUBLIC_SHA256 = {
-    ".env.development": "5c2ea4e13f327318690695e1fc2aa15f4227867b10805fb0fec4f1a47fc4a459",
-    ".env.production": "e2811c0320d0427d1838bc56b5686129bda2dcc08a3cb46cba690958aec45fb3",
+    ".env.development": "fc7284aae34ea84b218571466267113d652bc0b44dbc060e7e3c54ceb085c122",
+    ".env.production": "cb530746db96c13fd4c88f60dacc7a76cdb7969049bf0d5750e49cad8259557f",
 }
 
 

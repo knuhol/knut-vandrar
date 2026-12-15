@@ -337,6 +337,19 @@ class CheckBackupArtifacts(unittest.TestCase):
                     self.assertIn(name, result.stderr)
                     self.assertNotIn("synthetic-private", result.stdout + result.stderr)
 
+    def test_selective_encryption_rejects_the_other_deployment_label(self) -> None:
+        for path, expected, other in (
+            (".env.development", b"dev", b"prod"),
+            (".env.production", b"prod", b"dev"),
+        ):
+            with self.subTest(path=path):
+                approved = public_layout_with_synthetic_secrets(path)
+                setting = b"DEPLOYMENT_ENVIRONMENT="
+                self.assertIn(setting + expected + b"\n", approved)
+                self.put(path, approved.replace(setting + expected, setting + other))
+                self.assertEqual(self.check().returncode, 1)
+                self.put(path, approved)
+
     def test_selective_encryption_checks_removed_disclosures_in_history(self) -> None:
         base = self.git("rev-parse", "HEAD").decode().strip()
         name = ".env.development"
