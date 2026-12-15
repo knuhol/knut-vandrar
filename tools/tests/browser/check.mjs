@@ -206,12 +206,18 @@ async function checkAboutCollage(page) {
     const introduction = lead.textContent + ' '
     lead.textContent = introduction.repeat(Math.ceil(2400 / introduction.length))
     const { height, bottom } = artwork.getBoundingClientRect()
-    const { backgroundImage, backgroundSize } = getComputedStyle(artwork, '::before')
+    const imageStyle = getComputedStyle(artwork, '::before')
+    const imageStart = parseFloat(imageStyle.top)
+    const imageEnd = imageStart + parseFloat(imageStyle.height)
     return {
       initialHeight,
       height,
       bottomGap: hero.getBoundingClientRect().bottom - bottom,
-      imageCoversArtwork: backgroundImage !== 'none' && backgroundSize === 'cover',
+      imageCoversArtwork:
+        imageStyle.backgroundImage !== 'none' &&
+        imageStyle.backgroundSize === 'cover' &&
+        imageStart <= 1 &&
+        imageEnd >= height - 1,
     }
   })
   assert.ok(result.height > result.initialHeight, 'About fixture did not grow')
