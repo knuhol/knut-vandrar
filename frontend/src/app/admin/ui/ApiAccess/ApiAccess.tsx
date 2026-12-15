@@ -127,7 +127,7 @@ export function ApiAccess() {
                       }}
                     >
                       <span>{disclosure}</span>
-                      <IconChevronDown size={18} aria-hidden />
+                      <IconChevronDown size={14} aria-hidden />
                     </Button>
                   </div>
                   {open && (

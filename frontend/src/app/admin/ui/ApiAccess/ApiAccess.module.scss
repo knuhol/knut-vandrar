@@ -101,6 +101,9 @@
   min-height: 44px;
   gap: 8px;
   flex-shrink: 0;
+  svg {
+    color: var(--mui-palette-text-secondary);
+  }
   &[aria-expanded='true'] svg {
     transform: rotate(180deg);
   }
@@ -209,6 +212,7 @@
     }
   }
   .actions {
+    justify-content: flex-end;
     gap: 8px;
   }
   .columns,

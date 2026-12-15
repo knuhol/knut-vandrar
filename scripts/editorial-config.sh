@@ -69,6 +69,9 @@ work=$(mktemp -d "$directory/.setup.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 api="$origin/api/editorial/v1"
 printf '# API: %s\n' "$api" > "$work/config"
+if [[ $environment == local ]]; then
+  printf 'noproxy = "127.0.0.1"\n' >> "$work/config"
+fi
 read -r -s -p 'API credential: ' credential
 printf '\n' >&2
 if [[ ! $credential =~ ^kve1\.[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$ ]]; then
