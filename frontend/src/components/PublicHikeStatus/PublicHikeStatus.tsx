@@ -2,7 +2,7 @@ import { useTranslations } from 'next-intl'
 import { IconCalendar, IconCheck, IconFilePencil, IconFlag, IconRoute } from '@tabler/icons-react'
 
 import styles from './PublicHikeStatus.module.scss'
-import { StatusLabel } from './StatusLabel'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 import { LiveIndicator } from '@/components/LiveIndicator/LiveIndicator'
 
@@ -36,7 +36,7 @@ export function PublicHikeStatus({
   return (
     <span className={styles.badge} data-status={status} data-appearance={appearance}>
       {Icon ? <Icon className={styles.icon} aria-hidden="true" /> : <LiveIndicator />}
-      <StatusLabel text={t(labels[status])} />
+      <BadgeLabel>{t(labels[status])}</BadgeLabel>
     </span>
   )
 }

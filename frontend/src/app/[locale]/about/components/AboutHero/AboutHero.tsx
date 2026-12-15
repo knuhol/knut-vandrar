@@ -19,7 +19,7 @@ type AboutHeroProps = {
 export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }: AboutHeroProps) {
   return (
     <header className={styles.hero} data-header-backdrop>
-      <CollageArtwork tone="light" beneathHeader />
+      <CollageArtwork tone="light" beneathHeader fillHeight />
       <div className={styles.layout}>
         <div className={styles.copy}>
           <div className={`content-enter ${styles.intro}`}>
