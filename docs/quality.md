@@ -18,6 +18,9 @@ Use `make check BASE=<target-sha>` to include committed changes in the secret an
 
 ## Critical journeys
 
+For CI browser results, follow [visual acceptance](visual-acceptance.md). A passing browser
+job can still leave an owner decision pending. Run `make test-tools` when changing the gate.
+
 - Import GPX and MapShare evidence, derive independent distance, elevation and stage results, and preserve manual corrections after updates or rejected replacements.
 - Recover a Garmin poll after a failed read, retain unique fixes across retries, and finish a hike with the final bounded read.
 - Edit and publish a hike in English, Swedish and Czech. Verify anonymous lists, filters, aliases, visibility and withdrawal as well as the editor's saved state.

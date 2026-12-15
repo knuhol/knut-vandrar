@@ -7,16 +7,6 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-BUILD_INPUTS = (
-    "backend",
-    "frontend",
-    "maps",
-    ".nvmrc",
-    ".python-version",
-    ".npmrc",
-    "package.json",
-    "package-lock.json",
-)
 
 
 def comparison_sources(base, candidate):
@@ -46,7 +36,8 @@ def extract_build_files(source, workspace):
     """Materialize the recorded source independently of the installed build tools."""
     revision = source["revision"]
     workspace.mkdir()
-    archive = _git("archive", revision, "--", *BUILD_INPUTS)
+    # Give Docker the committed context and its own ignore rules, never the live checkout.
+    archive = _git("archive", revision)
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         files.extractall(workspace, filter="data")
 
