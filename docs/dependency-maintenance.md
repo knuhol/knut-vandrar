@@ -7,6 +7,18 @@ no condition for skipping an untouched Todo, so use manual creation unless the o
 condition is supported in team settings. Confirm the team timezone with the owner. The
 [VPS maintenance ticket](vps-maintenance.md) follows its own history.
 
+## Quarterly public-facing maintenance
+
+Each quarter, check the previous **Public-facing maintenance** ticket. If it is still untouched
+in Todo, keep it and skip creation. Otherwise, manually create a Linear ticket in Todo and link
+this checklist.
+
+- Review and refresh the fallback Open Graph images.
+- Review and refresh the public-facing showcase.
+
+The ticket serves as a reminder. Agents may work on the showcase only when explicitly assigned
+by the owner, as required by [repository authority](../AGENTS.md#authority).
+
 ## Assess and update
 
 Open the ticket manually in native Codex Desktop. Use one managed preview and follow the
