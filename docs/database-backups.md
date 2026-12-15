@@ -22,6 +22,24 @@ paths refer to the machine running the client commands. Omitting `--to` writes a
 archive under the ignored `backups/` directory. The tools verify archives before publishing them and
 protect existing output paths. [Media commands](media-transfers.md#commands)
 
+### Restricted Codex backups
+
+The `knut-1-vps-codex` SSH alias can download a matched pair from `knut_vandrar_prod` through the
+owner-managed export gateway. [Local previews](local-previews.md) use this same path. Create a
+private directory outside Git checkouts, set `private_dir` to that directory, and run:
+
+```sh
+umask 077
+./scripts/db-dump.sh --from prod --ssh knut-1-vps-codex --to "$private_dir/database.zip"
+./scripts/media-export.sh --from prod --ssh knut-1-vps-codex \
+  --snapshot "$private_dir/database.zip" --to "$private_dir/media.zip"
+```
+
+The clients stream both ZIPs to the Mac and verify their contents. The gateway creates backup
+inventory protections that can retain old media until owner-controlled cleanup. Keep the pair
+private. Use the local preview sanitizer before any application accesses the database.
+[Agent authority and prohibited operations](../AGENTS.md#restricted-vps-access)
+
 ## Restore and cutover
 
 1. Confirm the application and database revision, destination identity, and matched media and keys.

@@ -6,6 +6,9 @@ Install Git, Make, Docker with the Compose plugin, and the Node.js (with npm) an
 listed in `.nvmrc` and `.python-version`. Use the repository root for the commands in this guide.
 The Compose wrapper uses a local Unix-socket Docker context.
 
+Use [local branch previews](local-previews.md) to start a Linear ticket in its own worktree,
+application stack, and writable stores.
+
 ## Start the application
 
 ```sh
@@ -56,12 +59,23 @@ external volume is missing.
 
 ## Editor access
 
-1. Set a cryptographically random, 43–128 character URL-safe `API_WRITE_TOKEN` in the root `.env`.
-   Set `ADMIN_ORIGIN` to the exact browser origin, including its scheme and port.
-2. Run `node frontend/scripts/admin-password.mjs <private-output-path>` and enter a separate admin
-   password of at least 24 characters. Copy the generated `ADMIN_PASSWORD_HASH` to the root `.env`
-   and delete the temporary output.
-3. Run `make up` and sign in at `/admin`. Confirm that the editor displays **LOCAL**.
+1. Use the ordinary local checkout's ignored root `.env` for `ADMIN_PASSWORD_HASH`. Keep the existing
+   hash if you already have a LOCAL administration password. To set or change it, run
+   `node frontend/scripts/admin-password.mjs <private-output-path>` from that checkout and enter
+   a LOCAL-only password of at least 24 characters at the hidden prompt. Move the generated
+   `ADMIN_PASSWORD_HASH` entry into the root `.env`, replacing any previous entry, and delete the
+   temporary output. [Runtime settings](configuration.md#configuration-sources)
+2. Set a cryptographically random, 43–128 character URL-safe `API_WRITE_TOKEN` in the ordinary
+   checkout's root `.env`. Set `ADMIN_ORIGIN` to the exact browser origin, including its scheme and
+   port. The preview launcher supplies separate API tokens and origins for its worktrees.
+3. Run `make up` for ordinary local development and
+   `make preview ACTION=start ISSUE=KV-XX` for each existing preview to apply the shared password.
+   Sign in at `/admin` and confirm that the editor displays **LOCAL**. The first start after replacing
+   a preview password requires a fresh login. Each environment keeps its own session store.
+
+Use one LOCAL 1Password Login with website `http://localhost` and the default **Fill anywhere on
+this website** behavior. The same item works across the local frontend ports. Keep VPS login items
+separate. [1Password autofill behavior](https://support.1password.com/autofill-behavior/)
 
 ## Development tools
 

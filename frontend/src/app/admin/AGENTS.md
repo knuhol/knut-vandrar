@@ -7,3 +7,8 @@ Trace the affected resource from its metadata through the component and the read
 When reviewing admin or Field changes, trace access through the Next.js session and mutation origin
 checks to FastAPI authorization. Check private reads, stale edits, and destructive actions at the
 server boundary even when the interface already checks them.
+
+Verify admin and Field journeys in an isolated headless browser against the ticket's existing
+[managed preview](../../../../docs/local-previews.md#agent-workflow). Use disposable passwords for
+automated authentication checks. All [LOCAL checkouts](../../../../docs/local-development.md#editor-access)
+use the ordinary LOCAL admin password. Each branch preview keeps its own session store and cookie name.

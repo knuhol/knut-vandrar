@@ -107,6 +107,7 @@ class Settings:
     openai_request_timeout_seconds: int
     api_write_token: SecretStr | None = field(repr=False)
     deployment_environment: str = "prod"
+    local_preview: bool = False
     garmin_mapshare_username: str | None = None
     garmin_poll_seconds: int = 120
     garmin_encryption_key: SecretStr | None = field(default=None, repr=False)
@@ -148,6 +149,7 @@ def load_settings() -> Settings:
         openai_request_timeout_seconds=_openai_timeout(),
         api_write_token=_write_token(),
         deployment_environment=environment,
+        local_preview=environment == "local" and os.getenv("KV_PREVIEW") == "1",
         garmin_mapshare_username=garmin_username or None,
         garmin_poll_seconds=garmin_poll_seconds,
         garmin_encryption_key=_garmin_encryption_key(),

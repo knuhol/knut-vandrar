@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from bootstrap_tool import install
-from local_storage import local_docker_context, local_storage
+from local_storage import local_docker_context, local_project, local_storage
 
 ROOT = Path(__file__).resolve().parents[1]
 OS_INPUTS = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "NO_COLOR", "TZ", "TMPDIR", "TMP", "TEMP"}
@@ -30,6 +30,18 @@ DEPLOYMENT_SECRETS = {
     "POSTGRES_PASSWORD",
 }
 PORTS = {"POSTGRES_PORT", "FRONTEND_PORT", "BACKEND_PORT"}
+PREVIEW_LOCAL_SETTINGS = {
+    "ADMIN_ORIGIN",
+    "API_WRITE_TOKEN",
+    "BACKEND_PORT",
+    "CORS_ORIGINS",
+    "FRONTEND_PORT",
+    "NEXT_PUBLIC_API_URL",
+    "POSTGRES_DATABASE",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_USER",
+    "SITE_URL",
+}
 BACKEND = {
     "API_HOST",
     "API_PORT",
@@ -78,6 +90,33 @@ COMPOSE = (
 
 def select(values, names):
     return {name: values[name] for name in names if name in values}
+
+
+def local_admin_hash(root, values):
+    preview = values.get("KV_PREVIEW") == "1"
+    source = values.get("KV_LOCAL_ADMIN_CHECKOUT")
+    if preview and source:
+        primary = Path(source).expanduser().resolve()
+    else:
+        worktrees = subprocess.check_output(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=root, text=True
+        )
+        primary = Path(worktrees.split("\0", 1)[0].removeprefix("worktree "))
+
+    if primary == root:
+        ordinary = values
+    elif (primary / ".env").exists():
+        ordinary = load(primary, "local", {})
+    else:
+        return ""
+
+    if ordinary.get("KV_PREVIEW") == "1" or ordinary.get("DEPLOYMENT_ENVIRONMENT", "local") not in {
+        "",
+        "local",
+    }:
+        raise ValueError("Use the .env from an ordinary LOCAL checkout for admin sign-in.")
+
+    return ordinary.get("ADMIN_PASSWORD_HASH", "")
 
 
 def ensure_local_input(root):
@@ -340,10 +379,31 @@ def local_compose(args):
         ensure_local_input(ROOT)
 
     values = load(ROOT, "local", os.environ)
-    storage = local_storage(ROOT, values, setup=action == "setup")
+    preview = values.get("KV_PREVIEW") == "1"
+    require_paths = not (preview and action in {"down", "ps"})
+    if preview:
+        # Use the preview's own ports and settings even when the calling shell has overrides.
+        values = load(ROOT, "local", {})
+        if require_paths and not (ROOT / "backend/.media/tracks").is_dir():
+            raise ValueError(
+                "Preview media is missing. Use the preview launcher or restore its media."
+            )
+        if action in {"up", "start", "restart", "run"} and not (
+            (ROOT / ".env.preview-ready").is_file()
+            or args == ["up", "--detach", "--wait", "postgres"]
+        ):
+            raise ValueError("Initialize this checkout with make preview ISSUE=KV-XX ACTION=start.")
+    admin_hash = local_admin_hash(ROOT, values)
+    if preview:
+        values = select(values, PREVIEW_LOCAL_SETTINGS)
+    storage = local_storage(ROOT, values, setup=action == "setup", require_paths=require_paths)
     env.update(select(values, COMPOSE - {"COMPOSE_PROFILES", "DATABASE_URL", "MEDIA_ROOT"}))
+    env["ADMIN_PASSWORD_HASH"] = admin_hash
     env.update(storage, NEXT_PUBLIC_SOURCE_REVISION=revision(ROOT))
     env["COMPOSE_FILE"] = values.get("COMPOSE_FILE") or "docker-compose.yml"
+    if preview:
+        env["COMPOSE_FILE"] = "docker-compose.yml:docker-compose.preview.yml"
+        env["KV_LOCAL_PROJECT"] = local_project(ROOT, preview=True)
     if action == "setup":
         args = ["config", "--quiet"]
 

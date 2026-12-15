@@ -8,6 +8,12 @@ When reviewing routes, rendering, or fetches, trace what reaches the browser and
 public cache. Check the client/server boundary for credentials, validate redirect destinations, and
 review HTML, Markdown, URL, and media rendering for untrusted content.
 
+Develop frontend changes in the ticket's existing [managed preview](../docs/local-previews.md#agent-workflow)
+from either the CLI or Codex Desktop. Exercise the affected interactions and layouts in an isolated
+headless browser against that preview, then share its URL for owner acceptance. Use the
+[production browser comparison](../docs/browser-visual-baseline.md) for checks that need disposable
+fixtures. Follow the [root VPS restrictions](../AGENTS.md#restricted-vps-access) for preview backups.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

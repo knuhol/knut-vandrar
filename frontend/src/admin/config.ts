@@ -8,5 +8,5 @@ export const adminConfig = {
   origin: process.env.ADMIN_ORIGIN || '',
   database: process.env.ADMIN_SESSION_DATABASE || path.resolve('.admin/sessions.sqlite'),
   sessionSeconds: 60 * 60 * 8,
-  cookie: 'admin_session',
+  cookie: process.env.ADMIN_SESSION_COOKIE || 'admin_session',
 }
