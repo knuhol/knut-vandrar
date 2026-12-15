@@ -31,6 +31,8 @@ development tools. Use the [engineering standards](engineering-checks.md) and
 | Guide                                                                             | Coverage                                                 |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | [Configuration](configuration.md)                                                 | Environment files, public settings, and key custody      |
+| [Dependency maintenance](dependency-maintenance.md)                               | Monthly repository updates and critical alerts           |
+| [VPS maintenance](vps-maintenance.md)                                             | Owner-operated host and project maintenance              |
 | [VPS deployment](vps-deployment.md)                                               | Routing, deployment environments, and release workflow   |
 | [Database backups](database-backups.md) and [media transfers](media-transfers.md) | Matched snapshots, restore, synchronization, and cleanup |
 | [Tracking recovery](tracking-recovery.md)                                         | Diagnosing Garmin inReach polling and feed gaps          |
