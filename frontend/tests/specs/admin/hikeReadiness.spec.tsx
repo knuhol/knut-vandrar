@@ -107,7 +107,7 @@ test('hike readiness highlights blocked relationships and missing required and o
 
   const geography = screen.getByRole('button', { name: editor.sections.geography })
   await waitFor(() => {
-    expect(geography).toHaveAccessibleDescription(`${labels.missingTranslations}`)
+    expect(geography).toHaveAccessibleDescription(labels.missingTranslations)
   })
   fireEvent.click(geography)
   for (const language of ['English', 'Swedish']) {
@@ -117,7 +117,7 @@ test('hike readiness highlights blocked relationships and missing required and o
   }
 
   const article = screen.getByRole('button', { name: editor.sections.article })
-  expect(article).toHaveAccessibleDescription(`${labels.missingTranslations}`)
+  expect(article).toHaveAccessibleDescription(labels.missingTranslations)
   fireEvent.click(article)
   expect(missing(screen.getByLabelText(`${editor.tagline} · English`))).toBeInTheDocument()
 

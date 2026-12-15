@@ -1,6 +1,5 @@
 'use client'
 
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
@@ -32,6 +31,7 @@ import {
 import { AdminMessage } from '../AdminMessage/AdminMessage'
 import { useAdminFeedback } from '../useAdminFeedback'
 import styles from './AchievementsEditor.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { AdminSupportedIcon } from '@/icons/AdminSupportedIcon'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
 import { confirmAdmin } from '@/admin/confirm'

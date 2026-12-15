@@ -1,6 +1,5 @@
 'use client'
 
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { memo, useContext, type ComponentType, type ReactNode } from 'react'
 
 import { Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
@@ -27,6 +26,7 @@ import { NumberField } from '../NumberField'
 import { DateTimeField } from '../DateTimeField'
 import { ReferenceField } from '../ReferenceField/ReferenceField'
 import styles from './Fields.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
 import { fieldChange } from '@/admin/persistence'

@@ -654,7 +654,7 @@ function ManagedFieldContent({
     updateDrafts((old) => {
       const next = { ...old }
       const draft = next[conflict]
-      if (useSaved || (draft?.text === (latest.target ?? '') && !draft?.articleSource)) {
+      if (useSaved || (draft?.text === (latest.target ?? '') && !draft.articleSource)) {
         delete next[conflict]
       } else if (draft) {
         next[conflict] = { ...draft, baseline: latest }

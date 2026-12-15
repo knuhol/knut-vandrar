@@ -1,6 +1,5 @@
 'use client'
 
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from '@mui/material'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
@@ -12,6 +11,7 @@ import { DraftBadge } from '../DraftBadge/DraftBadge'
 
 import { AdminMessage } from '../AdminMessage/AdminMessage'
 import styles from './ReferenceField.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { resourceIdentity, type Identity } from '@/admin/entities'
 import messages from '@/admin/messages/en.json'
 

@@ -60,7 +60,7 @@ def test_gallery_upload_delivery_order_and_private_original(
         assert set(saved.derivatives) == set(kinds)
         for kind, source in zip(kinds, photo["sources"], strict=True):
             row = saved.derivatives[kind]
-            assert source["url"] == f"/api/photos/{saved.id}/images/{kind}/{row.sha256}?locale=en"
+            assert source["url"] == f"/api/photos/{saved.id}/images/{kind}/{row.sha256}?locale=cs"
             data = editor.get(source["url"]).content
             assert row.sha256 == hashlib.sha256(data).hexdigest()
             with Image.open(BytesIO(data)) as image:

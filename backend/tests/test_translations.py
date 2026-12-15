@@ -310,7 +310,7 @@ def test_native_postgres_deduplication_crash_recovery_and_stale_owner(
         owner_id = uuid4()
         db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="National park"))
+        db.add(TagTranslation(tag_id=owner_id, locale_code="cs", name="National park"))
         policy = db.get(TranslationFieldPolicy, "tag.name")
         assert policy is not None
         config = db.get(TranslationConfiguration, policy.configuration_id)
@@ -393,7 +393,7 @@ def test_native_postgres_field_editor_rejects_context_changed_while_waiting_for_
     with migrated_postgres.begin() as db:
         db.add(Tag(id=owner_id, name_key=str(owner_id), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner_id, locale_code="en", name="Original"))
+        db.add(TagTranslation(tag_id=owner_id, locale_code="cs", name="Original"))
         db.flush()
         initial = read_unit(db, field, owner_id, "sv")
         original_source = initial.source_fingerprint
@@ -528,7 +528,7 @@ def test_native_postgres_crash_after_dispatch_is_terminal(
     with migrated_postgres.begin() as db:
         db.add(Tag(id=owner, name_key=str(owner), icon="tag", position=100))
         db.flush()
-        db.add(TagTranslation(tag_id=owner, locale_code="en", name="Park"))
+        db.add(TagTranslation(tag_id=owner, locale_code="cs", name="Park"))
         db.flush()
         policy = db.get(TranslationFieldPolicy, field.key)
         assert policy is not None
@@ -601,13 +601,13 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
             [
                 LocationTranslation(
                     location_id=first,
-                    locale_code="en",
+                    locale_code="cs",
                     name="First",
                     season_note="Season one",
                     overnight_restrictions_note="Overnight one",
                 ),
                 LocationTranslation(
-                    location_id=second, locale_code="en", name="Second", season_note="Season two"
+                    location_id=second, locale_code="cs", name="Second", season_note="Season two"
                 ),
             ]
         )
@@ -669,10 +669,10 @@ def test_native_postgres_unicode_presence_matches_python(
         db.flush()
         db.add_all(
             [
-                TagTranslation(tag_id=blank, locale_code="en", name="\xa0\u202f"),
-                TagTranslation(tag_id=named, locale_code="en", name="Příroda"),
+                TagTranslation(tag_id=blank, locale_code="cs", name="\xa0\u202f"),
+                TagTranslation(tag_id=named, locale_code="cs", name="Příroda"),
                 TagTranslation(tag_id=named, locale_code="sv", name="\u3000"),
-                TagTranslation(tag_id=named, locale_code="cs", name="\u200b"),
+                TagTranslation(tag_id=named, locale_code="en", name="\u200b"),
             ]
         )
         db.flush()
@@ -684,7 +684,7 @@ def test_native_postgres_unicode_presence_matches_python(
 
         assert db.scalar(select(missing_for_owner(db, "tag", blank, "sv")))
         assert db.scalar(select(missing_for_owner(db, "tag", named, "sv")))
-        assert not db.scalar(select(missing_for_owner(db, "tag", named, "cs")))
+        assert not db.scalar(select(missing_for_owner(db, "tag", named, "en")))
         items = editorial_items("postgresql")
         assert not db.execute(select(items).where(items.c.owner_id == blank)).all()
         queues = dict(

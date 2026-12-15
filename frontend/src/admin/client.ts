@@ -1,4 +1,3 @@
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import type {
   BaseRecord,
   DataProvider,
@@ -11,6 +10,7 @@ import type {
 
 import messages from './messages/en.json'
 import { record, text, type Json } from './resources'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 
 const validationLimits = new Map([
   ['greater_than_equal', messages.validation.minimum],

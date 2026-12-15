@@ -1,6 +1,5 @@
 'use client'
 
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   Fragment,
   memo,
@@ -57,6 +56,7 @@ import {
 } from './sectionWrite'
 import { ResourceImage, useResourceImage } from './ResourceImage'
 import { useEditorWriteLock } from './useEditorWriteLock'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   captureSectionTranslations,
   type CaptureTargetEdits,

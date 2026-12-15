@@ -1,6 +1,5 @@
 'use client'
 
-import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
@@ -39,6 +38,7 @@ import { useAdminSectionRead, useEditorSections } from '../EditorSections/Editor
 import { EditorSection } from '../EditorSection/EditorSection'
 import { useCollectionTranslationReadiness } from '../useTranslationPoll'
 import styles from './GalleryEditor.module.scss'
+import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { adminColor } from '@/admin/palette'
 import { isCommandEnter } from '@/admin/shortcuts'
 import { captureSectionTranslations, type CaptureTargetEdits } from '@/admin/managedTranslations'
