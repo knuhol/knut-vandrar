@@ -27,7 +27,7 @@ complexity, nesting, responsibility, and duplication in context.
 
 ## Automated checks
 
-`make check` runs Ruff, mypy, ESLint, TypeScript, Prettier, and Stylelint. The repository checks
+`make dev/lint` runs Ruff, mypy, ESLint, TypeScript, Prettier, and Stylelint. The repository checks
 also cover Python conditional expressions and statement layout, source suppressions, and
 client/server and public/admin import ownership. Production verification checks the React Compiler
 transform for the navigation provider.

@@ -108,7 +108,7 @@ EXAMPLE = "a if b else c"
 
         path.write_text(legacy + legacy)
         self.git(root, "commit", "-qam", "Duplicate an existing conditional")
-        make = ["make", "lint", f"BACKEND_PYTHON={sys.executable}", "BASE=HEAD^"]
+        make = ["env", f"BACKEND_PYTHON={sys.executable}", "BASE=HEAD^", "make", "dev/lint"]
         for command in (cli, make):
             with self.subTest(command=command):
                 run = subprocess.run(command, cwd=root, capture_output=True, text=True)
@@ -210,7 +210,7 @@ EXAMPLE = "a if b else c"
     def test_make_and_ci_require_the_independent_check(self):
         command = " -I tools/check_readability.py"
         plan = subprocess.check_output(
-            ["make", "-n", "lint", "BASE=HEAD^", f"BACKEND_PYTHON={sys.executable}"],
+            ["env", f"BACKEND_PYTHON={sys.executable}", "BASE=HEAD^", "make", "-n", "dev/lint"],
             cwd=ROOT,
             text=True,
         )

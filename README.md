@@ -365,12 +365,12 @@ The local development environment runs in Docker and is managed through Make, pr
 With Docker Engine, Docker Compose, Make and the Node.js and Python versions specified in `.nvmrc` and `.python-version` installed, getting started with a fresh checkout requires just a few commands.
 
 ```bash
-make setup
-make up
-make status
+make dev/setup
+make dev/start
+make dev/status
 ```
 
-![The make help output for local development, quality checks and API contracts](docs/showcase/make-help.png)
+Run `make help dev` for development and previews or `make help data` for data and editorial operations.
 
 The repository also contains a dedicated developer guide covering the architecture, local configuration, engineering conventions, testing and operational procedures.
 

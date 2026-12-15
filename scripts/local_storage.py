@@ -35,6 +35,6 @@ def local_storage(root, settings, *, setup=False, require_paths=True):
         if setup:
             path.mkdir(parents=True, exist_ok=True)
         if require_paths and not path.is_dir():
-            raise ValueError("Local track or preview directory is missing. Run make setup.")
+            raise ValueError("Local track or preview directory is missing. Run make dev/setup.")
 
     return {"KV_LOCAL_PROJECT": local_project(root), "KV_LOCAL_TRACKS": str(tracks)}

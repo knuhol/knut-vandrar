@@ -1,4 +1,4 @@
-name: ${KV_LOCAL_PROJECT:?Run make setup and use scripts/compose.sh}
+name: ${KV_LOCAL_PROJECT:?Run make dev/setup and use scripts/compose.sh}
 
 x-database: &database
   DATABASE_SERVICE_HOST: postgres

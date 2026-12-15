@@ -12,32 +12,38 @@ application stack, and writable stores.
 ## Start the application
 
 ```sh
-make setup
-make up
-make status
+make dev/setup
+make dev/start
+make dev/status
 ```
 
-`make setup` creates the root `.env` from the example when needed, generates a local database
-password, creates bind-mount directories, and validates the Compose configuration. `make up` starts
+`make dev/setup` creates the root `.env` from the example when needed, generates a local database
+password, creates bind-mount directories, and validates the Compose configuration. `make dev/start` starts
 the application and applies pending migrations through the `migrate` service. A fresh database
 contains reference data and starts with an empty hike collection.
 
 The default website is [http://localhost:3000](http://localhost:3000), the admin interface is at
 `/admin`, and the API health endpoint is at
 [http://localhost:8000/health](http://localhost:8000/health). FastAPI serves interactive API
-documentation at [http://localhost:8000/docs](http://localhost:8000/docs). Use `make status` for the
+documentation at [http://localhost:8000/docs](http://localhost:8000/docs). Use `make dev/status` for the
 actual published ports.
 
-| Command                     | Use                                                                       |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `make dev`                  | Run the stack in the foreground with source reload.                       |
-| `make rebuild`              | Rebuild images and recreate containers after image or dependency changes. |
-| `make logs SERVICE=backend` | View recent sanitized service events.                                     |
-| `make down`                 | Stop and remove containers while retaining persistent data.               |
-| `make help`                 | List available repository commands.                                       |
+| Command | Use |
+| --- | --- |
+| `make dev/restart` | Restart the containers without rebuilding. |
+| `make dev/rebuild` | Stop, rebuild, and recreate containers while keeping persistent stores. |
+| `make dev/logs service=backend` | Follow sanitized service events. Use `service=all` for all services. |
+| `make dev/stop` | Stop and remove containers while retaining persistent data. |
+| `make help dev` | Show development and preview commands. |
+| `make help data` | Show data and editorial commands. |
+
+The group help also works as `make help/dev` and `make help/data`. Use lowercase assignments
+such as `dry-run=yes`, and quote values containing spaces. A parameterised command shows its
+usage when called without arguments or with `help=yes`. Run one parameterised command per
+invocation.
 
 Change `FRONTEND_PORT`, `BACKEND_PORT`, or `POSTGRES_PORT` in the root `.env` to resolve a local
-port conflict, then run `make up`. Use `./scripts/compose.sh` for direct Compose commands. The
+port conflict, then run `make dev/start`. Use `./scripts/compose.sh` for direct Compose commands. The
 wrapper supplies runtime versions and the selected local configuration.
 [Runtime settings](configuration.md)
 
@@ -67,9 +73,9 @@ external volume is missing.
    temporary output. [Runtime settings](configuration.md#configuration-sources)
 2. Set a cryptographically random, 43–128 character URL-safe `API_WRITE_TOKEN` in the ordinary
    checkout's root `.env`. Set `ADMIN_ORIGIN` to the exact browser origin, including its scheme and
-   port. The preview launcher supplies separate API tokens and origins for its worktrees.
-3. Run `make up` for ordinary local development and
-   `make preview ACTION=start ISSUE=KV-XX` for each existing preview to apply the shared password.
+   port. Preview provisioning supplies separate API tokens and origins for its worktrees.
+3. Run `make dev/start` for ordinary local development and
+   `make dev/preview/start issue=KV-XX` for each existing preview to apply the shared password.
    Sign in at `/admin` and confirm that the editor displays **LOCAL**. The first start after replacing
    a preview password requires a fresh login. Each environment keeps its own session store.
 
@@ -79,14 +85,22 @@ separate. [1Password autofill behavior](https://support.1password.com/autofill-b
 
 ## Development tools
 
-Run `make host-tools` to install the locked Node and Python development dependencies and generate
-Next.js route types. Run `make check` before opening a PR. The host checks use synthetic settings
-and can run with the Compose stack stopped. [Verification and review](quality.md)
+Install the locked Node dependencies and the backend development environment from the repository root.
+
+```sh
+npm ci
+python3 -m venv backend/.venv
+(cd backend && .venv/bin/python -I -m pip install -c constraints.txt -e '.[dev]')
+python3 scripts/config.py run test frontend-build -- npm --workspace frontend run typegen
+```
+
+Run `make dev/lint dev/test/quick` before opening a PR. These checks use synthetic settings and
+can run with the Compose stack stopped. [Verification and review](quality.md)
 
 ## Translations
 
 With a local provider key, start the worker with
 `./scripts/compose.sh --profile translations up -d translation-worker`. Stop it with
 `./scripts/compose.sh --profile translations stop translation-worker`. Run
-`make translations-retranslate` to see the paid submission options.
+`make data/retranslate help=yes` to see the paid submission options.
 [Translation processing](../backend/README.md#translation-processing)

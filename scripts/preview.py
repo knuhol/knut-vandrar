@@ -401,9 +401,11 @@ def require_inactive(checkout):
         raise ValueError("A Codex session for this worktree is still unarchived.")
 
 
-def offer_cleanup(workspace, requested):
+def offer_cleanup(workspace, requested=None):
     candidates = [path for path in preview_worktrees(workspace) if path not in {requested, ROOT}]
-    if not candidates or not sys.stdin.isatty() or not sys.stdout.isatty():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        if requested is None:
+            print("Run preview cleanup in an interactive terminal to review and confirm removal.")
         return
 
     eligible = []
@@ -447,10 +449,15 @@ def offer_cleanup(workspace, requested):
             eligible.append((checkout, pr))
 
     if not eligible:
+        if requested is None:
+            print("No eligible merged previews.")
         return
     names = ", ".join(f"{checkout.name.upper()} (PR #{pr})" for checkout, pr in eligible)
+    prompt = "Remove these merged previews"
+    if requested is not None:
+        prompt += " and continue"
     try:
-        answer = input(f"Remove these merged previews and continue? {names} [y/N] ")
+        answer = input(f"{prompt}? {names} [y/N] ")
     except EOFError:
         return
     if answer.strip().lower() not in {"y", "yes"}:
@@ -523,7 +530,9 @@ def launch(checkout, issue, url, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["codex", "start", "stop", "list", "remove", "refresh"])
+    parser.add_argument(
+        "action", choices=["codex", "start", "stop", "list", "remove", "refresh", "cleanup"]
+    )
     parser.add_argument("issue", nargs="?", default="")
     parser.add_argument("--docs", action="store_true")
     parser.add_argument("--pr")
@@ -534,7 +543,7 @@ def main():
     )
     args = parser.parse_args()
     linear_key = os.environ.pop("LINEAR_API_KEY", None)
-    if args.action not in {"list", "refresh"} and not ISSUE_ID.fullmatch(args.issue):
+    if args.action not in {"list", "refresh", "cleanup"} and not ISSUE_ID.fullmatch(args.issue):
         parser.error("Use a Linear issue identifier such as KV-53.")
     if args.action == "remove" and (not args.pr or not args.pr.isdecimal()):
         parser.error("Removal requires the merged PR number.")
@@ -586,8 +595,10 @@ def main():
             list_previews(workspace)
         elif args.action == "remove":
             remove(checkout, args.pr)
-        else:
+        elif args.action == "refresh":
             seed(workspace, refresh=True)
+        else:
+            offer_cleanup(workspace)
 
         if args.action == "codex":
             # Keep the worktree lease during Codex, and let other previews use the launcher.
