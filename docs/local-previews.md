@@ -25,8 +25,8 @@ and apply branch migrations. Run `make status` and `make logs SERVICE=frontend` 
 browser profile to exercise the affected journey. Give the owner that URL for acceptance and keep
 the preview available through PR review and merge.
 
-After opening or updating the feature PR, follow its CI and automated reviews from the same
-worktree until it is ready for owner merge. [PR monitoring guide](quality.md#monitor-a-feature-pr)
+Open a draft PR after local verification and share the preview for owner acceptance. Continue the
+[agent-led feature PR workflow](../AGENTS.md#agent-led-feature-prs) from the same worktree.
 
 If a required preview has yet to be provisioned, ask the owner to authorize provisioning or give
 them the launcher command. The owner can run `make codex KV-XX` for a new preview or
@@ -90,8 +90,6 @@ Frontend and API use stable loopback ports stored in the preview's `.env`. Docke
 loopback PostgreSQL port at startup. The regular checkout keeps its own Compose namespace and
 configuration. If another local service takes a stopped preview's port, update the corresponding
 port in the preview's `.env`, then start it again.
-
-Open the PR into `dev` after functional and visual acceptance.
 
 On an interactive `make codex KV-XX` launch or resume, the launcher offers one confirmation for
 eligible merged previews, with their PR numbers. Answer **yes** to remove the listed previews or

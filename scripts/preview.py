@@ -498,18 +498,6 @@ def launch(checkout, issue, url, args):
             f"Implement {issue['identifier']} — {issue['title']}. Follow AGENTS.md. "
             f"Use this worktree for implementation and verification. {issue['url']}\n"
             f"{context}\n"
-            "Follow AGENTS.md for the feature PR workflow. Open a draft PR after local "
-            "verification unless the owner explicitly asks to wait for acceptance before "
-            "PR creation. Own CI with `gh pr checks <PR> --watch` and mark the draft ready "
-            "once required CI passes. Let automatic reviews complete, batch actionable fixes, "
-            "run targeted regression checks, and resolve the verified review threads. "
-            "Do not request duplicate reviews or a fresh full review merely because the head "
-            "changed. Follow the review limits and exceptions in AGENTS.md. Preserve all "
-            "required CI, security, and merge protections. Report the last reviewed commit "
-            "and verification of the current head, plus any unresolved blockers. "
-            "Use the AGENTS.md follow-up workflow if this session must go idle. Ask the owner "
-            "only for decisions, acceptance, authorization, final review, or unresolved blockers. "
-            "The owner performs final code review, acceptance, and merge into dev or main.\n\n"
             f"{issue['description']}"
         )
 
