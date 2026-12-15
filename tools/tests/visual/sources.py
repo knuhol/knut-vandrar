@@ -14,8 +14,6 @@ BUILD_INPUTS = (
     ".nvmrc",
     ".python-version",
     ".npmrc",
-    "package.json",
-    "package-lock.json",
 )
 
 
@@ -49,6 +47,9 @@ def extract_build_files(source, workspace):
     archive = _git("archive", revision, "--", *BUILD_INPUTS)
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         files.extractall(workspace, filter="data")
+
+    # Match the standalone install in frontend/Dockerfile. No parent npm workspace.
+    (workspace / ".npmrc").replace(workspace / "frontend/.npmrc")
 
 
 def _source(revision):

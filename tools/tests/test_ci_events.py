@@ -27,6 +27,7 @@ class CIEvents(unittest.TestCase):
                 (
                     "AGENTS.md",
                     "frontend/AGENTS.md",
+                    "frontend/README.md",
                     "frontend/src/app/admin/AGENTS.md",
                     "backend/src/example/README.md",
                     "maps/TOPOGRAPHY.md",
@@ -35,6 +36,14 @@ class CIEvents(unittest.TestCase):
                 "test-browser",
             ),
             (("tools/tests/visual/capture.mjs",), "test-browser"),
+            (("frontend/tests/sample.ts", "backend/tests/test_sample.py"), "test-browser"),
+            (("frontend/package-lock.json",), "check-visual"),
+            (("frontend/Dockerfile",), "check-visual"),
+            (("frontend/scripts/build.mjs",), "check-visual"),
+            (("backend/requirements.txt",), "check-visual"),
+            (("backend/Dockerfile",), "check-visual"),
+            (("backend/alembic.ini",), "check-visual"),
+            ((".dockerignore",), "check-visual"),
             (
                 ("frontend/src/app/admin/layout.tsx", "frontend/src/app/admin/AGENTS.md"),
                 "check-visual",

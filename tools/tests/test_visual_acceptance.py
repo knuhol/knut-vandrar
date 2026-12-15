@@ -14,6 +14,7 @@ from unittest.mock import patch
 import yaml
 from PIL import Image
 from tools import visual_acceptance as gate
+from tools.tests.visual.sources import extract_build_files
 
 ROOT = Path(__file__).resolve().parents[2]
 with patch.object(sys, "path", [str(ROOT / "tools/tests/visual"), *sys.path]):
@@ -21,6 +22,29 @@ with patch.object(sys, "path", [str(ROOT / "tools/tests/visual"), *sys.path]):
 
 
 class BrowserOutcome(unittest.TestCase):
+    def test_build_uses_exported_standalone_frontend_lock_and_npm_configuration(self):
+        rev = gate.git("rev-parse", "HEAD")
+        with tempfile.TemporaryDirectory() as work:
+            workspace = Path(work) / "export"
+            extract_build_files({"revision": rev}, workspace)
+            frontend = workspace / "frontend"
+            self.assertFalse((workspace / "package.json").exists())
+            self.assertFalse((workspace / "package-lock.json").exists())
+            self.assertEqual(
+                (frontend / ".npmrc").read_text().strip(), gate.git("show", rev + ":.npmrc")
+            )
+            self.assertEqual(
+                (frontend / "package-lock.json").read_text().strip(),
+                gate.git("show", rev + ":frontend/package-lock.json"),
+            )
+            with patch.object(compare.subprocess, "run") as npm:
+                compare.build_frontend(workspace, "http://127.0.0.1")
+            install, build = npm.call_args_list
+            self.assertEqual(install.args[0][:2], ["npm", "ci"])
+            self.assertEqual(build.args[0], ["npm", "run", "build"])
+            self.assertEqual(install.kwargs["cwd"], frontend)
+            self.assertEqual(build.kwargs["cwd"], frontend)
+
     def run_capture(self, output, *, pixel=False, font=False, failure=False, ci=True):
         def capture(source, role_dir, area, *args):
             candidate = area.name == "candidate"

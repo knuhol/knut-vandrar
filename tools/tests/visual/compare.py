@@ -47,15 +47,9 @@ def build_frontend(workspace, api_origin):
         "DEPLOYMENT_ENVIRONMENT": "local",
         "OPENAI_API_KEY": CANARY,
     }
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=workspace, env=env, check=True)
-    subprocess.run(
-        ["npm", "--workspace", "frontend", "run", "build"],
-        cwd=workspace,
-        env=env,
-        check=True,
-    )
-
     frontend = workspace / "frontend"
+    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=frontend, env=env, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=frontend, env=env, check=True)
 
     return sorted(
         hashlib.sha256(font.read_bytes()).hexdigest()
@@ -79,6 +73,8 @@ def capture_revision(source, role_dir, area, widths, matrix, key, cert, ambient)
             "--disable-pip-version-check",
             "-c",
             "constraints.txt",
+            "-r",
+            "requirements.txt",
             ".[dev]",
         ],
         cwd=workspace / "backend",

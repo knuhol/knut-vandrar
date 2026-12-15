@@ -131,9 +131,9 @@ jobs:
             BASE="$(git rev-parse --verify "$CANDIDATE^")"
           fi
           # A test-only change still runs the browser, with only the candidate build.
-          if git diff --quiet "$BASE" "$CANDIDATE" -- frontend/src frontend/public frontend/next.config.mjs \
-            frontend/package.json frontend/tsconfig.json backend/src backend/alembic backend/pyproject.toml \
-            backend/constraints.txt maps .nvmrc .python-version .npmrc package.json package-lock.json \
+          if git diff --quiet "$BASE" "$CANDIDATE" -- frontend backend maps .dockerignore \
+            .nvmrc .python-version .npmrc package.json package-lock.json \
+            ':(exclude)frontend/tests' ':(exclude)backend/tests' ':(exclude)frontend/README.md' \
             ':(exclude,glob)**/AGENTS.md' ':(exclude,glob)frontend/src/**/*.md' \
             ':(exclude,glob)backend/**/*.md' ':(exclude,glob)maps/**/*.md'; then
             make -f Makefile BACKEND_PYTHON="$(command -v python)" CANDIDATE="$CANDIDATE" test-browser
