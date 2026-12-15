@@ -112,7 +112,6 @@
   --color-hike-archive: color-mix(in srgb, var(--color-cream) 65%, var(--color-paper));
   --spacing-status-height: 28px;
   --spacing-status-gap: 5px;
-  --offset-status-label: -0.095em;
   --aspect-hike-cover: 350 / 267;
   --spacing-hike-title-min: 8.4375rem;
   --spacing-hike-title-compact: 9.8125rem;

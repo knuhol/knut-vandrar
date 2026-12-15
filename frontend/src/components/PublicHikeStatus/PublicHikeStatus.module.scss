@@ -51,15 +51,6 @@
   --live-dot-color: var(--color-badge-live-inverse-dot);
 }
 
-.label {
-  display: block;
-  transform: translateY(var(--status-label-offset, var(--offset-status-label)));
-}
-
-.baseline {
-  display: inline-block;
-}
-
 .icon {
   inline-size: calc(var(--spacing) * 4);
   block-size: calc(var(--spacing) * 4);

@@ -34,12 +34,12 @@ export function HikeAchievements({
       <ul className={styles.achievements}>
         {items.map(({ id, title, description, icon }) => (
           <li key={id} className={styles.achievement}>
-            <FactTag kind="milestone">
-              <SupportedIcon icon={icon} className={styles.icon} aria-hidden="true" />
-              <span className={styles.label}>
-                {title}
-                {description && <span className={styles.detail}>{description}</span>}
-              </span>
+            <FactTag
+              kind="milestone"
+              adornment={<SupportedIcon icon={icon} className={styles.icon} aria-hidden="true" />}
+              detail={description && <span className={styles.detail}>{description}</span>}
+            >
+              {title}
             </FactTag>
           </li>
         ))}

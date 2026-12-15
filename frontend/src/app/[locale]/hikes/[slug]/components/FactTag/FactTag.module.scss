@@ -12,6 +12,25 @@
   color: var(--color-forest);
 }
 
+.adornment,
+.labelRow {
+  display: flex;
+  min-block-size: 1lh;
+  align-items: center;
+}
+
+.adornment {
+  flex: none;
+}
+
+.body {
+  min-inline-size: 0;
+}
+
+.labelRow {
+  overflow-wrap: anywhere;
+}
+
 .tag[data-kind='fact'][data-state='selected'] {
   border-color: var(--color-forest);
   background-color: var(--color-forest);
@@ -30,14 +49,17 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.tag[data-kind='characteristic'] {
+.tag[data-kind='characteristic'],
+.tag[data-kind='country'] {
   align-items: center;
+}
+
+.tag[data-kind='characteristic'] {
   background-color: color-mix(in oklab, var(--color-forest) 10%, transparent);
   font-weight: var(--font-weight-semibold);
 }
 
 .tag[data-kind='country'] {
-  align-items: center;
   border-radius: var(--radius-full);
   font-weight: var(--font-weight-semibold);
 }

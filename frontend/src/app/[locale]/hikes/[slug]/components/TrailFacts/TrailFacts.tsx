@@ -75,8 +75,10 @@ export function TrailFacts({
                   <ul className={styles.countries}>
                     {location.country_codes.map((code) => (
                       <li key={code} className={styles.country}>
-                        <FactTag kind="country">
-                          {hasCountryFlag(code) && <PublicFlag country={code} />}
+                        <FactTag
+                          kind="country"
+                          adornment={hasCountryFlag(code) && <PublicFlag country={code} />}
+                        >
                           {countries.of(code) ?? code}
                         </FactTag>
                       </li>

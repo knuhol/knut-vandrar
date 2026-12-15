@@ -16,6 +16,7 @@ import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { responsiveMedia } from '@/config/breakpoints'
 import { collectionDates } from '@/hiking/collection'
+import badge from '@/styles/badgeLabel.module.scss'
 
 const seasonIcons = {
   winter: IconSnowflake,
@@ -95,10 +96,14 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
             <Flag key={code} country={code} />
           ))}
           {countries.length > 2 && (
-            <span aria-hidden="true">{collection('more', { count: countries.length - 1 })}</span>
+            <span aria-hidden="true" className={badge.label}>
+              {collection('more', { count: countries.length - 1 })}
+            </span>
           )}
         </div>
-        {hike.category && <span>{collection(`category.${hike.category}`)}</span>}
+        {hike.category && (
+          <span className={badge.label}>{collection(`category.${hike.category}`)}</span>
+        )}
       </div>
       {(duration || distance || seasons.length > 0 || year != null) && (
         <div className={styles.details}>

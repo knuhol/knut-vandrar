@@ -6,6 +6,7 @@ import styles from './HikeLiveBadge.module.scss'
 
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { useHikeActivity } from '@/components/HikeActivity'
+import badge from '@/styles/badgeLabel.module.scss'
 
 export function HikeLiveBadge({
   slug,
@@ -23,7 +24,11 @@ export function HikeLiveBadge({
 
   const current = activity?.slug === slug ? activity : undefined
   if (showDeparture && (current?.awaitingDeparture ?? awaitingDeparture) && !current?.sending) {
-    return <span className={styles.departure}>{t('hikeAwaitingDeparture')}</span>
+    return (
+      <span className={styles.departure}>
+        <span className={badge.label}>{t('hikeAwaitingDeparture')}</span>
+      </span>
+    )
   }
   if (!current?.sending) {
     return null

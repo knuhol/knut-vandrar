@@ -197,6 +197,27 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none') {
   return context
 }
 
+async function checkAboutCollage(page) {
+  const result = await page.locator('main header[data-header-backdrop]').evaluate((hero) => {
+    const artwork = hero.querySelector(':scope > [aria-hidden="true"]')
+    const lead = hero.querySelector('.content-enter > p')
+    const initialHeight = artwork.getBoundingClientRect().height
+    // Exercise copy long enough to make the background grow with the content.
+    lead.textContent = (lead.textContent + ' ').repeat(12)
+    const { height, bottom } = artwork.getBoundingClientRect()
+    const { backgroundImage, backgroundSize } = getComputedStyle(artwork, '::before')
+    return {
+      initialHeight,
+      height,
+      bottomGap: hero.getBoundingClientRect().bottom - bottom,
+      imageCoversArtwork: backgroundImage !== 'none' && backgroundSize === 'cover',
+    }
+  })
+  assert.ok(result.height > result.initialHeight, 'About fixture did not grow')
+  assert.ok(Math.abs(result.bottomGap) < 1, 'Collage box ends before the hero')
+  assert.ok(result.imageCoversArtwork, 'Collage image ends before the hero')
+}
+
 async function publicStates(width, locale, enlarged = false) {
   const context = await contextFor(width, false, locale)
   const collection = '/' + locale + '/' + slugs[locale]
@@ -241,6 +262,7 @@ async function publicStates(width, locale, enlarged = false) {
           '/' + locale + '/' + slug,
           (page) => page.getByRole('heading', { level: 1 }),
           false,
+          { interact: name === 'about' ? checkAboutCollage : undefined },
         )
       }
       if (locale === 'en') {
