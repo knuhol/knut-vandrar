@@ -41,7 +41,7 @@ override parameters_data/media/backfill := target ssh dry-run verbose
 override parameters_data/retranslate := model authorized-count confirm-paid
 
 override public_goals := $(filter help help/dev help/data dev data $(dev_targets) $(data_targets),$(MAKECMDGOALS))
-override parameter_goals := $(foreach goal,$(public_goals),$(if $(parameters_$(goal)),$(goal)))
+override parameter_goals := $(foreach goal,$(public_goals),$(if $(filter override,$(origin parameters_$(goal))),$(goal)))
 override boolean_parameters := help dry-run verbose retire-legacy confirm-paid
 
 override define argument_newline
