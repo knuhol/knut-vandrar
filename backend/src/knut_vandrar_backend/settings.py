@@ -106,6 +106,8 @@ class Settings:
     openai_api_key: str | None
     openai_request_timeout_seconds: int
     api_write_token: SecretStr | None = field(repr=False)
+    editorial_binding_key: SecretStr | None = field(default=None, repr=False)
+    api_access_proxy_secret: SecretStr | None = field(default=None, repr=False)
     deployment_environment: str = "prod"
     local_preview: bool = False
     garmin_mapshare_username: str | None = None
@@ -140,6 +142,23 @@ def load_settings() -> Settings:
         raise RuntimeError("GARMIN_POLL_SECONDS must be at least 60")
     environment = os.getenv("DEPLOYMENT_ENVIRONMENT", "prod")
 
+    binding = os.getenv("EDITORIAL_BINDING_KEY", "")
+    proxy = os.getenv("API_ACCESS_PROXY_SECRET", "")
+    if binding or proxy:
+        if os.getenv("DEPLOYMENT_ENVIRONMENT") not in {"local", "dev", "prod"}:
+            raise RuntimeError("Set the editorial deployment environment explicitly.")
+        for value in (binding, proxy):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", value):
+                raise RuntimeError("Set both randomly generated editorial keys.")
+        if binding == proxy or {binding, proxy}.intersection(
+            {
+                os.getenv("API_WRITE_TOKEN"),
+                os.getenv("GARMIN_MAPSHARE_ENCRYPTION_KEY"),
+                os.getenv("POSTGRES_PASSWORD"),
+            }
+        ):
+            raise RuntimeError("Use independent editorial keys.")
+
     return Settings(
         database_url=_database_url(),
         cors_origins=origins,
@@ -148,6 +167,8 @@ def load_settings() -> Settings:
         openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
         openai_request_timeout_seconds=_openai_timeout(),
         api_write_token=_write_token(),
+        editorial_binding_key=SecretStr(binding),
+        api_access_proxy_secret=SecretStr(proxy),
         deployment_environment=environment,
         local_preview=environment == "local" and os.getenv("KV_PREVIEW") == "1",
         garmin_mapshare_username=garmin_username or None,

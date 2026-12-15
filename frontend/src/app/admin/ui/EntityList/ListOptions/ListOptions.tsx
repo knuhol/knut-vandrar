@@ -26,17 +26,8 @@ function ListOptionFields({ children }: { children: ReactNode }) {
   )
 }
 
-export function useListOptions(resource: EntityListingResource) {
-  const defaultSort = resource === 'hikes' ? 'recent' : 'title-asc'
-  const [sort, setSort] = useState(defaultSort)
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('')
+export function useListOptionsDialog(reset: () => void) {
   const [open, setOpen] = useState(false)
-  const reset = useCallback(() => {
-    setSort(defaultSort)
-    setSearch('')
-    setStatus('')
-  }, [defaultSort])
   useEffect(() => {
     function restore(event: PageTransitionEvent) {
       if (event.persisted) {
@@ -50,6 +41,21 @@ export function useListOptions(resource: EntityListingResource) {
       window.removeEventListener('pageshow', restore)
     }
   }, [reset])
+
+  return { open, setOpen }
+}
+
+export function useListOptions(resource: EntityListingResource) {
+  const defaultSort = resource === 'hikes' ? 'recent' : 'title-asc'
+  const [sort, setSort] = useState(defaultSort)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const reset = useCallback(() => {
+    setSort(defaultSort)
+    setSearch('')
+    setStatus('')
+  }, [defaultSort])
+  const dialog = useListOptionsDialog(reset)
   const active = [
     search.trim(),
     listingFilters[resource]?.options[status],
@@ -66,8 +72,7 @@ export function useListOptions(resource: EntityListingResource) {
     setSearch,
     status,
     setStatus,
-    open,
-    setOpen,
+    ...dialog,
     active,
     reset,
   }
@@ -114,11 +119,74 @@ export function ListFilter<Value extends string>({
   )
 }
 
-export function ListOptions({ options, label }: { options: Options; label: string }) {
-  const search = useRef<HTMLInputElement>(null)
+function DirectoryFields({
+  options,
+  label,
+  search,
+}: {
+  options: Options
+  label: string
+  search: React.RefObject<HTMLInputElement | null>
+}) {
   const filter = listingFilters[options.resource]
+
+  return (
+    <>
+      <TextField
+        inputRef={search}
+        type="search"
+        label={labels.search.replace('{resource}', label.toLowerCase())}
+        value={options.search}
+        onChange={(event) => {
+          options.setSearch(event.target.value)
+        }}
+        slotProps={{ htmlInput: { maxLength: 120 } }}
+      />
+      {filter && (
+        <ListFilter
+          label={filter.label}
+          value={options.status}
+          onChange={options.setStatus}
+          options={[
+            { value: '', label: filter.all },
+            ...Object.entries(filter.options).map(([value, name]) => ({
+              value,
+              label: name,
+            })),
+          ]}
+        />
+      )}
+      <TextField
+        select
+        label={labels.sort}
+        value={options.sort}
+        onChange={(event) => {
+          options.setSort(event.target.value)
+        }}
+      >
+        {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
+          <MenuItem key={value} value={value}>
+            {name}
+          </MenuItem>
+        ))}
+      </TextField>
+    </>
+  )
+}
+
+type ListOptionsProps =
+  | { options: Options; label: string; children?: never; invalid?: never }
+  | {
+      label?: never
+      options: Pick<Options, 'active' | 'reset' | 'open' | 'setOpen'>
+      children: ReactNode
+      invalid?: boolean
+    }
+
+export function ListOptions({ options, label, children, invalid }: ListOptionsProps) {
+  const search = useRef<HTMLInputElement>(null)
   const title =
-    options.resource === 'locations'
+    label !== undefined && options.resource === 'locations'
       ? messages.locationDirectory.listOptions
       : messages.directories.options
 
@@ -142,11 +210,12 @@ export function ListOptions({ options, label }: { options: Options; label: strin
           options.setOpen(false)
         }}
         title={title}
-        focusOnOpen={search}
+        focusOnOpen={label !== undefined ? search : undefined}
         actions={
           <>
             <Button
               variant="contained"
+              disabled={invalid}
               onClick={() => {
                 options.setOpen(false)
               }}
@@ -166,44 +235,11 @@ export function ListOptions({ options, label }: { options: Options; label: strin
       >
         <Stack spacing={2}>
           <ListOptionFields>
-            <TextField
-              inputRef={search}
-              type="search"
-              label={labels.search.replace('{resource}', label.toLowerCase())}
-              value={options.search}
-              onChange={(event) => {
-                options.setSearch(event.target.value)
-              }}
-              slotProps={{ htmlInput: { maxLength: 120 } }}
-            />
-            {filter && (
-              <ListFilter
-                label={filter.label}
-                value={options.status}
-                onChange={options.setStatus}
-                options={[
-                  { value: '', label: filter.all },
-                  ...Object.entries(filter.options).map(([value, name]) => ({
-                    value,
-                    label: name,
-                  })),
-                ]}
-              />
+            {label !== undefined ? (
+              <DirectoryFields options={options} label={label} search={search} />
+            ) : (
+              children
             )}
-            <TextField
-              select
-              label={labels.sort}
-              value={options.sort}
-              onChange={(event) => {
-                options.setSort(event.target.value)
-              }}
-            >
-              {Object.entries(listingSorts(options.resource)).map(([value, name]) => (
-                <MenuItem key={value} value={value}>
-                  {name}
-                </MenuItem>
-              ))}
-            </TextField>
           </ListOptionFields>
           {!options.active && (
             <Typography variant="caption" color="text.secondary">

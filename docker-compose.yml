@@ -63,6 +63,8 @@ services:
     build: *backend-build
     environment:
       <<: *backend-runtime
+      API_ACCESS_PROXY_SECRET: ${API_ACCESS_PROXY_SECRET:-}
+      EDITORIAL_BINDING_KEY: ${EDITORIAL_BINDING_KEY:-}
       API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_REQUEST_TIMEOUT_SECONDS: ${OPENAI_REQUEST_TIMEOUT_SECONDS:-600}
@@ -120,6 +122,7 @@ services:
       DEPLOYMENT_ENVIRONMENT: local
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      API_ACCESS_PROXY_SECRET: ${API_ACCESS_PROXY_SECRET:-}
       API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
       ADMIN_SESSION_DATABASE: /admin-data/sessions.sqlite
       DEV_GATE_DATABASE: /app/.preview/attempts.sqlite

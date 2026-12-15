@@ -72,3 +72,7 @@ The owner can request an optional GitHub review by commenting `@codex review` or
 **Auto security review** under **Review security vulnerabilities**, if available. If the repository
 follows **Personal preferences** for automatic code reviews, set the repository override to off.
 Keep the repository connected for manual reviews. [Codex GitHub review guide](https://learn.chatgpt.com/docs/third-party/github)
+
+## Editorial API verification
+
+Exercise the mounted editorial API and management proxy on disposable fixtures. Check explicit Read and both independent write grants, current publication state, protected metadata, ownership, cross-deployment copies, expiry and revocation. Use PostgreSQL for concurrent publication and write checks. Verify exact-receipt reconciliation after an interrupted response and check duplicate media, access-log filtering and the Read checkbox transitions. Use the installed Codex skill and curl with disposable preview content for owner acceptance. [Client integration](../tools/editorial/README.md)

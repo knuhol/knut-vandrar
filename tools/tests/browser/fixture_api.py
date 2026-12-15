@@ -20,6 +20,7 @@ LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
 TOKEN = "browser-fixture-only-" + "x" * 36
+PROXY_PROOF = "browser-fixture-only-" + "p" * 36
 
 
 def landscape():
@@ -89,6 +90,8 @@ def serve(directory):
     os.environ.update(
         PYTHON_DOTENV_DISABLED="1",
         API_WRITE_TOKEN=TOKEN,
+        EDITORIAL_BINDING_KEY="browser-fixture-only-" + "k" * 36,
+        API_ACCESS_PROXY_SECRET=PROXY_PROOF,
         API_HOST="127.0.0.1",
         API_PORT="8000",
         DATABASE_URL="postgresql://fixture@127.0.0.1:1/unreachable",

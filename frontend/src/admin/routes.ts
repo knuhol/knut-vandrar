@@ -9,6 +9,7 @@ const tools = [
   { name: 'track-collections', label: messages.trackCollections.title },
   { name: 'translations', label: messages.adminNavigation.translate },
   { name: 'translation-configurations', label: messages.adminNavigation.configure },
+  { name: 'api-access', label: messages.apiAccess.title },
   { name: 'garmin-inreach', label: messages.garmin.title },
   { name: 'tags', label: messages.tags.title },
   { name: 'search', label: messages.globalSearch.title },
@@ -33,7 +34,7 @@ export const adminNavigation = [
     label: messages.adminNavigation.translations,
     names: ['translations', 'translation-configurations'],
   },
-  { label: messages.adminNavigation.system, names: ['garmin-inreach', 'dev-tools'] },
+  { label: messages.adminNavigation.system, names: ['garmin-inreach', 'api-access', 'dev-tools'] },
 ].map(({ label, names }) => ({
   label,
   destinations: names.map((name) => {
@@ -142,6 +143,7 @@ export function adminBreadcrumbRoute(route: AdminRoute): AdminBreadcrumbRoute | 
       break
     case 'dev-tools':
     case 'field':
+    case 'api-access':
     case 'garmin-inreach':
     case 'search':
     case 'translations':

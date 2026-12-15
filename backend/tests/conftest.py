@@ -120,6 +120,10 @@ def isolate_request_workers(monkeypatch: pytest.MonkeyPatch) -> None:
         "settings",
         replace(settings, garmin_encryption_key=SecretStr(Fernet.generate_key().decode())),
     )
+    from knut_vandrar_backend.editorial.api import editorial
+
+    # Admission windows belong to one application lifetime. Isolate synthetic API clients by test.
+    monkeypatch.setattr(editorial, "middleware_stack", None)
     # Ordinary requests use the production router and session policy without starting jobs.
     # Scheduler and worker tests exercise their real entry points explicitly.
     monkeypatch.setattr(app.router, "lifespan_context", lambda _: nullcontext())

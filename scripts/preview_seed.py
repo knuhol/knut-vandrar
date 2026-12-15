@@ -1,6 +1,7 @@
 """Build the Mac preview seed from the verified production-only backup gateway."""
 
 import ctypes
+import hashlib
 import os
 import secrets
 import shutil
@@ -15,7 +16,7 @@ from config import DOCKER_INPUTS, OS_INPUTS, select
 from local_storage import local_docker_context
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED_SCHEMAS = ("beta_001", "beta_005_about_copy")
+SEED_SCHEMAS = ("beta_001", "beta_005_about_copy", "beta_006_editorial_access")
 MAX_SEED_AGE = 7 * 24 * 60 * 60
 POSTGRES_IMAGE = "postgres:18.6-alpine"
 
@@ -233,8 +234,11 @@ def seed(workspace, *, refresh=False):
             )
     elif current.exists():
         raise ValueError("The preview seed pointer path is occupied. Existing data was preserved.")
+    sanitizer = hashlib.sha256((ROOT / "scripts/preview-sanitize.sql").read_bytes()).hexdigest()
     if (
         previous
+        and (previous / "sanitizer.sha256").is_file()
+        and (previous / "sanitizer.sha256").read_text() == sanitizer
         and not refresh
         and (previous / "database.dump").is_file()
         and (previous / "media").is_dir()
@@ -248,6 +252,7 @@ def seed(workspace, *, refresh=False):
             archives = Path(directory)
             acquire_archives(archives)
             build_seed(archives, candidate)
+        (candidate / "sanitizer.sha256").write_text(sanitizer)
         link = candidate / ".publish"
         link.symlink_to(candidate.name)
         os.replace(link, current)

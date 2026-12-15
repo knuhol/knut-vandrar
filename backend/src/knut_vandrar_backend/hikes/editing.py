@@ -415,18 +415,28 @@ def _apply_route(
 def _update_source(
     db: Session, hike: Hike, payload: HikeWrite, confirmed: dict[str, dict[str, UUID]] | None
 ) -> HikeTranslation:
-    source = hike_translation(db, hike.id, SOURCE_LOCALE)
     source_fields = {
         field.name: normalize_text(field, getattr(payload.source, field.name))
         for field in FIELDS_BY_OWNER["hike"]
     }
+    return update_hike_source(db, hike, source_fields, confirmed)
+
+
+def update_hike_source(
+    db: Session,
+    hike: Hike,
+    source_fields: dict[str, str | None],
+    confirmed: dict[str, dict[str, UUID]] | None,
+) -> HikeTranslation:
+    source = hike_translation(db, hike.id, SOURCE_LOCALE)
+    title = source_fields.get("title")
     if source is None:
         new_values = {field: value for field, value in source_fields.items() if present(value)}
         track_source_changes(db, "hike", hike.id, None, new_values, confirmed)
         source = HikeTranslation(
             hike_id=hike.id,
             locale_code=SOURCE_LOCALE,
-            slug=unique_slug(db, SOURCE_LOCALE, payload.source.title or str(hike.id), hike.id),
+            slug=unique_slug(db, SOURCE_LOCALE, title or str(hike.id), hike.id),
             **source_fields,
         )
         db.add(source)
@@ -434,11 +444,14 @@ def _update_source(
         return source
 
     if any(getattr(source, field) != value for field, value in source_fields.items()):
-        if source.title != payload.source.title and present(payload.source.title):
-            update_slug(db, source, payload.source.title)
+        if title is not None and source.title != title and present(title):
+            update_slug(db, source, title)
 
         track_source_changes(db, "hike", hike.id, source, source_fields, confirmed)
-        if source.description_markdown != source_fields["description_markdown"]:
+        if (
+            "description_markdown" in source_fields
+            and source.description_markdown != source_fields["description_markdown"]
+        ):
             source.article_source_locale = None
         for field, value in source_fields.items():
             setattr(source, field, value)

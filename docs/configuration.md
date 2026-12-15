@@ -47,3 +47,7 @@ database password changes with the PostgreSQL role.
 The Garmin Fernet key decrypts stored MapShare credentials independently of dotenvx. Keep it with
 the matching database recovery set.
 [Credential recovery](database-backups.md#garmin-mapshare-credential-recovery)
+
+## Editorial deployment keys
+
+Generate independent random URL-safe 32-byte values for `EDITORIAL_BINDING_KEY` and `API_ACCESS_PROXY_SECRET` in each deployment. Set `DEPLOYMENT_ENVIRONMENT` explicitly. The binding key belongs only to FastAPI. The proxy proof belongs to FastAPI and the Next server. Keep both out of public configuration, container builds, client profiles and databases. The owner provisions encrypted DEV and PROD configuration. The managed preview launcher creates its own local keys. Missing configuration leaves editorial access unavailable. Rotating the binding key creates a new issuer and invalidates prior credentials. [Client setup](../tools/editorial/README.md)

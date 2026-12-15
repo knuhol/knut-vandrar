@@ -138,3 +138,7 @@ successful accommodation match. Pins with no effective dates remain editor-only.
 accommodation uses a shared cache and retries failed requests after backoff. A successful search
 with no match retains the Tent fallback. Background enrichment respects manually protected
 coordinates and accommodation values.
+
+## Agent-assisted hike delivery
+
+The mounted FastAPI application at `/api/editorial/v1` has its own bearer scheme and OpenAPI contract. The admin application manages credentials via its authenticated Next proxy. Each editorial operation applies to one existing hike and reuses the Czech-source translation, gallery or achievement rules. A successful mutation and its receipt commit together. Separate operations are independent. The access log retains minimal metadata for 90 days. [API and client contract](../tools/editorial/README.md)

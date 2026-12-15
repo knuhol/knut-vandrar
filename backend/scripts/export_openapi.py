@@ -72,6 +72,15 @@ def main() -> int:
     )
     args = parser.parse_args()
     content = generated_schema()
+    if not args.stdout and args.output == DEFAULT_OUTPUT:
+        editorial = importlib.import_module("knut_vandrar_backend.editorial.api").editorial
+        contract = json.dumps(editorial.openapi(), ensure_ascii=False, indent=2) + "\n"
+        spec = REPOSITORY_ROOT / "tools/editorial/openapi-v1.json"
+        if args.check and (not spec.is_file() or spec.read_text() != contract):
+            print("Editorial OpenAPI contract is stale.")
+            return 1
+        if not args.check:
+            spec.write_text(contract)
 
     if args.stdout:
         if args.check:

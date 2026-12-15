@@ -1,0 +1,125 @@
+.credentials {
+  overflow-wrap: anywhere;
+}
+.grants {
+  margin: 0;
+  padding: 0;
+}
+.permission.permission,
+.reference h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--mui-spacing);
+  svg {
+    flex-shrink: 0;
+  }
+}
+.columns {
+  display: grid;
+  gap: calc(2 * var(--mui-spacing));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.reference ul {
+  padding-inline-start: calc(2.5 * var(--mui-spacing));
+}
+.blue {
+  color: var(--mui-palette-primary-main);
+}
+.green {
+  color: var(--mui-palette-success-main);
+}
+.amber {
+  color: var(--mui-palette-warning-main);
+}
+.reveal {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: var(--mui-spacing);
+  margin-bottom: calc(2 * var(--mui-spacing));
+}
+.log {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.table {
+  border: 1px solid var(--mui-palette-divider);
+  border-radius: var(--mui-shape-borderRadius);
+}
+.entry.entry::before {
+  display: none;
+}
+.entry.entry {
+  border-radius: 0;
+  border-top: 1px solid var(--mui-palette-divider);
+}
+.event,
+.tableHead {
+  display: grid;
+  gap: calc(1.5 * var(--mui-spacing));
+  align-items: center;
+  grid-template-columns: 210px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 114px;
+  overflow-wrap: anywhere;
+}
+.tableHead {
+  padding: var(--mui-spacing) 32px var(--mui-spacing) 16px;
+  min-height: 44px;
+  color: var(--mui-palette-text-secondary);
+}
+.tableHead span,
+.hike {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.event {
+  width: 100%;
+  min-width: 0;
+}
+.event :global(.MuiChip-root) {
+  justify-self: start;
+}
+.pagination {
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--mui-spacing);
+}
+.credential span,
+.mobileOrder {
+  display: none;
+}
+@container (max-width: 56rem) {
+  .tableHead {
+    display: none;
+  }
+  .event {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--mui-spacing);
+    padding-right: var(--mui-spacing);
+    time {
+      color: var(--mui-palette-text-secondary);
+    }
+  }
+  .operation,
+  .hike,
+  .credential {
+    grid-column: 1 / -1;
+  }
+  .operation {
+    grid-row: 2;
+    font-weight: 500;
+  }
+  .hike {
+    grid-row: 3;
+  }
+  .credential {
+    grid-row: 4;
+  }
+  .credential span,
+  .mobileOrder {
+    display: inline;
+    color: var(--mui-palette-text-secondary);
+  }
+}

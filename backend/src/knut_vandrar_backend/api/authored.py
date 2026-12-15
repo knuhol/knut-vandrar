@@ -203,6 +203,7 @@ def authored_router(
         return read_authored(db, kind, entity, locale)
 
     def remove(entity_id: UUID, db: DatabaseSession) -> Response:
+        lock_tracking(db)
         entity = db.get(spec.owner, entity_id, with_for_update=True)
         if entity is None:
             raise HTTPException(404, "Content not found")

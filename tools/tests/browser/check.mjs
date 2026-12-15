@@ -123,13 +123,13 @@ async function signIn(context) {
   assert.equal(response.status(), 200, 'Synthetic admin sign-in failed')
 }
 
-async function contextFor(width, authenticated, locale, forcedColors = 'none') {
+async function contextFor(width, authenticated, locale, forcedColors = 'none', timezoneId = 'UTC') {
   const context = await browser.newContext({
     ...(authenticated && editorSession ? { storageState: editorSession } : {}),
     viewport: { width, height: width <= 700 ? 844 : 900 },
     deviceScaleFactor: 1,
     locale,
-    timezoneId: 'UTC',
+    timezoneId,
     ignoreHTTPSErrors: true,
     hasTouch: width <= 700,
     reducedMotion: 'reduce',
@@ -442,7 +442,7 @@ try {
   await adminStates(1440)
   await adminStates(390, true)
   const reader = await contextFor(390, false, 'en')
-  const context = await contextFor(1440, false, 'en')
+  const context = await contextFor(1440, false, 'en', 'none', 'Europe/Stockholm')
   await browseHikes(reader, origin)
   await publishAsAdmin({
     context,

@@ -6,14 +6,18 @@ DECLARE
     expected_schema text := current_setting('kv.preview_schema', true);
 BEGIN
     IF expected_schema IS NULL
-        OR expected_schema NOT IN ('beta_001', 'beta_005_about_copy')
+        OR expected_schema NOT IN ('beta_001', 'beta_005_about_copy', 'beta_006_editorial_access')
         OR (SELECT array_agg(version_num) FROM public.alembic_version)
             IS DISTINCT FROM ARRAY[expected_schema]::varchar[]
     THEN
         RAISE EXCEPTION 'Unsupported or mismatched production schema for preview sanitization';
     END IF;
 
-    IF expected_schema = 'beta_005_about_copy' THEN
+    IF expected_schema = 'beta_006_editorial_access' THEN
+        TRUNCATE public.editorial_access_events, public.editorial_credentials;
+    END IF;
+
+    IF expected_schema <> 'beta_001' THEN
         TRUNCATE public.translation_configuration_history;
     END IF;
 END $$;

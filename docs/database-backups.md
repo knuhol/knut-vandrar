@@ -93,3 +93,7 @@ preserve both copies and reconcile them before switching again.
 Retain the Garmin encryption key with the corresponding database revision. It protects stored
 MapShare credentials separately from the configuration key. Keep the previous working pair through
 credential rotation and protect predecessor backups and WAL as private.
+
+## Restoring editorial credentials
+
+Matched backups can include verifiers, revoked identities, operation receipts and access events. Retention on the live database is 90 days. Backup custody follows the existing private backup policy. A rollback can resurrect revoked grants or forget a committed operation. Before reopening a restored deployment, the owner must reconcile revocations and receipts or rotate the binding key and reissue credentials. Clients must reconcile uncertain deliveries with the owner before resuming. Keep the corresponding binding key in the owner's separate secret custody.

@@ -124,7 +124,7 @@ requires you to restore it before starting. Refresh publishes the complete repla
 after both parts pass verification. A failed refresh preserves the previous seed and stops new
 provisioning. Existing previews continue with their own data. Refresh can temporarily require space for the prior seed, raw
 ZIPs, and newly verified media. It also creates owner-managed backup protections on the VPS.
-The sanitizer accepts `beta_001` and the consolidated Czech-source revision `beta_005_about_copy`.
+The sanitizer accepts `beta_001`, `beta_005_about_copy` and `beta_006_editorial_access`. It removes editorial credentials, access events and receipts before cloning. A changed sanitizer invalidates reusable seed caches. Each preview uses independent editorial binding and management proxy keys.
 Review it against any later production schema before refreshing again. Failed APFS clones report an error. Use a same-volume APFS location
 to continue.
 
