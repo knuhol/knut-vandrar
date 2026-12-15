@@ -385,7 +385,7 @@ def matches_merged_pr(pull, branch, sha):
     )
 
 
-def remove(checkout, pr):
+def remove(checkout, pr, *, stop_services=False):
     branch, sha = removal_ref(checkout)
     if not matches_merged_pr(github_pr("view", str(pr)), branch, sha):
         raise ValueError(
@@ -393,7 +393,7 @@ def remove(checkout, pr):
         )
 
     with preview_session(checkout):
-        require_inactive(checkout)
+        running = require_inactive(checkout, allow_running_services=stop_services)
         step = "identify the preview stores"
         try:
             volumes = []
@@ -409,8 +409,24 @@ def remove(checkout, pr):
                     stdout=subprocess.PIPE,
                     text=True,
                 ).stdout.splitlines()
-                step = "stop the preview stack"
-                compose(checkout, "down", "--rmi", "local")
+                profiles = ()
+                if stop_services:
+                    profiles = ("--profile", "*")
+                if running:
+                    step = "stop the preview services"
+                    compose(checkout, *profiles, "stop")
+                    step = "verify the preview after stopping its services"
+                    try:
+                        if removal_ref(checkout) != (branch, sha):
+                            raise ValueError(
+                                "The preview branch or commit changed after confirmation."
+                            )
+                        require_inactive(checkout)
+                    except ValueError as error:
+                        raise RemovalError(f"Could not {step}. {error}") from error
+
+                step = "remove the preview containers and local images"
+                compose(checkout, *profiles, "down", "--rmi", "local")
 
             step = "remove the Git worktree"
             git("worktree", "remove", checkout)
@@ -432,10 +448,11 @@ def preview_session(checkout):
         yield
 
 
-def require_inactive(checkout):
+def require_inactive(checkout, *, allow_running_services=False):
+    running = False
     if (checkout / ".env").exists():
         project = local_project(checkout, preview=True)
-        running = docker(
+        containers = docker(
             "ps",
             "--quiet",
             "--filter",
@@ -444,13 +461,16 @@ def require_inactive(checkout):
             stderr=subprocess.PIPE,
             text=True,
             timeout=5,
-        )
-        if running.stdout.strip():
+        ).stdout
+        running = bool(containers.strip())
+        if running and not allow_running_services:
             raise ValueError("The preview still has running containers.")
     if worktree_in_use(checkout):
         raise ValueError("A local process is using this worktree.")
     if unarchived_session(checkout):
         raise ValueError("A Codex session for this worktree is still unarchived.")
+
+    return running
 
 
 def offer_cleanup(workspace, requested=None):
@@ -460,6 +480,7 @@ def offer_cleanup(workspace, requested=None):
             print("Run preview cleanup in an interactive terminal to review and confirm removal.")
         return
 
+    stop_services = requested is None
     eligible = []
     for checkout in candidates:
         try:
@@ -502,7 +523,7 @@ def offer_cleanup(workspace, requested=None):
             continue
         try:
             with preview_session(checkout):
-                require_inactive(checkout)
+                require_inactive(checkout, allow_running_services=stop_services)
         except ValueError as error:
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
         except (OSError, KeyError, TypeError, subprocess.SubprocessError):
@@ -518,9 +539,9 @@ def offer_cleanup(workspace, requested=None):
             print("No eligible merged previews.")
         return
     names = ", ".join(f"{checkout.name.upper()} (PR #{pr})" for checkout, pr in eligible)
-    prompt = "Remove these merged previews"
-    if requested is not None:
-        prompt += " and continue"
+    prompt = "Remove these merged previews and continue"
+    if stop_services:
+        prompt = "Stop services and remove these merged previews"
     try:
         answer = input(f"{prompt}? {names} [y/N] ")
     except EOFError:
@@ -530,7 +551,7 @@ def offer_cleanup(workspace, requested=None):
     result = 0
     for checkout, pr in eligible:
         try:
-            remove(checkout, pr)
+            remove(checkout, pr, stop_services=stop_services)
         except ValueError as error:
             print(f"Skipping {checkout.name.upper()}. {error}", flush=True)
             result = 1

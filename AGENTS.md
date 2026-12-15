@@ -90,8 +90,9 @@ Automated releases and branch synchronization retain their existing conventions.
   previews. Keep session stores, cookie names, database credentials, and API tokens independent.
   Keep LOCAL, VPS DEV, and PROD credentials separate; use disposable passwords in automated checks.
 - Cleanup requires one explicit owner confirmation for listed eligible merged previews. Preserve
-  the requested, running, in-use, dirty, protected, or uncertain previews and unarchived sessions.
-  Follow the [cleanup safeguards](docs/local-previews.md#everyday-use) for individual and batch removal.
+  the requested, in-use, dirty, protected, or uncertain previews and unarchived sessions. Batch
+  cleanup may stop an eligible preview's services after confirmation. Individual removal requires
+  a stopped preview. Follow the [cleanup safeguards](docs/local-previews.md#everyday-use).
 
 ## Hike content delivery
 

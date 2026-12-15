@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "scripts"), *sys.path]):
     import preview
@@ -78,7 +78,7 @@ class PreviewCleanupTests(unittest.TestCase):
 
             return result
 
-        def activity(checkout):
+        def activity(checkout, **_kwargs):
             if checkout == active:
                 raise ValueError("A local process is using this worktree.")
 
@@ -139,6 +139,96 @@ class PreviewCleanupTests(unittest.TestCase):
         self.remove.assert_not_called()
         self.assertIn("GitHub merge status is unavailable", self.output.getvalue())
 
+    def test_standalone_cleanup_stops_all_profiles_only_after_confirmation(self):
+        candidate = self.worktree("kv-4")
+        (candidate / ".env").touch()
+        self.activity.side_effect = [True, True, False]
+
+        def confirm(prompt):
+            self.remove.assert_not_called()
+            compose.assert_not_called()
+            self.assertIn("Stop services and remove these merged previews", prompt)
+
+            return "yes"
+
+        self.confirm.side_effect = confirm
+        with (
+            patch.object(preview, "preview_worktrees", return_value=[candidate]),
+            patch.object(preview, "settings"),
+            patch.object(preview, "compose") as compose,
+            patch.object(preview, "docker", return_value=subprocess.CompletedProcess([], 0, "")),
+        ):
+            self.assertEqual(preview.offer_cleanup(self.workspace), 0)
+
+        self.assertEqual(
+            self.activity.call_args_list,
+            [
+                call(candidate, allow_running_services=True),
+                call(candidate, allow_running_services=True),
+                call(candidate),
+            ],
+        )
+        self.assertEqual(
+            compose.call_args_list,
+            [
+                call(candidate, "--profile", "*", "stop"),
+                call(candidate, "--profile", "*", "down", "--rmi", "local"),
+            ],
+        )
+        self.git.assert_called_once_with("worktree", "remove", candidate)
+
+    def test_standalone_cleanup_declined_leaves_running_services_alone(self):
+        candidate = self.worktree("kv-4")
+        self.activity.return_value = True
+        self.confirm.return_value = ""
+        with (
+            patch.object(preview, "preview_worktrees", return_value=[candidate]),
+            patch.object(preview, "compose") as compose,
+        ):
+            self.assertIsNone(preview.offer_cleanup(self.workspace))
+
+        self.confirm.assert_called_once()
+        compose.assert_not_called()
+        self.remove.assert_not_called()
+
+    def test_failed_or_incomplete_stop_preserves_resources(self):
+        candidate = self.worktree("kv-4")
+        later = self.worktree("kv-5")
+        (candidate / ".env").touch()
+        for stop_error, activity_after_stop, diagnostic in (
+            (
+                subprocess.CalledProcessError(1, ["docker", "compose", "stop"]),
+                None,
+                "Could not stop the preview services.",
+            ),
+            (
+                None,
+                ValueError("The preview still has running containers."),
+                "Could not verify the preview after stopping its services.",
+            ),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.activity.side_effect = [True, True, True, activity_after_stop]
+                self.remove.reset_mock()
+                self.confirm.reset_mock()
+                self.output.seek(0)
+                self.output.truncate(0)
+                with (
+                    patch.object(preview, "preview_worktrees", return_value=[candidate, later]),
+                    patch.object(preview, "settings"),
+                    patch.object(preview, "compose", side_effect=stop_error) as compose,
+                    patch.object(preview, "docker") as docker,
+                ):
+                    docker.return_value = subprocess.CompletedProcess([], 0, "preview-volume")
+                    self.assertEqual(preview.offer_cleanup(self.workspace), 1)
+                self.confirm.assert_called_once()
+                self.remove.assert_called_once_with(candidate, 4, stop_services=True)
+                compose.assert_called_once_with(candidate, "--profile", "*", "stop")
+                self.git.assert_not_called()
+                docker.assert_called_once()
+                self.assertEqual(docker.call_args.args[:2], ("volume", "ls"))
+                self.assertIn(diagnostic, self.output.getvalue())
+
     def test_standalone_cleanup_reports_partial_volume_removal_failure(self):
         candidate = self.worktree("kv-4")
         self.worktree("kv-5")
@@ -169,6 +259,26 @@ class PreviewCleanupTests(unittest.TestCase):
         self.github.assert_not_called()
         self.confirm.assert_not_called()
         self.remove.assert_not_called()
+
+
+class PreviewActivityTests(unittest.TestCase):
+    def test_running_services_are_allowed_only_when_other_activity_checks_pass(self):
+        checkout = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (checkout / ".env").touch()
+        with (
+            patch.object(preview, "docker", return_value=subprocess.CompletedProcess([], 0, "abc")),
+            patch.object(preview, "worktree_in_use", return_value=False) as cwd_active,
+            patch.object(preview, "unarchived_session", return_value=False) as session_active,
+        ):
+            with self.assertRaisesRegex(ValueError, "running containers"):
+                preview.require_inactive(checkout)
+            self.assertTrue(preview.require_inactive(checkout, allow_running_services=True))
+            session_active.return_value = True
+            with self.assertRaisesRegex(ValueError, "unarchived"):
+                preview.require_inactive(checkout, allow_running_services=True)
+            cwd_active.return_value = True
+            with self.assertRaisesRegex(ValueError, "local process"):
+                preview.require_inactive(checkout, allow_running_services=True)
 
 
 class PreviewStatusTests(unittest.TestCase):

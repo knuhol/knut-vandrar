@@ -41,7 +41,7 @@ Open a draft PR after local verification and follow the
 | `make dev/preview/stop issue=KV-XX` | Stop containers while retaining the branch, database, media, and sessions. |
 | `make dev/preview/refresh` | Refresh the seed for future previews. |
 | `make dev/preview/remove issue=KV-XX pr=123` | After owner confirmation, remove the preview for this exact merged PR. |
-| `make dev/preview/cleanup` | Review eligible merged previews and confirm removal of the listed batch. |
+| `make dev/preview/cleanup` | Review eligible merged previews and confirm stopping services and removing the listed batch. |
 
 Run production-seeded previews only with owner-trusted code. If a ticket branch exists only on
 `origin`, the owner reviews it and creates a local tracking branch first.
@@ -52,11 +52,14 @@ The database, API write token, session store, and session cookie belong to each 
 Frontend and API use stable loopback ports stored in the preview's `.env`. Docker assigns a
 loopback PostgreSQL port at startup. Update a stopped preview's `.env` if a port is already in use.
 
-Run cleanup from a different checkout after stopping the preview and archiving its finished Codex
-sessions. Both removal commands require an inactive preview and verify that the same-repository
-PR merged the exact local branch tip into `dev`, including squash merges. Pending edits, extra
-ignored files, active sessions, and protected or staged media prevent removal. Cleanup keeps branch
-refs and the shared seed. Review the batch and enter **yes** to remove the listed previews.
+Run cleanup from a different checkout after archiving the preview's finished Codex sessions.
+Both removal commands verify that the same-repository PR merged the exact local branch tip into
+`dev`, including squash merges. Pending edits, extra ignored files, active sessions, launcher
+leases, open working directories, and protected or staged media prevent removal. Stop services
+before individual removal. For batch cleanup, review the list and enter **yes** to stop each
+eligible preview's services across all Compose profiles, verify inactivity, and remove its
+disposable resources and worktree. A failed stop halts the batch and preserves the preview's
+remaining resources. Cleanup keeps branch refs and the shared seed.
 Noninteractive batch cleanup leaves the previews in place.
 
 Move anything you want to keep to private storage before removal. Disable any owner-enabled
