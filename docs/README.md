@@ -34,6 +34,7 @@ development tools. Use the [engineering standards](engineering-checks.md) and
 | [VPS deployment](vps-deployment.md)                                               | Routing, deployment environments, and release workflow   |
 | [Database backups](database-backups.md) and [media transfers](media-transfers.md) | Matched snapshots, restore, synchronization, and cleanup |
 | [Tracking recovery](tracking-recovery.md)                                         | Diagnosing Garmin inReach polling and feed gaps          |
+| [Security policy](../SECURITY.md) and [threat model](threat-model.md)               | Security invariants, review scope, and private reporting |
 
 The [browser downloader extensions](../tools/downloader-extensions.md) build and ship independently.
 See [licensing and attribution](licensing.md) for software, editorial content, and map assets.

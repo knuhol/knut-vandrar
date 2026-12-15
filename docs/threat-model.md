@@ -1,0 +1,76 @@
+# Knut vandrar threat model
+
+This model covers the application, its separately shipped browser extensions, and the repository’s
+release and recovery tooling. Technical controls below are visible in checked-in code or
+configuration. Operating restrictions and assumptions are called out where they affect the boundary.
+
+## System and protected assets
+
+Browsers reach Traefik on the VPS. Traefik routes the website and its admin proxy to Next.js and
+the backend API to FastAPI on the same origin. The Next.js server uses its project-local API
+address. FastAPI owns publication and writes to PostgreSQL and the media store. The backend runs
+tracking and enrichment jobs, and a separate optional worker processes submitted translation jobs.
+[Architecture](architecture.md) · [VPS Compose](../docker-compose.vps.yml)
+
+Protect the **confidentiality** of drafts and translation context, original photos and metadata,
+private track evidence and unreleased locations, credentials, sessions, and backup sets. Protect the
+**integrity and availability** of public content and live positions, editorial changes and tracking
+history, database-to-media references, recovery material, and the deployed revision.
+
+## Environment boundaries
+
+| Environment | Checked-in boundary |
+| --- | --- |
+| LOCAL | Compose publishes the web, API, and database ports on loopback. Its default project identity is checkout-specific, with named database, media, and admin session volumes and bind-mounted track storage. FastAPI gates replay routes on `local`. [Compose](../docker-compose.yml) · [Local storage](local-development.md#local-storage) |
+| DEV | VPS routing starts disabled. A regular owner-controlled marker file enables both Traefik routers with ForwardAuth. Preview uses a separate scrypt password hash, an eight-hour signed host-only Secure cookie, and a persistent login throttle. The gate permits the login and a small set of static paths. Admin has its own sign-in. [Preview operation](vps-deployment.md#private-development-preview) |
+| PROD | The canonical website and backend API are public over HTTPS. Private data and writes rely on application authorization. DEV and PROD select separate Compose projects, PostgreSQL, media and session volumes, and dotenvx configuration and key files. VPS PostgreSQL host bindings are loopback-only. [Routing and stores](vps-deployment.md) · [Configuration](configuration.md#configuration-sources) |
+
+Isolation depends on distinct provisioned credentials and correct origins, private network aliases,
+volume selection, and router settings. DEV and PROD frontend and backend containers share the VPS
+Traefik network. The VPS and its Docker operators are trusted across both environments.
+
+## Application entry points
+
+| Entry point and untrusted input | Checked-in controls and review focus |
+| --- | --- |
+| Public pages and API, including path IDs, slugs, locales, filters, and media keys | FastAPI applies publication, locale, and replay visibility rules. Compare anonymous and authenticated responses, including nested data, counts, errors, old slugs, and media caches. [Public reads](architecture.md#public-reads) |
+| Admin and Field pages, sign-in, and API proxy, including cookies, origin, path, query, and bodies | Next.js uses a throttled scrypt login and random eight-hour session tokens. SQLite stores token digests bound to the current password hash. Logout revokes the row. The cookie is host-only, HttpOnly, SameSite Strict, and Secure on VPS. The proxy checks the session and mutation origin, restricts methods and paths to the generated API contract, bounds bodies, adds the server-side bearer, and sends `no-store`. [Session checks](../frontend/src/admin/security.ts) · [Proxy](../frontend/src/app/api/admin/backend/%5B...path%5D/route.ts) |
+| Direct FastAPI calls, including callers bypassing the frontend | The global dependency requires the environment bearer for mutations. Private reads require an explicit auth dependency or an authenticated viewer branch. Missing token configuration fails closed for protected operations. CORS controls cross-origin browser access. [API authentication](../backend/README.md#backend-write-authentication) |
+| Photo and logo uploads, GPX, KML, route archives, and authored content | Photo processing bounds bytes and decoded dimensions, strips metadata from public derivatives, and serves originals via authenticated `no-store` reads. SVG logos use a static allowlist and a restrictive Content Security Policy. GPX and KML parsers reject document types and entity declarations. Route ZIP handling checks paths, member types, and expansion limits. Review how Markdown and URLs become HTML. [Photo contract](../backend/README.md#hike-photo-galleries) · [SVG validator](../backend/src/knut_vandrar_backend/media/svg_logo.py) · [Route ZIP reader](../backend/src/knut_vandrar_backend/tracks/import_zip.py) |
+| Garmin observations, translation output, extension exports, and external browser resources | Garmin MapShare uses a fixed HTTPS origin, refuses redirects, and encrypts stored passwords with a separate Fernet key. Confirmed translation jobs send selected text and configuration to OpenAI, validate structured results, and bound retries. Garmin Connect and Plotaroute exports go through normal import validation. Browsers load external map data and, with PROD configuration, Umami. [Tracking recovery](tracking-recovery.md) · [Translation processing](../backend/README.md#translation-processing) · [Extensions](../tools/downloader-extensions.md) · [Analytics](analytics.md) |
+
+## Privileged operations and custody
+
+- **Editor and workers.** The editor can publish or withdraw content, delete or replace records and
+  files, configure Garmin, control tracking, and submit paid translations. Workers can change derived
+  state and translations. Review publication transitions, ownership and revision checks, and recovery
+  from interrupted or concurrent writes. [Write paths](architecture.md) · [Admin and Field](admin-ui.md)
+- **Backup and recovery.** An operator with database, filesystem, or Docker access can see private
+  data and bypass application visibility. Remote tools require an explicit SSH target. Restore
+  verifies archive hashes and schema compatibility, reports missing or corrupt media, and stages the
+  replacement database before cutover. Cutover requires confirmation. Media tools verify digests
+  and protect in-flight and retained files. The operator must stop writers, resolve media warnings,
+  and keep the predecessor until recovery is verified.
+  [Backup and restore](database-backups.md) · [Media transfers](media-transfers.md)
+- **GitHub and deployment.** PR code, metadata, actions, and artifacts cross the CI trust boundary.
+  CI checks for private data, backups, and secrets. Deployment jobs restrict DEV to an eligible
+  same-repository `dev` to `main` promotion and PROD to a validated `main` push. Deployment checks the
+  selected revision and SSH host key. The dev-sync workflow checks the promotion and uses an exact
+  lease when rewriting `dev`. GitHub rules require pull requests and status checks on both protected
+  branches, with a deployment rule on `main`. Owner-only merges are a repository rule. The app’s
+  bypass scope, environment secret scoping, and key custody depend on owner-managed settings.
+  [Workflows](../.github/workflows) · [GitHub setup](vps-deployment.md#github-setup)
+
+## Residual risks
+
+- Admin and Field use the same editor privilege. Loss of an admin session or the environment bearer
+  can expose privileged data and writes. The shared login attempt budget can also delay the owner’s
+  sign-in. Host-only cookies are shared across ports on the same LOCAL hostname, so local sessions
+  depend on the receiving session store and can overwrite one another's cookies.
+- Media decoders and archive parsers still consume resources. Third-party outages and incorrect
+  observations can affect publishing, maps, or live progress. Published locations and cached media
+  may persist in copies held by readers after withdrawal.
+- A compromised host, release credential, or trusted action can undermine several controls at once.
+  Source review establishes the checked-in behavior. Effective routing, credential separation,
+  GitHub protections, provider retention, and recoverability depend on deployed settings and
+  owner-operated verification.
