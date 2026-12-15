@@ -46,8 +46,11 @@ Review the diff and trace a normal path and the affected failure through their c
    where available. Refresh the PR after a notification or timeout to catch new comments and
    edits to the review summary. Use `gh pr view` to check directly if event listening is unavailable.
 4. Verify fixes in the worktree, push to the feature branch, and repeat for the current PR head.
-   Stop monitoring when required CI and Codex reviews are complete and actionable findings are
-   resolved. Report any owner acceptance still pending before merge.
+   After verifying the fix on the pushed branch, use GitHub's **Resolve conversation** action or
+   the review-thread tool to close the addressed thread. Confirm the thread shows as resolved.
+   Leave threads open while their findings still need work or an owner decision.
+5. Stop monitoring when required CI and Codex reviews are complete, addressed threads are closed,
+   and actionable findings are resolved. Report any owner acceptance still pending before merge.
 
 Keep the active watch running when possible. If it must pause, record the PR URL, head, and what
 is pending in the same thread. `codex queue --resume` can send an immediate follow-up to an idle

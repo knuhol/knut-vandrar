@@ -107,8 +107,10 @@ is out of draft. Review can proceed while owner acceptance is pending.
 
 Keep monitoring GitHub until Codex review completes on the latest head. Read the review summary,
 PR comments, and inline feedback. Investigate failures and actionable findings, verify and push
-fixes, and repeat the CI and review cycle. Stop active monitoring once required CI and Codex
-reviews are complete and actionable findings are resolved. Report owner acceptance separately.
+fixes, and repeat the CI and review cycle. Once a fix is verified on the pushed branch, mark its
+review thread resolved in GitHub. Stop active monitoring once required CI and Codex reviews are
+complete and all addressed threads are closed with no actionable findings left. Report owner
+acceptance separately.
 Bring the owner in only for decisions, acceptance, authorization, or blockers you cannot resolve
 independently. Owner acceptance remains required before merge. Only the owner may merge into
 `dev` or `main`.
