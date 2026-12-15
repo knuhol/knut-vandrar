@@ -83,6 +83,10 @@ ZIPs, and newly verified media. It also creates owner-managed backup protections
 A production schema change requires reviewing the sanitizer before refreshing again. Failed APFS
 clones report an error. Use a same-volume APFS location to continue.
 
+Docker Desktop can report a missing bind path after a checkout is removed and recreated at the
+same path. If the directory exists on the Mac and retrying gives the same error, check Docker
+Desktop's file sharing for the preview workspace. Keep the existing stores while resolving it.
+
 ## Optional iPhone access
 
 The owner can use Tailscale Serve on the existing Mac. Keep access within the tailnet and restrict
