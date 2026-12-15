@@ -25,6 +25,8 @@ A copied database contains keyed verifiers. Each deployment needs a distinct ext
 
 The server stores successful receipts alongside mutations. It checks stale clients against a strong item validator and current publication state inside the transaction. Uploaded bytes are validated and deduplicated within the hike. Each independent change can commit even if later changes fail. If the store becomes unavailable, clients reconcile after service returns. Retention and per-process traffic budgets use the existing single backend deployment. HTTPS terminates at the trusted VPS router. Keep backend and database ports private and maintain the DEV routing gate. [Delivery contract](../tools/editorial/README.md)
 
+Successful editorial reads update the credential’s last-used timestamp. The 90-day Access log records mutations and relevant denials. It cannot identify which drafts, photos or private tracks a credential successfully read. If a credential is suspected of misuse, revoke it and treat the hike content readable in that environment as potentially disclosed.
+
 ## Environment boundaries
 
 | Environment | Checked-in boundary |

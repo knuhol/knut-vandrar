@@ -13328,6 +13328,17 @@ export const openapi = {
             "type": "string",
             "title": "Operation"
           },
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
           "field": {
             "anyOf": [
               {
@@ -13377,6 +13388,7 @@ export const openapi = {
           "hike_name",
           "item_id",
           "operation",
+          "operation_id",
           "field",
           "locales",
           "outcome",

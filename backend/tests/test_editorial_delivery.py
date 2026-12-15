@@ -9,12 +9,13 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access, operations
-from knut_vandrar_backend.models.editorial import EditorialEvent
+from knut_vandrar_backend.models.editorial import EditorialCredential, EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.settings import settings
 from tests.helpers import _planned_payload, _png_image
@@ -259,4 +260,47 @@ def test_reconcile_lost_commit_acknowledgement(
     assert response.status_code == 200 and response.json()["outcome"] == "committed"
     receipt = reader_client.get(BASE + "/receipts/" + operation_id, headers=auth)
     assert receipt.json() == response.json()
-    assert reader_client.get(path, headers=auth).json()["values"]["cs"] == "Ověření"
+    observed = reader_client.get(path, headers=auth)
+    assert observed.json()["values"]["cs"] == "Ověření"
+    second = reader_client.patch(
+        path,
+        headers={**auth, "If-Match": observed.headers["etag"], "Idempotency-Key": key()},
+        json={"values": {"cs": "Další úprava"}},
+    )
+    assert second.status_code == 200
+    proxy = access.settings.api_access_proxy_secret
+    assert proxy is not None
+    human = {"X-API-Access-Proof": PrivateHeader(proxy.get_secret_value())}
+    credential = reader_client.get(BASE + "/context", headers=auth).json()["credential_id"]
+    assert editor_client.post(f"{MANAGE}/{credential}/revoke", headers=human).status_code == 200
+    denied = reader_client.get(BASE + "/receipts/" + operation_id, headers=auth)
+    assert denied.status_code == 401
+    log = editor_client.get(
+        "/api/admin/api-access/events",
+        params={"credential_id": credential, "outcome": "successful"},
+        headers=human,
+    )
+    changes = {row["operation_id"]: row["id"] for row in log.json()["items"] if row["operation_id"]}
+    assert changes == {
+        operation_id: response.json()["request_id"],
+        second.json()["operation_id"]: second.json()["request_id"],
+    }
+
+
+def test_successful_draft_reads_are_summarized_by_last_use(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    api_database: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = issue(editor_client, monkeypatch, [READ], "local")
+    hike = seed(editor_client, api_database, False)
+    with api_database() as db:
+        assert db.scalars(select(EditorialCredential)).one().last_used_at is None
+    for suffix in ("", "/context", "/text/title"):
+        response = reader_client.get(f"{BASE}/hikes/{hike}{suffix}", headers=auth)
+        assert response.status_code == 200
+        assert "no-store" in response.headers["cache-control"]
+    with api_database() as db:
+        assert db.scalars(select(EditorialCredential)).one().last_used_at is not None
+        assert list(db.scalars(select(EditorialEvent.operation))) == ["create_credential"]

@@ -76,6 +76,7 @@
     "retention": "Events are retained for 90 days.",
     "id": "Credential ID",
     "correlation": "Request ID",
+    "operationKey": "Operation key",
     "item": "Content item",
     "field": "Field",
     "languages": "Languages",

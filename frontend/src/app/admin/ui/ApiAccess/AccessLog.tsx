@@ -147,6 +147,7 @@ export function AccessLog({
                 <dl className={styles.details}>
                   {[
                     [copy.correlation, row.id],
+                    [copy.operationKey, row.operation_id],
                     [copy.id, row.credential_id],
                     [copy.env, row.environment],
                     [copy.hike, row.hike_id],

@@ -169,6 +169,7 @@ class EventRead(BaseModel):
     hike_name: str | None
     item_id: UUID | None
     operation: str
+    operation_id: str | None
     field: str | None
     locales: str | None
     outcome: str

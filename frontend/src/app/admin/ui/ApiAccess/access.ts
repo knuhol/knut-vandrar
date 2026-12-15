@@ -21,6 +21,7 @@ export type EventRow = {
   hike_name: string | null
   item_id: string | null
   operation: string
+  operation_id: string | null
   outcome: 'successful' | 'failed' | 'denied'
   reason: string | null
   environment: string
