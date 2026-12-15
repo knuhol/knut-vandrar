@@ -2,8 +2,6 @@ import assert from 'node:assert/strict'
 
 /** Run in the disposable browser fixture's signed-in human session. */
 export async function checkEditorialAccess(page, origin) {
-  const session = await page.context().newCDPSession(page)
-  await session.send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Stockholm' })
   await page.goto(origin + '/admin/api-access')
   await page.getByRole('heading', { name: 'API access', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Create credential' }).click()
