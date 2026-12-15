@@ -2,6 +2,11 @@
 
 ## Security invariants
 
+- **Keep visual acceptance independent.** The owner reviews changed pixels and font files. Keep
+  the owner account, signing key, checks-only App and repository administration outside agent
+  access. Only the protected publisher can certify the tested merge. Follow the
+  [setup and rotation procedure](docs/visual-acceptance.md) before enabling the ruleset.
+
 - **Authorize on the server.** FastAPI owns authorization and publication. Preserve explicit
   authorization for private reads and bearer authentication for every API mutation. Check public
   results through nested records, counts, aliases, media URLs, and caches. Admin and Field depend on

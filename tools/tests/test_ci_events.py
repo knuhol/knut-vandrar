@@ -1,5 +1,6 @@
 """Check when CI runs a visual comparison and which events and results can deploy."""
 
+import contextlib
 import json
 import os
 import subprocess
@@ -8,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+from tools.visual_acceptance import runtime_changed
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
 
@@ -74,10 +76,14 @@ class CIEvents(unittest.TestCase):
                         text=True,
                     )
                     self.assertEqual(result.splitlines()[-1], target)
+                    with contextlib.chdir(root):
+                        self.assertEqual(runtime_changed(base, "HEAD"), target == "check-visual")
 
     def test_only_same_repository_promotions_and_main_pushes_deploy(self):
         job = self.workflow["jobs"]["deploy"]
-        self.assertCountEqual(job["needs"], ["frontend", "backend", "docker", "visual"])
+        self.assertCountEqual(
+            job["needs"], ["frontend", "backend", "docker", "visual", "visual_release"]
+        )
         self.assertEqual(self.workflow["on"]["push"]["branches"], ["main"])
         self.assertCountEqual(self.workflow["on"]["pull_request"]["branches"], ["main", "dev"])
         predicate = job["if"]

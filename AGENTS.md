@@ -20,6 +20,12 @@ Do not introduce complexity to enforce simplicity.
 
 ## Authority
 
+Only the owner may approve [visual differences](docs/visual-acceptance.md), including font changes.
+Agents may run comparisons, explain the temporary screenshots and fix failures. Never approve a
+review, use owner credentials, publish checks or receipts, change protection settings, or weaken
+captures, assertions, thresholds or release checks to clear a PR. Treat a missing acceptance check
+as blocking. After changing a reviewed revision, wait for the new result.
+
 - Agents may create branches, commit, push feature branches, and open or update PRs targeting `dev`.
   Never push directly to `dev` or `main`; only the owner merges into either branch. The automated
   post-promotion synchronization workflow is the sole exception permitting direct updates to `dev`.

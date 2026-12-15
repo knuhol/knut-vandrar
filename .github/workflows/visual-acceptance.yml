@@ -1,0 +1,74 @@
+name: Visual acceptance
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  inspect:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.head_branch != 'dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      record: ${{ steps.inspect.outputs.record }}
+      review: ${{ steps.inspect.outputs.review }}
+      link: ${{ steps.inspect.outputs.link }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_CI_BLOB: ${{ vars.REVIEWED_CI_BLOB }}
+        run: python3 -I tools/visual_acceptance.py inspect
+
+  review:
+    name: Review screenshots and fonts
+    needs: inspect
+    if: needs.inspect.outputs.review == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: visual-review
+      url: ${{ needs.inspect.outputs.link }}
+    steps:
+      - run: echo "Review completed"
+
+  publish:
+    needs: [inspect, review]
+    if: >-
+      !cancelled() && needs.inspect.result == 'success' &&
+      ((needs.inspect.outputs.review == 'false' && needs.review.result == 'skipped') ||
+       (needs.inspect.outputs.review == 'true' && needs.review.result == 'success'))
+    runs-on: ubuntu-latest
+    environment: visual-publisher
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.VISUAL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VISUAL_APP_PRIVATE_KEY }}
+          permission-checks: write
+      - name: Record acceptance and publish the required check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_TOKEN: ${{ steps.app.outputs.token }}
+          RECORD: ${{ needs.inspect.outputs.record }}
+          VISUAL_SIGNING_KEY: ${{ secrets.VISUAL_SIGNING_KEY }}
+          VISUAL_PUBLIC_KEYS: ${{ vars.VISUAL_PUBLIC_KEYS }}
+        run: python3 -I tools/visual_acceptance.py publish

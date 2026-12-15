@@ -1,5 +1,10 @@
 # Production browser checks and visual comparison
 
+See [visual acceptance](visual-acceptance.md) for reviewing CI evidence, the required App check,
+and release verification. Local `make check-visual` exits nonzero for both failures and pending
+review. In `report.json`, `failure` means the run failed. A completed comparison lists the affected
+states and any font difference in `reviewRequired`. Only CI defers the review to a separate gate.
+
 Use the repository's pinned Node and Python runtimes, run `make host-tools`, and install Chromium with `node node_modules/playwright-core/cli.js install chromium`. On Linux CI the installer also uses `--with-deps`.
 
 ```sh

@@ -99,6 +99,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Use the protected browser harness for feature PRs
+        if: github.base_ref == 'dev'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git checkout --detach "$BASE"
       - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: .python-version
@@ -117,9 +122,10 @@ jobs:
       - name: Check production browser journeys and compare changed rendering
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TESTED_SHA: ${{ github.sha }}
           VISUAL_OUTPUT: tmp/kv-visual
         run: |
-          CANDIDATE="$(git rev-parse HEAD)"
+          CANDIDATE="${TESTED_SHA:-$(git rev-parse HEAD)}"
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
             BASE="$(git rev-parse --verify "$CANDIDATE^")"
           fi
@@ -131,13 +137,15 @@ jobs:
             ':(exclude,glob)backend/**/*.md' ':(exclude,glob)maps/**/*.md'; then
             make -f Makefile BACKEND_PYTHON="$(command -v python)" CANDIDATE="$CANDIDATE" test-browser
           else
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" CANDIDATE="$CANDIDATE" check-visual
+            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BASE" CANDIDATE="$CANDIDATE" VISUAL_REVIEW=1 check-visual
           fi
       - name: Retain comparison report and synthetic screenshots
         if: ${{ !cancelled() && hashFiles('tmp/kv-visual/report.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-${{ github.event.pull_request.head.sha || github.sha }}
+          name: visual-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
           path: |
             tmp/kv-visual/report.json
             tmp/kv-visual/base/*.png
@@ -181,12 +189,32 @@ jobs:
         if: always()
         run: ./scripts/compose.sh down
 
+  visual_release:
+    name: Verify visual release
+    needs: visual
+    if: github.base_ref == 'main' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Match the promoted trees and accepted rendering before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VISUAL_PUBLIC_KEYS: ${{ vars.VISUAL_PUBLIC_KEYS }}
+        run: python3 -I tools/visual_acceptance.py release
+
   deploy:
     name: Deploy selected revision
     permissions:
       contents: read
       pull-requests: read
-    needs: [frontend, backend, docker, visual]
+    needs: [frontend, backend, docker, visual, visual_release]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.base_ref == 'main' &&

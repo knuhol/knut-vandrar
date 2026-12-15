@@ -172,10 +172,44 @@ def timing_review(before, after):
     return alerts
 
 
+def compare_states(output, left, right, report):
+    changes = []
+    fonts_changed = report["baseFonts"] != report["candidateFonts"]
+    if fonts_changed:
+        changes.append("fonts")
+
+    for key, before in left["states"].items():
+        after = right["states"][key]
+        # Union the two target boxes so movement cannot reduce the reviewed area.
+        a, b = before["target"], after["target"]
+        width, height = before["size"]
+        regions = {
+            "top": [0, 0, width, 96],
+            "content": [0, 96, width, height],
+            "target": [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])],
+        }
+        measured, diff = compare_png(
+            output / "base" / (key + ".png"),
+            output / "candidate" / (key + ".png"),
+            regions,
+        )
+        report["states"][key] = measured
+        changed = any(row["ratio"] > LIMIT for row in measured.values())
+        if changed:
+            changes.append(key)
+
+        if changed or fonts_changed:
+            (output / "differences").mkdir(exist_ok=True)
+            diff.save(output / "differences" / (key + ".png"))
+
+    report["reviewRequired"] = changes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=revision, help="compare screenshots against this revision")
     parser.add_argument("--candidate", type=revision, required=True)
+    parser.add_argument("--report-only", action="store_true", help="defer visual review to CI")
     parser.add_argument(
         "--output",
         type=Path,
@@ -287,52 +321,34 @@ def main():
         right = json.loads((output / "candidate/capture.json").read_text())
         inputs["chromium"] = right["browser"]
         inputs["candidateDetail"] = right["detail"]
+        if right.get("failure") or not right["states"]:
+            raise ValueError("Incomplete candidate capture.")
+
         if not args.base:
+            inputs["reviewRequired"] = []
             print(f"{len(right['states'])} production browser states passed; see {report}")
+
             return
 
         left = json.loads((output / "base/capture.json").read_text())
-        if left["browser"] != right["browser"] or left["states"].keys() != right["states"].keys():
+        if (
+            left.get("failure")
+            or left["browser"] != right["browser"]
+            or left["states"].keys() != right["states"].keys()
+        ):
             raise ValueError("Browser or captured states differ between revisions.")
 
         inputs["baseDetail"] = left["detail"]
         if args.matrix == "full":
             inputs["timingReview"] = timing_review(left["detail"], right["detail"])
 
-        failures = []
-        if inputs["baseFonts"] != inputs["candidateFonts"]:
-            failures.append("production font files changed")
+        compare_states(output, left, right, inputs)
+        if inputs["reviewRequired"]:
+            print("Visual review required for", ", ".join(inputs["reviewRequired"]))
+            if not args.report_only:
+                raise SystemExit(1)
 
-        for key, before in left["states"].items():
-            after = right["states"][key]
-            # Union the two target boxes so movement or disappearance cannot reduce the reviewed area.
-            a, b = before["target"], after["target"]
-            target = [
-                min(a[0], b[0]),
-                min(a[1], b[1]),
-                max(a[2], b[2]),
-                max(a[3], b[3]),
-            ]
-            width, height = before["size"]
-            regions = {
-                "top": [0, 0, width, 96],
-                "content": [0, 96, width, height],
-                "target": target,
-            }
-            measured, diff = compare_png(
-                output / "base" / (key + ".png"),
-                output / "candidate" / (key + ".png"),
-                regions,
-            )
-            inputs["states"][key] = measured
-            if any(row["ratio"] > LIMIT for row in measured.values()):
-                failures.append(key)
-                (output / "differences").mkdir(exist_ok=True)
-                diff.save(output / "differences" / (key + ".png"))
-
-        inputs["reviewRequired"] = failures
-        if failures:
-            raise ValueError(f"{len(failures)} visual comparisons require review.")
+            return
 
         print(f"{len(left['states'])} visual states passed; see {report}")
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
