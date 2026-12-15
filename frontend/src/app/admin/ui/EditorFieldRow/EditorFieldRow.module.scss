@@ -15,6 +15,10 @@
   column-gap: 0;
   align-items: center;
   min-height: var(--admin-read-only-row-height);
+  &[data-align='start'] {
+    align-items: start;
+    align-content: start;
+  }
 }
 
 .readOnlyValue.readOnlyValue {

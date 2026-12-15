@@ -88,6 +88,9 @@ function EventEntry({
       </AccordionSummary>
       <AccordionDetails>
         <EditorReadOnlyFields
+          align="start"
+          width="full"
+          monospace
           rows={[
             { label: copy.item, value: row.item_id },
             { label: copy.field, value: row.field },

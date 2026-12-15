@@ -119,6 +119,7 @@ export function ApiAccess() {
                   >
                     <Stack spacing={2}>
                       <EditorReadOnlyFields
+                        align="start"
                         rows={[
                           {
                             label: copy.grantedPermissions,

@@ -79,16 +79,33 @@ export function EditorFormGroup({
   )
 }
 
-export function EditorReadOnlyFields({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+export function EditorReadOnlyFields({
+  rows,
+  align,
+  width,
+  monospace = false,
+}: {
+  rows: { label: string; value: ReactNode }[]
+  align?: 'center' | 'start'
+  width?: FormWidth
+  monospace?: boolean
+}) {
   return (
-    <Box className={styles.container}>
+    <Box
+      className={styles.container}
+      style={width && { '--admin-form-input': formInputWidth(width) }}
+    >
       <Stack component="dl" data-editor-read-only className={styles.readOnly} sx={horizontalLayout}>
         {rows.map(({ label, value }) => (
-          <Box key={label} className={styles.readOnlyRow}>
+          <Box key={label} className={styles.readOnlyRow} data-align={align}>
             <Typography component="dt" color="text.secondary">
               {label}
             </Typography>
-            <Typography component="dd" className={styles.readOnlyValue}>
+            <Typography
+              component="dd"
+              className={styles.readOnlyValue}
+              sx={monospace ? { fontFamily: 'monospace' } : undefined}
+            >
               {value}
             </Typography>
           </Box>
