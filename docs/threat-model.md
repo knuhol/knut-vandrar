@@ -73,7 +73,8 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
   bypass scope, environment secret scoping, and key custody depend on owner-managed settings.
   [Workflows](../.github/workflows) · [GitHub setup](vps-deployment.md#github-setup)
 - **Dependency alerts.** The opt-in `main` workflow reads Dependabot alerts with the built-in
-  read-only token and writes finding details and mentions to Linear with a separate app secret.
+  read-only token and writes finding details to Linear with a separate app secret. It mentions the
+  owner only when creating a security ticket.
   Owner-managed team access and Linear notification settings determine who can read the findings.
   The workflow logs neither finding content nor Linear responses. A compromised Linear app
   credential can read team data and create or update issues and comments within its scopes.
