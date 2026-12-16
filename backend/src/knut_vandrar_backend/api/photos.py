@@ -60,7 +60,6 @@ from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
 from knut_vandrar_backend.translations.public import (
     has_missing_translations,
-    missing_for_owner,
     project_row,
 )
 
@@ -186,7 +185,7 @@ def list_photos(
 ) -> PhotoGalleryPage:
     require_visible_hike(db, hike_id, locale, admin)
 
-    return read_gallery_page(db, hike_id, locale, admin=admin, limit=limit, offset=offset)
+    return read_gallery_page(db, hike_id, locale, limit=limit, offset=offset)
 
 
 def read_gallery_page(
@@ -194,13 +193,10 @@ def read_gallery_page(
     hike_id: UUID,
     locale: str,
     *,
-    admin: bool,
     limit: int = GALLERY_PAGE_SIZE,
     offset: int = 0,
 ) -> PhotoGalleryPage:
     query = select(Photo).where(Photo.hike_id == hike_id)
-    if not admin:
-        query = query.where(~missing_for_owner(db, "photo", Photo.id, locale))
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(query.order_by(Photo.sort_order, Photo.id).limit(limit).offset(offset))
@@ -342,8 +338,6 @@ def store_gallery_photo(
 def visible_photo(db: Session, photo_id: UUID, locale: str, admin: bool) -> Photo:
     photo = require_photo(db, photo_id)
     require_visible_hike(db, photo.hike_id, locale, admin)
-    if not admin and db.scalar(select(missing_for_owner(db, "photo", photo_id, locale))):
-        raise HTTPException(404, "Photo translation not found")
 
     return photo
 
@@ -698,9 +692,7 @@ def all_photos(
 ) -> Any:
     query = select(Photo)
     if not admin:
-        query = query.join(Hike).where(
-            public_hike(db, locale), ~missing_for_owner(db, "photo", Photo.id, locale)
-        )
+        query = query.join(Hike).where(public_hike(locale))
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(query.order_by(Photo.created_at.desc(), Photo.id).limit(limit).offset(offset))

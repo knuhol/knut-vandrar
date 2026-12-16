@@ -33,9 +33,8 @@ from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.translations.fields import SOURCE, STORES, TARGETS
+from knut_vandrar_backend.translations.fields import STORES
 from knut_vandrar_backend.translations.public import (
-    available_hike_locale,
     publication_translation_blockers,
 )
 
@@ -92,16 +91,6 @@ class Preconditions:
 
 
 Condition = Annotated[Preconditions, Depends()]
-
-
-def publication_state(db: Session, hike: Hike) -> tuple[set[str], set[tuple[str, str, str]]]:
-    visible = {locale for locale in (SOURCE, *TARGETS) if available_hike_locale(db, locale, hike)}
-    missing = {
-        (str(gap["owner_id"]), gap["field_type"], gap["locale"])
-        for gap in publication_translation_blockers(db, hike)
-    }
-
-    return visible, missing
 
 
 def receipt(db: Session, credential_id: UUID, key: str) -> EditorialEvent | None:
@@ -175,18 +164,13 @@ def mutate(
             raise HTTPException(404, "Content item not found in this hike.")
     if revision(hike, inspect(hike)) != condition.etag:
         raise HTTPException(412, "The saved item changed. Read it again and resolve the conflict.")
-    before = None
-    if hike.published:
-        before = publication_state(db, hike)
     result_id = apply(hike)
     db.flush()
     db.refresh(hike)
-    if before is not None:
-        visible, missing = publication_state(db, hike)
-        if visible != before[0] or missing - before[1] or (missing and not hike.provisional):
-            raise HTTPException(
-                422, "Supply complete published editions and preserve their current visibility."
-            )
+    if hike.published and publication_translation_blockers(db, hike):
+        raise HTTPException(
+            422, "Supply complete published editions and preserve their current visibility."
+        )
     result_revision = None
     if request.method != "DELETE":
         result_revision = revision(hike, inspect(hike))

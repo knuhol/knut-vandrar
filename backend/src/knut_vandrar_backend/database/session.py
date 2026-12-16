@@ -12,7 +12,6 @@ from knut_vandrar_backend.hikes.collection_time import (
     sqlite_elapsed_seconds,
 )
 from knut_vandrar_backend.settings import settings
-from knut_vandrar_backend.translations.core import usable_slug
 from knut_vandrar_backend.translations.fields import fingerprint
 
 
@@ -30,7 +29,6 @@ def _configure_sqlite(connection: Connection, _: ConnectionPoolEntry) -> None:
         "crosses_confirmation", 3, sqlite_crosses_confirmation, deterministic=True
     )
     connection.create_function("field_fingerprint", 1, fingerprint, deterministic=True)
-    connection.create_function("usable_slug", 1, usable_slug, deterministic=True)
     connection.create_function(
         "search_text",
         1,

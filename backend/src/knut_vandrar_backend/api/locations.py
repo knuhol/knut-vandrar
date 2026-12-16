@@ -48,7 +48,7 @@ from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import location_missing, owner_supports_public_hike
+from knut_vandrar_backend.translations.public import location_missing
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -203,7 +203,6 @@ def patch_location(
 
     updated = patch.validate_values(LocationWrite, patch.apply(current, context=context))
     finish_translations = patch.prepare_translations(db, location_id, "location")
-    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(
         db,
         entity,
@@ -212,7 +211,7 @@ def patch_location(
     )
     result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
     result.section_translations = finish_translations() or None
-    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
+    require_editorial_completeness(db, "location", entity.id)
     db.commit()
 
     return result
@@ -227,9 +226,8 @@ def update_location(
     if entity is None:
         raise HTTPException(404, "Location not found")
 
-    was_public = owner_supports_public_hike(db, "location", entity.id)
     save_location(db, entity, payload)
-    require_editorial_completeness(db, "location", entity.id, was_linked_to_public_hike=was_public)
+    require_editorial_completeness(db, "location", entity.id)
     db.commit()
 
     return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)

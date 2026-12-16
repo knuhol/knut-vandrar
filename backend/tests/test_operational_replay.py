@@ -282,7 +282,7 @@ def test_operational_replay_uses_original_fixes_and_keeps_each_run_independent(
     assert editor_client.get(f"/api/hikes/{hike_id}/tracking-replay").status_code == 404
     with _db_session(editor_client) as db:
         row = db.get(Hike, hike_id)
-        assert row and row.track_collection_id != source_id and row.published
+        assert row and row.track_collection_id != source_id and row.published and row.private
         assert row.actual_start_at is None and row.actual_end_at is None
         assert row.distance_km is None and row.ascent_m is None
         assert not row.automation
@@ -586,7 +586,15 @@ def test_operational_replay_native_recovery_and_serialization(
         hike_id = uuid4()
         with factory.begin() as db:
             db.add(GarminSettings(id=1, password="fixture"))
-            db.add(Hike(id=hike_id, status=HikeStatus.PLANNED, published=True, provisional=True))
+            db.add(
+                Hike(
+                    id=hike_id,
+                    status=HikeStatus.PLANNED,
+                    published=True,
+                    provisional=True,
+                    private=True,
+                )
+            )
             db.flush()
             db.add(HikeReplay(hike_id=hike_id, fixture_id=SOURCE))
         with factory() as db:

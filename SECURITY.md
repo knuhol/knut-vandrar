@@ -8,6 +8,11 @@
   a valid Next.js session and an exact allowed origin for browser mutations. Keep the API credential
   on the server, scope proxy forwarding to known operations, and keep private responses out of
   shared caches. [Application boundaries](docs/threat-model.md#application-entry-points)
+- **Protect hike privacy.** Public hike and media reads require a published, non-private hike
+  and an enabled locale where applicable. Only replay creation sets the immutable private flag.
+  Removing replay metadata must never expose the hike. Treat arming Garmin discovery as
+  authorization to publish on the first eligible fix, even without a matching published area.
+  [Tracking operations](docs/tracking-recovery.md)
 - **Keep environments separate.** LOCAL, DEV, and PROD use separate credentials, session stores,
   databases, and media. Managed previews share the LOCAL admin password and use distinct session
   stores, cookie names, API write tokens, PostgreSQL credentials, and media. Preserve the DEV

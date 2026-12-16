@@ -3,18 +3,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select, union_all
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.schemas.hike import HikeDiscoveryRead, HikeSlugRead
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.translations.fields import SOURCE, TARGETS
-from knut_vandrar_backend.translations.public import (
-    hike_locale_row_condition,
-    public_hike,
-)
+from knut_vandrar_backend.translations.public import public_hike
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 
@@ -23,24 +21,22 @@ router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 def discover_hikes(
     db: Annotated[Session, Depends(get_db)], limit: Limit = 100, offset: Offset = 0
 ) -> Page[HikeDiscoveryRead]:
-    query = select(Hike.id).where(Hike.published.is_(True), public_hike(db, SOURCE))
+    query = select(Hike.id).where(public_hike(SOURCE))
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     ids = db.scalars(query.order_by(Hike.id).limit(limit).offset(offset)).all()
     translations: dict[str, list[HikeSlugRead]] = {str(hike_id): [] for hike_id in ids}
     if ids:
-        localized = union_all(
-            *(
-                select(
-                    HikeTranslation.hike_id,
-                    HikeTranslation.locale_code.label("locale"),
-                    HikeTranslation.slug,
-                )
-                .join(Hike)
-                .where(HikeTranslation.hike_id.in_(ids), hike_locale_row_condition(db, locale))
-                for locale in (SOURCE, *TARGETS)
+        localized = (
+            select(HikeTranslation.hike_id, HikeTranslation.locale_code, HikeTranslation.slug)
+            .join(Language, Language.code == HikeTranslation.locale_code)
+            .where(
+                HikeTranslation.hike_id.in_(ids),
+                HikeTranslation.locale_code.in_((SOURCE, *TARGETS)),
+                Language.enabled,
             )
-        ).subquery()
-        for hike_id, locale, slug in db.execute(select(localized).order_by(localized.c.locale)):
+            .order_by(HikeTranslation.locale_code)
+        )
+        for hike_id, locale, slug in db.execute(localized):
             translations[str(hike_id)].append(HikeSlugRead(locale=locale, slug=slug))
 
     return Page(

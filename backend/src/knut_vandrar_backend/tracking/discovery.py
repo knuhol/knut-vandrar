@@ -74,6 +74,7 @@ def _unique_area(db: Session, lon: float, lat: float) -> UUID | None:
     candidates = db.scalars(
         select(HikingLocation).where(
             HikingLocation.kind == LocationKind.AREA,
+            HikingLocation.published,
             HikingLocation.discovery_bounds.is_not(None),
         )
     )
@@ -185,6 +186,7 @@ def discover(
         }
 
     db.flush()
+    db.expire(hike, ["translations"])
 
     return hike
 

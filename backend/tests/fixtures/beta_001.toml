@@ -1,6 +1,6 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_006_editorial_access"
+revision = "beta_007_hike_privacy"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.
@@ -376,6 +376,7 @@ named_route_name = ["character varying(200)", true]
 named_route_url = ["character varying(2048)", true]
 planned_end_at = ["timestamp with time zone", true]
 planned_start_at = ["timestamp with time zone", true]
+private = ["boolean", false]
 provisional = ["boolean", false]
 published = ["boolean", false]
 route_direction = ["route_direction", true]
@@ -832,6 +833,7 @@ revision = ["uuid", false]
 "hikes.created_at" = "now()"
 "hikes.discovery_naming" = "'{}'::jsonb"
 "hikes.imported_candidates" = "'{}'::jsonb"
+"hikes.private" = "false"
 "hikes.provisional" = "false"
 "hikes.published" = "true"
 "hikes.time_zone" = "'Europe/Stockholm'::character varying"

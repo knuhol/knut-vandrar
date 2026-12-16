@@ -40,7 +40,7 @@ TEN_ROW_DIGESTS = {
         LOCALES, "cb2779297ca935f6c8930220b2ec7d5c4d4fe8e98e4ed8e7c8dc2422a43bf093"
     ),
 }
-# Mixed-catalogue responses after the Czech-source cutover, including intentionally incomplete fixtures.
+# Mixed-catalogue responses after the Czech-source cutover, including a draft with incomplete translations.
 MIXED_DIGESTS = {
     (
         "reader",
@@ -61,32 +61,32 @@ MIXED_DIGESTS = {
         "reader",
         "sv",
         "/api/hikes",
-    ): "3b05db5d2499f7b25baa15b9d4d3c10674072a77096c54a548e2ee37b4e2bd5b",
+    ): "fd1c4b2e39fe8cb28cd5a26d63205d939465ae8a62ad00da77cb1f1792be1c06",
     (
         "reader",
         "sv",
         "/api/locations",
-    ): "535776a69d087575994711026d953ce0a60246a118de999ad080572c0a0b2af1",
+    ): "b5852e28bccae8ebd05f28ddbb0a306f53ba8bfdff9bd10417a8ffbf403cbe32",
     (
         "reader",
         "sv",
         "/api/hikes/collection",
-    ): "bfaec148a812318e61f36d5cf3c61e5347d7e149dc26c4df42588812a782b9c7",
+    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
     (
         "reader",
         "cs",
         "/api/hikes",
-    ): "46e6011a432e9839f3d3bc39e69011c28813ee34553ddebb1549aebf9f7108ec",
+    ): "b29211a069ac8a8282ae439293736482459887ff4dcb0726a8de48dc43e072eb",
     (
         "reader",
         "cs",
         "/api/locations",
-    ): "a3f5840c85adedd6f59bccda7d39580957f424253c03b310e0dcb891ee122391",
+    ): "1f72ed7e89cfa1ef447ae374fda8ee27094ae576fb868a15aee2ab312dd8b2b0",
     (
         "reader",
         "cs",
         "/api/hikes/collection",
-    ): "9b47e54aca302cfb56be099f6f21f774f3178894ae15f0345cfa37f76a85e6c6",
+    ): "0b145a7c65c1d993da07e33d36c5e3166eb8be4daf97527f3edce79ac02597af",
     (
         "editor",
         "en",
@@ -106,32 +106,32 @@ MIXED_DIGESTS = {
         "editor",
         "sv",
         "/api/hikes",
-    ): "4792bb3b63bf3f6a3fa3840a810fdb1546da15eb2fb7f1d658a6caafbfcfc6f5",
+    ): "4346cb19de425cd5843c62f1116d01764158c03c9a0597cd58663895aa4f719d",
     (
         "editor",
         "sv",
         "/api/locations",
-    ): "4bafee780f988ec4cc093ac199b370476e866304c0d27c217c7ba87bd2e2f975",
+    ): "127cfd1da109de0faf87607067533adf3916404d442d065c7b45f5a91d81928f",
     (
         "editor",
         "sv",
         "/api/hikes/collection",
-    ): "bfaec148a812318e61f36d5cf3c61e5347d7e149dc26c4df42588812a782b9c7",
+    ): "ede3e34d4004a70fc1c0f660900ebc536d9389e51c415a62d1101a47b66f7152",
     (
         "editor",
         "cs",
         "/api/hikes",
-    ): "ec0797e51c57ea124c1d57a6387fdb2af10bd6f3e27485b71709dfee37b4a819",
+    ): "da34210ace92847d2f92955c8ece27409abcac0636722741aa82130d568878e9",
     (
         "editor",
         "cs",
         "/api/locations",
-    ): "230e27ed9f525dfa18998a50d371e72c2671c67137775134673d64c78005b712",
+    ): "c4ebfeeaeb080965e23a965b3c03d819996a4c6f075b8ddf0d29f2e8f493126b",
     (
         "editor",
         "cs",
         "/api/hikes/collection",
-    ): "9b47e54aca302cfb56be099f6f21f774f3178894ae15f0345cfa37f76a85e6c6",
+    ): "0b145a7c65c1d993da07e33d36c5e3166eb8be4daf97527f3edce79ac02597af",
 }
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -339,7 +339,9 @@ def test_mixed_catalogue(
         tag = Tag(id=UUID(int=20000), name_key="fixture-tag", icon="route", position=0)
         db.add(tag)
         db.flush()
-        db.add(TagTranslation(tag_id=tag.id, locale_code="en", name="Fixture tag"))
+        db.add_all(
+            TagTranslation(tag_id=tag.id, locale_code=code, name="Fixture tag") for code in LOCALES
+        )
         db.add(LocationTag(location_id=public.id, tag_id=tag.id))
         db.add(
             LocationLogo(
@@ -355,8 +357,8 @@ def test_mixed_catalogue(
                 place = public
 
             hike = add_hike(db, index, place, published=index != 1)
-            if index == 3:
-                hike.translations.pop()  # The public Czech title is missing.
+            if index == 1:
+                hike.translations.pop()  # The draft is missing its Czech title.
             if index < 3:
                 db.flush()
                 photo = Photo(
@@ -373,7 +375,10 @@ def test_mixed_catalogue(
                 )
                 db.add(photo)
                 db.flush()
-                db.add(PhotoTranslation(photo_id=photo.id, locale_code="en", alt=f"Photo {index}"))
+                db.add_all(
+                    PhotoTranslation(photo_id=photo.id, locale_code=code, alt=f"Photo {index}")
+                    for code in LOCALES
+                )
                 db.add(
                     HikeCover(
                         hike_id=hike.id,
@@ -392,20 +397,12 @@ def test_mixed_catalogue(
 
     for role, client in [("reader", reader_client), ("editor", editor_client)]:
         for locale in LOCALES:
-            public_ids = [
-                str(UUID(int=index))
-                for index in range(1, 1001)
-                if index != 1 and (index != 2 or locale == "en") and (index != 3 or locale != "cs")
-            ]
+            public_ids = [str(UUID(int=index)) for index in range(1, 1001) if index != 1]
             ids = public_ids
             if role == "editor":
                 ids = [str(UUID(int=index)) for index in range(1, 1001)]
 
-            location_ids = [
-                str(UUID(int=10000 + index))
-                for index in range(1, 54)
-                if index != 2 and (index != 1 or role == "editor" or locale == "en")
-            ]
+            location_ids = [str(UUID(int=10000 + index)) for index in range(1, 54) if index != 2]
             if role == "editor":
                 location_ids.insert(0, str(UUID(int=10002)))
 
