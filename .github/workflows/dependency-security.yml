@@ -81,7 +81,7 @@ jobs:
               }
 
 
-          def finding(repository, number, alert, owner):
+          def finding(repository, number, alert):
               dependency = alert["dependency"]
               package = dependency["package"]
               advisory = alert["security_advisory"]
@@ -102,8 +102,6 @@ jobs:
                   value = " ".join(value.replace("`", "'").split())
                   details.append(f"- {name}: `{value}`")
               return "\n".join([
-                  f"{owner} please triage this critical dependency finding.",
-                  "",
                   f"Dependabot alert ID: {repository}#{number}",
                   "",
                   f"[Open Dependabot alert](https://github.com/{repository}/security/dependabot/{number})",
@@ -227,7 +225,7 @@ jobs:
                   raise RuntimeError("More than one automation-owned Todo exists. Resolve the duplicate in Linear.")
               issue_id = next(iter(eligible), None)
               for number in sorted(alerts.keys() - recorded):
-                  body = finding(repository, number, alerts[number], owner)
+                  body = finding(repository, number, alerts[number])
                   if issue_id:
                       current = linear(token, """
                           query ConfirmTodo($id: String!) {
@@ -271,7 +269,8 @@ jobs:
                           }
                       """, input={
                           "teamId": team, "stateId": todo, "labelIds": label_ids,
-                          "priority": 1, "title": title, "description": body,
+                          "priority": 1, "title": title,
+                          "description": f"{owner} please triage this critical dependency finding.\n\n{body}",
                       })["issueCreate"]
                       if result["success"]:
                           created = result["issue"]
