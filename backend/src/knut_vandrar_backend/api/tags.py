@@ -65,7 +65,6 @@ from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import owner_supports_public_hike
 
 router = APIRouter(
     prefix="/api/admin/tags", tags=["tags"], dependencies=[Depends(require_admin_auth)]
@@ -381,7 +380,6 @@ def save_member(
         ):
             raise HTTPException(412, "A member tag changed. Reload before saving.")
 
-    was_public = bool(member.translation_changes) and owner_supports_public_hike(db, "tag", tag.id)
     finish = member.prepare_translations(db, tag.id, "tag")
     if member.source is not None:
         validate_editor_name(db, tag, member.source.name, member.similarity_acknowledgment)
@@ -397,7 +395,7 @@ def save_member(
         set_source(db, "tag", tag, member.source.model_dump())
 
     result = finish()
-    require_editorial_completeness(db, "tag", tag.id, was_linked_to_public_hike=was_public)
+    require_editorial_completeness(db, "tag", tag.id)
 
     return result
 
@@ -530,7 +528,6 @@ def get_tag(tag_id: UUID, db: DatabaseSession) -> TagDefinition:
 
 
 def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
-    was_public = bool(payload.translation_changes) and owner_supports_public_hike(db, "tag", tag.id)
     finish = payload.prepare_translations(db, tag.id, "tag")
     previous = tag.group_id
     validate_editor_name(db, tag, payload.source.name, payload.similarity_acknowledgment)
@@ -567,7 +564,7 @@ def save_tag(db: Session, tag: Tag, payload: TagWrite) -> TagDefinition:
 
     result = definition(db, tag.id)
     result.section_translations = finish() or None
-    require_editorial_completeness(db, "tag", tag.id, was_linked_to_public_hike=was_public)
+    require_editorial_completeness(db, "tag", tag.id)
     db.commit()
 
     return result

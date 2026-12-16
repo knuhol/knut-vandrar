@@ -139,6 +139,7 @@ class Hike(Base):
     # Identity and visibility
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     published: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+    private: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     # Discovery and imported suggestions
     discovery_naming: Mapped[dict[str, Any]] = mapped_column(

@@ -31,7 +31,7 @@ from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, SOURCE, STORES
 from knut_vandrar_backend.translations.lifecycle import retire_units
-from knut_vandrar_backend.translations.public import localized_content, missing_for_owner
+from knut_vandrar_backend.translations.public import localized_content
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
@@ -167,11 +167,9 @@ def authored_router(
         hike_id: UUID | None = None,
     ) -> Any:
         query = select(spec.owner)
-        if not admin:
-            query = query.where(~missing_for_owner(db, kind, spec.owner.id, locale))
         if kind == "achievement":
             if not admin:
-                query = query.join(Hike).where(public_hike(db, locale))
+                query = query.join(Hike).where(public_hike(locale))
             if hike_id is not None:
                 query = query.where(spec.owner.hike_id == hike_id)
 
@@ -197,8 +195,6 @@ def authored_router(
         entity = require(db, entity_id)
         if kind == "achievement":
             require_visible_hike(db, entity.hike_id, locale, admin)
-        if not admin and db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
-            raise HTTPException(404, "Content translation not found")
 
         return read_authored(db, kind, entity, locale)
 
@@ -257,7 +253,5 @@ def read_geographic_label(
     language = db.get(Language, locale)
     if entity is None or language is None or not language.enabled:
         raise HTTPException(404, "Content or language not found")
-    if not admin and db.scalar(select(missing_for_owner(db, kind, entity_id, locale))):
-        raise HTTPException(404, "Geographic label translation not found")
 
     return read_authored(db, kind, entity, locale)

@@ -45,8 +45,12 @@ def has_published_hikes(location_id: UUID | InstrumentedAttribute[UUID]) -> Colu
 @cache
 def visibility_options() -> tuple[LoaderCriteriaOption, ...]:
     hikes = Hike.__table__
-    public = select(hikes.c.id).where(hikes.c.published.is_(True)).correlate(None)
-    options = [with_loader_criteria(Hike, Hike.published.is_(True), include_aliases=True)]
+    public = (
+        select(hikes.c.id)
+        .where(hikes.c.published.is_(True), hikes.c.private.is_(False))
+        .correlate(None)
+    )
+    options = [with_loader_criteria(Hike, Hike.published & ~Hike.private, include_aliases=True)]
     for mapper in Base.registry.mappers:
         entity = mapper.class_
         if hasattr(entity, "hike_id"):

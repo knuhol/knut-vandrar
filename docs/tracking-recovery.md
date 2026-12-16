@@ -3,6 +3,11 @@
 Use **Garmin inReach → Tracking status** or **Field** to diagnose missing progress. Compare server
 polling, feed coverage, and the age of the latest valid fix separately.
 
+**Arm discovery only when ready to share the hike and live tracking publicly.** The first
+eligible fix publishes the hike immediately. Discovery assigns an area only if exactly one
+published area matches. A draft area does not count. Without a unique match, the hike remains
+public with an automatic name and can be assigned a published location later.
+
 ## Diagnose poll and feed status
 
 1. Confirm the environment and tracking state. Armed discovery is waiting for its first eligible

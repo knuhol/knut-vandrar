@@ -266,8 +266,14 @@ def test_import_edit_publish_and_withdraw_a_multilingual_hike(
     assert edited.is_success, edited.text
     assert reader.get(path).status_code == 404
     assert reader.get("/api/hikes/collection").json() == []
+    location_path = f"/api/locations/{source['location']['id']}/publication"
+    assert editor.post(location_path, json={"published": False}).is_success
+    rejected = editor.post(publication + "/publish")
+    assert rejected.status_code == 422 and "location_id" in rejected.text
+    assert editor.post(location_path, json={"published": True}).is_success
     published = editor.post(publication + "/publish")
     assert published.is_success, published.text
+    assert editor.post(location_path, json={"published": False}).status_code == 409
 
     for locale, title in titles.items():
         listing = reader.get("/api/hikes/collection", params={"locale": locale})
@@ -602,14 +608,10 @@ def test_confirmed_ongoing_calendar_reset_rebuilds_stays_from_retained_fixes(
             tracking_start_at=camp,
             time_zone="Europe/Stockholm",
         )
-        hike.translations.append(
-            HikeTranslation(
-                locale_code="cs",
-                title="Walk",
-                slug="walk",
-                summary_markdown="",
+        for locale in ("cs", "en", "sv"):
+            hike.translations.append(
+                HikeTranslation(locale_code=locale, title="Walk", slug="walk", summary_markdown="")
             )
-        )
         db.add(hike)
         db.flush()
         key = hike.id

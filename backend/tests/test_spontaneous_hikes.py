@@ -12,7 +12,7 @@ from knut_vandrar_backend.api import tracking
 from knut_vandrar_backend.main import app
 from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.location import HikingLocation
+from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.track import TrackRoute
 from knut_vandrar_backend.models.tracking import GarminPoint, GarminSettings
 from knut_vandrar_backend.settings import settings
@@ -48,12 +48,20 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
     with factory.begin() as db:
         db.get(GarminSettings, 1).armed_at = activation
         area = HikingLocation(
+            published=True,
             kind=LocationKind.AREA,
             discovery_bounds={"south": 58.5, "north": 59.5, "west": 14.5, "east": 15.5},
         )
         db.add(area)
         db.flush()
         area_id = area.id
+        db.add(HikingLocation(kind=LocationKind.AREA, discovery_bounds=area.discovery_bounds))
+        for locale in ("cs", "en", "sv"):
+            db.add(
+                LocationTranslation(
+                    location_id=area_id, locale_code=locale, name="Forest " + locale
+                )
+            )
 
     def fix(minutes: int) -> Fix:
         stamp = activation + timedelta(minutes=minutes)
@@ -76,6 +84,9 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
 
     assert editor_client.put(path, json={"armed": True}).status_code == 409
     prefix = f"/api/hikes/{hike_id}"
+    for locale in ("cs", "en", "sv"):
+        detail = reader_client.get(prefix, params={"locale": locale}).json()
+        assert detail["translation"]["title"].startswith("Forest " + locale)
     assert editor_client.get(prefix + "/planned-map").json()["tracking_only"]
     assert (
         editor_client.get(prefix + "/tracking-progress").json()["position"]["coordinates"]

@@ -395,12 +395,11 @@ def test_discovery_enrichment_preserves_intervening_edit_but_approves_localized_
         assert not db.scalars(select(TranslationJob)).all()
 
 
-def test_discovery_keeps_matching_area_and_enforces_required_languages(
+def test_discovery_ignores_draft_area_and_publishes_all_languages(
     reader_client: TestClient, editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from knut_vandrar_backend.models.enums import LocationKind
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
-    from tests.helpers import _save_translation
 
     factory = app.state.testing_session_local
     monkeypatch.setattr(discovery, "SessionLocal", factory)
@@ -419,18 +418,17 @@ def test_discovery_keeps_matching_area_and_enforces_required_languages(
         hike = discovery.discover(
             db, config, Fix("first", now, now, {"valid": True, "coordinates": [15, 59]})
         )
-        owner, area_id = str(hike.id), str(area.id)
-        assert hike.location_id == area.id and hike.published
+        owner = str(hike.id)
+        assert hike.location_id is None and hike.published and not hike.private
+        assert hike.discovery_naming["discovery_place_pending"]
 
     for locale in ("cs", "en", "sv"):
-        assert reader_client.get(f"/api/hikes/{owner}?locale={locale}").status_code == 404
-    assert reader_client.get("/api/hikes/ongoing").json() is None
-    assert reader_client.get("/api/discovery/hikes").json()["total"] == 0
-    assert _save_translation(editor_client, "location", "name", area_id, "sv", "Skogen").is_success
-    assert reader_client.get(f"/api/hikes/{owner}?locale=sv").status_code == 404
-    assert _save_translation(editor_client, "location", "name", area_id, "en", "Forest").is_success
-    for locale in ("cs", "en", "sv"):
-        assert reader_client.get(f"/api/hikes/{owner}?locale={locale}").is_success
+        detail = reader_client.get(f"/api/hikes/{owner}?locale={locale}")
+        assert detail.is_success and detail.json()["translation"]["locale"] == locale
+        assert (
+            reader_client.get(f"/api/hikes/ongoing?locale={locale}").json()["slug"]
+            == detail.json()["translation"]["slug"]
+        )
     assert reader_client.get("/api/discovery/hikes").json()["total"] == 1
     assert editor_client.get("/api/translations/processing").json()["jobs"]["total"] == 0
 

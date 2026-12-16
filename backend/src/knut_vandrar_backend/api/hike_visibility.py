@@ -16,7 +16,7 @@ PUBLIC_MEDIA_CACHE = "private, no-cache, must-revalidate"
 def require_visible_hike(db: Session, hike_id: UUID, locale: str, admin: bool) -> Hike:
     query = select(Hike).where(Hike.id == hike_id)
     if not admin:
-        query = query.where(public_hike(db, locale))
+        query = query.where(public_hike(locale))
     hike = db.scalar(query)
     if hike is None:
         raise HTTPException(404, "Hike not found")
