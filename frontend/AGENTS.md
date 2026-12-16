@@ -1,18 +1,20 @@
 # Frontend instructions
 
-Follow the [repository instructions](../AGENTS.md), the [engineering standards](../docs/engineering-checks.md), and the [frontend guide](README.md). Keep public, preview, and admin styles within their owning surfaces.
+Read the [frontend guide](README.md) and follow the [root workflow](../AGENTS.md) for previews
+and acceptance. Use [functional browser tests](../docs/quality.md#critical-journeys) for disposable
+fixtures. Keep public, preview and admin styles within their owning surfaces.
 
-For admin, Field, or shared admin changes, read the [scoped admin instructions](src/app/admin/AGENTS.md) and [admin UI guide](../docs/admin-ui.md) before editing.
+Choose the affected interface by usage, including shared components, proxies, assets and tests.
 
-When reviewing routes, rendering, or fetches, trace what reaches the browser and what can enter a
-public cache. Check the client/server boundary for credentials, validate redirect destinations, and
-review HTML, Markdown, URL, and media rendering for untrusted content.
+- [Admin and Field](src/app/admin/AGENTS.md) includes `src/admin` and Admin API routes.
+- [Public UI](src/app/%5Blocale%5D/AGENTS.md) includes shared public components and styles.
+- For independently shipped extensions follow the [extension guide](../tools/downloader-extensions.md).
 
-Develop frontend changes in the ticket's existing [managed preview](../docs/local-previews.md#agent-workflow)
-from either the CLI or Codex Desktop. Exercise the affected interactions and layouts in an isolated
-headless browser against that preview, then share its URL for the owner to review visual changes.
-Use [functional browser tests](../docs/quality.md#critical-journeys) for disposable fixtures.
-Follow the [root VPS restrictions](../AGENTS.md#restricted-vps-access) for preview backups.
+Trace what reaches the browser and public caches. Check client/server credentials, redirects,
+untrusted HTML, Markdown, URLs and media. Verify component reuse, responsive layouts, keyboard
+access, focus, loading and failure states against approved behavior and designs. For visual
+changes inspect the rendered result at affected widths, including narrow layouts, before owner
+acceptance. Use existing browser checks and the applicable preview.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
