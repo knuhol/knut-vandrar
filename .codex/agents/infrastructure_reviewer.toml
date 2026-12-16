@@ -1,6 +1,6 @@
 name = "infrastructure_reviewer"
 description = "Infrastructure, configuration and operations"
-model = "gpt-6.2-sol"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 
 developer_instructions = """
