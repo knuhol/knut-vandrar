@@ -122,6 +122,63 @@ class ReleaseGit(unittest.TestCase):
     def tip(self, branch):
         return self.git("--git-dir", self.remote, "rev-parse", "refs/heads/" + branch)
 
+    def test_release_requires_matching_source_and_complete_checks(self):
+        path = ROOT / ".github/workflows/ci.yml"
+        workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        verify = workflow["jobs"]["release"]["steps"][-1]["run"]
+        # Serve GitHub's PR and tree responses from the disposable repository.
+        github = """gh() {
+    case "$1" in
+        pr) echo "$PULLS" ;;
+        api) git rev-parse "${2##*/}^{tree}" ;;
+        *) return 1 ;;
+    esac
+}
+"""
+        output = self.checkout / "output"
+        base = self.git("rev-parse", "main^")
+        feature = ["Frontend", "Backend", "Docker build and health"]
+        for event, branch, source, checks, expected in (
+            ("pull_request", "topic", self.source, feature, "reuse"),
+            ("pull_request", "topic", self.source, feature[:-1], "full"),
+            ("pull_request", "topic", self.first, feature, "block"),
+            ("push", "dev", self.source, ["Deploy to VPS"], "reuse"),
+            ("push", "dev", self.source, feature, "block"),
+        ):
+            with self.subTest(event=event, source=source, checks=checks):
+                pr = {
+                    "mergeCommit": {"oid": self.result},
+                    "mergedBy": {"login": "owner"},
+                    "baseRefOid": base,
+                    "headRefOid": source,
+                    "headRefName": branch,
+                    "headRepository": {"nameWithOwner": "owner/repo"},
+                    "statusCheckRollup": [
+                        {"name": name, "workflowName": "CI", "conclusion": "SUCCESS"}
+                        for name in checks
+                    ],
+                }
+                output.write_text("")
+                env = os.environ | {
+                    "GITHUB_EVENT_NAME": event,
+                    "GITHUB_REPOSITORY": "owner/repo",
+                    "GITHUB_REPOSITORY_OWNER": "owner",
+                    "GITHUB_SHA": self.result,
+                    "GITHUB_OUTPUT": str(output),
+                    "REVISION": self.result,
+                    "BASE": base,
+                    "PULLS": json.dumps([pr]),
+                }
+                result = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", github + verify],
+                    cwd=self.checkout,
+                    env=env,
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode == 0, expected != "block", result.stderr)
+                reuse = "reuse=true" in output.read_text().splitlines()
+                self.assertEqual(reuse, expected == "reuse")
+
     def synchronize(self, source, result):
         workflow = yaml.load(RESET_WORKFLOW.read_text(), Loader=yaml.BaseLoader)
         command = workflow["jobs"]["reset-dev"]["steps"][-1]["run"]
