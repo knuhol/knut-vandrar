@@ -74,6 +74,31 @@ def test_hikes_are_ordered_by_start_date_before_pagination(
     ]
 
 
+def test_admin_can_list_and_open_hikes_without_a_translation(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    with _db_session(editor_client) as db, db.begin():
+        db.add_all(
+            [
+                Hike(id=UUID(int=1), published=False),
+                Hike(id=UUID(int=2), published=True),
+                Hike(id=UUID(int=3), published=True, provisional=True),
+            ]
+        )
+
+    for locale in ("cs", "en", "sv"):
+        path = f"/api/hikes?locale={locale}"
+        page = editor_client.get(path).json()
+        assert page["total"] == 3
+        assert [row["id"] for row in page["items"]] == [str(UUID(int=i)) for i in (1, 2, 3)]
+        assert reader_client.get(path).json()["total"] == 0
+        for row in page["items"]:
+            assert row["translation"]["title"] == ""
+            detail = editor_client.get(f"/api/hikes/{row['id']}?locale={locale}").json()
+            assert detail["translation"] == row["translation"]
+            assert detail["translation_blockers"]
+
+
 def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(
     editor_client: TestClient,
 ) -> None:
@@ -1176,6 +1201,46 @@ def test_draft_area_and_tag_edits_keep_public_discoveries_available(
         ]
     assert reader_client.get(route).is_success
     assert editor_client.get(area, params={"locale": "cs"}).json()["season_note"] is None
+
+    unit = next(
+        item
+        for item in editor_client.get(f"/api/translations/fields/tag/name/{tag_id}").json()
+        if item["locale"] == "sv"
+    )
+    change = {
+        key: unit[key]
+        for key in ("locale", "source_revision", "source_fingerprint", "target_revision")
+    }
+    change.update(field_type="tag.name", text=None, confirm_protected_removal=True)
+    inline = editor_client.patch(
+        f"/api/admin/tags/{tag_id}", json={"changes": [], "translation_changes": [change]}
+    )
+    assert inline.status_code == 422, inline.text
+    grouped = editor_client.post(
+        "/api/admin/tags/groups",
+        json={"name": "Terrain", "members": [{"id": str(tag_id), "translation_changes": [change]}]},
+    )
+    assert grouped.status_code == 422, grouped.text
+    assert grouped.json()["detail"][0]["loc"] == ["translation_blockers", "sv", "tag.name"]
+    assert reader_client.get(route).is_success
+
+    # An existing gap in a draft area's tag must gate discovery for both viewers.
+    with _db_session(editor_client) as db, db.begin():
+        db.delete(db.get_one(TagTranslation, {"tag_id": tag_id, "locale_code": "sv"}))
+
+    assert editor_client.get(route).is_success
+    assert editor_client.get("/api/hikes").json()["total"] == 1
+    assert reader_client.get(route).status_code == 404
+    for client in (reader_client, editor_client):
+        assert client.get("/api/hikes/collection").json() == []
+        assert client.get("/api/hikes/ongoing").json() is None
+        assert client.get("/api/hikes/en/hike").status_code == 404
+        assert client.get(route + "/neighbors/en").status_code == 404
+    assert _save_translation(editor_client, "tag", "name", str(tag_id), "sv", "Skog").is_success
+    assert reader_client.get(route).is_success
+    public = reader_client.get("/api/hikes/en/hike").json()
+    assert public["location"] is None
+    assert editor_client.get("/api/hikes/en/hike").json() == public
 
 
 @pytest.mark.parametrize("locale", ["en", "sv"])

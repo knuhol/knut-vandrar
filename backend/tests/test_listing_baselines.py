@@ -106,7 +106,7 @@ MIXED_DIGESTS = {
         "editor",
         "sv",
         "/api/hikes",
-    ): "17877b3b258f35a634643a65fcb9b82c0073792417368d83426875bfad585787",
+    ): "4792bb3b63bf3f6a3fa3840a810fdb1546da15eb2fb7f1d658a6caafbfcfc6f5",
     (
         "editor",
         "sv",
@@ -121,7 +121,7 @@ MIXED_DIGESTS = {
         "editor",
         "cs",
         "/api/hikes",
-    ): "e8423d15d4e0beef6e37c769a9a438692e7791504e2e861e791296e8593cf9bc",
+    ): "ec0797e51c57ea124c1d57a6387fdb2af10bd6f3e27485b71709dfee37b4a819",
     (
         "editor",
         "cs",
@@ -239,9 +239,13 @@ def measure_read(
         assert page_query is not None
         sql, params = page_query
         with engine.connect() as connection:
-            plan = connection.exec_driver_sql("EXPLAIN (FORMAT JSON) " + sql, params).scalar_one()[
-                0
-            ]["Plan"]
+            explanation = connection.exec_driver_sql(
+                "EXPLAIN (FORMAT JSON) " + sql, params
+            ).scalar_one()[0]
+            if path == "/api/hikes" and role == "editor":
+                assert "JIT" not in explanation, "The admin page should only select saved hikes"
+
+            plan = explanation["Plan"]
 
         nodes = [plan]
         accesses = set()
@@ -388,13 +392,15 @@ def test_mixed_catalogue(
 
     for role, client in [("reader", reader_client), ("editor", editor_client)]:
         for locale in LOCALES:
-            ids = [
+            public_ids = [
                 str(UUID(int=index))
                 for index in range(1, 1001)
-                if (index != 1 or role == "editor")
-                and (index != 2 or locale == "en")
-                and (index != 3 or locale != "cs")
+                if index != 1 and (index != 2 or locale == "en") and (index != 3 or locale != "cs")
             ]
+            ids = public_ids
+            if role == "editor":
+                ids = [str(UUID(int=index)) for index in range(1, 1001)]
+
             location_ids = [
                 str(UUID(int=10000 + index))
                 for index in range(1, 54)
@@ -442,9 +448,7 @@ def test_mixed_catalogue(
                 sha256(compact.content).hexdigest()
                 == MIXED_DIGESTS[role, locale, "/api/hikes/collection"]
             )
-            assert [row["id"] for row in compact.json()] == [
-                key for key in ids if key != str(UUID(int=1))
-            ]
+            assert [row["id"] for row in compact.json()] == public_ids
 
         locations = client.get("/api/locations").json()
         row = next(item for item in locations["items"] if item["id"] == str(UUID(int=10001)))
