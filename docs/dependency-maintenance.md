@@ -64,7 +64,8 @@ Compare exact package-version pairs, including different versions of the same pa
 environments. Confirm the graph still contains both npm lockfiles and the external GitHub Actions
 references. If a pair is missing, record its scope and check the submission before treating it as
 monitored. The submission job holds the only new `contents: write` grant and runs only on a push
-to this repository's `main`. PR CI collects evidence without submitting it.
+to this repository's `main`. A separate read-only job collects both reports on that push,
+independently of deployment. Feature PRs exercise report generation without submitting it.
 
 Read release notes and assess transitive changes, runtime and platform compatibility, and data or
 migration risks. Group compatible routine changes into coherent commits. Rebuild pins, lockfiles
