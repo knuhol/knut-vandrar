@@ -85,11 +85,11 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
 
 
 def location_tag_ids(location_id: Any) -> Any:
-    return (
-        select(LocationTag.tag_id)
-        .where(LocationTag.location_id == location_id)
-        .correlate_except(LocationTag.__table__)
-    )
+    # A provisional hike can depend on a draft location. Check its tags even when
+    # the public ORM loader hides the location itself from the response.
+    links = LocationTag.__table__
+
+    return select(links.c.tag_id).where(links.c.location_id == location_id).correlate_except(links)
 
 
 def location_missing(db: Session, location_id: Any, locale: str) -> ColumnElement[bool]:
@@ -243,22 +243,28 @@ def _public_editorial_locale(db: Session, locale: str) -> ColumnElement[bool]:
     return and_(available_hike_locale_sql(db, locale), provisional_ready)
 
 
+def editor_locale_row(locale: str) -> ColumnElement[bool]:
+    if locale == SOURCE:
+        return HikeTranslation.locale_code == SOURCE
+
+    has_locale = (
+        select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
+    )
+
+    return or_(
+        HikeTranslation.locale_code == locale,
+        and_(HikeTranslation.locale_code == SOURCE, Hike.id.not_in(has_locale)),
+    )
+
+
 def hike_locale_row_condition(
     db: Session, locale: str, *, preview: bool = False
 ) -> ColumnElement[bool]:
-    public = and_(HikeTranslation.locale_code == locale, _public_editorial_locale(db, locale))
+    public = and_(HikeTranslation.locale_code == locale, public_hike(db, locale))
     if not preview:
-        return and_(_public_hike_record(), public)
+        return public
 
-    has_draft_locale = (
-        select(HikeTranslation.hike_id).where(HikeTranslation.locale_code == locale).correlate(None)
-    )
-    draft = or_(
-        HikeTranslation.locale_code == locale,
-        and_(HikeTranslation.locale_code == SOURCE, Hike.id.not_in(has_draft_locale)),
-    )
-
-    return or_(and_(Hike.published.is_(True), public), and_(Hike.published.is_(False), draft))
+    return or_(public, and_(~Hike.published, editor_locale_row(locale)))
 
 
 def owner_supports_public_hike(db: Session, kind: str, owner_id: UUID) -> bool:

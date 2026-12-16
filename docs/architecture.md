@@ -76,6 +76,11 @@ publication. Renaming or withdrawing the record preserves that history, and repu
 historical slugs to the current public URL. A slug that has only been used in a draft can be
 released. [Search and metadata](search-and-sharing.md)
 
+Administrators can list every saved hike at `/api/hikes` and open it by ID, even when a
+translation is missing. The listing prefers the requested locale, then Czech, and returns empty
+text when neither exists. Published website entries, announcements, and collection cards follow
+public visibility even in an admin session. Draft previews and LOCAL replay remain private.
+
 An aborted hike retains its planned destination for editing. Public views use the effective range in
 traversal order and the actual stop. Label the unwalked endpoint as the planned finish. A stop
 partway through a stage leaves it incomplete. Show the first and last official identifiers when the

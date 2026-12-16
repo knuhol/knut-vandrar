@@ -777,26 +777,15 @@ def test_assignment_applicability_follows_the_persisted_owner_kind(
     assert [tag["id"] for tag in area.json()["tags"]] == [area_tag]
 
 
-def test_assignment_can_commit_while_delete_waits_for_registry_lock(
-    migrated_postgres: sessionmaker[Session], postgres_editor_client: TestClient
-) -> None:
+def delete_while_locked(db: Session, client: TestClient, tag_path: str, signature: str) -> Response:
     from time import monotonic, sleep
 
     from sqlalchemy import text
 
-    client = postgres_editor_client
-    tag = create_tag(client, "Rocky terrain")
-    tag_path = f"{PATH}/{tag}"
-    preview = deletion_preview(client, tag_path)
-    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
-    assert client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
-    with ThreadPoolExecutor(max_workers=1) as pool, migrated_postgres() as db:
-        owner = db.get(Hike, UUID(hike["id"]))
-        assert owner is not None
+    with ThreadPoolExecutor(max_workers=1) as pool:
         try:
-            write_assignments(db, owner, [UUID(tag)])
             pid = db.scalar(text("select pg_backend_pid()"))
-            waiting = pool.submit(delete_confirmed, client, tag_path, preview["signature"])
+            waiting = pool.submit(delete_confirmed, client, tag_path, signature)
             deadline = monotonic() + 5
             blocked = text(
                 "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
@@ -807,7 +796,7 @@ def test_assignment_can_commit_while_delete_waits_for_registry_lock(
                     break
 
                 assert monotonic() < deadline and not waiting.done(), (
-                    "Expected the registry lock wait"
+                    "Expected deletion to wait for the pending write"
                 )
                 sleep(0.01)
 
@@ -815,7 +804,42 @@ def test_assignment_can_commit_while_delete_waits_for_registry_lock(
         finally:
             db.rollback()
 
-        response = waiting.result(timeout=5)
+        return waiting.result(timeout=5)
+
+
+def test_deletion_waits_for_publication_before_checking_the_last_tag(
+    migrated_postgres: sessionmaker[Session], postgres_editor_client: TestClient
+) -> None:
+    from knut_vandrar_backend.hikes.editing import lock_editor
+    from tests.test_kv55_domain import publishable_plan
+
+    client = postgres_editor_client
+    hike_id, _, tag_id = publishable_plan(client, publish=False)
+    tag_path = f"{PATH}/{tag_id}"
+    preview = deletion_preview(client, tag_path)
+    with migrated_postgres() as db:
+        hike = lock_editor(db, UUID(hike_id))
+        hike.published = True
+        response = delete_while_locked(db, client, tag_path, preview["signature"])
+
+    assert response.status_code == 409
+    assert "last tag" in response.json()["detail"]
+    assert client.get(f"/api/hikes/{hike_id}").json()["publication_blockers"] == []
+
+
+def test_assignment_can_commit_while_delete_waits_for_registry_lock(
+    migrated_postgres: sessionmaker[Session], postgres_editor_client: TestClient
+) -> None:
+    client = postgres_editor_client
+    tag = create_tag(client, "Rocky terrain")
+    tag_path = f"{PATH}/{tag}"
+    preview = deletion_preview(client, tag_path)
+    hike = client.post("/_test/published-hikes", json=_planned_payload()).json()
+    assert client.post(f"/api/hike-imports/{hike['id']}/unpublish").is_success
+    with migrated_postgres() as db:
+        owner = db.get_one(Hike, UUID(hike["id"]))
+        write_assignments(db, owner, [UUID(tag)])
+        response = delete_while_locked(db, client, tag_path, preview["signature"])
 
     assert response.status_code == 409
     updated = response.json()["detail"]["preview"]

@@ -16,6 +16,7 @@ from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
 DRAFT = UUID("a0000000-0000-4000-8000-000000000002")
+NEIGHBOR = UUID("a0000000-0000-4000-8000-000000000003")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
@@ -186,6 +187,18 @@ def serve(directory):
             updated_at=fixed,
         )
         db.add(draft)
+        # Both undated hikes follow Juniper. The draft sorts before the public neighbor.
+        db.add(
+            Hike(
+                id=NEIGHBOR,
+                location_id=LOCATION,
+                published=True,
+                status=HikeStatus.PLANNED,
+                initial_status=HikeStatus.PLANNED,
+                created_at=fixed,
+                updated_at=fixed,
+            )
+        )
         db.flush()
         db.add(
             HikeTranslation(
@@ -211,6 +224,17 @@ def serve(directory):
             "cs": "Zápisky z dlouhého putování po horském hřebeni",
         }
         for code, title in TITLES.items():
+            db.add(
+                HikeTranslation(
+                    hike_id=NEIGHBOR,
+                    locale_code=code,
+                    title="Pine ridge",
+                    slug="pine-ridge",
+                    summary_markdown="Through the pines.",
+                    created_at=fixed,
+                    updated_at=fixed,
+                )
+            )
             copy = {
                 "eyebrow": title,
                 "title": about_titles[code],
