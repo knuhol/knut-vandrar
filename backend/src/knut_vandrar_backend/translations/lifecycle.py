@@ -499,9 +499,7 @@ def write_target(
 def preserve_public_slug(db: Session, row: HikeTranslation) -> None:
     if (
         not row.hike.published
-        or db.scalar(
-            select(Hike.id).where(Hike.id == row.hike_id, public_hike(db, row.locale_code))
-        )
+        or db.scalar(select(Hike.id).where(Hike.id == row.hike_id, public_hike(row.locale_code)))
         is None
     ):
         return

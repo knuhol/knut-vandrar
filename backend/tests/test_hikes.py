@@ -99,6 +99,36 @@ def test_admin_can_list_and_open_hikes_without_a_translation(
             assert detail["translation_blockers"]
 
 
+def test_private_hike_stays_private_without_replay_metadata(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    hike_id = UUID(int=1)
+    with _db_session(editor_client) as db, db.begin():
+        hike = Hike(id=hike_id, status=HikeStatus.PLANNED, published=True, private=True)
+        hike.translations = [
+            HikeTranslation(locale_code=code, title="Walk", slug="walk", summary_markdown="")
+            for code in ("cs", "en", "sv")
+        ]
+        db.add(hike)
+
+    path = f"/api/hikes/{hike_id}"
+    assert editor_client.get(path).is_success
+    response = editor_client.patch(
+        path,
+        json={
+            "context": {"published": True, "status": "planned"},
+            "changes": [{"path": ["private"], "before": True, "value": False}],
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert reader_client.get(path).status_code == 404
+    assert reader_client.get("/api/hikes/en/walk").status_code == 404
+    assert reader_client.get("/api/hikes").json()["total"] == 0
+    for client in (reader_client, editor_client):
+        assert client.get("/api/discovery/hikes").json()["total"] == 0
+        assert client.get("/api/hikes/collection").json() == []
+
+
 def test_changing_a_title_keeps_the_old_localized_slug_as_redirect(
     editor_client: TestClient,
 ) -> None:
@@ -1145,7 +1175,7 @@ def test_discovery_is_public_bounded_and_uses_only_existing_translations(
         assert editor_client.get("/api/discovery/hikes", params=query).status_code == 422
 
 
-def test_draft_area_and_tag_edits_keep_public_discoveries_available(
+def test_published_area_and_tag_edits_keep_public_discoveries_available(
     editor_client: TestClient, reader_client: TestClient
 ) -> None:
     from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
@@ -1157,6 +1187,7 @@ def test_draft_area_and_tag_edits_keep_public_discoveries_available(
     area_id = created.json()["id"]
     area = f"/api/locations/{area_id}"
     _complete_location(editor_client, area)
+    assert editor_client.post(area + "/publication", json={"published": True}).is_success
     with _db_session(editor_client) as db:
         hike = Hike(
             location_id=UUID(area_id),
@@ -1224,23 +1255,29 @@ def test_draft_area_and_tag_edits_keep_public_discoveries_available(
     assert grouped.json()["detail"][0]["loc"] == ["translation_blockers", "sv", "tag.name"]
     assert reader_client.get(route).is_success
 
-    # An existing gap in a draft area's tag must gate discovery for both viewers.
-    with _db_session(editor_client) as db, db.begin():
-        db.delete(db.get_one(TagTranslation, {"tag_id": tag_id, "locale_code": "sv"}))
-
-    assert editor_client.get(route).is_success
-    assert editor_client.get("/api/hikes").json()["total"] == 1
-    assert reader_client.get(route).status_code == 404
-    for client in (reader_client, editor_client):
-        assert client.get("/api/hikes/collection").json() == []
-        assert client.get("/api/hikes/ongoing").json() is None
-        assert client.get("/api/hikes/en/hike").status_code == 404
-        assert client.get(route + "/neighbors/en").status_code == 404
-    assert _save_translation(editor_client, "tag", "name", str(tag_id), "sv", "Skog").is_success
-    assert reader_client.get(route).is_success
-    public = reader_client.get("/api/hikes/en/hike").json()
-    assert public["location"] is None
-    assert editor_client.get("/api/hikes/en/hike").json() == public
+    assert editor_client.post(area + "/publication", json={"published": False}).status_code == 409
+    draft = editor_client.post(
+        "/api/locations",
+        json={"kind": "trail", "source": {"name": "Trail"}, "country_codes": ["SE"]},
+    ).json()
+    rejected = editor_client.patch(
+        route,
+        json={
+            "context": {"published": True, "status": "ongoing"},
+            "changes": [{"path": ["location_id"], "before": area_id, "value": draft["id"]}],
+        },
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert reader_client.get(route).json()["location"]["id"] == area_id
+    incomplete_hike = editor_client.patch(
+        route,
+        json={
+            "context": {"published": True, "status": "ongoing"},
+            "changes": [{"path": ["source", "tagline"], "before": None, "value": "Jen česky"}],
+        },
+    )
+    assert incomplete_hike.status_code == 422, incomplete_hike.text
+    assert reader_client.get(route).json()["translation"]["tagline"] is None
 
 
 @pytest.mark.parametrize("locale", ["en", "sv"])

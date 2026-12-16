@@ -289,12 +289,15 @@ def test_field_finish_preserves_observations_and_unreviewed_stays(
             [
                 record(hike_id, fix(start + timedelta(hours=2))),
                 record(hike_id, previous),
-                HikeTranslation(
-                    hike_id=hike_id,
-                    locale_code="cs",
-                    slug="fixture",
-                    title="Walk",
-                    summary_markdown="",
+                *(
+                    HikeTranslation(
+                        hike_id=hike_id,
+                        locale_code=locale,
+                        slug="fixture",
+                        title="Walk",
+                        summary_markdown="",
+                    )
+                    for locale in ("cs", "en", "sv")
                 ),
             ]
         )

@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_006_editorial_access"]
+    assert scripts.get_heads() == ["beta_007_hike_privacy"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_007_hike_privacy", "beta_006_editorial_access"),
         ("beta_006_editorial_access", "beta_005_about_copy"),
         ("beta_005_about_copy", "beta_001"),
         ("beta_001", None),
@@ -441,6 +442,76 @@ def test_czech_cutover_rejects_an_incomplete_published_hike_without_hiding_it(
         )
 
 
+def test_privacy_migration_preserves_hikes_and_classifies_only_replays(
+    empty_postgres: Engine,
+) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_006_editorial_access")
+        public, draft, replay = uuid4(), uuid4(), uuid4()
+        db.execute(
+            text("""
+            INSERT INTO hikes(id,status,initial_status,published)
+            VALUES (:id,'planned','planned',:published)
+            """),
+            [{"id": item, "published": item != draft} for item in (public, draft, replay)],
+        )
+        db.execute(
+            text("""
+            INSERT INTO hike_translations(id,hike_id,locale_code,title,summary_markdown,slug)
+            VALUES (:id,:owner,:locale,'Walk','','walk')
+            """),
+            [{"id": uuid4(), "owner": public, "locale": code} for code in ("cs", "en", "sv")],
+        )
+        db.execute(
+            text("INSERT INTO hike_replays(hike_id,fixture_id) VALUES (:id,:fixture)"),
+            {"id": replay, "fixture": uuid4()},
+        )
+        before = db.scalars(text("SELECT to_jsonb(h) FROM hikes h ORDER BY id")).all()
+        command.upgrade(config, "head")
+        assert db.scalars(text("SELECT id FROM hikes WHERE private")).all() == [replay]
+        assert (
+            db.scalars(text("SELECT to_jsonb(h)-'private' FROM hikes h ORDER BY id")).all()
+            == before
+        )
+
+
+@pytest.mark.parametrize(
+    ("draft_location", "reason"),
+    [(True, "unpublished locations"), (False, "unresolved translation gaps")],
+)
+def test_privacy_migration_rejects_inconsistent_publication(
+    empty_postgres: Engine, draft_location: bool, reason: str
+) -> None:
+    config = Config("alembic.ini")
+    with empty_postgres.begin() as db:
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_006_editorial_access")
+        location = None
+        if draft_location:
+            location = uuid4()
+            db.execute(text("INSERT INTO hiking_locations(id) VALUES (:id)"), {"id": location})
+        db.execute(
+            text("""
+            INSERT INTO hikes(id,status,initial_status,published,location_id)
+            VALUES (:id,'planned','planned',true,:location)
+            """),
+            {"id": uuid4(), "location": location},
+        )
+
+    with pytest.raises(RuntimeError, match=reason), empty_postgres.begin() as db:
+        config.attributes["connection"] = db
+        command.upgrade(config, "head")
+
+    with empty_postgres.begin() as db:
+        assert (
+            db.scalar(text("SELECT version_num FROM alembic_version"))
+            == "beta_006_editorial_access"
+        )
+        assert db.scalar(text("SELECT published FROM hikes")) is True
+
+
 @pytest.fixture
 def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
     url = make_url(postgres_url)
@@ -460,7 +531,8 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
 
 
 @pytest.mark.parametrize(
-    "revision", ["beta_001", "beta_005_about_copy", "beta_006_editorial_access"]
+    "revision",
+    ["beta_001", "beta_005_about_copy", "beta_006_editorial_access", "beta_007_hike_privacy"],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
     preview_seed_database: Engine, revision: str
@@ -470,7 +542,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         config.attributes["connection"] = db
         command.upgrade(config, revision)
         db.execute(text("INSERT INTO garmin_settings DEFAULT VALUES"))
-        if revision == "beta_006_editorial_access":
+        if revision in ("beta_006_editorial_access", "beta_007_hike_privacy"):
             credential = uuid4()
             db.execute(
                 text("""
@@ -523,8 +595,26 @@ def test_preview_sanitizer_removes_private_translation_profiles(
         db.execute(
             text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": revision}
         )
-        db.exec_driver_sql(sanitizer)
         if revision == "beta_006_editorial_access":
+            replay = uuid4()
+            db.execute(
+                text(
+                    "INSERT INTO hikes(id,status,initial_status) VALUES (:id,'planned','planned')"
+                ),
+                {"id": replay},
+            )
+            db.execute(
+                text("INSERT INTO hike_replays(hike_id,fixture_id) VALUES (:id,:fixture)"),
+                {"id": replay, "fixture": uuid4()},
+            )
+            with pytest.raises(DBAPIError, match="Cannot sanitize legacy replay identities"):
+                db.exec_driver_sql(sanitizer)
+            db.exec_driver_sql("ROLLBACK")
+            assert db.scalar(text("SELECT hike_id FROM hike_replays")) == replay
+            db.execute(text("DELETE FROM hikes WHERE id=:id"), {"id": replay})
+
+        db.exec_driver_sql(sanitizer)
+        if revision in ("beta_006_editorial_access", "beta_007_hike_privacy"):
             assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
             assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0
         assert db.scalar(text("SELECT version_num FROM alembic_version")) == revision

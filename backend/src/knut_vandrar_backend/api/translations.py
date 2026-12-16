@@ -57,7 +57,6 @@ from knut_vandrar_backend.translations.lifecycle import (
 )
 from knut_vandrar_backend.translations.public import (
     enabled_translation_locales,
-    owner_supports_public_hike,
 )
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -176,9 +175,8 @@ def persist_target_changes(
         raise HTTPException(404, "Translation owner not found")
 
     require_draft_owner(db, draft_owner, STORES[field.owner].hike_id(entity))
-    was_public = owner_supports_public_hike(db, field.owner, owner_id)
     apply_field_changes(db, field, owner_id, changes)
-    require_editorial_completeness(db, field.owner, owner_id, was_linked_to_public_hike=was_public)
+    require_editorial_completeness(db, field.owner, owner_id)
     normalize_discoveries(db)
     result = [field_read(db, read_unit(db, field, owner_id, locale)) for locale in changes]
     db.commit()

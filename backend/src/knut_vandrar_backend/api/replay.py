@@ -14,6 +14,7 @@ from knut_vandrar_backend.api.hike_visibility import require_visible_hike
 from knut_vandrar_backend.api.hikes import DatabaseSession
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
+from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.track import TrackCollection, TrackRoute
 from knut_vandrar_backend.models.tracking import HikeReplay
 from knut_vandrar_backend.tags.service import assignments, write_assignments
@@ -72,9 +73,13 @@ def sources(db: DatabaseSession) -> list[ReplaySource]:
 
 @router.post("/api/admin/replay/sources/{source_id}", dependencies=admin, status_code=201)
 def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
+    lock_tracking(db)
     source = db.get(Hike, source_id, with_for_update={"read": True})
     if source is None or source.status != HikeStatus.COMPLETED:
         raise HTTPException(404, "Completed replay source not found")
+
+    if source.location_id and not db.get_one(HikingLocation, source.location_id).published:
+        raise HTTPException(409, "Publish the source location before creating a replay.")
 
     recording = load_recording(replay.fixture_root(), source_id, operational=True)
     clone = _planned_replay(source, recording)
@@ -92,7 +97,7 @@ def duplicate(source_id: UUID, db: DatabaseSession) -> ReplaySource:
 
 
 def _planned_replay(source: Hike, recording: Recording) -> Hike:
-    clone = Hike(id=uuid4(), status=HikeStatus.PLANNED, published=True)
+    clone = Hike(id=uuid4(), status=HikeStatus.PLANNED, published=True, private=True)
     for key in (
         "location_id",
         "time_zone",

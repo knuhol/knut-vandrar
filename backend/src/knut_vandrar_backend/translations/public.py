@@ -5,14 +5,13 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, false, func, or_, select
+from sqlalchemy import ColumnElement, and_, false, or_, select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.models.tag import HikeTag, LocationTag
-from knut_vandrar_backend.models.tracking import HikeReplay
-from knut_vandrar_backend.translations.core import INVALID_SLUG_CHARACTERS, usable_slug
+from knut_vandrar_backend.translations.core import usable_slug
 from knut_vandrar_backend.translations.fields import (
     FIELDS,
     FIELDS_BY_OWNER,
@@ -85,8 +84,6 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
 
 
 def location_tag_ids(location_id: Any) -> Any:
-    # A provisional hike can depend on a draft location. Check its tags even when
-    # the public ORM loader hides the location itself from the response.
     links = LocationTag.__table__
 
     return select(links.c.tag_id).where(links.c.location_id == location_id).correlate_except(links)
@@ -148,10 +145,6 @@ def hike_dependency_blockers(
     }
 
 
-def available_hike_locale(db: Session, locale: str, hike: Hike) -> bool:
-    return bool(db.scalar(select(Hike.id).where(Hike.id == hike.id, public_hike(db, locale))))
-
-
 def publication_translation_blockers(db: Session, hike: Hike) -> list[dict[str, Any]]:
     blockers: list[dict[str, Any]] = []
 
@@ -192,55 +185,10 @@ def publication_translation_blockers(db: Session, hike: Hike) -> list[dict[str, 
     return blockers
 
 
-def available_hike_locale_sql(db: Session, locale: str) -> ColumnElement[bool]:
-    row = HikeTranslation.__table__.alias()
-    dialect = db.get_bind().dialect.name
-
-    slug_valid: ColumnElement[bool]
-    if dialect == "sqlite":
-        slug_valid = func.usable_slug(row.c.slug)
-    else:
-        slug_valid = and_(
-            row.c.slug.not_in(("", ".", "..")),
-            func.translate(row.c.slug, INVALID_SLUG_CHARACTERS, "") == row.c.slug,
-        )
-
-    identity = (
-        select(1)
-        .where(
-            row.c.hike_id == Hike.id,
-            row.c.locale_code == locale,
-            has_text(row.c.title, dialect),
-            slug_valid,
-        )
-        .correlate(Hike)
-        .exists()
-    )
-    missing = hike_dependency_blockers(db, locale, Hike.id, Hike.location_id)
-
-    return and_(identity, ~(or_(false(), *(query.exists() for query in missing.values()))))
-
-
-def _public_hike_record() -> ColumnElement[bool]:
-    replay = select(HikeReplay.hike_id).where(HikeReplay.hike_id == Hike.id).correlate(Hike)
-
-    return and_(Hike.published.is_(True), ~replay.exists())
-
-
-def public_hike(db: Session, locale: str) -> ColumnElement[bool]:
+def public_hike(locale: str) -> ColumnElement[bool]:
     enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
 
-    return and_(_public_hike_record(), enabled, _public_editorial_locale(db, locale))
-
-
-def _public_editorial_locale(db: Session, locale: str) -> ColumnElement[bool]:
-    other_locales = (code for code in (SOURCE, *TARGETS) if code != locale)
-    provisional_ready = or_(
-        Hike.provisional.is_(False),
-        and_(*(available_hike_locale_sql(db, code) for code in other_locales)),
-    )
-
-    return and_(available_hike_locale_sql(db, locale), provisional_ready)
+    return and_(Hike.published, ~Hike.private, enabled)
 
 
 def editor_locale_row(locale: str) -> ColumnElement[bool]:
@@ -257,33 +205,12 @@ def editor_locale_row(locale: str) -> ColumnElement[bool]:
     )
 
 
-def hike_locale_row_condition(
-    db: Session, locale: str, *, preview: bool = False
-) -> ColumnElement[bool]:
-    public = and_(HikeTranslation.locale_code == locale, public_hike(db, locale))
+def hike_locale_row_condition(locale: str, *, preview: bool = False) -> ColumnElement[bool]:
+    public = and_(HikeTranslation.locale_code == locale, public_hike(locale))
     if not preview:
         return public
 
     return or_(public, and_(~Hike.published, editor_locale_row(locale)))
-
-
-def owner_supports_public_hike(db: Session, kind: str, owner_id: UUID) -> bool:
-    """Check linked content before the edit so an incomplete discovery can still be repaired."""
-    if kind == "location":
-        linked = Hike.location_id == owner_id
-    elif kind == "tag":
-        locations = select(LocationTag.location_id).where(LocationTag.tag_id == owner_id)
-        linked = Hike.location_id.in_(locations)
-    else:
-        return False
-
-    return bool(
-        db.scalar(
-            select(Hike.id)
-            .where(linked, or_(*(public_hike(db, locale) for locale in (SOURCE, *TARGETS))))
-            .limit(1)
-        )
-    )
 
 
 def owner_is_published(db: Session, kind: str, owner_id: UUID) -> bool:

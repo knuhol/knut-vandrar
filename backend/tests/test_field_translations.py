@@ -348,6 +348,8 @@ def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
     assert _save_translation(
         editor_client, "hike", "title", owner, "en", "Forest outing"
     ).is_success
+    publication = f"/api/hike-imports/{owner}"
+    assert editor_client.post(publication + "/unpublish").is_success
     with _db_session(editor_client) as db, db.begin():
         db.execute(
             update(HikeTranslation).where(HikeTranslation.locale_code == "cs").values(slug="")
@@ -357,6 +359,7 @@ def test_invalid_localized_slug_is_a_blocker_and_never_appears_in_discovery(
         item["locale"] == "cs" and item["reason"] == "invalid_slug" and item["owner"]["id"] == owner
         for item in blockers
     )
+    assert editor_client.post(publication + "/publish").status_code == 422
     assert reader_client.get(f"/api/hikes/{owner}?locale=cs").status_code == 404
     discovery = reader_client.get("/api/discovery/hikes").json()["items"]
     assert discovery == []

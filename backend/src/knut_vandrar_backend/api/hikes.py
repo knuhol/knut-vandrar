@@ -128,7 +128,7 @@ from knut_vandrar_backend.models.location import (
     LocationTranslation,
 )
 from knut_vandrar_backend.models.photo import Photo
-from knut_vandrar_backend.models.tracking import HikeReplay
+from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import retained_fixes
@@ -150,7 +150,6 @@ from knut_vandrar_backend.translations.lifecycle import (
     retire_units,
 )
 from knut_vandrar_backend.translations.public import (
-    available_hike_locale,
     editor_locale_row,
     has_missing_translations,
     hike_locale_row_condition,
@@ -203,22 +202,24 @@ def list_hikes(
     _require_locale(db, locale)
     query = select(Hike)
     if not admin:
-        query = query.where(public_hike(db, locale))
+        query = query.where(public_hike(locale))
     if category is not None:
         query = query.where(category_condition(category, db))
 
-    total = (
-        db.scalar(select(func.count()).select_from(query.with_only_columns(Hike.id).subquery()))
-        or 0
-    )
     if admin:
         row_locale = editor_locale_row(locale)
     else:
         row_locale = HikeTranslation.locale_code == locale
 
+    query = query.join(
+        HikeTranslation, and_(HikeTranslation.hike_id == Hike.id, row_locale), isouter=admin
+    )
+    total = (
+        db.scalar(select(func.count()).select_from(query.with_only_columns(Hike.id).subquery()))
+        or 0
+    )
     page = db.execute(
         query.add_columns(HikeTranslation)
-        .join(HikeTranslation, and_(HikeTranslation.hike_id == Hike.id, row_locale), isouter=admin)
         .options(
             _hikes_with_covers(Load(Hike).defer(Hike.automation, raiseload=True)),
             joinedload(Hike.location),
@@ -297,9 +298,7 @@ def _collection(
     if drafts:
         row_condition = and_(~Hike.published, editor_locale_row(locale))
     else:
-        # Keep eligibility independent of the joins used to assemble the cards.
-        public_ids = select(Hike.id).where(public_hike(db, locale)).correlate(None)
-        row_condition = and_(HikeTranslation.locale_code == locale, Hike.id.in_(public_ids))
+        row_condition = hike_locale_row_condition(locale)
 
     # Each join uses an owner/locale key. Only covers have multiple assets, loaded separately.
     rows = db.execute(
@@ -427,16 +426,13 @@ def get_ongoing_hike(
         return None
 
     hike = active[0]
-    replay = hike.id == active_replay_id(db)
-    if replay and (not admin or not local_replay_available() or not hike.published):
+    replay = hike.private
+    if not hike.published or (replay and (not admin or not local_replay_available())):
         return None
 
     display_locale = locale
     if replay:
         display_locale = SOURCE_LOCALE
-
-    if not replay and not available_hike_locale(db, display_locale, hike):
-        return None
 
     translation = hike_translation(db, hike.id, display_locale)
     if translation is None:
@@ -475,11 +471,8 @@ def get_ongoing_hike(
 def _website_hike(db: Session, hike_id: UUID, locale: str, admin: bool) -> Hike:
     """Sharing an admin session allows draft and local replay previews only."""
     hike = require_visible_hike(db, hike_id, locale, admin)
-    if admin and hike.published:
-        if local_replay_available() and db.get(HikeReplay, hike.id) is not None:
-            return hike
-        if not available_hike_locale(db, locale, hike):
-            raise HTTPException(404, "Hike not found")
+    if hike.private and not (admin and local_replay_available()):
+        raise HTTPException(404, "Hike not found")
 
     return hike
 
@@ -512,7 +505,7 @@ def _read_hike_neighbors(db: Session, hike: Hike, locale: str, *, admin: bool) -
     query = (
         select(HikeTranslation)
         .join(Hike)
-        .where(hike_locale_row_condition(db, locale, preview=admin and not hike.published))
+        .where(hike_locale_row_condition(locale, preview=admin and not hike.published))
     )
 
     def neighbor(previous: bool) -> HikeNeighborRead | None:
@@ -918,8 +911,6 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
 
 
 def _require_locale(db: Session, locale: str) -> None:
-    from knut_vandrar_backend.models.reference import Language
-
     language = db.get(Language, locale)
     if language is None or not language.enabled:
         raise HTTPException(status_code=404, detail="Language not found")
@@ -968,7 +959,7 @@ def _detail(
     page_content = None
     if include_page_content:
         page_content = HikePageContentRead(
-            gallery=read_gallery_page(db, hike.id, requested_locale, admin=admin),
+            gallery=read_gallery_page(db, hike.id, requested_locale),
             neighbors=_read_hike_neighbors(db, hike, requested_locale, admin=admin),
         )
 
@@ -1037,17 +1028,22 @@ def _detail(
 
 
 def _available_translations(db: Session, hike: Hike) -> list[HikeSlugRead]:
-    available = []
-    for code in sorted((SOURCE_LOCALE, *TARGET_LOCALES)):
-        if hike.published and not available_hike_locale(db, code, hike):
-            continue
-        translation = hike_translation(db, hike.id, code)
-        if translation is None:
-            continue
+    if hike.private:
+        return []
 
-        available.append(HikeSlugRead(locale=code, slug=translation.slug))
+    translations = select(HikeTranslation.locale_code, HikeTranslation.slug).where(
+        HikeTranslation.hike_id == hike.id,
+        HikeTranslation.locale_code.in_((SOURCE_LOCALE, *TARGET_LOCALES)),
+    )
+    if hike.published:
+        translations = translations.join(
+            Language, Language.code == HikeTranslation.locale_code
+        ).where(Language.enabled)
 
-    return available
+    return [
+        HikeSlugRead(locale=row.locale_code, slug=row.slug)
+        for row in db.execute(translations.order_by(HikeTranslation.locale_code))
+    ]
 
 
 def _summary(

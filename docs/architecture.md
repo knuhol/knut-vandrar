@@ -24,7 +24,8 @@ the same ID conflicts.
 
 Garmin discovery can create a provisional published hike on the first eligible fix after arming.
 Arming time defines the tracking boundary, and the fix defines actual start. Discovery attaches a
-location only when one area matches. PostgreSQL permits one ongoing hike. The lifecycle rules
+location only when exactly one published area matches. Draft areas do not participate.
+PostgreSQL permits one ongoing hike. The lifecycle rules
 enforce the initial status floor, treat completed and aborted as equivalent for that floor, and
 clear the tracking end when an eligible hike reopens. [Tracking operations](tracking-recovery.md)
 
@@ -51,8 +52,16 @@ actual values.
 
 Publication requires a Czech title, published location and route template, direction, valid time
 zone, start and end dates, positive duration, complete start and end coordinate pairs, a tag, and
-all applicable editorial text in Czech, English, and Swedish. An optional field can stay empty in all languages. Garmin discovery can expose a provisional activity with complete localized editorial text while operational details such as routes or dates are unfinished. Tracking continues even while public visibility is gated.
-Related entities have their own publication actions.
+all applicable editorial text in Czech, English, and Swedish. An optional field can stay empty in
+all languages. Garmin discovery supplies localized names and publishes immediately, even when
+the location, route or dates are unfinished. Draft hikes may link to draft areas or trails.
+A published hike may only link to a published location, and the location cannot be withdrawn
+while linked to a published hike.
+
+Publication and subsequent edits validate applicable text and dependencies in the write
+transaction. Public hike and media reads require a published, non-private hike and an enabled
+locale where applicable. Only replay creation sets the immutable private flag. Removing replay
+metadata does not make the hike public.
 [Publication validation](../backend/src/knut_vandrar_backend/hikes/publication.py)
 
 ### Hike categories
@@ -69,9 +78,8 @@ without a confirmed stay stays unclassified.
 
 ## Public reads
 
-Next.js resolves the locale and slug on the server. FastAPI checks publication, replay exclusion,
-enabled language, and required localized dependencies before returning the record or redirecting a
-historical slug. A localized slug becomes reserved once published, including provisional
+Next.js resolves the locale and slug on the server. FastAPI checks publication, privacy and the
+enabled language before returning the record or redirecting a historical slug. A localized slug becomes reserved once published, including provisional
 publication. Renaming or withdrawing the record preserves that history, and republication redirects
 historical slugs to the current public URL. A slug that has only been used in a draft can be
 released. [Search and metadata](search-and-sharing.md)

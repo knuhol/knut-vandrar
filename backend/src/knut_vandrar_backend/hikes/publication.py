@@ -123,6 +123,15 @@ def validate_final_publication(db: Session, hike: Hike) -> None:
             }
     elif not hike.provisional:
         raise PublicationError(issues)
+    else:
+        # Discovery can lack a location and route details, but its public text must be complete.
+        blockers = [
+            issue
+            for issue in issues
+            if "translation" in issue or (hike.location_id and issue["loc"] == ["location_id"])
+        ]
+        if blockers:
+            raise PublicationError(blockers)
 
 
 def normalize_discoveries(
