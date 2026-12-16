@@ -13,7 +13,9 @@
   stores, cookie names, API write tokens, PostgreSQL credentials, and media. Preserve the DEV
   routing gate on both web and API routers and its separate admin sign-in. Keep PostgreSQL on
   loopback. Treat `NEXT_PUBLIC_*`, logs, and build artifacts as
-  disclosure surfaces. Only the owner approves committed ciphertext and readable deployment metadata.
+  disclosure surfaces. Agents may prepare tracked deployment configuration using existing public
+  keys. The owner controls merges, deployments, credential and key rotation, private key access,
+  and VPS configuration.
   [Configuration](docs/configuration.md) · [VPS deployment](docs/vps-deployment.md)
 - **Protect original data and validate input.** Keep original photos, unpublished tracking evidence,
   snapshots, and recovery keys private. Preserve type, size, path, parsing, and rendering safeguards
