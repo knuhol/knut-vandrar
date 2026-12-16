@@ -33,9 +33,18 @@ credentials and session storage. [Set the LOCAL password](local-development.md#e
 
 ## What Git may disclose
 
-Only the owner can approve encrypted deployment values, recipients, and readable metadata. The
-[backup guard](../scripts/check-backup-artifacts.py) validates ciphertext structure and checks
-owner-approved visible content. Keep decrypted settings and key files outside Git and logs.
+Agents may prepare tracked configuration for assigned work. Use the existing dotenvx public key
+for the target environment to encrypt new secrets. Agents may also update non-sensitive settings
+and validate ciphertext structure and configuration completeness. Preserve existing credentials,
+recipients, and encryption keys. Owner approval is required to rotate credentials or encryption
+keys, access private decryption keys, or modify VPS configuration. Only the owner merges and
+deploys.
+
+The [backup guard](../scripts/check-backup-artifacts.py) validates ciphertext structure and pins
+the visible deployment manifest. When adding settings or changing non-sensitive values, review the
+visible changes and update the manifest digest with the configuration. Keep decrypted settings and
+private key files outside Git and logs. Reviewers verify required settings, environment labels,
+ciphertext, and deployment order before approving the implementation.
 
 ## Recovery
 
@@ -50,4 +59,12 @@ the matching database recovery set.
 
 ## Editorial deployment keys
 
-Generate independent random URL-safe 32-byte values for `EDITORIAL_BINDING_KEY` and `API_ACCESS_PROXY_SECRET` in each deployment. Set `DEPLOYMENT_ENVIRONMENT` explicitly. The binding key belongs only to FastAPI. The proxy proof belongs to FastAPI and the Next server. Keep both out of public configuration, container builds, client profiles and databases. The owner provisions encrypted DEV and PROD configuration. The managed preview launcher creates its own local keys. Missing configuration leaves editorial access unavailable. Rotating the binding key creates a new issuer and invalidates prior credentials. [Client setup](../tools/editorial/README.md)
+Generate each `EDITORIAL_BINDING_KEY` and `API_ACCESS_PROXY_SECRET` independently from 32 random
+bytes and encode it as unpadded URL-safe base64. Python’s `secrets.token_urlsafe(32)` produces this
+format. Set `DEPLOYMENT_ENVIRONMENT` explicitly to `local`, `dev`,
+or `prod`. The environment label is public and can be stored in plaintext. The binding key belongs
+only to FastAPI. The proxy proof belongs to FastAPI and the Next server. Keep both out of public
+configuration, container builds, client profiles and databases. Encrypt both keys in the tracked
+DEV and PROD files. The managed preview launcher creates its own LOCAL keys. Missing configuration
+leaves editorial access unavailable. Rotating the binding key creates a new issuer and invalidates
+prior credentials. [Client setup](../tools/editorial/README.md)

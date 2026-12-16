@@ -30,6 +30,13 @@ an explanation of the problem and its practical impact.
 
 Verify assumptions against the repository and available evidence.
 
+Before approving, trace required configuration to what supplies it in each affected
+environment (LOCAL and the applicable managed preview, DEV, and PROD). Check
+environment variables and required settings supplied outside the environment,
+such as configuration files, mounted keys, and deployment settings. Verify
+completeness, compatibility, and deployment order. Treat missing required
+configuration as a blocker. Report verification gaps without exposing secrets.
+
 Do not modify files.
 Do not report speculative findings or subjective stylistic preferences.
 Do not propose unrelated refactoring or scope expansion.

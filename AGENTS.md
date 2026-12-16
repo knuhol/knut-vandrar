@@ -36,6 +36,11 @@ Do not introduce complexity to enforce simplicity.
 - Preserve the ignored root `.env`, keep `.env.example` synthetic, and follow the
   [configuration guide](docs/configuration.md). Keep plaintext secrets and private keys out of Git
   and tool output.
+- Agents may prepare tracked deployment configuration for assigned work. Generate independent
+  secrets, encrypt new values with the existing dotenvx public keys, update non-sensitive settings,
+  preserve existing credentials and encryption keys, and validate ciphertext and completeness.
+  Only the owner may merge or deploy. Rotating existing credentials or encryption keys, accessing
+  private decryption keys, and modifying VPS configuration require explicit owner approval.
 - The owner alone administers the VPS, manages credentials and backup protections, deploys, and
   restores or edits VPS data. Agent access is limited to the following operations.
 
@@ -65,6 +70,18 @@ into `dev` when CI starts; promotion PRs are excluded.
 Before expanding infrastructure or replacing a working mechanism, explain the problem, simpler
 alternatives, and maintenance trade-off. Keep reusable instructions in the repository and one-time
 operations in chat.
+
+### Deployment configuration readiness
+
+- During development, identify the configuration required in LOCAL, including the applicable
+  managed preview, DEV, and PROD. Prepare configuration within the authority above before
+  requesting review. Coordinate with the owner when an operation requires their approval.
+- Before marking a PR ready for review, verify that required configuration is provisioned in each
+  affected environment, is compatible with the code and existing configuration, and can be applied
+  in the agreed deployment order. Record the evidence without revealing secret values. Keep the
+  PR in draft while any required configuration is outstanding.
+- Independent reviewers must explicitly verify configuration completeness and readiness before
+  approving implementation. Treat missing required configuration as a blocker.
 
 ### Commit subjects and feature PR titles
 
