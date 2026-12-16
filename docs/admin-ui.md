@@ -8,9 +8,10 @@ interaction behavior require owner approval. [Frontend conventions](../frontend/
 
 The [admin theme](../frontend/src/app/admin/ui/AdminTheme/AdminTheme.tsx) and
 [admin stylesheet](../frontend/src/app/admin/admin.css) own dark surfaces, MUI variants, typography,
-focus, and portal styling, including in Field. Put component layout and visual states in colocated
-SCSS Modules. Use typed custom properties for values resolved during rendering. The shared field,
-panel, and comparison layouts own their container query thresholds.
+focus, and portal styling, including in Field. Field retains its colocated SCSS Modules.
+For Admin UI follow the component contract below. Use typed custom properties for permitted
+runtime layout values. The shared field, panel, and comparison layouts own their container
+query thresholds.
 
 Use English interface copy from `frontend/src/admin/messages/en.json`, Roboto from the theme, and
 semantic Tabler icons. Use the existing scale for page, section, panel, and listing headings, as
@@ -19,6 +20,20 @@ actions. Maintain text scaling and usable touch targets. Keep entity, lifecycle,
 readiness, persistence, validation, and interaction colours independent. Planned route evidence is
 amber, recorded GPX is blue, and Garmin evidence is red.
 [Admin palette](../frontend/src/admin/palette.ts)
+
+## Admin component contract
+
+For Admin UI follow the [design authority and handover rules](../frontend/src/app/admin/AGENTS.md#admin-ui-design-authority).
+Prefer composition to prop-heavy abstractions. Preserve distinct interactions and entity information.
+
+- **A, atomic.** Use the theme and supported variants, sizes and states only. No custom CSS.
+- **B, reusable composition.** Compose only the approved A/B children through their supported
+  interfaces. Keep internal CSS Modules limited to the wrapper’s own layout.
+- **C, feature-specific layout.** Use CSS only for its own layout. Keep the arrangement local
+  unless the owner approves promotion to A or B.
+
+A/B expose no consumer styling through `className`, `style`, `sx` or equivalents. Never override
+A/B child styles directly or indirectly, including through descendant selectors or specificity.
 
 ## Navigation
 

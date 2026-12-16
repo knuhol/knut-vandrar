@@ -43,8 +43,8 @@ Use Jest for editor and map interactions that need precise failure or input cont
 
 Review the diff and trace a normal path and the affected failure through their callers. In the PR,
 record what changed, the meaningful checks and any gaps. Have another reviewer inspect changes
-that can affect access, persistence or deployment. The local reviewer fulfills this requirement
-for agent-led PRs. The owner resolves product or design changes and merges application PRs.
+that can affect access, persistence or deployment. The [routed local reviewers](agent-reviews.md) fulfill
+this requirement for agent-led PRs. The owner resolves product or design changes and merges application PRs.
 [Repository authority](../AGENTS.md#authority)
 
 ## Verify and hand off a feature PR
