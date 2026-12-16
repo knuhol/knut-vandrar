@@ -14,11 +14,11 @@ one segment, `**` spans zero or more directories and braces denote alternatives.
 1. **Instructions and policy.** Route by the responsibility governed, including agent skills
    and architecture or security rules in otherwise ordinary documentation. Use all three for
    project-wide rules.
-2. **Shared contracts.** Use every reviewer listed for the matching contract.
-3. **Ordinary documentation.** READMEs, prose, licences, screenshots and historical records
+2. **Ordinary documentation.** READMEs, prose, licences, screenshots and historical records
    have no specialist, even inside application, migration or tooling directories.
-4. **Infrastructure anywhere.** Container, environment, deployment and repository automation
-   files take precedence over source and test extensions.
+3. **Infrastructure anywhere.** Container, environment, deployment and CI files take
+   precedence even inside generated code, tooling and test directories.
+4. **Shared contracts.** Use every reviewer listed for the matching contract.
 5. **Application and tests.** Match by technical scope and type, including under `tools/`.
 6. **Fallback.** Remaining `tools/**` belongs to infrastructure. List every other unmatched
    path for general checks.
@@ -28,24 +28,25 @@ one segment, `**` spans zero or more directories and braces denote alternatives.
 | 1 | `{frontend,backend}/**/AGENTS.md`, `.codex/agents/{frontend,backend,infrastructure}_reviewer.toml` | Corresponding specialist |
 | 1 | `docs/admin-ui.md`, `docs/infrastructure.md` | Frontend or infrastructure respectively |
 | 1 | `AGENTS.md`, `.codex/agents/reviewer.toml`, `SECURITY.md`, `docs/{agent-reviews,architecture,engineering-checks,quality,threat-model}.md` | All three |
-| 2 | `{package,package-lock}.json`, `frontend/**/{package,package-lock}.json`, `frontend/**/*.config.{js,mjs,ts}`, `frontend/**/tsconfig.json` | Frontend + infrastructure |
-| 2 | `backend/**/{pyproject.toml,requirements*.txt,constraints*.txt,*.lock}` | Backend + infrastructure |
-| 2 | `maps/**/*.json`, `frontend/src/generated/**` | Frontend + backend |
-| 4 | `**/{Dockerfile,Dockerfile.*,*.Dockerfile,*.dockerfile,.dockerignore,Makefile,Makefile.*,*.mk}` | Infrastructure |
-| 4 | `**/{compose,compose.*,docker-compose,docker-compose.*}.{yml,yaml}`, `**/{.env,.env.*,.npmrc,.nvmrc,.python-version}` | Infrastructure |
-| 4 | `**/{deploy,deployment,infra,infrastructure}/**`, `**/scripts/**` (repository automation), `.github/{workflows,actions}/**`, `.codex/config.toml`, `.gitignore` | Infrastructure |
+| 3 | `**/{Dockerfile,Dockerfile.*,*.Dockerfile,*.dockerfile,.dockerignore,Makefile,Makefile.*,*.mk}` | Infrastructure |
+| 3 | `**/{compose,compose.*,docker-compose,docker-compose.*}.{yml,yaml}`, `**/{.env,.env.*,.npmrc,.nvmrc,.python-version}` | Infrastructure |
+| 3 | `**/{deploy,deployment,infra,infrastructure}/**`, `.github/{workflows,actions}/**`, `.codex/config.toml`, `.gitignore` | Infrastructure |
+| 4 | `{package,package-lock}.json`, `frontend/**/{package,package-lock,tsconfig}.json`, `frontend/**/*.config.{js,mjs,cjs,ts}`, `frontend/**/{.prettierrc*,.prettierignore,.eslintrc*,.eslintignore}` | Frontend + infrastructure |
+| 4 | `backend/**/{pyproject.toml,requirements*.txt,constraints*.txt,*.lock}` | Backend + infrastructure |
+| 4 | `maps/**/*.json`, `frontend/src/generated/**/*.{ts,json}` and generators of shared API contracts | Frontend + backend |
+| 5 | `**/scripts/**` performing repository automation | Infrastructure |
 | 5 | `frontend/**/*.{ts,tsx,mts,js,jsx,mjs,cjs,css,scss,sass}`, `frontend/{src,public,tests}/**/*.{json,svg,png,jpg,jpeg,webp,ico,woff,woff2,webmanifest}` | Frontend |
-| 5 | `tools/{frontend,browser,*-extension,*-shared,tests/browser,tests/frontend}/**/*.{ts,tsx,mts,js,jsx,mjs,cjs,html,css,scss,sass,json,svg,png,jpg,webp,ico}` | Frontend |
+| 5 | `tools/{frontend,browser,*-extension,*-shared}/**/*.{ts,tsx,mts,js,jsx,mjs,cjs,html,css,scss,sass,json,svg,png,jpg,webp,ico}` | Frontend |
 | 5 | `backend/**/*.{py,pyi,sql}`, `backend/alembic/**`, `backend/alembic.ini`, `backend/{src,tests,dev-data}/**/*.{json,toml,txt,gz,kml,gpx}` | Backend |
-| 5 | `tools/{backend,*-backend,tests/backend}/**/*.{py,pyi,sql,json,toml}`, `tools/**/openapi*.json` | Backend |
-| 5 | `tools/tests/**/*.{js,mjs,cjs,ts,tsx,py,sql}` outside a dedicated application scope | Follow the tested implementation as below |
+| 5 | `tools/{backend,*-backend}/**/*.{py,pyi,sql,json,toml}`, `tools/**/openapi*.json` | Backend |
+| 5 | `tools/tests/**/*.{js,mjs,cjs,ts,tsx,py,sql}` and their fixtures, including browser suites | Follow the tested responsibility below |
 
-For tests and fixtures in mixed tooling directories, check what the test imports, loads or
-exercises. Tests of browser extensions and shared browser code belong to frontend, including
-flat `*.test.mjs` suites. Tests or fixtures exercising the backend belong to backend. Tests of
-repository tooling stay with infrastructure. Apply the same rule to application-specific
-tools outside dedicated directories before using the fallback. A shipped extension script
-remains frontend even in a `scripts/` folder. Tool placement alone never adds infrastructure.
+Within group 5, classify scripts, tools and tests by what they implement or exercise before
+using a source extension or the tooling fallback. Check imports and fixtures where needed.
+Browser journeys, shipped extension scripts and their tests (including flat `*.test.mjs`
+suites) belong to frontend. API and persistence fixtures belong to backend even in browser
+suites. Test harness infrastructure, repository automation and their tests belong to
+infrastructure. Tool placement alone never adds infrastructure.
 
 Dependency and build changes couple application compatibility to reproducibility. Shared maps
 and generated contracts affect both producer and consumer. Otherwise inspecting a caller or
