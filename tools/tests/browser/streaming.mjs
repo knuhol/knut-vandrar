@@ -142,8 +142,9 @@ export async function checkStreaming(browser, origin, api, signIn) {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
     assert.ok(await page.locator('main :focus').count(), 'Skip must move focus to content')
-    const neighbor = page.locator('nav#adjacent-hikes a[href="/en/hikes/private-ridge"]')
-    await neighbor.waitFor({ timeout: 5000 })
+    const navigation = page.locator('nav#adjacent-hikes')
+    await navigation.locator('a[href="/en/hikes/pine-ridge"]').waitFor({ timeout: 5000 })
+    assert.equal(await navigation.locator('a[href="/en/hikes/private-ridge"]').count(), 0)
     const main = await page.locator('main').ariaSnapshot()
     assert.ok(
       main.includes('Open photo 1') && main.includes('More hikes'),
