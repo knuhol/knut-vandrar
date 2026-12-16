@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--python-dependency-report", type=Path)
-    report = parser.parse_args().python_dependency_report
+    parser.add_argument(
+        "--backend-only", action="store_true", help="Build just the API for dependency submission."
+    )
+    args = parser.parse_args()
+    report = args.python_dependency_report
 
     # Only the public build settings and pinned runtimes enter the image build commands.
     child_env = select(os.environ, OS_INPUTS | DOCKER_INPUTS)
@@ -37,6 +41,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kv-builds-") as directory:
         image_id = Path(directory) / "backend-image"
         for component, arguments in builds.items():
+            if args.backend_only and component == "frontend":
+                continue
+
             cmd = [
                 "docker",
                 "build",
@@ -74,6 +81,9 @@ def main():
                     ]
                 )
             )
+
+        if args.backend_only:
+            return
 
         first, second = (Path(directory) / name for name in ("first", "second"))
         for output in (first, second):

@@ -50,8 +50,8 @@ for agent-led PRs. The owner resolves product or design changes and merges appli
 ## Verify and hand off a feature PR
 
 Follow the [agent-led feature PR workflow](../AGENTS.md#agent-led-feature-prs). CI runs on draft
-PRs when they open or their heads change. The transition to ready for review does not trigger
-another CI run.
+PRs when they open, reopen, change head or are edited (including a base change). A new run
+supersedes earlier runs for the same feature PR. Marking it ready does not trigger another run.
 
 1. Use `gh pr checks <PR> --required --watch` to monitor required checks and
    `gh run view <run-id> --log-failed` to investigate failures. After any push, confirm the new
@@ -72,6 +72,10 @@ For a same-repository `dev` → `main` promotion, the
 previously unreviewed changes. Complete the required CI and
 [release verification](vps-deployment.md#branch-behavior). GitHub's required approvals still
 apply, and only the owner may merge.
+
+Check **Verify release** and **Deploy to VPS** on the current promotion. Frontend, Backend and
+Docker build and health can be skipped together when CI verifies the owner-merged source.
+Otherwise all three must succeed before deployment. See [branch behavior](vps-deployment.md#branch-behavior).
 
 ## Manual GitHub Codex reviews
 

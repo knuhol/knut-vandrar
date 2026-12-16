@@ -98,14 +98,20 @@ secret there.
 ## Branch behavior
 
 1. The owner squash-merges a feature PR into `dev`. GitHub opens or updates the `dev` → `main`
-   promotion. CI validates and deploys an eligible PR head to development.
-2. The owner rebase-merges the promotion. CI deploys the validated `main` revision to production.
+   promotion. CI compares the squash result with the owner-merged feature head and checks the
+   original base and all three successful CI results. A rewritten `dev` tip without a matching
+   squash, or incomplete check evidence, runs the full suites. The promotion must include the
+   current base and its test merge must match the selected `dev` tree.
+2. The owner rebase-merges the promotion. CI matches the exact `main` result to the merged
+   promotion, its previous base, source tree and successful **Deploy to VPS** check. Missing
+   promotion or development deployment evidence stops production deployment.
 3. The push to `main` triggers synchronization. The reset workflow matches the merged
    same-repository promotion and checks that the released trees match. It rebases later `dev`
    commits onto `main` and updates `dev` with an exact lease. A failed safety check leaves both
    remote tips intact. A push to `dev` also checks for a missed reset before opening a promotion.
 
-The deployment job verifies that an eligible development promotion is still open at the selected
-revision. The host launcher uses a per-environment lock, verifies the expected branch tip, and waits
+Both releases scan their actual history for private data and secrets. Each VPS checkout builds
+with its own configuration and migrates. The deployment job confirms the promotion is still open
+at the selected DEV revision. The host launcher locks the environment, checks the branch tip and waits
 for service health. Prepare and verify matching data before the owner merges a release that requires
 a storage change. Use [matched recovery](database-backups.md) for rollback.
