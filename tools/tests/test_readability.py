@@ -226,9 +226,13 @@ EXAMPLE = "a if b else c"
         self.assertIn(
             "python" + command + " --ruff lint", [row.get("run") for row in backend["steps"]]
         )
-        for block in (backend, step):
-            self.assertNotIn("continue-on-error", block)
-            self.assertNotIn("if", block)
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", backend)
+        self.assertEqual(
+            backend["if"],
+            "${{ !cancelled() && !failure() && needs.release.outputs.reuse != 'true' }}",
+        )
 
         config = tomllib.loads((ROOT / "backend/pyproject.toml").read_text())
         self.assertIn("SIM108", config["tool"]["ruff"]["lint"]["ignore"])

@@ -66,7 +66,9 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
   [Backup and restore](database-backups.md) · [Media transfers](media-transfers.md)
 - **GitHub and deployment.** PR code, metadata, actions, and artifacts cross the CI trust boundary.
   CI checks for private data, backups, and secrets. Deployment jobs restrict DEV to an eligible
-  same-repository `dev` to `main` promotion and PROD to a validated `main` push. Deployment checks the
+  same-repository `dev` to `main` promotion and PROD to a validated `main` push. Reuse depends on
+  strict branch rules, the owner merge, matching Git trees and GitHub's required check results.
+  The read-only release check handles no deployment secrets or PR artifacts. Deployment checks the
   selected revision and SSH host key. The dev-sync workflow checks the promotion and uses an exact
   lease when rewriting `dev`. GitHub rules require pull requests and status checks on both protected
   branches, with a deployment rule on `main`. Owner-only merges are a repository rule. The app’s
@@ -81,7 +83,7 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
   [Owner setup](dependency-maintenance.md#owner-setup-for-critical-alerts)
 - **Python dependency submissions.** The trusted `main` submission job can write GitHub repository
   contents because the snapshot API requires that scope. It runs without a checkout and receives
-  package metadata from the read-only backend and Docker jobs in the same CI run. It submits only
+  package metadata from a read-only dependency collection job in the same CI run. It submits only
   for the current `main` revision. Package names and versions are visible in CI and the dependency
   graph. Credential and source URLs stay outside those outputs.
   [Graph verification](dependency-maintenance.md#verify-the-submitted-python-graph)

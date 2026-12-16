@@ -18,8 +18,7 @@ class CIEvents(unittest.TestCase):
         cls.workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
     def test_only_same_repository_promotions_and_main_pushes_deploy(self):
-        job = self.workflow["jobs"]["deploy"]
-        self.assertCountEqual(job["needs"], ["frontend", "backend", "docker"])
+        job = self.workflow["jobs"]["release"]
         self.assertEqual(self.workflow["on"]["push"]["branches"], ["main"])
         self.assertCountEqual(self.workflow["on"]["pull_request"]["branches"], ["main", "dev"])
         predicate = job["if"]
@@ -54,6 +53,30 @@ class CIEvents(unittest.TestCase):
                 command = f"[[ {' '.join(predicate.splitlines())} ]]"
                 outcome = subprocess.run(["bash", "-c", command], env=env, check=False)
                 self.assertEqual(outcome.returncode, int(not deploy))
+
+    def test_deployment_requires_release_and_reuse_or_all_three_checks(self):
+        jobs = self.workflow["jobs"]
+        checks = ["frontend", "backend", "docker"]
+        self.assertCountEqual(jobs["deploy"]["needs"], ["release", *checks])
+        predicate = " ".join(jobs["deploy"]["if"].split()).replace("!cancelled()", "1 == 1")
+        for job in ["release", *checks]:
+            predicate = predicate.replace(f"needs.{job}.result", f'"${job}"')
+        predicate = predicate.replace("needs.release.outputs.reuse", '"$reuse"')
+        for reuse, result, allowed in (
+            ("true", "skipped", True),
+            ("", "success", True),
+            ("", "skipped", False),
+            ("", "failure", False),
+            ("", "cancelled", False),
+        ):
+            for check in checks:
+                env = dict.fromkeys(checks, "success") | {check: result, "reuse": reuse}
+                for release in ("success", "failure", "skipped"):
+                    outcome = subprocess.run(
+                        ["bash", "-c", f"[[ {predicate} ]]"],
+                        env=os.environ | env | {"release": release},
+                    )
+                    self.assertEqual(outcome.returncode == 0, allowed and release == "success")
 
     def test_main_requires_successful_development_deployment(self):
         result = self.workflow["jobs"]["deployment_result"]

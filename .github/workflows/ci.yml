@@ -14,16 +14,102 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.base_ref == 'dev' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.base_ref == 'dev' }}
+
 jobs:
+  release:
+    name: Verify release
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+       github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    outputs:
+      reuse: ${{ steps.source.outputs.reuse }}
+    steps:
+      - &checkout-history
+        name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version-file: .python-version
+      - &scan
+        name: Check changes for backups, private data and secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: make -f Makefile BACKEND_PYTHON="$(command -v python)" .check-security
+      - name: Match the owner merge and its required checks
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          branch=main
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            branch=dev
+            git merge-base --is-ancestor "$BASE" "$REVISION"
+            git diff --quiet "$REVISION" "$GITHUB_SHA" --
+            BASE="$(git rev-parse "$REVISION^")"
+          fi
+
+          # GitHub can deliver a main push before the merged PR appears.
+          for attempt in 1 2 3; do
+            pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$branch" --state merged \
+              --json mergeCommit,mergedBy,headRefOid,headRefName,headRepository,baseRefOid,statusCheckRollup |
+              jq -c --arg sha "$REVISION" 'first(.[] | select(.mergeCommit.oid == $sha))')"
+            if [[ -n "$pr" || "$attempt" == 3 ]]; then break; fi
+            sleep 5
+          done
+          # Synchronization can rebase later dev commits. Verify that new integration in full.
+          if [[ -z "$pr" ]]; then
+            test "$branch" = dev
+            echo "No matching squash merge. Running full verification."
+            exit 0
+          fi
+          source="$(jq -er --arg owner "$GITHUB_REPOSITORY_OWNER" --arg base "$BASE" '
+            select(.mergedBy.login == $owner and .baseRefOid == $base) | .headRefOid' <<< "$pr")"
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$source" --jq .tree.sha)"
+          test "$tree" = "$(git rev-parse "$REVISION^{tree}")"
+          if [[ "$branch" == main ]]; then
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .headRefName == "dev" and .headRepository.nameWithOwner == $repo' <<< "$pr" >/dev/null
+            required='["Deploy to VPS"]'
+          else
+            required='["Frontend","Backend","Docker build and health"]'
+          fi
+          if jq -e --argjson required "$required" '
+            [.statusCheckRollup[] | select(.workflowName == "CI")] as $checks |
+            all($required[]; . as $name |
+              [$checks[] | select(.name == $name) | .conclusion] == ["SUCCESS"])
+          ' <<< "$pr" >/dev/null; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$branch" == main ]]; then
+            echo "::error::Missing successful development deployment."
+            exit 1
+          fi
+
   frontend:
     name: Frontend
+    needs: release
+    if: &verify ${{ !cancelled() && !failure() && needs.release.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: .python-version
+      - *python
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
         with:
@@ -51,30 +137,21 @@ jobs:
 
   backend:
     name: Backend
+    needs: release
+    if: *verify
     runs-on: ubuntu-latest
-    outputs:
-      python-dependencies: ${{ steps.python-dependencies.outputs.report }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Set up Python
+      - *checkout-history
+      - &python-with-pip
+        name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
           cache-dependency-path: backend/pyproject.toml
-      - name: Check changes for backups, private data and secrets
-        env:
-          BACKUP_CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ -n "$BACKUP_CHECK_BASE" && ! "$BACKUP_CHECK_BASE" =~ ^0+$ ]]; then
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" BASE="$BACKUP_CHECK_BASE" .check-security
-          else
-            make -f Makefile BACKEND_PYTHON="$(command -v python)" .check-security
-          fi
-      - name: Install backend and development dependencies
+      - *scan
+      - &install
+        name: Install backend and development dependencies
         id: python-dependencies
         working-directory: backend
         run: |
@@ -106,19 +183,17 @@ jobs:
 
   docker:
     name: Docker build and health
+    needs: release
+    if: *verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      python-dependencies: ${{ steps.python-dependencies.outputs.report }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: .python-version
+      - *python
       - name: Prepare disposable configuration
         run: python tools/tests/config_artifacts.py prepare
       - name: Prepare local configuration and mount directories
@@ -138,21 +213,35 @@ jobs:
       - name: Reuse existing volumes and verify matched restore
         run: python3 tools/tests/local_storage_smoke.py
       - name: Build production images and verify reproducible extension archives
-        id: python-dependencies
-        run: |
-          report_path="$RUNNER_TEMP/backend-python-dependencies.json"
-          python scripts/check_builds.py --python-dependency-report "$report_path"
-          report="$(cat "$report_path")"
-          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
-          printf 'Production install and isolated builds: %s\n' "$report"
+        run: python scripts/check_builds.py --python-dependency-report "$RUNNER_TEMP/backend-python-dependencies.json"
       - name: Stop services
         if: always()
         run: ./scripts/compose.sh down
 
+  python-dependencies:
+    name: Collect resolved Python dependencies
+    if: ${{ github.repository == 'knuhol/knut-vandrar' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    outputs:
+      development: ${{ steps.python-dependencies.outputs.report }}
+      production: ${{ steps.production.outputs.report }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - *python-with-pip
+      - *install
+      - name: Capture the production install
+        id: production
+        run: |
+          report_path="$RUNNER_TEMP/backend-python-dependencies.json"
+          python scripts/check_builds.py --backend-only --python-dependency-report "$report_path"
+          report="$(cat "$report_path")"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          printf 'Production install and isolated builds: %s\n' "$report"
+
   submit-python-dependencies:
     name: Submit resolved Python dependencies
     if: github.repository == 'knuhol/knut-vandrar' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend, docker]
+    needs: python-dependencies
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,8 +252,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          DEVELOPMENT: ${{ needs.backend.outputs.python-dependencies }}
-          PRODUCTION: ${{ needs.docker.outputs.python-dependencies }}
+          DEVELOPMENT: ${{ needs.python-dependencies.outputs.development }}
+          PRODUCTION: ${{ needs.python-dependencies.outputs.production }}
         run: |
           main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
@@ -202,11 +291,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    needs: [frontend, backend, docker]
+    needs: [release, frontend, backend, docker]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.base_ref == 'main' &&
-       github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository)
+      !cancelled() && needs.release.result == 'success' &&
+      (needs.release.outputs.reuse == 'true' ||
+       (needs.frontend.result == 'success' && needs.backend.result == 'success' && needs.docker.result == 'success'))
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.event_name == 'pull_request' && 'development' || 'production' }}
