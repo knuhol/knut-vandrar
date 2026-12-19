@@ -103,6 +103,22 @@ def experience_category(
     return "day"
 
 
+def collection_category(
+    hike: Hike,
+    start: datetime | None,
+    end: datetime | None,
+    *,
+    confirmed_stay: bool,
+    zone_names: frozenset[str],
+) -> HikeCategory | None:
+    overnight = collection_overnights(
+        hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
+    )
+    return experience_category(
+        collection_distance(hike), collection_duration(start, end), overnight
+    )
+
+
 def confirmed_stay_condition() -> ColumnElement[bool]:
     return (
         select(OvernightStay.id)

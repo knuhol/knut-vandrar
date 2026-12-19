@@ -64,14 +64,13 @@ from knut_vandrar_backend.hikes.automation import (
 from knut_vandrar_backend.hikes.collection import (
     HikeCategoryFilter,
     category_condition,
+    collection_category,
     collection_distance,
     collection_duration,
     collection_endpoint,
     collection_minutes,
-    collection_overnights,
     collection_period,
     confirmed_stay_condition,
-    experience_category,
 )
 from knut_vandrar_backend.hikes.collection_time import collection_zone_names
 from knut_vandrar_backend.hikes.datasets import DatasetEdits, DatasetRequest
@@ -379,9 +378,6 @@ def _collection_hike(
     start, end = collection_period(hike)
     elapsed = collection_duration(start, end)
     kilometres = collection_distance(hike)
-    overnight = collection_overnights(
-        hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
-    )
     end_name = None
     if hike.status != HikeStatus.ABORTED:
         end_name = hike.end_point
@@ -390,7 +386,9 @@ def _collection_hike(
         id=hike.id,
         status=hike.status,
         published=hike.published,
-        category=experience_category(kilometres, elapsed, overnight),
+        category=collection_category(
+            hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
+        ),
         title=title,
         slug=row.slug,
         geographic_label=geographic_label,
@@ -1228,8 +1226,13 @@ def _extra_read(db: Session, hike: Hike) -> dict[str, Any]:
                 counts.get(stay.accommodation_type, 0) + stay.night_count
             )
 
+    start, end = collection_period(hike)
+
     return {
         **{key: getattr(hike, key) for key in EXTRA_FIELDS},
+        "category": collection_category(
+            hike, start, end, confirmed_stay=bool(counts), zone_names=collection_zone_names(db)
+        ),
         "overnights": [
             {"accommodation_type": kind, "night_count": count} for kind, count in counts.items()
         ],
