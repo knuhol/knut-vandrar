@@ -141,10 +141,6 @@
   }
 }
 
-.stats {
-  margin-top: calc(var(--spacing) * 8);
-}
-
 .landscape svg:not(.status svg) {
   filter: drop-shadow(var(--text-shadow-on-image));
 }

@@ -9,14 +9,12 @@ import { Container } from '@/components/Container/Container'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeStats } from '@/app/[locale]/components/HikeStats/HikeStats'
-import { hasCompleteHikeStats } from '@/hiking/stats'
 import { hikeCoverSources } from '@/api/images'
 import type { Hike } from '@/api/hikes'
 import { Link } from '@/i18n/navigation'
 
 export function HikeMasthead({ hike }: { hike: Hike }) {
   const t = useTranslations('Site')
-  const hasCompleteStats = hasCompleteHikeStats(hike)
   const covers = hikeCoverSources(hike)
 
   return (
@@ -67,11 +65,7 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
             </p>
           )}
           {hike.translation.tagline && <p className={styles.lead}>{hike.translation.tagline}</p>}
-          {hasCompleteStats && (
-            <div className={styles.stats}>
-              <HikeStats hike={hike} variant="cover" />
-            </div>
-          )}
+          <HikeStats hike={hike} variant="cover" />
         </div>
       </Container>
     </header>
