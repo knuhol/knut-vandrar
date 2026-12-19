@@ -41,5 +41,10 @@ cd "$repo_root"
 source scripts/vps-compose.sh
 select_vps_compose "$environment"
 "${compose[@]}" up --build --detach --wait --wait-timeout 240 --remove-orphans
+if ! "${compose[@]}" exec -T translation-worker sh -c 'test -n "$OPENAI_API_KEY"' </dev/null; then
+  echo "Deployment requires a running translation-worker with an OpenAI API key." >&2
+  exit 1
+fi
 
+echo "Verified translation-worker is running with a configured provider credential."
 echo "Deployed $environment at $commit_sha"

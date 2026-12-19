@@ -26,5 +26,5 @@ select_vps_compose() {
   esac
 
   compose=(python3 scripts/config.py run "$config_name" compose -- docker compose
-    --project-name "$project" "${files[@]}")
+    --profile translations --project-name "$project" "${files[@]}")
 }

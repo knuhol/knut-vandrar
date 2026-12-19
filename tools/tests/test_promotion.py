@@ -246,24 +246,32 @@ class ReleaseGit(unittest.TestCase):
         self.assertEqual(sync.returncode, 0, sync.stderr)
         self.assertEqual(self.tip("dev"), self.tip("main"))
 
-    def test_deploy_launcher_rejects_stale_sha_before_checkout_or_compose(self):
+    def test_deploy_launcher_checks_revision_and_translation_worker(self):
         tmp = self.checkout.parent
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         for name, body in (
             ("flock", "exit 0"),
-            ("docker", 'printf "%s %s\\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"'),
+            (
+                "docker",
+                'printf "%s %s\\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"\n'
+                'case " $* " in\n'
+                '  *" exec "*) test -f "$CALL_LOG.worker-ready" ;;\n'
+                "esac",
+            ),
         ):
             stub = bin_dir / name
             stub.write_text(f"#!/bin/sh\n{body}\n")
             stub.chmod(0o700)
-        # Stub the configuration boundary; this fixture tests SHA locking and dispatch only.
+        # Keep the real Compose selector and stub decryption and Docker.
         (self.checkout / "scripts").mkdir()
         (self.checkout / "scripts/vps-compose.sh").write_bytes(
             (ROOT / "scripts/vps-compose.sh").read_bytes()
         )
         (self.checkout / "scripts/config.py").write_text(
-            "import os, subprocess, sys\nassert sys.argv[1:5] == ['run','development','compose','--']\n"
+            "import os, subprocess, sys\n"
+            "assert sys.argv[1:5] == ['run', os.environ['TARGET'], 'compose', '--']\n"
+            "assert 'COMPOSE_PROFILES' not in os.environ\n"
             "os.environ['NEXT_PUBLIC_SOURCE_REVISION']=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()\n"
             "os.execvp(sys.argv[5],sys.argv[5:])\n"
         )
@@ -276,32 +284,52 @@ class ReleaseGit(unittest.TestCase):
             "XDG_STATE_HOME": str(tmp / "state"),
             "CALL_LOG": str(calls),
         }
+        env.pop("COMPOSE_PROFILES", None)
         launcher = (ROOT / "scripts/deploy.sh").read_text()
 
-        def deploy(revision):
+        def deploy(environment, target, revision):
             return subprocess.run(
-                ["bash", "-s", "--", "dev", revision],
+                ["bash", "-s", "--", environment, revision],
                 input=launcher,
                 check=False,
                 text=True,
                 capture_output=True,
-                env=env,
+                env=env | {"TARGET": target},
                 cwd=self.checkout,
             )
 
-        stale = deploy(self.first)
+        stale = deploy("dev", "development", self.first)
         self.assertNotEqual(stale.returncode, 0)
         self.assertIn("Deployment is stale", stale.stderr)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.result)
         self.assertFalse(calls.exists())
-        current = deploy(self.source)
-        self.assertEqual(current.returncode, 0, current.stderr)
-        self.assertEqual(self.git("rev-parse", "HEAD"), self.source)
-        invocations = calls.read_text().splitlines()
-        self.assertEqual(len(invocations), 1)
-        self.assertEqual(
-            invocations[0],
-            f"{self.source} compose --project-name knut-vandrar-dev-beta-001 "
-            "-f docker-compose.vps.yml -f docker-compose.vps.dev.yml "
-            "up --build --detach --wait --wait-timeout 240 --remove-orphans",
-        )
+        ready = tmp / "calls.worker-ready"
+        for environment, target, project, revision in (
+            ("dev", "development", "knut-vandrar-dev-beta-001", self.source),
+            ("prod", "production", "knut-vandrar-prod", self.result),
+        ):
+            with self.subTest(environment=environment):
+                failed = deploy(environment, target, revision)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("requires a running translation-worker", failed.stderr)
+                self.assertNotIn("Deployed", failed.stdout)
+
+                calls.write_text("")
+                ready.touch()
+                current = deploy(environment, target, revision)
+                ready.unlink()
+                self.assertEqual(current.returncode, 0, current.stderr)
+                self.assertIn(f"Deployed {environment} at {revision}", current.stdout)
+                self.assertEqual(self.git("rev-parse", "HEAD"), revision)
+
+                prefix = (
+                    f"{revision} compose --profile translations --project-name {project} "
+                    f"-f docker-compose.vps.yml -f docker-compose.vps.{environment}.yml "
+                )
+                self.assertEqual(
+                    calls.read_text().splitlines(),
+                    [
+                        prefix + "up --build --detach --wait --wait-timeout 240 --remove-orphans",
+                        prefix + 'exec -T translation-worker sh -c test -n "$OPENAI_API_KEY"',
+                    ],
+                )

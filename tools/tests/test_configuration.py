@@ -147,12 +147,14 @@ class ConfigurationTests(unittest.TestCase):
         env = os.environ | {
             "PATH": f"{self.root}:{os.environ['PATH']}",
             "ADMIN_PASSWORD_HASH": "unrelated-shell-hash",
+            "COMPOSE_PROFILES": "translations",
         }
         local_hash = f"scrypt:{'a' * 64}:{'b' * 128}"
         ordinary = self.root / ".env"
         ordinary.write_text(
             f"ADMIN_PASSWORD_HASH={local_hash}\n"
             "API_WRITE_TOKEN=ordinary-fixture-token\nPOSTGRES_PASSWORD=ordinary-fixture-db\n"
+            "OPENAI_API_KEY=ordinary-fixture-openai-key\n"
         )
         local = json.loads(self.command("bash", "scripts/compose.sh", "setup", env=env).stdout)
 
@@ -177,6 +179,10 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(selected["POSTGRES_PASSWORD"], "preview-fixture-db")
         self.assertNotEqual(local["KV_LOCAL_PROJECT"], selected["KV_LOCAL_PROJECT"])
         self.assertEqual(preview.read_text(), original)
+        self.assertEqual(selected["COMPOSE_FILE"], "docker-compose.yml:docker-compose.preview.yml")
+        self.assertNotIn("COMPOSE_PROFILES", selected)
+        self.assertNotIn("OPENAI_API_KEY", selected)
+        self.assertEqual(local["OPENAI_API_KEY"], "ordinary-fixture-openai-key")
 
         ordinary.write_text("ADMIN_PASSWORD_HASH=\n")
         selected = json.loads(self.command(*command, env=env).stdout)
