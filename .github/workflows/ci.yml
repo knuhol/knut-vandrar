@@ -197,6 +197,8 @@ jobs:
       - *python
       - name: Prepare disposable configuration
         run: python tools/tests/config_artifacts.py prepare
+      - name: Verify translation worker service selection
+        run: python tools/tests/config_artifacts.py profiles
       - name: Prepare local configuration and mount directories
         run: make -f Makefile dev/setup
       - name: Build and start the local Compose stack
