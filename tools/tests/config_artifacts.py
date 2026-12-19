@@ -41,6 +41,44 @@ def prepare():
         stream.write("KV47_CONFIG_SMOKE=initial\n")
 
 
+def verify_translation_profiles():
+    env = os.environ | {
+        "API_HOST": "0.0.0.0",
+        "API_PORT": "8000",
+        "DATABASE_SERVICE_HOST": "postgres",
+        "DOCKER_TARGET": "production",
+        "FRONTEND_HOST": "0.0.0.0",
+        "FRONTEND_INTERNAL_PORT": "3000",
+        "POSTGRES_INTERNAL_PORT": "5432",
+        "NEXT_PUBLIC_SOURCE_REVISION": "0" * 40,
+        "NODE_VERSION": (ROOT / ".nvmrc").read_text().strip(),
+        "PYTHON_VERSION": (ROOT / ".python-version").read_text().strip(),
+        "KV_LOCAL_PROJECT": "test-preview",
+        "KV_LOCAL_TRACKS": str(ROOT / "backend/.media/tracks"),
+    }
+    env.pop("COMPOSE_PROFILES", None)
+    profile = ("--profile", "translations")
+    vps = (*profile, "-f", "docker-compose.vps.yml")
+    local = ("-f", "docker-compose.yml")
+    for label, flags, expected in (
+        ("VPS dev", (*vps, "-f", "docker-compose.vps.dev.yml"), True),
+        ("VPS prod", (*vps, "-f", "docker-compose.vps.prod.yml"), True),
+        ("managed preview", (*local, "-f", "docker-compose.preview.yml"), False),
+        ("local default", local, False),
+        ("local opt-in", (*profile, *local), True),
+    ):
+        services = subprocess.check_output(
+            ["docker", "compose", "--env-file", ".env.example", *flags, "config", "--services"],
+            cwd=ROOT,
+            env=env,
+            text=True,
+        ).splitlines()
+        require(
+            ("translation-worker" in services) == expected,
+            f"{label} translation-worker presence must be {expected}.",
+        )
+
+
 def verify_runtime():
     output(
         "./scripts/compose.sh",
@@ -151,11 +189,12 @@ def verify_mounted_reload():
 if __name__ == "__main__":
     checks = {
         "prepare": prepare,
+        "profiles": verify_translation_profiles,
         "check": verify_runtime,
         "reload": verify_mounted_reload,
     }
     if len(sys.argv) != 2 or sys.argv[1] not in checks:
-        raise SystemExit("Choose prepare, check or reload.")
+        raise SystemExit("Choose prepare, profiles, check or reload.")
     require(
         os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
         "Requires an ephemeral GitHub-hosted Docker runner.",

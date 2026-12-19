@@ -5,7 +5,7 @@
 | Environment           | Input and key                                                         |
 | --------------------- | --------------------------------------------------------------------- |
 | Local Compose         | Ignored root `.env`. An ignored `.env.keys` can decrypt local values. |
-| Local branch previews | Worktree `.env` and the ordinary checkout's LOCAL admin hash.        |
+| Local branch previews | Worktree `.env` and the ordinary checkout's LOCAL admin hash.         |
 | Host tests and checks | Synthetic values supplied by the test launcher.                       |
 | Development VPS       | Tracked `.env.development` and `/etc/knut-vandrar/development.keys`.  |
 | Production VPS        | Tracked `.env.production` and `/etc/knut-vandrar/production.keys`.    |
@@ -22,14 +22,14 @@ credentials and session storage. [Set the LOCAL password](local-development.md#e
 
 ## Service settings
 
-| Setting                                                  | Purpose                                                                                                                     |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL`                                               | Canonical website origin for metadata and discovery.                                                                        |
-| `NEXT_PUBLIC_API_URL`                                    | Browser-visible API URL. All `NEXT_PUBLIC_*` values are public.                                                             |
-| `INTERNAL_API_URL`                                       | API address used by the Next.js server. Compose supplies the address on its own network.                                    |
-| `FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_PORT`         | Host-published ports. Container database connections use `POSTGRES_INTERNAL_PORT`.                                          |
-| `ADMIN_ORIGIN`, `ADMIN_PASSWORD_HASH`, `API_WRITE_TOKEN` | Editor origin, sign-in hash, and server-side API credential. [Local editor setup](local-development.md#editor-access)       |
-| `COMPOSE_PROFILES=translations`                          | Enables the optional worker with a provider credential. [VPS worker instructions](vps-deployment.md#translation-processing) |
+| Setting                                                  | Purpose                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_URL`                                               | Canonical website origin for metadata and discovery.                                                                            |
+| `NEXT_PUBLIC_API_URL`                                    | Browser-visible API URL. All `NEXT_PUBLIC_*` values are public.                                                                 |
+| `INTERNAL_API_URL`                                       | API address used by the Next.js server. Compose supplies the address on its own network.                                        |
+| `FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_PORT`         | Host-published ports. Container database connections use `POSTGRES_INTERNAL_PORT`.                                              |
+| `ADMIN_ORIGIN`, `ADMIN_PASSWORD_HASH`, `API_WRITE_TOKEN` | Editor origin, sign-in hash, and server-side API credential. [Local editor setup](local-development.md#editor-access)           |
+| `OPENAI_API_KEY`                                         | Required encrypted provider credential for each VPS worker. [VPS worker instructions](vps-deployment.md#translation-processing) |
 
 ## What Git may disclose
 

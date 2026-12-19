@@ -71,9 +71,14 @@ Local `/preview` renders the interface with an inactive sign-in form.
 
 ## Translation processing
 
-Set `COMPOSE_PROFILES=translations` and the provider credential in the selected deployment
-configuration only when its operator intends to run submitted jobs. Stop the worker before switching
-environments or disabling processing.
+Standard VPS deployments for `dev.vandrar.se` and `knut.vandrar.se` enable the `translations`
+profile in the [Compose launcher](../scripts/vps-compose.sh). Each environment supplies its own
+encrypted `OPENAI_API_KEY`. The deployment reports success only after the worker is running with
+that credential present. The worker claims eligible jobs already queued in its environment.
+
+[Ordinary local development](local-development.md#translations) starts the worker explicitly.
+[Managed local previews](local-previews.md#permissions-and-limits) omit the OpenAI credential and
+start with the worker off.
 [Translation processing rules](../backend/README.md#translation-processing)
 
 ## GitHub setup
