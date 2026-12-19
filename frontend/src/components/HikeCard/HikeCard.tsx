@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
-import { IconLeaf, IconSnowflake, IconSeedling, IconSun } from '@tabler/icons-react'
+import { IconLeaf, IconMapPin, IconSnowflake, IconSeedling, IconSun } from '@tabler/icons-react'
 
 import { HikeCardLink } from './HikeCardLink'
 import { HikeBrowsePhoto } from './HikeBrowsePhoto'
@@ -144,7 +144,7 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
   const t = useTranslations('Site')
   const titleId = `${group}-card-${hike.id}`
   const cover = hikeCoverSources(hike)
-  const context = cover ? null : hike.geographic_label || hike.location_name
+  const locationId = hike.location_name ? `${titleId}-location` : undefined
 
   return (
     <HikeCardLink
@@ -153,13 +153,19 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
       category={hike.category}
       covers={cover}
       titleId={titleId}
+      locationId={locationId}
     >
       <HikeCover hike={hike} />
       <div className={styles.title}>
         <Heading as="h3" id={titleId} tone="inverse">
           {hike.title || t('untitledHike')}
         </Heading>
-        {context && <p className={styles.titleContext}>{context}</p>}
+        {hike.location_name && (
+          <p id={locationId} className={styles.titleLocation}>
+            <IconMapPin size={16} aria-hidden="true" />
+            <span>{hike.location_name}</span>
+          </p>
+        )}
       </div>
       <HikeCardFooter hike={hike} />
     </HikeCardLink>
