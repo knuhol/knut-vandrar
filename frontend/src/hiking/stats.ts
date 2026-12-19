@@ -1,5 +1,4 @@
 import type { englishHikingStatistics } from './statisticsMessages'
-import type { HikeSummary } from '@/api/hikes'
 import type { TrackingProgress } from '@/api/tracking'
 
 type StatisticsMessage = keyof typeof englishHikingStatistics
@@ -20,12 +19,6 @@ type ProgressData = Pick<
   | 'completed'
   | 'remaining'
 >
-
-export function hasCompleteHikeStats(
-  hike: Pick<HikeSummary, 'duration_days' | 'distance_km' | 'ascent_m'>,
-) {
-  return hike.duration_days != null && hike.distance_km != null && hike.ascent_m != null
-}
 
 export function formatElapsedHikeTime(
   t: (
