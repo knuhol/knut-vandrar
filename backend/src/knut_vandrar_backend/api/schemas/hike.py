@@ -106,6 +106,7 @@ class BulkWandChange(BaseModel):
 
 
 class HikeRead(HikeExtra, TranslatedSectionRead):
+    category: HikeCategory | None = None
     page_content: HikePageContentRead | None = None
     awaiting_departure: bool = False
     final_mapshare_error: str | None = None

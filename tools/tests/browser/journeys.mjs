@@ -14,6 +14,45 @@ const RECORDED_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.
 const PUBLISHED_TITLE = 'Juniper morning walk'
 const PUBLIC_PATH = '/en/hikes/juniper-morning-walk'
 
+async function checkHikeLocation(page, origin, locale, directory, title, locationName) {
+  const collection = `/${locale}/${directory}`
+  const detail = `${collection}/juniper`
+  const withoutLocation = `${collection}/pine-ridge`
+  await page.goto(origin + collection)
+
+  const card = page.locator(`a[data-link-kind="card"][href="${detail}"]`)
+  const label = card.locator('h3 + p')
+  assert.equal(await label.textContent(), locationName)
+  assert.equal(await label.locator('svg[aria-hidden="true"]').count(), 1)
+  const cardWithoutLocation = page.locator(`a[data-link-kind="card"][href="${withoutLocation}"]`)
+  await cardWithoutLocation.getByRole('heading', { name: 'Pine ridge' }).waitFor()
+  assert.equal(await cardWithoutLocation.locator('h3 + p').count(), 0)
+
+  await card.click()
+  await page.waitForURL(origin + detail)
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: title,
+    exact: true,
+  })
+  await heading.waitFor()
+  const hero = heading.locator('xpath=ancestor::header')
+  const location = hero.locator('p:has(> svg.tabler-icon-map-pin)')
+  assert.equal(await location.textContent(), locationName)
+  assert.equal(await location.locator('a').count(), 0)
+  assert.equal(await page.locator('html').getAttribute('lang'), locale)
+  const seoTitle = `${title} – ${locationName} | Knut vandrar`
+  await page.waitForFunction((expected) => document.title === expected, seoTitle)
+  assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), seoTitle)
+  const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+  assert.equal(new URL(canonical).pathname, detail)
+
+  await page.goto(origin + withoutLocation)
+  await page.getByRole('heading', { level: 1, name: 'Pine ridge' }).waitFor()
+  assert.equal(await page.locator('header p > svg.tabler-icon-map-pin').count(), 0)
+  await page.waitForFunction(() => document.title === 'Pine ridge | Knut vandrar')
+}
+
 export async function browseHikes(context, origin) {
   const page = await context.newPage()
   try {
@@ -35,17 +74,12 @@ export async function browseHikes(context, origin) {
     await page.goForward()
     await page.getByRole('heading', { level: 1, name: 'Juniper ridge' }).waitFor()
 
-    for (const [locale, directory, title] of [
-      ['sv', 'vandringar', 'Enåsen'],
-      ['cs', 'hiky', 'Jalovcový hřeben'],
+    for (const [locale, directory, title, locationName] of [
+      ['en', 'hikes', 'Juniper ridge', 'Juniper ridge'],
+      ['sv', 'vandringar', 'Enåsen', 'Enåsleden'],
+      ['cs', 'hiky', 'Jalovcový hřeben', 'Jalovcový hřeben'],
     ]) {
-      await page.goto(origin + '/' + locale + '/' + directory)
-      await page
-        .locator('a[href="/' + locale + '/' + directory + '/juniper"]')
-        .first()
-        .click()
-      await page.getByRole('heading', { level: 1, name: title }).waitFor()
-      assert.equal(await page.locator('html').getAttribute('lang'), locale)
+      await checkHikeLocation(page, origin, locale, directory, title, locationName)
     }
   } finally {
     await page.close()

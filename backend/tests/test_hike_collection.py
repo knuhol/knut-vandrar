@@ -210,6 +210,10 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
     compact = client.get("/api/hikes/collection", params={"locale": locale})
     assert compact.is_success, compact.text
     assert {row["id"]: row["category"] for row in compact.json()} == expected
+    for row in compact.json():
+        detail = postgres_reader_client.get(f"/api/hikes/{locale}/{row['slug']}")
+        assert detail.is_success, detail.text
+        assert detail.json()["category"] == row["category"]
     all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
     assert all_rows["total"] == len(expected)
     for category in ("long_distance", "multi_day", "day", None):
@@ -567,6 +571,13 @@ def test_collection_and_drafts_are_distinct_authorization_paths(
     assert not first["published"]
 
     assert reader_client.get("/api/hikes/collection").json() == published
+    published_detail = reader_client.get("/api/hikes/cs/hike-1")
+    assert published_detail.is_success, published_detail.text
+    assert published_detail.json()["category"] == published[0]["category"]
+    draft_detail = editor_client.get("/api/hikes/cs/hike-2")
+    assert draft_detail.is_success, draft_detail.text
+    assert draft_detail.json()["category"] == drafts.json()[0]["category"]
+    assert reader_client.get("/api/hikes/cs/hike-2").status_code == 404
     assert reader_client.get("/api/hikes/collection-drafts").status_code == 401
     assert reader_client.get("/api/hikes?limit=1").json()["items"][0]["published"]
     basemap = reader_client.get("/api/hikes/collection-map").json()

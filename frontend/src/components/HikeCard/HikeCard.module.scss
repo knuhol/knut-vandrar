@@ -155,13 +155,19 @@
   }
 }
 
-.titleContext {
-  margin-block-start: auto;
-  padding-block-start: var(--spacing);
-  color: var(--color-cream);
+.titleLocation {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 6px;
+  color: var(--color-beige);
   font-size: var(--text-sm);
-  font-weight: var(--font-weight-semibold);
-  opacity: 0.86;
+  font-weight: 400;
+  line-height: var(--leading-tight);
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
 .footer,

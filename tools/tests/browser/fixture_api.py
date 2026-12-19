@@ -20,6 +20,7 @@ NEIGHBOR = UUID("a0000000-0000-4000-8000-000000000003")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
+LOCATION_NAMES = {**TITLES, "sv": "Enåsleden"}
 TOKEN = "browser-fixture-only-" + "x" * 36
 PROXY_PROOF = "browser-fixture-only-" + "p" * 36
 
@@ -151,7 +152,7 @@ def serve(directory):
                     created_at=fixed,
                     updated_at=fixed,
                 )
-                for code, name in TITLES.items()
+                for code, name in LOCATION_NAMES.items()
             ]
         )
         tag = Tag(name_key="woodland", icon="tag", position=0)
@@ -191,7 +192,6 @@ def serve(directory):
         db.add(
             Hike(
                 id=NEIGHBOR,
-                location_id=LOCATION,
                 published=True,
                 status=HikeStatus.PLANNED,
                 initial_status=HikeStatus.PLANNED,

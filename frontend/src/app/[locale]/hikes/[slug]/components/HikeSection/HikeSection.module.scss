@@ -4,6 +4,12 @@
 
 .heading {
   margin-bottom: var(--spacing-section-content);
+
+  &:has(.tagline) {
+    @include viewport.below(tablet) {
+      margin-bottom: var(--spacing-title-lead);
+    }
+  }
 }
 
 .titleRow {
@@ -25,6 +31,21 @@
 .meta {
   font-size: var(--text-sm);
   color: var(--color-muted);
+}
+
+.tagline {
+  margin-block-start: var(--spacing-heading-copy);
+  max-inline-size: var(--container-reading);
+  color: color-mix(in srgb, var(--hike-title, var(--color-ink)) 86%, var(--color-paper));
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: var(--leading-reading);
+  overflow-wrap: anywhere;
+
+  @include viewport.from(tablet) {
+    margin-block-start: calc(var(--spacing) * 4);
+    font-size: 1.375rem;
+  }
 }
 
 .introduction {

@@ -62,10 +62,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     notFound()
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
+  const { title } = hike.translation
+  const location = hike.location?.name
 
   return pageMetadata({
     locale,
-    title: hike.translation.title,
+    title: location ? `${title} – ${location}` : title,
+    titleSeparator: ' | ',
     description: metadataDescription(
       hike.translation.summary_markdown,
       t('metadataDescription'),
@@ -243,9 +246,15 @@ function HikePageContent({ hike, locale }: DetailProps) {
         )}
       </section>
       <Container>
-        <div className={styles.story}>
+        <div className={styles.story} data-hike-category={hike.category ?? 'unknown'}>
           {hasArticle && <FootstepTrail />}
-          <HikeSection id="story" title={t('about')} as="article" heading="prominent">
+          <HikeSection
+            id="story"
+            title={t('about')}
+            introduction={hike.translation.tagline?.trim()}
+            as="article"
+            heading="prominent"
+          >
             <div className={styles.article} data-has-article={hasArticle || undefined}>
               <HikeArticle {...article} />
             </div>

@@ -1,5 +1,3 @@
-@use 'public-typography' as type;
-
 .cover {
   position: absolute;
   inset: 0;
@@ -102,13 +100,32 @@
   text-shadow: none;
 }
 
-.lead {
-  color: var(--color-cream);
-  @include type.page-lead;
-}
+.hikeLocation {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 1.5);
+  margin-block-start: calc(var(--spacing) * 1.5);
+  color: var(--color-beige);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
 
-.stats {
-  margin-top: calc(var(--spacing) * 8);
+  svg {
+    flex-shrink: 0;
+    inline-size: 1em;
+    block-size: 1em;
+  }
+
+  @include viewport.from(tablet) {
+    font-size: var(--text-xl);
+  }
+
+  @include viewport.from(desktop) {
+    gap: calc(var(--spacing) * 2);
+    margin-block-start: calc(var(--spacing) * 2);
+    font-size: 1.5rem;
+  }
 }
 
 .landscape svg:not(.status svg) {
