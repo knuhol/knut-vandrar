@@ -246,9 +246,15 @@ function HikePageContent({ hike, locale }: DetailProps) {
         )}
       </section>
       <Container>
-        <div className={styles.story}>
+        <div className={styles.story} data-hike-category={hike.category ?? 'unknown'}>
           {hasArticle && <FootstepTrail />}
-          <HikeSection id="story" title={t('about')} as="article" heading="prominent">
+          <HikeSection
+            id="story"
+            title={t('about')}
+            introduction={hike.translation.tagline?.trim()}
+            as="article"
+            heading="prominent"
+          >
             <div className={styles.article} data-has-article={hasArticle || undefined}>
               <HikeArticle {...article} />
             </div>

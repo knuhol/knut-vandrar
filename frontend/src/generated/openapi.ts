@@ -15162,6 +15162,22 @@ export const openapi = {
               }
             ]
           },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "long_distance",
+                  "multi_day",
+                  "day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "page_content": {
             "anyOf": [
               {

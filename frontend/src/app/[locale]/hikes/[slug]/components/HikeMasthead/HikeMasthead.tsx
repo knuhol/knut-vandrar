@@ -64,7 +64,6 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
               <span>{hike.location.name}</span>
             </p>
           )}
-          {hike.translation.tagline && <p className={styles.lead}>{hike.translation.tagline}</p>}
           <HikeStats hike={hike} variant="cover" />
         </div>
       </Container>
