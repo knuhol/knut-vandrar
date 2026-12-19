@@ -1,4 +1,5 @@
 import { useTranslations } from 'next-intl'
+import { IconMapPin } from '@tabler/icons-react'
 
 import styles from './HikeMasthead.module.scss'
 import { HikeCoverPicture } from './HikeCoverPicture'
@@ -59,6 +60,12 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
             {hike.translation.title || t('untitledHike')}
           </Heading>
+          {hike.location?.name && (
+            <p className={styles.hikeLocation}>
+              <IconMapPin aria-hidden="true" />
+              <span>{hike.location.name}</span>
+            </p>
+          )}
           {hike.translation.tagline && <p className={styles.lead}>{hike.translation.tagline}</p>}
           {hasCompleteStats && (
             <div className={styles.stats}>

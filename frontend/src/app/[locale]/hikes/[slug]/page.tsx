@@ -62,10 +62,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     notFound()
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
+  const { title } = hike.translation
+  const location = hike.location?.name
 
   return pageMetadata({
     locale,
-    title: hike.translation.title,
+    title: location ? `${title} – ${location}` : title,
+    titleSeparator: ' | ',
     description: metadataDescription(
       hike.translation.summary_markdown,
       t('metadataDescription'),
