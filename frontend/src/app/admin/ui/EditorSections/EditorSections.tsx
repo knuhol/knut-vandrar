@@ -39,6 +39,7 @@ export function EditorSectionList({
 
 type Report = Omit<SectionInfo, 'id' | 'title'>
 interface SectionState {
+  activeSection: string | null
   structure?: NumberedSection[]
   report: (id: string, report: Partial<Report>) => void
   isExpanded: (id: string) => boolean
@@ -92,6 +93,7 @@ export function EditorSections({
   aliases,
   numbered = false,
   initialSection = null,
+  unavailableInitialSectionFallback,
   linked = false,
   indicateDirty = false,
   sequentialNavigation = false,
@@ -107,6 +109,7 @@ export function EditorSections({
   sequentialNavigation?: boolean
   indicateDirty?: boolean
   initialSection?: string | null
+  unavailableInitialSectionFallback?: string
 }) {
   const [expandedId, setExpandedId] = useState(initialSection)
   const [beforeFirstNavigation, setBeforeFirstNavigation] = useState(true)
@@ -127,6 +130,16 @@ export function EditorSections({
     flash.current?.cancel()
   }, [])
   const [reports, setReports] = useState<Partial<Record<string, Partial<Report>>>>({})
+  // Some sections are disabled while their data loads. Wait for a definitive report.
+  const initialReport = expandedId && expandedId === initialSection ? reports[expandedId] : null
+  if (
+    unavailableInitialSectionFallback &&
+    expandedId !== unavailableInitialSectionFallback &&
+    initialReport?.disabled &&
+    (initialReport.progress === 'inapplicable' || initialReport.progress === 'unavailable')
+  ) {
+    setExpandedId(unavailableInitialSectionFallback)
+  }
   const report = useCallback((id: string, next: Partial<Report>) => {
     setReports((current) => {
       const previous = current[id]
@@ -305,6 +318,7 @@ export function EditorSections({
   )
   const context = useMemo<SectionState>(
     () => ({
+      activeSection,
       isExpanded: (id) => activeSection === id,
       structure: sections,
       report,

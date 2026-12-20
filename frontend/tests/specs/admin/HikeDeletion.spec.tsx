@@ -7,6 +7,7 @@ import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
 
 jest.mock('@/admin/client')
+jest.mock('@/app/admin/ui/HikeWorkspace/HikeNavigation', () => ({ HikeNavigation: () => null }))
 jest.mock('react-markdown', () => ({ __esModule: true, default: () => null }))
 jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
 

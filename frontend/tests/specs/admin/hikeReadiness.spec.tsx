@@ -9,6 +9,7 @@ import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
 import { ResourceEditor } from '@/app/admin/ui/ResourceEditor/ResourceEditor'
 
 jest.mock('@/admin/client', () => ({ api: jest.fn() }))
+jest.mock('@/app/admin/ui/HikeWorkspace/HikeNavigation', () => ({ HikeNavigation: () => null }))
 
 test('hike readiness highlights blocked relationships and missing required and optional translations', async () => {
   const location = { id: 'area', name: 'Fulufjället', kind: 'area', published: false }

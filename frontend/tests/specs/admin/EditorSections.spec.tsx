@@ -91,6 +91,30 @@ test('a section URL opens its accordion and follows subsequent selections', () =
   }
 })
 
+test('a requested section falls back only once its unavailability is known', () => {
+  const structure = [
+    { id: 'journey', title: 'General', progress: 'ready' },
+    { id: 'stages', title: 'Stages', progress: 'unknown' },
+  ] as const
+  function workspace(progress: 'unknown' | 'inapplicable') {
+    return (
+      <EditorSections
+        initialSection="stages"
+        unavailableInitialSectionFallback="journey"
+        structure={[...structure]}
+      >
+        <EditorSection sectionId="journey" title="General" />
+        <EditorSection sectionId="stages" title="Stages" disabled progress={progress} />
+      </EditorSections>
+    )
+  }
+  const { rerender } = render(workspace('unknown'))
+  const general = screen.getByRole('button', { name: 'General' })
+  expect(general).toHaveAttribute('aria-expanded', 'false')
+  rerender(workspace('inapplicable'))
+  expect(general).toHaveAttribute('aria-expanded', 'true')
+})
+
 test('the index and headers share order, readiness and reasons while preserving mounted edits', () => {
   const structure = [
     { id: 'notes', title: 'Notes', progress: 'optional' },

@@ -73,6 +73,7 @@ test('a hike distinguishes its own collection and its current route choice', () 
   const track = { ...hike, entity: 'trackCollection' as const }
   render(
     <Hikes
+      options={{ sort: 'title-desc', search: 'Forest', status: 'completed' }}
       items={[
         item('h', 'Forest crossing', {
           relations: [
@@ -84,6 +85,10 @@ test('a hike distinguishes its own collection and its current route choice', () 
     />,
   )
   expect(screen.getByText('Linked route templates')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Forest crossing' })).toHaveAttribute(
+    'href',
+    '/admin/hikes/h?sort=title-desc&q=Forest&status=completed',
+  )
   expect(screen.getByText('Selected')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Spring route Selected' })).toHaveAttribute(
     'href',
