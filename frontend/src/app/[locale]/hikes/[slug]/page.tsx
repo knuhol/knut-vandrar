@@ -63,11 +63,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
   const { title } = hike.translation
-  const location = hike.location?.name
+  const locality = hike.translation.hiking_locality?.trim()
 
   return pageMetadata({
     locale,
-    title: location ? `${title} – ${location}` : title,
+    title: locality ? `${title} – ${locality}` : title,
     titleSeparator: ' | ',
     description: metadataDescription(
       hike.translation.summary_markdown,

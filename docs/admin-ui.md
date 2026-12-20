@@ -91,6 +91,11 @@ acknowledged. Ignore superseded responses.
 
 ### Fields and forms
 
+In General, edit Hiking locality alongside Title in Hike identity. Locality is optional and
+independent of the associated trail or area and the broader geographic label. It uses the managed
+translation workflow. The public card, hero and SEO title use the locality for their specific
+geographical context.
+
 Use shared field rows, standalone labels, and the standard 40 px height for single-line controls.
 Align labels and values when width permits and stack them when needed. Use the available content
 width to select shared field tracks. Keep field messages aligned with the control, use native

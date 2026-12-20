@@ -25,7 +25,7 @@ import {
 import { EditorComparison } from '../../EditorComparison/EditorComparison'
 import { HikeDates } from '../../HikeDates/HikeDates'
 import { Fields } from '../../Fields/Fields'
-import { EditorFieldRow } from '../../EditorFieldRow/EditorFieldRow'
+import { EditorFieldRow, EditorFormGroup } from '../../EditorFieldRow/EditorFieldRow'
 import { FieldHelp } from '../../FieldHelp/FieldHelp'
 import { Panel, Panels, PanelStack } from '../../EditorPanels/EditorPanels'
 import { HikeCards } from '../HikeCards/HikeCards'
@@ -52,6 +52,7 @@ import messages from '@/admin/messages/en.json'
 const c = messages.hikeEditor
 const fieldLabels: Partial<Record<string, string>> = {
   title: c.title,
+  hiking_locality: c.hikingLocality,
   tagline: c.tagline,
   summary_markdown: c.summary,
   description_markdown: c.article,
@@ -327,31 +328,32 @@ export const HikeFields = memo(function HikeFields({
     case 'journey':
       return (
         <PanelStack>
-          <Panels formWidths={['medium', 'compact']} weights={[2, 1]}>
-            <Panel
-              dirty={modified(
-                paths.filter(
-                  (name) => name !== 'tag_ids' && !hikePanelFields.timeline.includes(name),
-                ),
-              )}
-              title={c.identity}
-              formWidth="wide"
-              icon={IconFingerprint}
-            >
-              {field('source.title')}
-              {field('status')}
-              {paths
-                .filter(
-                  (path) =>
-                    path !== 'source.title' &&
-                    path !== 'tag_ids' &&
-                    path !== 'status' &&
-                    !hikePanelFields.timeline.includes(path),
-                )
-                .map((name) => field(name))}
-            </Panel>
-            {field('tag_ids')}
-          </Panels>
+          <Panel
+            dirty={modified(
+              paths.filter(
+                (name) => name !== 'tag_ids' && !hikePanelFields.timeline.includes(name),
+              ),
+            )}
+            title={c.identity}
+            icon={IconFingerprint}
+          >
+            <Panels align="start">
+              <EditorFormGroup width="wide">
+                {field('source.title')}
+                {field('status')}
+                {paths
+                  .filter(
+                    (path) =>
+                      !['source.title', 'source.hiking_locality', 'tag_ids', 'status'].includes(
+                        path,
+                      ) && !hikePanelFields.timeline.includes(path),
+                  )
+                  .map((name) => field(name))}
+              </EditorFormGroup>
+              <EditorFormGroup width="wide">{field('source.hiking_locality')}</EditorFormGroup>
+            </Panels>
+          </Panel>
+          {field('tag_ids')}
           <Panel
             dirty={modified(hikePanelFields.timeline)}
             title={c.timeline}

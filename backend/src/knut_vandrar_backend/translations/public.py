@@ -141,7 +141,7 @@ def hike_dependency_blockers(
             db, field, locale, lambda key, owner_kind=field.owner: belongs_to_hike(owner_kind, key)
         )
         for field in FIELDS.values()
-        if field.key != "hike.title"
+        if field.key != "hike.title" and field.publication_required
     }
 
 
@@ -247,9 +247,9 @@ def owner_translation_gaps(db: Session, kind: str, owner_id: UUID) -> list[dict[
     checks = []
     for locale in (SOURCE, *TARGETS):
         for field in FIELDS_BY_OWNER[kind]:
-            checks.append(
-                (field, locale, missing_owners(db, field, locale, lambda key: key == owner_id))
-            )
+            if field.publication_required:
+                query = missing_owners(db, field, locale, lambda key: key == owner_id)
+                checks.append((field, locale, query))
         if kind == "location":
             tag = FIELDS["tag.name"]
             checks.append(

@@ -323,7 +323,12 @@ def _collection(
         )
         .where(row_condition)
         .options(
-            load_only(HikeTranslation.locale_code, HikeTranslation.title, HikeTranslation.slug),
+            load_only(
+                HikeTranslation.locale_code,
+                HikeTranslation.title,
+                HikeTranslation.slug,
+                HikeTranslation.hiking_locality,
+            ),
             _hikes_with_covers(Load(HikeTranslation).contains_eager(HikeTranslation.hike)),
         )
         .order_by(Hike.id)
@@ -393,6 +398,7 @@ def _collection_hike(
         slug=row.slug,
         geographic_label=geographic_label,
         location_name=location_name,
+        hiking_locality=row.hiking_locality,
         country_codes=country_codes,
         start=collection_endpoint(hike, start=True),
         end=collection_endpoint(hike, start=False),
@@ -1194,6 +1200,7 @@ def _localized_read(
     return HikeLocalizedRead(
         locale=locale,
         title=text.title,
+        hiking_locality=text.hiking_locality,
         tagline=text.tagline,
         geographic_label=label_text.geographic_label,
         summary_markdown=text.summary_markdown,

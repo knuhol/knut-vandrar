@@ -11995,6 +11995,17 @@ export const openapi = {
             ],
             "title": "Location Name"
           },
+          "hiking_locality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiking Locality"
+          },
           "country_codes": {
             "items": {
               "type": "string"
@@ -12937,6 +12948,11 @@ export const openapi = {
           "locale_enabled": {
             "type": "boolean",
             "title": "Locale Enabled",
+            "default": true
+          },
+          "publication_required": {
+            "type": "boolean",
+            "title": "Publication Required",
             "default": true
           },
           "label": {
@@ -14044,6 +14060,11 @@ export const openapi = {
             "title": "Locale Enabled",
             "default": true
           },
+          "publication_required": {
+            "type": "boolean",
+            "title": "Publication Required",
+            "default": true
+          },
           "label": {
             "type": "string",
             "title": "Label"
@@ -14868,6 +14889,17 @@ export const openapi = {
           "title": {
             "type": "string",
             "title": "Title"
+          },
+          "hiking_locality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiking Locality"
           },
           "tagline": {
             "anyOf": [
@@ -15788,6 +15820,23 @@ export const openapi = {
               "field_type": "hike.title",
               "long": false,
               "max_length": 240
+            }
+          },
+          "hiking_locality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiking Locality",
+            "x-managed-translation": {
+              "field_type": "hike.hiking_locality",
+              "long": false,
+              "max_length": 160
             }
           },
           "tagline": {

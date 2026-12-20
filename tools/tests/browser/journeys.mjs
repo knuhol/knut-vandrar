@@ -76,8 +76,8 @@ export async function browseHikes(context, origin) {
 
     for (const [locale, directory, title, locationName] of [
       ['en', 'hikes', 'Juniper ridge', 'Juniper ridge'],
-      ['sv', 'vandringar', 'Enåsen', 'Enåsleden'],
-      ['cs', 'hiky', 'Jalovcový hřeben', 'Jalovcový hřeben'],
+      ['sv', 'vandringar', 'Enåsen', 'Dalgången nedanför åsen'],
+      ['cs', 'hiky', 'Jalovcový hřeben', 'Údolí pod hřebenem'],
     ]) {
       await checkHikeLocation(page, origin, locale, directory, title, locationName)
     }

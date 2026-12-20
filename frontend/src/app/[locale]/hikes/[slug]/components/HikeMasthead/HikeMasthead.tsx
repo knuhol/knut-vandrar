@@ -16,6 +16,7 @@ import { Link } from '@/i18n/navigation'
 export function HikeMasthead({ hike }: { hike: Hike }) {
   const t = useTranslations('Site')
   const covers = hikeCoverSources(hike)
+  const locality = hike.translation.hiking_locality?.trim()
 
   return (
     <header className={styles.landscape} data-header-backdrop={covers ? '' : undefined}>
@@ -58,10 +59,10 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
             {hike.translation.title || t('untitledHike')}
           </Heading>
-          {hike.location?.name && (
+          {locality && (
             <p className={styles.hikeLocation}>
               <IconMapPin aria-hidden="true" />
-              <span>{hike.location.name}</span>
+              <span>{locality}</span>
             </p>
           )}
           <HikeStats hike={hike} variant="cover" />

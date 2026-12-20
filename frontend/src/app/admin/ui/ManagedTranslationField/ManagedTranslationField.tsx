@@ -158,8 +158,11 @@ export const TranslationSourceText = memo(function TranslationSourceText({
   )
 })
 
-function missingTranslationUnit(item: TranslationUnit) {
-  return item.availability === 'missing'
+function missingRequiredTranslation({
+  availability,
+  publication_required: publicationRequired = true,
+}: Pick<TranslationUnit, 'availability'> & { publication_required?: boolean }) {
+  return publicationRequired && availability === 'missing'
 }
 
 export function flagState(item?: TranslationUnit, anticipated = false) {
@@ -169,7 +172,7 @@ export function flagState(item?: TranslationUnit, anticipated = false) {
   if (item?.processing) {
     return { label: m[item.processing], color: 'var(--mui-palette-primary-main)', active: true }
   }
-  if (item && missingTranslationUnit(item)) {
+  if (item && missingRequiredTranslation(item)) {
     return {
       label: m.requiredMissing,
       color: 'var(--mui-palette-warning-main)',
@@ -565,7 +568,8 @@ function ManagedFieldContent({
     const draft = drafts[locale]
     const issue = scope?.publicationIssue?.(id, field, locale)
     const missing =
-      !issue?.invalid && (Boolean(issue) || (sourcePresent && unit && missingTranslationUnit(unit)))
+      !issue?.invalid &&
+      (Boolean(issue) || (sourcePresent && unit && missingRequiredTranslation(unit)))
 
     const translationHint = missing ? m.requiredMissing : undefined
     const savedOrigin =

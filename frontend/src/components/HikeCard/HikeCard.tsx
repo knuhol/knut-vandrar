@@ -144,7 +144,8 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
   const t = useTranslations('Site')
   const titleId = `${group}-card-${hike.id}`
   const cover = hikeCoverSources(hike)
-  const locationId = hike.location_name ? `${titleId}-location` : undefined
+  const locality = hike.hiking_locality?.trim()
+  const locationId = locality ? `${titleId}-location` : undefined
 
   return (
     <HikeCardLink
@@ -160,10 +161,10 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
         <Heading as="h3" id={titleId} tone="inverse">
           {hike.title || t('untitledHike')}
         </Heading>
-        {hike.location_name && (
+        {locality && (
           <p id={locationId} className={styles.titleLocation}>
             <IconMapPin size={16} aria-hidden="true" />
-            <span>{hike.location_name}</span>
+            <span>{locality}</span>
           </p>
         )}
       </div>

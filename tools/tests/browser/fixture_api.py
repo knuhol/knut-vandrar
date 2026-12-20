@@ -192,6 +192,7 @@ def serve(directory):
         db.add(
             Hike(
                 id=NEIGHBOR,
+                location_id=LOCATION,
                 published=True,
                 status=HikeStatus.PLANNED,
                 initial_status=HikeStatus.PLANNED,
@@ -274,6 +275,11 @@ def serve(directory):
                     hike_id=HIKE,
                     locale_code=code,
                     title=title,
+                    hiking_locality={
+                        "en": "Juniper ridge",
+                        "sv": "Dalgången nedanför åsen",
+                        "cs": "Údolí pod hřebenem",
+                    }[code],
                     slug="juniper",
                     summary_markdown={
                         "en": "Across an open ridge.",

@@ -480,6 +480,80 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
     } == names
 
 
+def test_hiking_locality_uses_managed_translations_without_blocking_publication(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    client = editor_client
+    owner, _, _ = publishable_plan(client)
+    endpoint = f"/api/hikes/{owner}"
+    fields = f"/api/translations/fields/hike/hiking_locality/{owner}"
+    field = "hike.hiking_locality"
+    saved = client.get(endpoint).json()
+    assert saved["translation"]["hiking_locality"] is None
+    assert saved["location"] is not None
+    assert all(unit["availability"] == "not_applicable" for unit in client.get(fields).json())
+    policies = {row["field_type"]: row for row in client.get("/api/translations/policies").json()}
+    assert policies[field]["configuration_id"] == policies["location.name"]["configuration_id"]
+    assert policies[field]["configuration_id"] is not None
+
+    source = edit_source(
+        client,
+        endpoint,
+        "hiking_locality",
+        None,
+        "  Údolí   pod horou  ",
+        context={"published": True, "status": "planned"},
+    )
+    assert source.is_success, source.text
+    assert source.json()["translation"]["hiking_locality"] == "Údolí pod horou"
+    assert source.json()["translation_blockers"] == saved["translation_blockers"]
+
+    slugs = {row["locale"]: row["slug"] for row in saved["available_translations"]}
+    unfilled = reader_client.get(f"/api/hikes/en/{slugs['en']}")
+    assert unfilled.is_success, unfilled.text
+    assert unfilled.json()["translation"]["hiking_locality"] is None
+
+    locality = {
+        "cs": "Údolí pod horou",
+        "en": "Valley below the mountain",
+        "sv": "Dalen nedanför fjället",
+    }
+    targets = {}
+    for unit in client.get(fields).json():
+        assert unit["availability"] == "missing" and not unit["publication_required"]
+        result = change(client, fields, unit, action="save", text=locality[unit["locale"]])
+        assert result.is_success, result.text
+        targets[unit["locale"]] = result.json()["target_revision"]
+
+    for locale, slug in slugs.items():
+        detail = reader_client.get(f"/api/hikes/{locale}/{slug}")
+        assert detail.is_success, detail.text
+        assert detail.json()["translation"]["hiking_locality"] == locality[locale]
+        collection = reader_client.get("/api/hikes/collection", params={"locale": locale})
+        row = next(item for item in collection.json() if item["id"] == owner)
+        assert row["hiking_locality"] == locality[locale]
+        assert row["location_name"] != locality[locale]
+
+    cleared = edit_source(
+        client,
+        endpoint,
+        "hiking_locality",
+        "Údolí pod horou",
+        None,
+        context={"published": True, "status": "planned"},
+        protected_translation_removals={field: targets},
+    )
+    assert cleared.is_success, cleared.text
+    assert cleared.json()["translation_blockers"] == saved["translation_blockers"]
+    for locale, slug in slugs.items():
+        detail = reader_client.get(f"/api/hikes/{locale}/{slug}")
+        assert detail.is_success, detail.text
+        assert detail.json()["translation"]["hiking_locality"] is None
+    assert all(unit["availability"] == "not_applicable" for unit in client.get(fields).json())
+
+
 def test_hike_section_saves_both_targets_against_the_new_source(
     postgres_editor_client: TestClient,
 ) -> None:

@@ -281,6 +281,7 @@
     "assignmentFields": {
       "hike.title": "Title",
       "hike.tagline": "Tagline",
+      "hike.hiking_locality": "Hiking locality",
       "hike.summary_markdown": "Summary",
       "hike.description_markdown": "Article",
       "hike_geographic_label.geographic_label": "Geographic label",
@@ -1404,6 +1405,7 @@
     "location": "Location",
     "general": "General",
     "identity": "Hike identity",
+    "hikingLocality": "Hiking locality",
     "timeline": "Timeline",
     "lifecycle": "Lifecycle",
     "actions": "Hike actions",
