@@ -23,6 +23,7 @@ STANDARD = ("low", "medium", "high")
 EXTENDED = (*STANDARD, "xhigh", "max")
 LEGACY_EFFORTS = {
     **dict.fromkeys(("gpt-5", "gpt-5-mini", "gpt-5-nano"), ("minimal", *STANDARD)),
+    "gpt-5.1": ("none", *STANDARD),
     "gpt-6-sol": ("none", *EXTENDED),
     "o3": STANDARD,
 }
@@ -30,6 +31,7 @@ LEGACY_EFFORTS = {
 # Published dates also cover saved models the provider no longer lists or omits metadata for.
 # https://developers.openai.com/api/docs/deprecations
 PUBLISHED_SHUTDOWNS = {
+    **dict.fromkeys(("gpt-5.1", "gpt-5.4-nano"), date(2027, 4, 1)),
     **dict.fromkeys(
         (
             "gpt-5",

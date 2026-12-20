@@ -201,3 +201,16 @@ def test_new_releases_follow_project_inventory(
 )
 def test_text_family_efforts(model: str, efforts: tuple[str, ...]) -> None:
     assert model_status(model, {model: None}).reasoning_efforts == efforts
+
+
+@pytest.mark.parametrize(
+    "model",
+    ["gpt-5.1", "gpt-5.1-2025-11-13", "gpt-5.4-nano", "gpt-5.4-nano-2026-03-17"],
+)
+def test_deprecated_releases_without_provider_shutdown_metadata(model: str) -> None:
+    inventory = {model: None}
+    status = model_status(model, inventory)
+    assert status.shutdown_date == date(2027, 4, 1)
+    assert not status.selectable
+    if model.startswith("gpt-5.1"):
+        assert status.reasoning_efforts == ("none", "low", "medium", "high")
