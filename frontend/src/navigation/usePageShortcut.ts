@@ -12,7 +12,7 @@ type ShortcutOptions = {
 
 export function usePageShortcut(
   key: string,
-  run: () => boolean | void,
+  run: (event: KeyboardEvent) => boolean | void,
   { enabled = true, sectionId }: ShortcutOptions = {},
 ) {
   const characterShortcutsEnabled = useCharacterShortcutsEnabled()
@@ -43,7 +43,7 @@ export function usePageShortcut(
         }
       }
 
-      if (run() !== false) {
+      if (run(event) !== false) {
         event.preventDefault()
       }
     }

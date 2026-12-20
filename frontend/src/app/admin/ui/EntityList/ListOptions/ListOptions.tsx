@@ -13,7 +13,12 @@ import { IconDots } from '@tabler/icons-react'
 
 import { AdminDialog } from '../../AdminDialog/AdminDialog'
 import styles from './ListOptions.module.scss'
-import { listingFilters, listingSorts, type EntityListingResource } from '@/admin/listings'
+import {
+  DEFAULT_HIKE_SORT,
+  listingFilters,
+  listingSorts,
+  type EntityListingResource,
+} from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
 const labels = messages.entityList
@@ -46,7 +51,7 @@ export function useListOptionsDialog(reset: () => void) {
 }
 
 export function useListOptions(resource: EntityListingResource) {
-  const defaultSort = resource === 'hikes' ? 'recent' : 'title-asc'
+  const defaultSort = resource === 'hikes' ? DEFAULT_HIKE_SORT : 'title-asc'
   const [sort, setSort] = useState(defaultSort)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')

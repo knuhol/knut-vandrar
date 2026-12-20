@@ -13,8 +13,8 @@ import {
 } from '../DirectoryParts/DirectoryParts'
 import { HikeTracks, RelationshipPanel } from '../Relations/Relations'
 import styles from './Hikes.module.scss'
-import type { AdminListItem } from '@/admin/listings'
-import { adminHref } from '@/admin/routes'
+import { groupHikes, type AdminListItem, type ListingOptions } from '@/admin/listings'
+import { hikeEditorHref } from '@/admin/hikeNavigation'
 import messages from '@/admin/messages/en.json'
 import { imageUrl } from '@/api/images'
 
@@ -74,7 +74,7 @@ export function HikeRelationships({ item }: { item: AdminListItem }) {
   )
 }
 
-function HikeRow({ item }: { item: AdminListItem }) {
+function HikeRow({ item, href }: { item: AdminListItem; href: string }) {
   return (
     <DirectoryRow relationshipColumns>
       <Stack direction="row" spacing={1} className={styles.record}>
@@ -82,7 +82,7 @@ function HikeRow({ item }: { item: AdminListItem }) {
         <Stack className={styles.identity}>
           <Stack direction="row" className={styles.heading} spacing={0.5}>
             {item.published === false && <DraftBadge />}
-            <DirectoryLink primary href={adminHref('hikes', item.id)}>
+            <DirectoryLink primary href={href}>
               {item.title || messages.entityList.untitled}
             </DirectoryLink>
           </Stack>
@@ -99,41 +99,16 @@ function HikeRow({ item }: { item: AdminListItem }) {
   )
 }
 
-export function Hikes({ items }: { items: AdminListItem[] }) {
-  const groups = new Map<string, AdminListItem[]>()
-  const labels = messages.directories
-  for (const item of items) {
-    let group = labels.undated
-    if (item.status === 'ongoing') {
-      group = messages.hikeWorkflow.ongoing
-    } else if (item.status === 'planned') {
-      group = labels.upcoming
-    } else if (item.start_at) {
-      group = new Intl.DateTimeFormat('en', {
-        year: 'numeric',
-        timeZone: item.time_zone || 'UTC',
-      }).format(new Date(item.start_at))
-    }
-    const rows = groups.get(group) ?? []
-    rows.push(item)
-    groups.set(group, rows)
-  }
-  const years = [...groups.keys()]
-    .filter((k) => /^\d+$/.test(k))
-    .sort((a, b) => Number(b) - Number(a))
-
+export function Hikes({ items, options }: { items: AdminListItem[]; options: ListingOptions }) {
   return (
     <>
-      {[messages.hikeWorkflow.ongoing, labels.upcoming, ...years, labels.undated].map(
-        (title) =>
-          groups.has(title) && (
-            <DirectoryGroup key={title} title={title}>
-              {groups.get(title)?.map((item) => (
-                <HikeRow key={item.id} item={item} />
-              ))}
-            </DirectoryGroup>
-          ),
-      )}
+      {groupHikes(items).map(({ title, rows }) => (
+        <DirectoryGroup key={title} title={title}>
+          {rows.map((item) => (
+            <HikeRow key={item.id} item={item} href={hikeEditorHref(item.id, options)} />
+          ))}
+        </DirectoryGroup>
+      ))}
     </>
   )
 }
