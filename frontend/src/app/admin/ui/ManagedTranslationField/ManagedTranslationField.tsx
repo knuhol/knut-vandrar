@@ -678,21 +678,25 @@ function ManagedFieldContent({
     setError('')
   }
 
-  const popupLocale = menu?.locale
-  const targetFlags = adminTargetLocales.map((locale) => {
-    const unit = target(locale)
-    const anticipated =
+  function anticipatedOutdated(unit: TranslationUnit | undefined) {
+    return (
       !owner &&
       Boolean(unit?.target) &&
       unit?.freshness === 'current' &&
       sourcePresent &&
       normalizedSource?.changed === true
+    )
+  }
+
+  const popupLocale = menu?.locale
+  const targetFlags = adminTargetLocales.map((locale) => {
+    const unit = target(locale)
     return (
       <TranslationFlag
         key={locale}
         locale={locale}
         item={unit}
-        anticipated={anticipated}
+        anticipated={anticipatedOutdated(unit)}
         missing={Boolean(unit && targetMissing(unit))}
         selected={long ? locale === language : undefined}
         onSelect={
@@ -835,7 +839,7 @@ function ManagedFieldContent({
         pending={pending}
         status={
           selection
-            ? flagState(selection, anticipatedLocales.includes(selection.locale))
+            ? flagState(selection, anticipatedOutdated(selection), targetMissing(selection))
             : undefined
         }
         close={closeMenu}
