@@ -16,10 +16,12 @@ from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
 DRAFT = UUID("a0000000-0000-4000-8000-000000000002")
+UNLOCATED = UUID("a0000000-0000-4000-8000-000000000004")
 NEIGHBOR = UUID("a0000000-0000-4000-8000-000000000003")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
 TITLES = {"en": "Juniper ridge", "sv": "Enåsen", "cs": "Jalovcový hřeben"}
+LOCATION_NAMES = {**TITLES, "sv": "Enåsleden"}
 TOKEN = "browser-fixture-only-" + "x" * 36
 PROXY_PROOF = "browser-fixture-only-" + "p" * 36
 
@@ -107,7 +109,12 @@ def serve(directory):
     from knut_vandrar_backend.database.session import create_database_engine
     from knut_vandrar_backend.hikes import reconcile
     from knut_vandrar_backend.models.enums import HikeStatus, PageKey, PageTemplate
-    from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
+    from knut_vandrar_backend.models.hike import (
+        Hike,
+        HikeRouteCountries,
+        HikeSlugAlias,
+        HikeTranslation,
+    )
     from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
     from knut_vandrar_backend.models.page import PageDefinition, PageLocale
     from knut_vandrar_backend.models.reference import Language
@@ -151,7 +158,7 @@ def serve(directory):
                     created_at=fixed,
                     updated_at=fixed,
                 )
-                for code, name in TITLES.items()
+                for code, name in LOCATION_NAMES.items()
             ]
         )
         tag = Tag(name_key="woodland", icon="tag", position=0)
@@ -171,8 +178,8 @@ def serve(directory):
                 created_at=fixed,
                 updated_at=fixed,
                 planned_start_at=datetime(2027, 6, 8, 8, tzinfo=UTC),
-                planned_end_at=datetime(2027, 6, 15, 16, tzinfo=UTC),
-                distance_km=112,
+                planned_end_at=datetime(2027, 9, 2, 16, tzinfo=UTC),
+                distance_km=638,
             )
         )
         db.flush()
@@ -192,6 +199,16 @@ def serve(directory):
             Hike(
                 id=NEIGHBOR,
                 location_id=LOCATION,
+                published=True,
+                status=HikeStatus.PLANNED,
+                initial_status=HikeStatus.PLANNED,
+                created_at=fixed,
+                updated_at=fixed,
+            )
+        )
+        db.add(
+            Hike(
+                id=UNLOCATED,
                 published=True,
                 status=HikeStatus.PLANNED,
                 initial_status=HikeStatus.PLANNED,
@@ -235,6 +252,21 @@ def serve(directory):
                     updated_at=fixed,
                 )
             )
+            db.add(
+                HikeTranslation(
+                    hike_id=UNLOCATED,
+                    locale_code=code,
+                    title={
+                        "cs": "Dvě různé cesty k vodopádu Njupeskär",
+                        "en": "Two ways to get to Njupeskär waterfall",
+                        "sv": "Två olika vägar till vattenfallet Njupeskär",
+                    }[code],
+                    slug="two-paths",
+                    summary_markdown="Across the valley.",
+                    created_at=fixed,
+                    updated_at=fixed,
+                )
+            )
             copy = {
                 "eyebrow": title,
                 "title": about_titles[code],
@@ -274,6 +306,11 @@ def serve(directory):
                     hike_id=HIKE,
                     locale_code=code,
                     title=title,
+                    hiking_locality={
+                        "en": "Juniper ridge",
+                        "sv": "Dalgången mellan Rövarleden och Järnsjöleden",
+                        "cs": "Údolí pod hřebenem",
+                    }[code],
                     slug="juniper",
                     summary_markdown={
                         "en": "Across an open ridge.",
@@ -409,8 +446,17 @@ def serve(directory):
             cover = {"photo_id": json.load(result)["id"], "expected": None}
         headers["Content-Type"] = "application/json"
         apply = Request(photos + "/cover", json.dumps(cover).encode(), headers, method="PUT")
-        with urlopen(apply, timeout=15):
-            ready = True
+        with urlopen(apply, timeout=15), sessions.begin() as db:
+            db.add(
+                HikeRouteCountries(
+                    hike_id=HIKE,
+                    status=HikeStatus.PLANNED,
+                    country_codes=["SE", "NO"],
+                    hike_updated_at=db.get_one(Hike, HIKE).updated_at,
+                    checked_at=fixed,
+                )
+            )
+        ready = True
 
         yield sock.getsockname()[1]
     finally:

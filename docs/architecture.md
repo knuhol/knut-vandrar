@@ -53,8 +53,8 @@ actual values.
 Publication requires a Czech title, published location and route template, direction, valid time
 zone, start and end dates, positive duration, complete start and end coordinate pairs, a tag, and
 all applicable editorial text in Czech, English, and Swedish. An optional field can stay empty in
-all languages. Garmin discovery supplies localized names and publishes immediately, even when
-the location, route or dates are unfinished. Draft hikes may link to draft areas or trails.
+all languages. Hiking locality can also be partially translated on a published hike. Garmin discovery supplies
+localized names and publishes immediately, even when the location, route or dates are unfinished. Draft hikes may link to draft areas or trails.
 A published hike may only link to a published location, and the location cannot be withdrawn
 while linked to a published hike.
 

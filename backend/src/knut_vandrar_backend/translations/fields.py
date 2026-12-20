@@ -41,6 +41,7 @@ class TextField:
     identity_required: bool = False
     normalize_space: bool = False
     manual_default: bool = False
+    publication_required: bool = True
 
     @property
     def key(self) -> str:
@@ -181,6 +182,14 @@ FIELDS = {
             searchable=True,
             identity_required=True,
             manual_default=True,
+        ),
+        TextField(
+            "hike",
+            "hiking_locality",
+            "Hiking locality",
+            160,
+            normalize_space=True,
+            publication_required=False,
         ),
         TextField("hike", "tagline", "Hike tagline", 500, manual_default=True),
         TextField(

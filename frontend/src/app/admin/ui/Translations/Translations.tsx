@@ -464,6 +464,7 @@ function translationDrafts(item: EditorialItem, other?: OtherTarget) {
         unit: {
           ...unit,
           locale_enabled: unit.locale_enabled ?? true,
+          publication_required: unit.publication_required ?? true,
           protection_locked: unit.protection_locked ?? false,
         },
         value: unit.target ?? '',

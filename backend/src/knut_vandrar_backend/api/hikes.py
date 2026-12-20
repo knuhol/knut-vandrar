@@ -64,14 +64,13 @@ from knut_vandrar_backend.hikes.automation import (
 from knut_vandrar_backend.hikes.collection import (
     HikeCategoryFilter,
     category_condition,
+    collection_category,
     collection_distance,
     collection_duration,
     collection_endpoint,
     collection_minutes,
-    collection_overnights,
     collection_period,
     confirmed_stay_condition,
-    experience_category,
 )
 from knut_vandrar_backend.hikes.collection_time import collection_zone_names
 from knut_vandrar_backend.hikes.datasets import DatasetEdits, DatasetRequest
@@ -324,7 +323,12 @@ def _collection(
         )
         .where(row_condition)
         .options(
-            load_only(HikeTranslation.locale_code, HikeTranslation.title, HikeTranslation.slug),
+            load_only(
+                HikeTranslation.locale_code,
+                HikeTranslation.title,
+                HikeTranslation.slug,
+                HikeTranslation.hiking_locality,
+            ),
             _hikes_with_covers(Load(HikeTranslation).contains_eager(HikeTranslation.hike)),
         )
         .order_by(Hike.id)
@@ -379,9 +383,6 @@ def _collection_hike(
     start, end = collection_period(hike)
     elapsed = collection_duration(start, end)
     kilometres = collection_distance(hike)
-    overnight = collection_overnights(
-        hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
-    )
     end_name = None
     if hike.status != HikeStatus.ABORTED:
         end_name = hike.end_point
@@ -390,11 +391,14 @@ def _collection_hike(
         id=hike.id,
         status=hike.status,
         published=hike.published,
-        category=experience_category(kilometres, elapsed, overnight),
+        category=collection_category(
+            hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
+        ),
         title=title,
         slug=row.slug,
         geographic_label=geographic_label,
         location_name=location_name,
+        hiking_locality=row.hiking_locality,
         country_codes=country_codes,
         start=collection_endpoint(hike, start=True),
         end=collection_endpoint(hike, start=False),
@@ -446,16 +450,16 @@ def get_ongoing_hike(
     )
     if include_announcement and hike.published:
         localized = _localized(db, translation, display_locale)
-        geographic_label = localized.geographic_label
-        if not geographic_label and hike.location and hike.location.published:
-            geographic_label = project_row(
+        place = localized.hiking_locality
+        if not place and hike.location and hike.location.published:
+            place = project_row(
                 "location",
                 db.get(LocationTranslation, (hike.location_id, locale)),
             ).name
 
         active_hike.announcement = HikeAnnouncementRead(
             title=localized.title,
-            geographic_label=geographic_label or None,
+            geographic_label=place or None,
             cover_sources=_cover_sources(
                 hike,
                 request,
@@ -1196,6 +1200,7 @@ def _localized_read(
     return HikeLocalizedRead(
         locale=locale,
         title=text.title,
+        hiking_locality=text.hiking_locality,
         tagline=text.tagline,
         geographic_label=label_text.geographic_label,
         summary_markdown=text.summary_markdown,
@@ -1228,8 +1233,13 @@ def _extra_read(db: Session, hike: Hike) -> dict[str, Any]:
                 counts.get(stay.accommodation_type, 0) + stay.night_count
             )
 
+    start, end = collection_period(hike)
+
     return {
         **{key: getattr(hike, key) for key in EXTRA_FIELDS},
+        "category": collection_category(
+            hike, start, end, confirmed_stay=bool(counts), zone_names=collection_zone_names(db)
+        ),
         "overnights": [
             {"accommodation_type": kind, "night_count": count} for kind, count in counts.items()
         ],

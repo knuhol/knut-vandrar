@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import type { ComponentProps } from 'react'
 
 import { HikeArticle } from '@/app/[locale]/hikes/[slug]/components/HikeArticle/HikeArticle'
+import { HikeSection } from '@/app/[locale]/hikes/[slug]/components/HikeSection/HikeSection'
 import { messages } from '@/i18n/messages'
 import type { Locale } from '@/i18n/routing'
 
@@ -20,12 +21,21 @@ jest.mock('@/config/authorPortrait', () => ({
   authorPortrait: { src: '/knut.webp' },
 }))
 
-function renderArticle(locale: Locale, article: Partial<ComponentProps<typeof HikeArticle>>) {
+function renderArticle(
+  locale: Locale,
+  article: Partial<ComponentProps<typeof HikeArticle>>,
+  tagline?: string,
+) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
-      <article id="story">
+      <HikeSection
+        id="story"
+        title={messages[locale].Site.about}
+        as="article"
+        introduction={tagline}
+      >
         <HikeArticle {...article} />
-      </article>
+      </HikeSection>
     </NextIntlClientProvider>,
   )
 }
@@ -54,6 +64,18 @@ test('omits the author link when the hike has no article', () => {
   renderArticle('en', { summary: null, description: '  ' })
 
   expect(screen.queryByRole('link')).not.toBeInTheDocument()
+})
+
+test('places the editorial tagline between the heading and the explanation', () => {
+  renderArticle('cs', { summary: 'První odstavec.' }, '🌲 Podél řeky')
+  const heading = screen.getByRole('heading', { name: messages.cs.Site.about })
+  const tagline = screen.getByText('🌲 Podél řeky')
+  const disclosure = screen.getByRole('button', { name: messages.cs.Site.translationNoticeLabel })
+  const summary = screen.getByText('První odstavec.')
+
+  expect(heading.compareDocumentPosition(tagline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(tagline.compareDocumentPosition(disclosure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(disclosure.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 
 test('includes the author link when the article only has a summary', () => {

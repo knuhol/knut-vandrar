@@ -269,6 +269,7 @@ def test_discovery_enriches_localized_titles_without_queuing_paid_work(
         assert hike.published and not hike.discovery_naming["discovery_place_pending"]
         titles = {row.locale_code: row.title.split(" · ")[0] for row in hike.translations}
         assert titles == {"en": "Forest", "sv": "Skogen", "cs": "Forest"}
+        assert all(row.hiking_locality is None for row in hike.translations)
         (job,) = db.scalars(select(TranslationJob))
         assert job.id == existing_id and job.status == "queued"
 

@@ -59,7 +59,19 @@ revision compatibility, and rollback.
 Managed fields use Czech as the source. Each English and Swedish unit carries its source
 fingerprint, approval, protection, and generation metadata. Outdated text stays available. Complete
 applicable fields in all three languages before publication. Leave unused optional editorial fields
-empty in every language. Public reads use the stored text for the requested locale.
+empty in every language. Hiking locality may be partially translated on published hikes.
+Public reads use the stored text for the requested locale.
+
+When upgrading DEV or PROD, the operator can verify the hiking locality assignment using the
+following read-only query. Record the `location.name` configuration ID before beta_008. Immediately
+after migration, both rows should have that ID, including NULL when the peer is unassigned.
+Display names can be edited independently.
+
+```sql
+SELECT field_type, configuration_id FROM translation_field_policies
+WHERE field_type IN ('location.name', 'hike.hiking_locality')
+ORDER BY field_type;
+```
 
 Raw editor context is available at `/api/translations/fields/{kind}/{name}/{owner_id}`. Submit the
 observed source fingerprint and revisions with updates. Manual text edits protect and approve a

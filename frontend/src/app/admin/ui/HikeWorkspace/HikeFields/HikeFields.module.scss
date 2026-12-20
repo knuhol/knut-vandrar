@@ -2,3 +2,37 @@
   min-width: 0;
   position: relative;
 }
+
+.identity {
+  container: identity / inline-size;
+}
+
+.identityGrid,
+.identityLanguages {
+  display: grid;
+  min-width: 0;
+  gap: var(--mui-spacing);
+}
+
+@container identity (width < 48rem) {
+  .identityDetails {
+    margin-block-end: calc(var(--admin-panel-gap) - var(--mui-spacing));
+  }
+}
+
+@container identity (min-width: 48rem) {
+  .identityGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(2 * var(--mui-spacing));
+  }
+
+  .identityLanguages {
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+  }
+
+  .identityDetails {
+    grid-column: 1;
+    grid-row: 4;
+  }
+}

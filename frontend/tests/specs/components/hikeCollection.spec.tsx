@@ -2,6 +2,7 @@ import {
   collectionDates,
   groupHikesByDeparture,
   orderMapChooser,
+  overviewMarkerLabel,
   sortHikeCollection,
 } from '@/hiking/collection'
 import type { CollectionHike } from '@/api/hikes'
@@ -38,6 +39,29 @@ function hike(id: string, overrides: Partial<CollectionHike> = {}): CollectionHi
     ...overrides,
   }
 }
+
+test.each(['day', 'multi_day', 'long_distance', null] as const)(
+  'uses the overview marker label priority for category %s',
+  (category) => {
+    const entry = hike('Two ways to the falls', {
+      category,
+      hiking_locality: 'Njupeskär',
+      location_name: 'Fulufjället National Park',
+      start_name: 'Njupeskär entrance',
+      geographic_label: 'Dalarna',
+    })
+    const label = (overrides: Partial<CollectionHike>) =>
+      overviewMarkerLabel({ ...entry, ...overrides }, 'Two ways to the falls')
+    expect(label({})).toBe('Njupeskär')
+    expect(label({ hiking_locality: ' ' })).toBe('Fulufjället National Park')
+    const noPlace = { hiking_locality: null, location_name: null }
+    expect(label(noPlace)).toBe('Njupeskär entrance')
+    expect(label({ ...noPlace, start_name: '' })).toBe('Dalarna')
+    expect(label({ ...noPlace, start_name: null, geographic_label: null })).toBe(
+      'Two ways to the falls',
+    )
+  },
+)
 
 test('groups plans by local departure year and keeps the homepage selection flat', () => {
   const plan = (id: string, start_at: string | null) => hike(id, { status: 'planned', start_at })

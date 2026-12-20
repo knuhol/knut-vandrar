@@ -41,7 +41,9 @@ export function HikeSection({
           </div>
           {meta && <div className={styles.meta}>{meta}</div>}
         </div>
-        {introduction && <p className={styles.introduction}>{introduction}</p>}
+        {introduction && (
+          <p className={id === 'story' ? styles.tagline : styles.introduction}>{introduction}</p>
+        )}
       </div>
       {children}
     </Tag>

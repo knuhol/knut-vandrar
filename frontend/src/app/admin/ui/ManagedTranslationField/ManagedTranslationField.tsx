@@ -7,7 +7,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -48,7 +47,7 @@ import { fieldChange } from '@/admin/persistence'
 import type { TranslationGap } from '@/admin/editorStructure'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
+import { adminLocales, adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   readTranslation,
   isMarkdownField,
@@ -61,6 +60,8 @@ import {
 } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 import type { Locale } from '@/i18n/routing'
+
+export const SeparateTranslationRows = createContext(false)
 
 export const ManagedTranslationScope = createContext<{
   id: string
@@ -158,20 +159,28 @@ export const TranslationSourceText = memo(function TranslationSourceText({
   )
 })
 
-function missingTranslationUnit(item: TranslationUnit) {
-  return item.availability === 'missing'
+function missingTranslationLabel({
+  publication_required = true,
+}: {
+  publication_required?: boolean
+}) {
+  return publication_required ? m.requiredMissing : m.missing
 }
 
-export function flagState(item?: TranslationUnit, anticipated = false) {
+export function flagState(
+  item?: TranslationUnit,
+  anticipated = false,
+  missing = item?.availability === 'missing',
+) {
   if (item?.processing === 'failed') {
     return { label: item.failure || m.failed, color: 'var(--mui-palette-error-main)' }
   }
   if (item?.processing) {
     return { label: m[item.processing], color: 'var(--mui-palette-primary-main)', active: true }
   }
-  if (item && missingTranslationUnit(item)) {
+  if (item && missing) {
     return {
-      label: m.requiredMissing,
+      label: missingTranslationLabel(item),
       color: 'var(--mui-palette-warning-main)',
     }
   }
@@ -198,6 +207,7 @@ export function TranslationFlag({
   locale,
   item,
   anticipated,
+  missing,
   selected,
   popupId,
   compact = false,
@@ -208,6 +218,7 @@ export function TranslationFlag({
   locale: Locale
   item?: TranslationUnit
   anticipated?: boolean
+  missing?: boolean
   selected?: boolean
   popupId?: string
   compact?: boolean
@@ -225,7 +236,7 @@ export function TranslationFlag({
     }
   }, [])
   useEffect(() => cancel, [cancel])
-  const status = flagState(item, anticipated)
+  const status = flagState(item, anticipated, missing)
   const label = [messages.galleryLanguages[locale], status?.label].filter(Boolean).join(' · ')
   const artwork = (
     <Box
@@ -367,7 +378,9 @@ function ManagedFieldContent({
   maxLength,
   showLabel = true,
 }: ManagedFieldProps) {
+  const separateRows = useContext(SeparateTranslationRows)
   const sourceValue = editor.value
+  const optionalLocality = field === 'hike.hiking_locality'
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
@@ -418,12 +431,20 @@ function ManagedFieldContent({
     : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
+  function targetText(unit: TranslationUnit) {
+    return (drafts[unit.locale]?.text ?? unit.target)?.trim()
+  }
+
+  function targetMissing(unit: TranslationUnit) {
+    return sourcePresent && !targetText(unit)
+  }
+
   let missingTranslation: TranslationGap | undefined
   if (sourcePresent) {
-    if (units.some((unit) => !(drafts[unit.locale]?.text ?? unit.target)?.trim())) {
+    if (units.some((unit) => targetMissing(unit))) {
       missingTranslation = 'target'
     }
-  } else if (units.some((unit) => unit.target)) {
+  } else if (!optionalLocality && units.some((unit) => targetText(unit))) {
     missingTranslation = 'source'
   }
 
@@ -564,10 +585,8 @@ function ManagedFieldContent({
     const unit = target(locale)
     const draft = drafts[locale]
     const issue = scope?.publicationIssue?.(id, field, locale)
-    const missing =
-      !issue?.invalid && (Boolean(issue) || (sourcePresent && unit && missingTranslationUnit(unit)))
-
-    const translationHint = missing ? m.requiredMissing : undefined
+    const translationHint = unit && targetMissing(unit) ? missingTranslationLabel(unit) : undefined
+    const missing = !issue?.invalid && Boolean(issue || translationHint)
     const savedOrigin =
       draft?.text !== undefined && draft.text !== unit?.target
         ? 'unknown'
@@ -581,8 +600,9 @@ function ManagedFieldContent({
           error={issue?.invalid}
           helperText={issue?.message || translationHint}
           fullWidth
+          lineHeightFlag={separateRows && !optionalLocality}
           languageFlag={languageFlag}
-          multiline
+          multiline={!optionalLocality}
           markdown={long && isMarkdownField(field)}
           minRows={textRows.minRows}
           value={draft?.text ?? unit?.target ?? ''}
@@ -666,55 +686,53 @@ function ManagedFieldContent({
     setError('')
   }
 
-  const anticipatedLocales = units
-    .filter(
-      (unit) =>
-        !owner &&
-        unit.target &&
-        unit.freshness === 'current' &&
-        sourcePresent &&
-        normalizedSource?.changed === true,
+  function anticipatedOutdated(unit: TranslationUnit | undefined) {
+    return (
+      !owner &&
+      Boolean(unit?.target) &&
+      unit?.freshness === 'current' &&
+      sourcePresent &&
+      normalizedSource?.changed === true
     )
-    .map((unit) => unit.locale)
-    .join(' ')
+  }
+
   const popupLocale = menu?.locale
-  const targetFlags = useMemo(
-    () =>
-      adminTargetLocales.map((locale) => {
-        const unit = units.find((item) => item.locale === locale)
-        return (
-          <TranslationFlag
-            key={locale}
-            locale={locale}
-            item={unit}
-            anticipated={anticipatedLocales.includes(locale)}
-            selected={long ? locale === language : undefined}
-            onSelect={
-              long
-                ? () => {
-                    setLanguage(locale)
-                  }
-                : undefined
-            }
-            popupId={popupLocale === locale ? popupId : undefined}
-            onOpen={
-              unit
-                ? (anchor, focus) => {
-                    openMenu(anchor, locale, focus)
-                  }
-                : undefined
-            }
-            onLeave={scheduleClose}
-          />
-        )
-      }),
-    [units, anticipatedLocales, long, language, popupLocale, popupId, openMenu, scheduleClose],
-  )
+  const targetFlags = adminTargetLocales.map((locale) => {
+    const unit = target(locale)
+
+    return (
+      <TranslationFlag
+        key={locale}
+        locale={locale}
+        item={unit}
+        anticipated={anticipatedOutdated(unit)}
+        missing={Boolean(unit && targetMissing(unit))}
+        selected={long ? locale === language : undefined}
+        onSelect={
+          long
+            ? () => {
+                setLanguage(locale)
+              }
+            : undefined
+        }
+        popupId={popupLocale === locale ? popupId : undefined}
+        onOpen={
+          unit
+            ? (anchor, focus) => {
+                openMenu(anchor, locale, focus)
+              }
+            : undefined
+        }
+        onLeave={scheduleClose}
+      />
+    )
+  })
 
   const sourceEditor = (
     <EditingTextField
       {...editor}
       fullWidth
+      lineHeightFlag={separateRows && editor.multiline}
       languageFlag={long ? undefined : sourceFlag}
       {...textRows}
       slotProps={{
@@ -725,6 +743,84 @@ function ManagedFieldContent({
       }}
     />
   )
+
+  const feedbackMessage = error || loaded.error || (separateRows && conflict && m.conflict)
+  const feedback = (
+    <>
+      {feedbackMessage && <Alert severity="error">{feedbackMessage}</Alert>}
+      {conflict && (
+        <Stack
+          direction="row"
+          className={styles.footer}
+          useFlexGap
+          flexWrap={separateRows ? 'wrap' : undefined}
+        >
+          <Button
+            onClick={() => {
+              resolve(false)
+            }}
+            disabled={loaded.refreshing}
+          >
+            {m.keepInput}
+          </Button>
+          <Button
+            onClick={() => {
+              resolve(true)
+            }}
+            disabled={loaded.refreshing}
+          >
+            {m.useSaved}
+          </Button>
+        </Stack>
+      )}
+    </>
+  )
+  const popover = (
+    <TranslationPopover
+      popup={menu}
+      id={popupId}
+      unit={selection}
+      pending={pending}
+      status={
+        selection
+          ? flagState(selection, anticipatedOutdated(selection), targetMissing(selection))
+          : undefined
+      }
+      close={closeMenu}
+      hovered={cancelClose}
+      left={scheduleClose}
+      onAction={(action) => {
+        if (selection) {
+          void save(selection.locale, action, selection)
+        }
+      }}
+    />
+  )
+
+  if (separateRows) {
+    return (
+      <>
+        {adminLocales.map((locale, index) => (
+          <EditorFieldRow key={locale}>
+            <Box data-editor-control>
+              {locale === EDITORIAL_SOURCE_LOCALE && (
+                <FormLabel component="span" data-editor-label required={requiredLabel}>
+                  {label}
+                </FormLabel>
+              )}
+              <Stack data-editor-input className={styles.fields}>
+                {locale === EDITORIAL_SOURCE_LOCALE
+                  ? sourceEditor
+                  : input(locale, targetFlags[index - 1])}
+                {locale === (conflict ?? EDITORIAL_SOURCE_LOCALE) && feedback}
+              </Stack>
+            </Box>
+          </EditorFieldRow>
+        ))}
+        {popover}
+      </>
+    )
+  }
 
   return (
     <Stack className={styles.translation}>
@@ -803,46 +899,8 @@ function ManagedFieldContent({
           </Box>
         </EditorFieldRow>
       )}
-      {(error || loaded.error) && <Alert severity="error">{error || loaded.error}</Alert>}
-      {conflict && (
-        <Stack direction="row" className={styles.footer}>
-          <Button
-            onClick={() => {
-              resolve(false)
-            }}
-            disabled={loaded.refreshing}
-          >
-            {m.keepInput}
-          </Button>
-          <Button
-            onClick={() => {
-              resolve(true)
-            }}
-            disabled={loaded.refreshing}
-          >
-            {m.useSaved}
-          </Button>
-        </Stack>
-      )}
-      <TranslationPopover
-        popup={menu}
-        id={popupId}
-        unit={selection}
-        pending={pending}
-        status={
-          selection
-            ? flagState(selection, anticipatedLocales.includes(selection.locale))
-            : undefined
-        }
-        close={closeMenu}
-        hovered={cancelClose}
-        left={scheduleClose}
-        onAction={(action) => {
-          if (selection) {
-            void save(selection.locale, action, selection)
-          }
-        }}
-      />
+      {feedback}
+      {popover}
     </Stack>
   )
 }

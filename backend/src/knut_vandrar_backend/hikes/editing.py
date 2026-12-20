@@ -418,6 +418,7 @@ def _update_source(
     source_fields = {
         field.name: normalize_text(field, getattr(payload.source, field.name))
         for field in FIELDS_BY_OWNER["hike"]
+        if field.name != "hiking_locality" or field.name in payload.source.model_fields_set
     }
     return update_hike_source(db, hike, source_fields, confirmed)
 

@@ -1,5 +1,5 @@
 import { memo, useContext, useCallback } from 'react'
-import { Box, MenuItem, TextField } from '@mui/material'
+import { Box, MenuItem, Stack, TextField } from '@mui/material'
 import {
   IconBook,
   IconCalendarClock,
@@ -25,7 +25,8 @@ import {
 import { EditorComparison } from '../../EditorComparison/EditorComparison'
 import { HikeDates } from '../../HikeDates/HikeDates'
 import { Fields } from '../../Fields/Fields'
-import { EditorFieldRow } from '../../EditorFieldRow/EditorFieldRow'
+import { EditorFieldRow, EditorFormGroup } from '../../EditorFieldRow/EditorFieldRow'
+import { SeparateTranslationRows } from '../../ManagedTranslationField/ManagedTranslationField'
 import { FieldHelp } from '../../FieldHelp/FieldHelp'
 import { Panel, Panels, PanelStack } from '../../EditorPanels/EditorPanels'
 import { HikeCards } from '../HikeCards/HikeCards'
@@ -52,6 +53,7 @@ import messages from '@/admin/messages/en.json'
 const c = messages.hikeEditor
 const fieldLabels: Partial<Record<string, string>> = {
   title: c.title,
+  hiking_locality: c.hikingLocality,
   tagline: c.tagline,
   summary_markdown: c.summary,
   description_markdown: c.article,
@@ -198,8 +200,9 @@ export const HikeFields = memo(function HikeFields({
     name: string,
     {
       comparison = false,
+      languageRows = false,
       showManagedLabel = true,
-    }: { comparison?: boolean; showManagedLabel?: boolean } = {},
+    }: { comparison?: boolean; languageRows?: boolean; showManagedLabel?: boolean } = {},
   ) {
     const path = name.split('.')
     const key = path[path.length - 1]
@@ -311,9 +314,11 @@ export const HikeFields = memo(function HikeFields({
         key={name}
         data-field={name}
         data-admin-field-dirty={pendingWands?.has(name) || undefined}
-        className={styles.field}
+        className={languageRows ? styles.identityLanguages : styles.field}
       >
-        {comparison ? (
+        {languageRows ? (
+          <SeparateTranslationRows.Provider value>{control}</SeparateTranslationRows.Provider>
+        ) : comparison ? (
           control
         ) : (
           <EditorFieldRow editorial={longText} labelAdornment={labelAdornment}>
@@ -327,31 +332,36 @@ export const HikeFields = memo(function HikeFields({
     case 'journey':
       return (
         <PanelStack>
-          <Panels formWidths={['medium', 'compact']} weights={[2, 1]}>
-            <Panel
-              dirty={modified(
-                paths.filter(
-                  (name) => name !== 'tag_ids' && !hikePanelFields.timeline.includes(name),
-                ),
-              )}
-              title={c.identity}
-              formWidth="wide"
-              icon={IconFingerprint}
-            >
-              {field('source.title')}
-              {field('status')}
-              {paths
-                .filter(
-                  (path) =>
-                    path !== 'source.title' &&
-                    path !== 'tag_ids' &&
-                    path !== 'status' &&
-                    !hikePanelFields.timeline.includes(path),
-                )
-                .map((name) => field(name))}
-            </Panel>
-            {field('tag_ids')}
-          </Panels>
+          <Panel
+            dirty={modified(
+              paths.filter(
+                (name) => name !== 'tag_ids' && !hikePanelFields.timeline.includes(name),
+              ),
+            )}
+            title={c.identity}
+            icon={IconFingerprint}
+          >
+            <Box className={styles.identity}>
+              <EditorFormGroup width="wide">
+                <Box className={styles.identityGrid}>
+                  {field('source.title', { languageRows: true })}
+                  <Stack className={styles.identityDetails} spacing={1}>
+                    {field('status')}
+                    {paths
+                      .filter(
+                        (path) =>
+                          !['source.title', 'source.hiking_locality', 'tag_ids', 'status'].includes(
+                            path,
+                          ) && !hikePanelFields.timeline.includes(path),
+                      )
+                      .map((name) => field(name))}
+                  </Stack>
+                  {field('source.hiking_locality', { languageRows: true })}
+                </Box>
+              </EditorFormGroup>
+            </Box>
+          </Panel>
+          {field('tag_ids')}
           <Panel
             dirty={modified(hikePanelFields.timeline)}
             title={c.timeline}

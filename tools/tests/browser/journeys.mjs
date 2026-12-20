@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkHikeIdentity } from './hikeIdentity.mjs'
 import { checkEditorialAccess } from './editorial.mjs'
 
 const TEMPLATE_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
@@ -13,6 +14,108 @@ const RECORDED_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.
   </trkseg></trk></gpx>`
 const PUBLISHED_TITLE = 'Juniper morning walk'
 const PUBLIC_PATH = '/en/hikes/juniper-morning-walk'
+
+async function checkHikeLocation(page, origin, locale, directory, title, locality, fallback) {
+  const collection = `/${locale}/${directory}`
+  const detail = `${collection}/juniper`
+  const withAssociation = `${collection}/pine-ridge`
+  await page.goto(origin + collection)
+
+  const card = page.locator(`a[data-link-kind="card"][href="${detail}"]`)
+  const label = card.locator('h3 + p')
+  assert.equal(await label.textContent(), locality)
+  assert.equal(await label.locator('svg[aria-hidden="true"]').count(), 1)
+  const associationCard = page.locator(`a[data-link-kind="card"][href="${withAssociation}"]`)
+  await associationCard.getByRole('heading', { name: 'Pine ridge' }).waitFor()
+  assert.equal(await associationCard.locator('h3 + p').textContent(), fallback)
+  const emptyCard = page.locator(`a[data-link-kind="card"][href="${collection}/two-paths"]`)
+  await emptyCard.waitFor()
+  assert.equal(await emptyCard.locator('h3 + p').count(), 0)
+  const originalViewport = page.viewportSize()
+  let firstHeights
+  for (const width of [1001, 1000, 320, 1001]) {
+    await page.setViewportSize({ width, height: originalViewport.height })
+    await page.evaluate(() => document.fonts.ready)
+    const heights = await page
+      .locator('#hike-collection [data-link-kind=card]')
+      .evaluateAll((cards) =>
+        cards.map((card) => {
+          const [photo, title, footer] = [...card.children]
+            .slice(-3)
+            .map((node) => node.getBoundingClientRect())
+          const box = card.getBoundingClientRect()
+          const style = getComputedStyle(card)
+          const parts = [...card.lastElementChild.children].map((node) => node.getBoundingClientRect())
+          const heading = card.querySelector('h3').getBoundingClientRect()
+          const place = card.querySelector('h3 + p')?.getBoundingClientRect()
+          return {
+            height: box.height,
+            border: parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth),
+            wrappedFooter: parts.length > 1 && parts[1].top >= parts[0].bottom,
+            footerFits: parts.every((part) =>
+              part.bottom <= footer.bottom + 0.1 && part.right <= footer.right + 0.1
+            ),
+            photoHeight: photo.height,
+            photoWidth: photo.width,
+            title: title.height,
+            footer: footer.height,
+            gap: place && place.top - heading.bottom,
+            contentBottom: (place ?? heading).bottom - footer.top,
+          }
+        }),
+      )
+    const titleBudget = width >= 641 && width <= 1000 ? 159 : 137
+    for (const item of heights) {
+      assert.ok(Math.abs(item.photoHeight - (item.photoWidth * 267) / 350) < 0.1)
+      assert.ok(Math.abs(item.title - titleBudget) < 0.1)
+      assert.ok(item.footer >= 52 && item.footerFits && item.contentBottom <= 0.1)
+      const footerHeight = item.wrappedFooter ? item.footer : 52
+      const expectedHeight = (item.photoWidth * 267) / 350 + titleBudget + footerHeight + item.border
+      assert.ok(Math.abs(item.height - expectedHeight) < 0.1, JSON.stringify({ width, locale, item, expectedHeight }))
+      if (item.gap !== undefined) assert.ok(Math.abs(item.gap - 8) < 0.1)
+    }
+    if (width === 320 && locale === 'en') {
+      assert.ok(heights.some((item) => item.wrappedFooter), 'Expected the long-distance footer to wrap')
+    }
+    if (width === 1001) {
+      if (firstHeights) {
+        heights.forEach((card, index) =>
+          assert.ok(Math.abs(card.height - firstHeights[index].height) < 0.1),
+        )
+      } else {
+        firstHeights = heights
+      }
+    }
+  }
+  await page.setViewportSize(originalViewport)
+
+  await card.click()
+  await page.waitForURL(origin + detail)
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: title,
+    exact: true,
+  })
+  await heading.waitFor()
+  const hero = heading.locator('xpath=ancestor::header')
+  const location = hero.locator('p:has(> svg.tabler-icon-map-pin)')
+  assert.equal(await location.textContent(), locality)
+  assert.equal(await location.locator('a').count(), 0)
+  assert.equal(await page.locator('html').getAttribute('lang'), locale)
+  const seoTitle = `${title} – ${locality} | Knut vandrar`
+  await page.waitForFunction((expected) => document.title === expected, seoTitle)
+  assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), seoTitle)
+  const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+  assert.equal(new URL(canonical).pathname, detail)
+
+  await page.goto(origin + withAssociation)
+  await page.getByRole('heading', { level: 1, name: 'Pine ridge' }).waitFor()
+  assert.equal(
+    await page.locator('header p:has(> svg.tabler-icon-map-pin)').textContent(),
+    fallback,
+  )
+  await page.waitForFunction(() => document.title === 'Pine ridge | Knut vandrar')
+}
 
 export async function browseHikes(context, origin) {
   const page = await context.newPage()
@@ -35,17 +138,12 @@ export async function browseHikes(context, origin) {
     await page.goForward()
     await page.getByRole('heading', { level: 1, name: 'Juniper ridge' }).waitFor()
 
-    for (const [locale, directory, title] of [
-      ['sv', 'vandringar', 'Enåsen'],
-      ['cs', 'hiky', 'Jalovcový hřeben'],
+    for (const [locale, directory, title, locality, fallback] of [
+      ['en', 'hikes', 'Juniper ridge', 'Juniper ridge', 'Juniper ridge'],
+      ['sv', 'vandringar', 'Enåsen', 'Dalgången mellan Rövarleden och Järnsjöleden', 'Enåsleden'],
+      ['cs', 'hiky', 'Jalovcový hřeben', 'Údolí pod hřebenem', 'Jalovcový hřeben'],
     ]) {
-      await page.goto(origin + '/' + locale + '/' + directory)
-      await page
-        .locator('a[href="/' + locale + '/' + directory + '/juniper"]')
-        .first()
-        .click()
-      await page.getByRole('heading', { level: 1, name: title }).waitFor()
-      assert.equal(await page.locator('html').getAttribute('lang'), locale)
+      await checkHikeLocation(page, origin, locale, directory, title, locality, fallback)
     }
   } finally {
     await page.close()
@@ -150,12 +248,26 @@ async function editDraft(page, writeUrl) {
     name: 'Title · English',
     exact: true,
   })
+  const originalViewport = page.viewportSize()
+  await page.setViewportSize({ width: 1440, height: originalViewport.height })
+  const englishLocality = page.getByRole('textbox', { name: 'Hiking locality · English' })
+  const swedishLocality = page.getByRole('textbox', { name: 'Hiking locality · Swedish' })
+  const control = (locator) =>
+    locator.evaluate((node) => {
+      const box = node.closest('.MuiInputBase-root').getBoundingClientRect()
+      return { top: box.top, height: box.height }
+    })
+  for (const [title, locality] of [
+    [english, englishLocality],
+    [swedish, swedishLocality],
+  ]) {
+    const box = await control(title)
+    assert.equal(box.height, 40)
+    assert.ok(Math.abs(box.top - (await control(locality)).top) < 0.1)
+  }
   for (const target of [english, swedish]) {
     await target.waitFor()
-    const short = await target.evaluate((node) => {
-      if (node.tagName !== 'TEXTAREA') throw new Error('Expected a translation textarea')
-      return node.clientHeight
-    })
+    const short = await target.evaluate((node) => node.clientHeight)
     await target.fill(
       'A longer translation that should wrap within the available field width. '.repeat(3),
     )
@@ -168,6 +280,8 @@ async function editDraft(page, writeUrl) {
       'Translation should grow without horizontal scrolling',
     )
   }
+  assert.ok(Math.abs((await control(swedish)).top - (await control(swedishLocality)).top) < 0.1)
+  await page.setViewportSize(originalViewport)
   const swedishTitle = 'Morgonvandring vid Enåsen'
   const czechTitle = 'Ranní výšlap u jalovců'
   await title.fill(czechTitle)
@@ -305,6 +419,7 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     } finally {
       await editorial.close()
     }
+    await checkHikeIdentity(context, origin)
     await prepareRoute(context.request, proxy, headers, locationId)
     const hikeId = await documentHike(page, proxy)
     const write = proxy + '/hikes/' + hikeId

@@ -21,7 +21,9 @@ from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, TARGETS, Ta
 from knut_vandrar_backend.translations.lifecycle import ArticleSource, normalize_text, read_unit
 
 Locale = Literal["cs", "en", "sv"]
-HikeField = Literal["title", "tagline", "summary_markdown", "description_markdown"]
+HikeField = Literal[
+    "title", "hiking_locality", "tagline", "summary_markdown", "description_markdown"
+]
 
 
 class TextChange(BaseModel):
