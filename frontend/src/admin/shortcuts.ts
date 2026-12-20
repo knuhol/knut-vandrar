@@ -11,11 +11,6 @@ export const commandShiftEnterShortcut = {
   other: { label: messages.keyboardShortcuts.controlShiftEnter, key: 'Control+Shift+Enter' },
 } as const
 
-export const hikeArrowShortcuts = {
-  keys: 'ArrowLeft ArrowRight',
-  label: messages.keyboardShortcuts.hikeNavigation,
-}
-
 export function allowsHikeArrowShortcut(event: globalThis.KeyboardEvent) {
   const target = event.target
   if (

@@ -203,13 +203,12 @@ own keyboard input while open. Keep action hints discoverable and leave destruct
 shortcuts.
 
 In an individual hike editor, press Left Arrow for the previous hike or Right Arrow for the next
-hike. The hike header shows the shortcuts. Navigation follows the Hikes list grouping, sort,
-search and lifecycle filter carried by the link from the list. Links without list options use the
-default Hikes ordering. The shortcuts stop at either end of the matching list and leave the current
-hike in place if it is outside those results. The destination opens the same editor section when
-available and opens General otherwise. Pending edits use the usual discard confirmation. Cancel
-keeps the edits and the current hike. Editable fields, open popups and controls that use arrow keys
-take precedence.
+hike. Navigation follows the Hikes list grouping, sort, search and lifecycle filter carried by the
+link from the list. Links without list options use the default Hikes ordering. The shortcuts stop
+at either end of the matching list and leave the current hike in place if it is outside those
+results. The destination opens the same editor section when available and opens General otherwise.
+Pending edits use the usual discard confirmation. Cancel keeps the edits and the current hike.
+Editable fields, open popups and controls that use arrow keys take precedence.
 
 ## Tags and tag groups
 
