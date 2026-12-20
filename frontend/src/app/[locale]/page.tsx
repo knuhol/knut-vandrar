@@ -13,6 +13,7 @@ import { routing } from '@/i18n/routing'
 import { getHikeCollection, getOngoingHike } from '@/api/hikes'
 import { sortHikeCollection } from '@/hiking/collection'
 import { HikeCardGrid } from '@/components/HikeCard/HikeCard'
+import { HikeCardSizing } from '@/components/HikeCard/HikeCardSizing'
 import { HikeCardBrowse } from '@/components/HikeCard/HikeCardBrowse'
 import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
 import { Container } from '@/components/Container/Container'
@@ -69,7 +70,7 @@ export default async function Home({ params, searchParams }: Props) {
   const videoId = featuredFilm ? youtubeId(featuredFilm.url) : undefined
 
   return (
-    <>
+    <HikeCardSizing>
       {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
       <Hero />
       <Container gutter="wide">
@@ -117,6 +118,6 @@ export default async function Home({ params, searchParams }: Props) {
           )}
         </HomeContent>
       </Container>
-    </>
+    </HikeCardSizing>
   )
 }

@@ -49,7 +49,7 @@
   }
   display: grid;
   grid-template-columns: var(--admin-panel-columns, minmax(0, 1fr));
-  gap: var(--admin-panel-gap);
+  gap: var(--admin-panel-gap) var(--admin-panel-column-gap, var(--admin-panel-gap));
   align-items: var(--admin-panel-alignment, start);
   > * {
     min-width: 0;

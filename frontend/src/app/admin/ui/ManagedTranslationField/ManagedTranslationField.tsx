@@ -371,6 +371,7 @@ function ManagedFieldContent({
   showLabel = true,
 }: ManagedFieldProps) {
   const sourceValue = editor.value
+  const singleLineTarget = field === 'hike.title' || field === 'hike.hiking_locality'
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
@@ -586,7 +587,7 @@ function ManagedFieldContent({
           helperText={issue?.message || translationHint}
           fullWidth
           languageFlag={languageFlag}
-          multiline
+          multiline={!singleLineTarget}
           markdown={long && isMarkdownField(field)}
           minRows={textRows.minRows}
           value={draft?.text ?? unit?.target ?? ''}

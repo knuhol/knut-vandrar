@@ -14,7 +14,7 @@ const RECORDED_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.
 const PUBLISHED_TITLE = 'Juniper morning walk'
 const PUBLIC_PATH = '/en/hikes/juniper-morning-walk'
 
-async function checkHikeLocation(page, origin, locale, directory, title, locationName) {
+async function checkHikeLocation(page, origin, locale, directory, title, locality, fallback) {
   const collection = `/${locale}/${directory}`
   const detail = `${collection}/juniper`
   const withoutLocation = `${collection}/pine-ridge`
@@ -22,11 +22,17 @@ async function checkHikeLocation(page, origin, locale, directory, title, locatio
 
   const card = page.locator(`a[data-link-kind="card"][href="${detail}"]`)
   const label = card.locator('h3 + p')
-  assert.equal(await label.textContent(), locationName)
+  assert.equal(await label.textContent(), locality)
   assert.equal(await label.locator('svg[aria-hidden="true"]').count(), 1)
   const cardWithoutLocation = page.locator(`a[data-link-kind="card"][href="${withoutLocation}"]`)
   await cardWithoutLocation.getByRole('heading', { name: 'Pine ridge' }).waitFor()
-  assert.equal(await cardWithoutLocation.locator('h3 + p').count(), 0)
+  assert.equal(await cardWithoutLocation.locator('h3 + p').textContent(), fallback)
+  await page.waitForFunction(() => {
+    const heights = [...document.querySelectorAll('[data-link-kind=card]')].map(
+      (card) => card.getBoundingClientRect().height,
+    )
+    return heights.length > 1 && heights.every((height) => height === heights[0])
+  })
 
   await card.click()
   await page.waitForURL(origin + detail)
@@ -38,10 +44,10 @@ async function checkHikeLocation(page, origin, locale, directory, title, locatio
   await heading.waitFor()
   const hero = heading.locator('xpath=ancestor::header')
   const location = hero.locator('p:has(> svg.tabler-icon-map-pin)')
-  assert.equal(await location.textContent(), locationName)
+  assert.equal(await location.textContent(), locality)
   assert.equal(await location.locator('a').count(), 0)
   assert.equal(await page.locator('html').getAttribute('lang'), locale)
-  const seoTitle = `${title} – ${locationName} | Knut vandrar`
+  const seoTitle = `${title} – ${locality} | Knut vandrar`
   await page.waitForFunction((expected) => document.title === expected, seoTitle)
   assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), seoTitle)
   const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
@@ -49,7 +55,10 @@ async function checkHikeLocation(page, origin, locale, directory, title, locatio
 
   await page.goto(origin + withoutLocation)
   await page.getByRole('heading', { level: 1, name: 'Pine ridge' }).waitFor()
-  assert.equal(await page.locator('header p > svg.tabler-icon-map-pin').count(), 0)
+  assert.equal(
+    await page.locator('header p:has(> svg.tabler-icon-map-pin)').textContent(),
+    fallback,
+  )
   await page.waitForFunction(() => document.title === 'Pine ridge | Knut vandrar')
 }
 
@@ -74,12 +83,12 @@ export async function browseHikes(context, origin) {
     await page.goForward()
     await page.getByRole('heading', { level: 1, name: 'Juniper ridge' }).waitFor()
 
-    for (const [locale, directory, title, locationName] of [
-      ['en', 'hikes', 'Juniper ridge', 'Juniper ridge'],
-      ['sv', 'vandringar', 'Enåsen', 'Dalgången nedanför åsen'],
-      ['cs', 'hiky', 'Jalovcový hřeben', 'Údolí pod hřebenem'],
+    for (const [locale, directory, title, locality, fallback] of [
+      ['en', 'hikes', 'Juniper ridge', 'Juniper ridge', 'Juniper ridge'],
+      ['sv', 'vandringar', 'Enåsen', 'Dalgången nedanför åsen', 'Enåsleden'],
+      ['cs', 'hiky', 'Jalovcový hřeben', 'Údolí pod hřebenem', 'Jalovcový hřeben'],
     ]) {
-      await checkHikeLocation(page, origin, locale, directory, title, locationName)
+      await checkHikeLocation(page, origin, locale, directory, title, locality, fallback)
     }
   } finally {
     await page.close()

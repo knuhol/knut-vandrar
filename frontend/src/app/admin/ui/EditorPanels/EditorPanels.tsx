@@ -17,6 +17,7 @@ import {
 import {
   editorPanelChrome,
   editorPanels,
+  formColumnGap,
   formDimensions,
   minimumFormWidth,
   pixels,
@@ -49,12 +50,14 @@ export function Panels({
   minContentWidths,
   weights = [1, 1],
   align = 'stretch',
+  fieldGroups = false,
 }: {
   children: ReactNode
   minWidth?: string
   columns?: string
   formWidths?: readonly [FormWidth, FormWidth]
   align?: 'start' | 'stretch'
+  fieldGroups?: boolean
   minContentWidths?: readonly [number | undefined, number | undefined]
   weights?: readonly [number, number]
 }) {
@@ -74,6 +77,7 @@ export function Panels({
     <Box className={styles.container}>
       <Box
         className={styles.grid}
+        style={fieldGroups ? { '--admin-panel-column-gap': formColumnGap } : undefined}
         sx={{
           ['@container (min-width: ' + pairWidth + ')']: {
             '--admin-panel-columns': tracks,

@@ -85,7 +85,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
       : t('distance', { value: format.number(hike.distance_km, { maximumFractionDigits: 0 }) })
 
   return (
-    <div className={styles.footer}>
+    <div className={styles.footerContent}>
       <div className={styles.identity}>
         <div
           className={styles.flags}
@@ -144,8 +144,8 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
   const t = useTranslations('Site')
   const titleId = `${group}-card-${hike.id}`
   const cover = hikeCoverSources(hike)
-  const locality = hike.hiking_locality?.trim()
-  const locationId = locality ? `${titleId}-location` : undefined
+  const place = hike.hiking_locality?.trim() || hike.location_name?.trim()
+  const locationId = place ? `${titleId}-location` : undefined
 
   return (
     <HikeCardLink
@@ -157,18 +157,22 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
       locationId={locationId}
     >
       <HikeCover hike={hike} />
-      <div className={styles.title}>
-        <Heading as="h3" id={titleId} tone="inverse">
-          {hike.title || t('untitledHike')}
-        </Heading>
-        {locality && (
-          <p id={locationId} className={styles.titleLocation}>
-            <IconMapPin size={16} aria-hidden="true" />
-            <span>{locality}</span>
-          </p>
-        )}
+      <div className={styles.cardTitle}>
+        <div className={styles.title}>
+          <Heading as="h3" id={titleId} tone="inverse">
+            {hike.title || t('untitledHike')}
+          </Heading>
+          {place && (
+            <p id={locationId} className={styles.titleLocation}>
+              <IconMapPin size={16} aria-hidden="true" />
+              <span>{place}</span>
+            </p>
+          )}
+        </div>
       </div>
-      <HikeCardFooter hike={hike} />
+      <div className={styles.footer}>
+        <HikeCardFooter hike={hike} />
+      </div>
     </HikeCardLink>
   )
 }
@@ -196,7 +200,9 @@ export function HikeMapPreview({ hike }: { hike: CollectionHike }) {
           </ButtonLink>
         </div>
       </div>
-      <HikeCardFooter hike={hike} />
+      <div className={styles.footer}>
+        <HikeCardFooter hike={hike} />
+      </div>
     </article>
   )
 }

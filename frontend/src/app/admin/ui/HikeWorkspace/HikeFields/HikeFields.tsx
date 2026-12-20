@@ -337,7 +337,7 @@ export const HikeFields = memo(function HikeFields({
             title={c.identity}
             icon={IconFingerprint}
           >
-            <Panels align="start">
+            <Panels align="start" fieldGroups>
               <EditorFormGroup width="wide">
                 {field('source.title')}
                 {field('status')}
