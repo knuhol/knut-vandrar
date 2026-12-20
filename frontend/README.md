@@ -35,6 +35,12 @@ backend/.venv/bin/python backend/scripts/generate_hero_collage.py \
   --api-url http://localhost:8000 --output /tmp/knut-vandrar-preview.webp
 ```
 
+### Hiking location logos
+
+TrailFacts serves the original artwork. On a public cache miss, [logoSize](src/hiking/logoSize.ts) checks the API ETag against the location’s image revision. Next.js caches the canvas ratio and preferred width factor by location, revision and algorithm version. Bump the version when changing measurement rules. Draft reads use the viewer’s access and bypass this cache.
+
+Emblems scale with the cube root of the canvas ratio. For SVGs at least twice as wide as tall, Sharp samples opacity on a fixed grid. Horizontal bands in the right three quarters estimate lettering height while allowing a leading illustration. Two similar lines per artwork row use the full row height, including its symbol. These are geometric estimates. Decorative shapes can resemble letters, and unusual layouts, generous padding or live text may fall back to emblem sizing. CSS caps the result to the available space and reserves a contained 2:1 box if measurement fails. No artwork is cropped.
+
 ## Tooling
 
 After changing frontend dependencies, update the root workspace lockfile and the standalone frontend lockfile. The standalone command needs the repository’s npm configuration.

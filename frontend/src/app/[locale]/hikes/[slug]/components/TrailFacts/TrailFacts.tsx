@@ -1,4 +1,5 @@
-import { useTranslations } from 'next-intl'
+import type { CSSProperties } from 'react'
+import { getTranslations } from 'next-intl/server'
 import Image from 'next/image'
 import { IconArrowUpRight as ArrowUpRight } from '@tabler/icons-react'
 
@@ -14,6 +15,7 @@ import { hasCountryFlag } from '@/components/Flag/assets'
 import { PublicFlag } from '@/components/PublicFlag/PublicFlag'
 
 import type { Locale } from '@/i18n/routing'
+import { logoSize } from '@/hiking/logoSize'
 import { imageUrl } from '@/api/images'
 import type { Hike } from '@/api/hikes'
 import type { TrailRatings as Ratings } from '@/hiking/presentation'
@@ -22,7 +24,7 @@ import type { TrailDetails } from '@/hiking/details'
 // Shared geographic facts support either a named trail or a hiking area.
 type HikingLocation = NonNullable<Hike['location']>
 
-export function TrailFacts({
+export async function TrailFacts({
   draft = false,
   location,
   locale,
@@ -35,9 +37,18 @@ export function TrailFacts({
   ratings?: Ratings
   details?: TrailDetails
 }) {
-  const t = useTranslations('Site')
+  const t = await getTranslations('Site')
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
   const tags = location.tags ?? []
+  const size = location.logo_url
+    ? await logoSize(location.id, location.image_revision, draft)
+    : null
+  const logoStyle = size
+    ? ({
+        '--logo-ratio': size.ratio,
+        '--logo-width': size.factor,
+      } as CSSProperties)
+    : undefined
 
   return (
     <HikeSection
@@ -103,6 +114,7 @@ export function TrailFacts({
               height={160}
               sizes="(min-width: 641px) 33vw, 100vw"
               className={styles.logo}
+              style={logoStyle}
               unoptimized
             />
           </div>
