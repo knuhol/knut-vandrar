@@ -20,6 +20,7 @@ import {
   DRAFT_HIKES_SECTION_ID,
   groupHikesByDeparture,
   orderMapChooser,
+  overviewMarkerLabel,
   sortHikeCollection,
   type HikeYearGroup,
 } from '@/hiking/collection'
@@ -137,7 +138,7 @@ export default async function Hikes({ params }: Props) {
       {
         id: hike.id,
         title,
-        label: hike.start_name || hike.location_name || hike.geographic_label || title,
+        label: overviewMarkerLabel(hike, title),
         photo: cover?.thumbnail ?? cover?.card,
         year: collectionDates(hike).year,
         start: [hike.start[0], hike.start[1]],

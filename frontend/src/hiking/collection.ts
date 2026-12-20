@@ -10,6 +10,16 @@ export const DRAFT_HIKES_SECTION_ID = 'draft-hikes'
 const seasons = ['winter', 'spring', 'summer', 'autumn'] as const
 const seasonMonths = [11, 2, 5, 8]
 
+export function overviewMarkerLabel(hike: CollectionHike, title: string) {
+  return (
+    hike.hiking_locality?.trim() ||
+    hike.location_name?.trim() ||
+    hike.start_name?.trim() ||
+    hike.geographic_label?.trim() ||
+    title
+  )
+}
+
 export function localYearMonth(value: string, timeZone?: string | null) {
   const format = (zone: string) =>
     new Intl.DateTimeFormat('en', { year: 'numeric', month: 'numeric', timeZone: zone })
