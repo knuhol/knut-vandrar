@@ -317,7 +317,7 @@ async function publishHike(page, proxy, hikeId) {
   assert.ok(published.ok(), await published.text())
 }
 
-async function verifyPublicHike(reader, origin) {
+async function verifyPublicHike(reader, origin, logoSizes) {
   const page = await reader.newPage()
   try {
     await page.goto(origin + '/en/hikes')
@@ -329,11 +329,11 @@ async function verifyPublicHike(reader, origin) {
     const logo = page.locator('#trail img[src*="/logo"]')
     await logo.scrollIntoViewIfNeeded()
     await logo.evaluate((image) => image.decode())
-    for (const [width, expected] of [[1280, 178], [320, 150]]) {
+    for (const [width, expectedWidth, expectedHeight] of logoSizes) {
       await page.setViewportSize({ width, height: 800 })
       const box = await logo.boundingBox()
-      assert.equal(Math.round(box.width), expected)
-      assert.equal(Math.round(box.height), expected)
+      assert.equal(Math.round(box.width), expectedWidth)
+      assert.equal(Math.round(box.height), expectedHeight)
       assert.ok(box.x >= 0 && box.x + box.width <= width)
     }
   } finally {
@@ -371,6 +371,7 @@ async function checkProxyRoutes(request, proxy, headers, locationId) {
     "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     'The SVG sandbox policy must survive the admin proxy',
   )
+  return (await uploaded.json()).image_revision
 }
 
 export async function publishAsAdmin({ context, reader, origin, password, locationId, image }) {
@@ -440,8 +441,23 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     await editDraft(page, write)
     assert.equal((await reader.request.get(origin + PUBLIC_PATH)).status(), 404)
     await publishHike(page, proxy, hikeId)
-    await checkProxyRoutes(context.request, proxy, headers, locationId)
-    await verifyPublicHike(reader, origin)
+    const revision = await checkProxyRoutes(context.request, proxy, headers, locationId)
+    await verifyPublicHike(reader, origin, [
+      [1280, 178, 178],
+      [320, 150, 150],
+    ])
+    const replacement = await context.request.put(
+      proxy + '/locations/' + locationId + '/logo?expected=' + revision,
+      {
+        headers: { ...headers, 'Content-Type': 'image/svg+xml' },
+        data: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><rect width="10" height="20"/></svg>',
+      },
+    )
+    assert.ok(replacement.ok(), await replacement.text())
+    await verifyPublicHike(reader, origin, [
+      [1280, 98, 196],
+      [320, 84, 168],
+    ])
     await checkUploads(context.request, proxy, headers, hikeId, image)
     assert.equal((await context.request.delete(auth, { headers: crossOrigin })).status(), 403)
     assert.equal((await context.request.get(listing)).status(), 200)
