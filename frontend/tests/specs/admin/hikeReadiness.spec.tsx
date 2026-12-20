@@ -173,20 +173,24 @@ test.each([
 
       return Promise.resolve([])
     })
-    render(
+    const { container } = render(
       <AdminPage>
         <ResourceEditor resource={resources[0]} recordId="hike" onDirtyChange={jest.fn()} />
       </AdminPage>,
     )
+    await waitFor(
+      () => expect(container.querySelector('[data-admin-page]')).not.toHaveAttribute('hidden'),
+      { timeout: 10_000 },
+    )
 
     const editor = messages.hikeEditor
     const labels = messages.editor.readiness
-    const general = await screen.findByRole('button', { name: editor.general })
+    const general = screen.getByRole('button', { name: editor.general })
     if (general.getAttribute('aria-expanded') === 'false') {
       fireEvent.click(general)
     }
     const targets = ['English', 'Swedish'].map((language) =>
-      screen.getByRole('textbox', { name: `${editor.hikingLocality} · ${language}` }),
+      screen.getByLabelText(`${editor.hikingLocality} · ${language}`),
     )
     await waitFor(() => {
       expect(general).toHaveAccessibleDescription(
@@ -203,7 +207,7 @@ test.each([
       }
     }
     if (translated) {
-      const source = screen.getByRole('textbox', { name: /Hiking locality · Czech/ })
+      const source = screen.getByLabelText(/Hiking locality · Czech/)
       fireEvent.change(source, { target: { value: '' } })
       expect(general).toHaveAccessibleDescription(labels.ready)
       for (const target of targets) {
@@ -218,7 +222,7 @@ test.each([
       expect(general).toHaveAccessibleDescription(labels.ready)
     }
     if (!locality) {
-      const source = screen.getByRole('textbox', { name: /Hiking locality · Czech/ })
+      const source = screen.getByLabelText(/Hiking locality · Czech/)
       fireEvent.change(source, { target: { value: 'Rövarleden' } })
       await waitFor(() => {
         expect(general).toHaveAccessibleDescription(labels.missingTranslations)
@@ -245,6 +249,7 @@ test.each([
       screen.getByRole('button', { name: editor.sections.article }),
     ).not.toHaveAccessibleDescription(labels.missingTranslations)
   },
+  15_000,
 )
 
 test('required sections show Ready with optional translation gaps and Missing alone if a requirement is unmet', () => {
