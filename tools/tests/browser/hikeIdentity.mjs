@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict'
 
-const publishedHike = 'a0000000-0000-4000-8000-000000000001'
+const PUBLISHED_HIKE = 'a0000000-0000-4000-8000-000000000001'
 
-async function bounds(locator) {
-  return locator.evaluate((node) =>
-    (node.closest('.MuiInputBase-root') ?? node).getBoundingClientRect().toJSON(),
-  )
+// Compare both elements in the same frame, including while keyboard focus is scrolling the editor.
+async function bounds(...locators) {
+  const elements = await Promise.all(locators.map((locator) => locator.elementHandle()))
+  return locators[0]
+    .page()
+    .evaluate(
+      (nodes) =>
+        nodes.map((node) =>
+          (node.closest('.MuiInputBase-root') ?? node).getBoundingClientRect().toJSON(),
+        ),
+      elements,
+    )
 }
 
 async function follows(previous, next) {
+  const [a, b] = await bounds(previous, next)
   assert.ok(
-    (await bounds(next)).top >= (await bounds(previous)).bottom,
-    'Controls must not overlap',
+    b.top >= a.bottom,
+    `Next control begins at ${b.top}, before previous control ends at ${a.bottom}`,
   )
 }
 
@@ -23,10 +32,11 @@ async function checkIdentity(page, origin, width) {
       ? route.fulfill({ status: 412, json: { detail: 'Revision changed' } })
       : route.fallback(),
   )
-  await page.goto(origin + '/admin/hikes/' + publishedHike + '#journey')
+  await page.goto(origin + '/admin/hikes/' + PUBLISHED_HIKE + '#journey')
   const general = page.getByRole('button', { name: 'General', exact: true })
   if ((await general.getAttribute('aria-expanded')) !== 'true') await general.click()
-  const titles = page.locator('[data-field="source.title"]').getByRole('textbox')
+  const titleField = page.locator('[data-field="source.title"]')
+  const titles = titleField.getByRole('textbox')
   const locality = page.locator('[data-field="source.hiking_locality"]')
   const localities = locality.getByRole('textbox')
   const english = localities.nth(1)
@@ -38,8 +48,9 @@ async function checkIdentity(page, origin, width) {
   async function checkRows() {
     for (let i = 0; i < 3; i++) {
       if (width >= 1200) {
+        const [titleBox, localityBox] = await bounds(titles.nth(i), localities.nth(i))
         assert.ok(
-          Math.abs((await bounds(titles.nth(i))).top - (await bounds(localities.nth(i))).top) < 1,
+          Math.abs(titleBox.top - localityBox.top) < 1,
           'Corresponding language rows must align',
         )
       }
@@ -51,11 +62,16 @@ async function checkIdentity(page, origin, width) {
     if (width < 1200) await follows(titles.last(), localities.first())
   }
   await checkRows()
-  assert.equal((await bounds(english)).height, 40)
-  assert.equal((await bounds(title)).height, 40)
+  if (width >= 1200) {
+    const [left, right] = await bounds(titleField, locality)
+    assert.equal(right.left - left.right, 16)
+  }
+  for (const control of [...(await titles.all()), ...(await localities.all())]) {
+    assert.equal((await bounds(control))[0].height, 40, 'Resting language field height')
+  }
   const savedTitle = await title.inputValue()
   await title.fill('A hike title long enough to wrap across several lines. '.repeat(5))
-  assert.ok((await bounds(title)).height > 40)
+  assert.ok((await bounds(title))[0].height > 40)
   await checkRows()
 
   await title.fill(savedTitle)
