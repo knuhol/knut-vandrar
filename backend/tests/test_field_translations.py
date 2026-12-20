@@ -804,7 +804,7 @@ def test_replace_hike_preserves_omitted_locality(
     editor_client: TestClient, api_database: sessionmaker[Session], published: bool, protected: bool
 ) -> None:
     from knut_vandrar_backend.api.editing import editable_fields
-    from knut_vandrar_backend.api.hikes import HikeWrite
+    from knut_vandrar_backend.hikes.values import HikeWrite
     from tests.test_kv55_domain import publishable_plan
 
     owner, _, _ = publishable_plan(editor_client, publish=published)

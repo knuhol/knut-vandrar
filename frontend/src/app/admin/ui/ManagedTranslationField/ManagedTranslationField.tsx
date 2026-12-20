@@ -7,7 +7,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -433,13 +432,9 @@ function ManagedFieldContent({
     return sourcePresent && !(drafts[unit.locale]?.text ?? unit.target)?.trim()
   }
 
-  const missingLocales = units
-    .filter(targetMissing)
-    .map((unit) => unit.locale)
-    .join(' ')
   let missingTranslation: TranslationGap | undefined
   if (sourcePresent) {
-    if (missingLocales) {
+    if (units.some((unit) => targetMissing(unit))) {
       missingTranslation = 'target'
     }
   } else if (units.some((unit) => unit.target)) {
@@ -683,61 +678,42 @@ function ManagedFieldContent({
     setError('')
   }
 
-  const anticipatedLocales = units
-    .filter(
-      (unit) =>
-        !owner &&
-        unit.target &&
-        unit.freshness === 'current' &&
-        sourcePresent &&
-        normalizedSource?.changed === true,
-    )
-    .map((unit) => unit.locale)
-    .join(' ')
   const popupLocale = menu?.locale
-  const targetFlags = useMemo(
-    () =>
-      adminTargetLocales.map((locale) => {
-        const unit = units.find((item) => item.locale === locale)
-        return (
-          <TranslationFlag
-            key={locale}
-            locale={locale}
-            item={unit}
-            anticipated={anticipatedLocales.includes(locale)}
-            missing={missingLocales.includes(locale)}
-            selected={long ? locale === language : undefined}
-            onSelect={
-              long
-                ? () => {
-                    setLanguage(locale)
-                  }
-                : undefined
-            }
-            popupId={popupLocale === locale ? popupId : undefined}
-            onOpen={
-              unit
-                ? (anchor, focus) => {
-                    openMenu(anchor, locale, focus)
-                  }
-                : undefined
-            }
-            onLeave={scheduleClose}
-          />
-        )
-      }),
-    [
-      units,
-      anticipatedLocales,
-      missingLocales,
-      long,
-      language,
-      popupLocale,
-      popupId,
-      openMenu,
-      scheduleClose,
-    ],
-  )
+  const targetFlags = adminTargetLocales.map((locale) => {
+    const unit = target(locale)
+    const anticipated =
+      !owner &&
+      Boolean(unit?.target) &&
+      unit?.freshness === 'current' &&
+      sourcePresent &&
+      normalizedSource?.changed === true
+    return (
+      <TranslationFlag
+        key={locale}
+        locale={locale}
+        item={unit}
+        anticipated={anticipated}
+        missing={Boolean(unit && targetMissing(unit))}
+        selected={long ? locale === language : undefined}
+        onSelect={
+          long
+            ? () => {
+                setLanguage(locale)
+              }
+            : undefined
+        }
+        popupId={popupLocale === locale ? popupId : undefined}
+        onOpen={
+          unit
+            ? (anchor, focus) => {
+                openMenu(anchor, locale, focus)
+              }
+            : undefined
+        }
+        onLeave={scheduleClose}
+      />
+    )
+  })
 
   const sourceEditor = (
     <EditingTextField

@@ -775,7 +775,7 @@ def test_cutover_preserves_profile_customizations_and_later_edits(
         assert current.swedish.endswith("Keep club names.")
         assert "Use genomvandring or gå hela leden" not in current.swedish
         assert current.glossary == [{"source_term": "Sörmlandsleden", "do_not_translate": True}]
-        expected_policy = dict(before_policy)
+        expected_policy: dict[str, str | None] = dict(before_policy)
         expected_policy["hike.hiking_locality"] = expected_policy["location.name"]
         assert dict(db.execute(policy).all()) == expected_policy
         archived = db.scalar(

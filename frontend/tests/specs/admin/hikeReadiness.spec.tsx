@@ -199,18 +199,26 @@ test.each([null, 'Rövarleden a Järnsjöleden'])(
     if (!locality) {
       const source = screen.getByRole('textbox', { name: /Hiking locality · Czech/ })
       fireEvent.change(source, { target: { value: 'Rövarleden' } })
-      await waitFor(() => expect(general).toHaveAccessibleDescription(labels.missingTranslations))
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      })
       for (const target of targets) {
         expect(target).toHaveAccessibleDescription(messages.managedTranslations.missing)
         fireEvent.change(target, { target: { value: 'Rövarleden' } })
         expect(target).not.toHaveAccessibleDescription(messages.managedTranslations.missing)
       }
-      await waitFor(() => expect(general).toHaveAccessibleDescription(labels.ready))
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.ready)
+      })
       fireEvent.change(targets[0], { target: { value: '' } })
       expect(targets[0]).toHaveAccessibleDescription(messages.managedTranslations.missing)
-      await waitFor(() => expect(general).toHaveAccessibleDescription(labels.missingTranslations))
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      })
       fireEvent.change(targets[0], { target: { value: 'Rövarleden' } })
-      await waitFor(() => expect(general).toHaveAccessibleDescription(labels.ready))
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.ready)
+      })
     }
     expect(
       screen.getByRole('button', { name: editor.sections.article }),

@@ -26,7 +26,7 @@ import { EditorComparison } from '../../EditorComparison/EditorComparison'
 import { HikeDates } from '../../HikeDates/HikeDates'
 import { Fields } from '../../Fields/Fields'
 import { EditorFieldRow, EditorFormGroup } from '../../EditorFieldRow/EditorFieldRow'
-import { formDimensions } from '../../adminFormLayout'
+import { formDimensions, pixels } from '../../adminFormLayout'
 import { FieldHelp } from '../../FieldHelp/FieldHelp'
 import { Panel, Panels, PanelStack } from '../../EditorPanels/EditorPanels'
 import { HikeCards } from '../HikeCards/HikeCards'
@@ -54,8 +54,8 @@ import messages from '@/admin/messages/en.json'
 // against one half of the identity panel since these rows cannot also be size containers.
 const identityLabelWidths = Object.fromEntries(
   formDimensions.labels.map(({ minimum, width }) => [
-    `@container identity (min-width: ${Math.max(768, 2 * minimum + formDimensions.gap)}px)`,
-    { '& [data-editor-field-row] > div': { '--admin-field-label-width': `${width}px` } },
+    `@container identity (min-width: ${pixels(Math.max(768, 2 * minimum + formDimensions.gap))})`,
+    { '& [data-editor-field-row] > div': { '--admin-field-label-width': pixels(width) } },
   ]),
 )
 

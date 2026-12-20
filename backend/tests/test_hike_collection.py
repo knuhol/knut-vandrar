@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import DateTime, String, column, literal, select, text, values
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.api.schemas.hike import OngoingHikeRead
 from knut_vandrar_backend.hikes import collection_time
 from knut_vandrar_backend.hikes.collection import (
     HikeCategory,
@@ -30,6 +31,7 @@ from knut_vandrar_backend.hikes.collection_time import postgres_crosses_confirma
 from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
+from knut_vandrar_backend.models.location import HikeGeographicLabel, HikeGeographicLabelTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
 from tests.helpers import _db_session
@@ -613,12 +615,22 @@ def test_ongoing_announcement_uses_locality_then_public_location(
         hike.actual_start_at = datetime.now(UTC)
         translation = next(row for row in hike.translations if row.locale_code == "en")
         translation.hiking_locality = "Local valley"
+        db.merge(HikeGeographicLabel(id=hike.id))
+        db.flush()
+        db.merge(
+            HikeGeographicLabelTranslation(
+                label_id=hike.id, locale_code="en", geographic_label="Northern region"
+            )
+        )
 
     def place() -> str | None:
         result = reader_client.get("/api/hikes/ongoing?include_announcement=true&locale=en")
         assert result.is_success
 
-        return result.json()["announcement"]["geographic_label"]
+        announcement = OngoingHikeRead.model_validate(result.json()).announcement
+        assert announcement is not None
+
+        return announcement.geographic_label
 
     assert place() == "Local valley"
     with api_database.begin() as db:
