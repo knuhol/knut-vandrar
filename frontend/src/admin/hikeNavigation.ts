@@ -1,15 +1,18 @@
 import { DEFAULT_HIKE_SORT, listingFilters, listingSorts, type ListingOptions } from './listings'
 import { adminHref } from './routes'
 
-export function hikeListOptions(params: Pick<URLSearchParams, 'get'> | null): ListingOptions {
+export function hikeEditorContext(params: Pick<URLSearchParams, 'get'> | null) {
   const sort = params?.get('sort') ?? DEFAULT_HIKE_SORT
   const status = params?.get('status') ?? ''
   const statuses = listingFilters.hikes?.options ?? {}
 
   return {
-    sort: Object.hasOwn(listingSorts('hikes'), sort) ? sort : DEFAULT_HIKE_SORT,
-    search: (params?.get('q') ?? '').trim().slice(0, 120),
-    status: Object.hasOwn(statuses, status) ? status : '',
+    options: {
+      sort: Object.hasOwn(listingSorts('hikes'), sort) ? sort : DEFAULT_HIKE_SORT,
+      search: (params?.get('q') ?? '').trim().slice(0, 120),
+      status: Object.hasOwn(statuses, status) ? status : '',
+    },
+    section: params?.get('section'),
   }
 }
 

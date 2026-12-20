@@ -85,7 +85,7 @@ import {
   type TranslationGap,
 } from '@/admin/editorStructure'
 import { hikeArrowShortcuts, saveFormShortcut } from '@/admin/shortcuts'
-import { hikeListOptions } from '@/admin/hikeNavigation'
+import { hikeEditorContext } from '@/admin/hikeNavigation'
 import {
   incompleteHikeCoordinates,
   initialHikeSection,
@@ -1736,7 +1736,8 @@ function Editor({
     />
   )
 
-  const requestedHikeSection = hikeEditor ? searchParams?.get('section') : undefined
+  const hikeContext = hikeEditor ? hikeEditorContext(searchParams) : undefined
+  const requestedHikeSection = hikeContext?.section
   let initialSection
   if (hikeEditor) {
     initialSection = (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
@@ -1768,9 +1769,9 @@ function Editor({
           {needsDiscovery && discovery.error && (
             <ReadError message={discovery.error} retry={discovery.refresh} />
           )}
-          {hikeEditor && (
+          {hikeContext && (
             <>
-              <HikeNavigation id={id} options={hikeListOptions(searchParams)} />
+              <HikeNavigation id={id} options={hikeContext.options} />
               {workspace.map(({ id: sectionId, title }) => {
                 if (sectionId === 'supplementary' || !Object.hasOwn(scopes, sectionId)) {
                   return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>

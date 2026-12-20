@@ -7,7 +7,7 @@ import { useDirectoryItems } from '@/app/admin/ui/EntityList/DirectoryRead'
 import { HikeNavigation } from '@/app/admin/ui/HikeWorkspace/HikeNavigation'
 import { useAdminNavigation } from '@/app/admin/ui/useAdminNavigation'
 import { AdminNavigate, type AdminNavigation } from '@/app/admin/ui/useAdminNavigate'
-import { hikeListOptions } from '@/admin/hikeNavigation'
+import { hikeEditorContext } from '@/admin/hikeNavigation'
 import type { AdminListItem } from '@/admin/listings'
 
 jest.mock('@/app/admin/ui/EntityList/DirectoryRead', () => ({ useDirectoryItems: jest.fn() }))
@@ -17,7 +17,9 @@ const items: AdminListItem[] = [
   { id: 'first', title: 'Pine trail', start_at: '2025-08-03T10:00:00Z', relations: [] },
   { id: 'second', title: 'Alder trail', start_at: '2025-02-01T10:00:00Z', relations: [] },
 ]
-const options = hikeListOptions(new URLSearchParams('sort=title-desc&q=trail&status=completed'))
+const { options } = hikeEditorContext(
+  new URLSearchParams('sort=title-desc&q=trail&status=completed'),
+)
 
 function Workspace({
   id,
@@ -41,7 +43,12 @@ function Workspace({
         <HikeNavigation id={id} options={options} />
         <EditorSection sectionId="journey" title="General">
           <input defaultValue="Edited title" aria-label="Hike title" />
-          <button type="button" onKeyDown={(event) => event.preventDefault()}>
+          <button
+            type="button"
+            onKeyDown={(event) => {
+              event.preventDefault()
+            }}
+          >
             Handles arrow keys
           </button>
           <div role="tablist">
@@ -130,6 +137,7 @@ test('gives editors, keyboard controls, menus and modified keystrokes precedence
   )
   await act(async () => {
     expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+    await Promise.resolve()
   })
   expect(onNavigate).not.toHaveBeenCalled()
 })
@@ -144,11 +152,15 @@ test('uses the existing discard confirmation and keeps the editor on cancel', as
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(await screen.findByRole('textbox', { name: 'Hike title' })).toHaveValue('Edited title')
   expect(onNavigate).not.toHaveBeenCalled()
-  await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  await waitFor(() => {
+    expect(dialog).not.toBeInTheDocument()
+  })
 
   fireEvent.keyDown(document.body, { key: 'ArrowRight' })
   fireEvent.click(
     within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
   )
-  await waitFor(() => expect(onNavigate).toHaveBeenCalledTimes(1))
+  await waitFor(() => {
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
 })
