@@ -21,8 +21,7 @@
     "adminOnly": "Administrator-only operations",
     "editableItems": [
       "Article text and translations (CS, EN, SV)",
-      "Titles, taglines and summaries",
-      "Hiking locality (CS, EN, SV)",
+      "Titles, locality, taglines and summaries",
       "Gallery photographs, captions, alt text and order",
       "Featured and cover photographs",
       "Hike-specific achievements"
