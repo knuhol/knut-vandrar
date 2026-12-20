@@ -523,6 +523,7 @@ def test_hiking_locality_uses_managed_translations_without_blocking_publication(
     targets = {}
     for unit in client.get(fields).json():
         assert unit["availability"] == "missing" and not unit["publication_required"]
+        assert unit["configuration_name"] == "General content"
         result = change(client, fields, unit, action="save", text=locality[unit["locale"]])
         assert result.is_success, result.text
         targets[unit["locale"]] = result.json()["target_revision"]

@@ -130,6 +130,78 @@ test('hike readiness highlights blocked relationships and missing required and o
   ).toHaveAccessibleDescription('Ready Actual route GPX/ZIP')
 })
 
+test.each([null, 'Rövarleden a Järnsjöleden'])(
+  'shows locality translation gaps in General only when Czech is populated (%s)',
+  async (locality) => {
+    const title = 'Na stará známá místa'
+    const hike = {
+      id: 'hike',
+      status: 'completed',
+      actual_start_at: '2026-09-17T08:00:00Z',
+      actual_end_at: '2026-09-17T11:00:00Z',
+      published: true,
+      time_zone: 'Europe/Stockholm',
+      translation: { title, hiking_locality: locality },
+    }
+    jest.mocked(api).mockImplementation((path) => {
+      if (path === 'hikes/hike?locale=cs') {
+        return Promise.resolve(hike)
+      }
+      if (path === 'translations/fields/hike/title/hike') {
+        return Promise.resolve(
+          translationFixtures('hike', 'hike.title', title).map((unit) => ({
+            ...unit,
+            target: 'Back on familiar ground',
+            availability: 'available',
+          })),
+        )
+      }
+      if (path === 'translations/fields/hike/hiking_locality/hike') {
+        return Promise.resolve(
+          translationFixtures('hike', 'hike.hiking_locality', locality).map((unit) => ({
+            ...unit,
+            publication_required: false,
+          })),
+        )
+      }
+
+      return Promise.resolve([])
+    })
+    render(
+      <AdminPage>
+        <ResourceEditor resource={resources[0]} recordId="hike" onDirtyChange={jest.fn()} />
+      </AdminPage>,
+    )
+
+    const editor = messages.hikeEditor
+    const labels = messages.editor.readiness
+    const general = await screen.findByRole('button', { name: editor.general })
+    if (general.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(general)
+    }
+    const targets = ['English', 'Swedish'].map((language) =>
+      screen.getByRole('textbox', { name: `${editor.hikingLocality} · ${language}` }),
+    )
+    await waitFor(() => {
+      expect(general).toHaveAccessibleDescription(
+        locality ? labels.missingTranslations : labels.ready,
+      )
+    })
+    for (const target of targets) {
+      if (locality) {
+        expect(target).toHaveAccessibleDescription(messages.managedTranslations.missing)
+        expect(target.closest('[data-admin-field-missing]')).toBeInTheDocument()
+      } else {
+        expect(target).toBeDisabled()
+        expect(target.closest('[data-admin-field-missing]')).not.toBeInTheDocument()
+      }
+    }
+    expect(
+      screen.getByRole('button', { name: editor.sections.article }),
+    ).not.toHaveAccessibleDescription(labels.missingTranslations)
+  },
+)
+
 test('required sections show Ready with optional translation gaps and Missing alone if a requirement is unmet', () => {
   const section = (progress: 'ready' | 'missing') => (
     <EditorSections structure={[{ id: 'notes', title: 'Notes', progress, required: true }]}>

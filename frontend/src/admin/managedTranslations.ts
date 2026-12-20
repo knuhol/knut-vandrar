@@ -269,7 +269,7 @@ export function hikeTranslationBlockerSection(field: string) {
     return 'journey'
   }
   if (owner === 'hike') {
-    if (label === 'title') {
+    if (label === 'title' || label === 'hiking_locality') {
       return 'journey'
     }
     return label === 'geographic_label' ? 'geography' : 'sourceContent'
