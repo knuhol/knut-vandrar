@@ -43,10 +43,17 @@ async function checkHikeLocation(page, origin, locale, directory, title, localit
             .slice(-3)
             .map((node) => node.getBoundingClientRect())
           const box = card.getBoundingClientRect()
+          const style = getComputedStyle(card)
+          const parts = [...card.lastElementChild.children].map((node) => node.getBoundingClientRect())
           const heading = card.querySelector('h3').getBoundingClientRect()
           const place = card.querySelector('h3 + p')?.getBoundingClientRect()
           return {
             height: box.height,
+            border: parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth),
+            wrappedFooter: parts.length > 1 && parts[1].top >= parts[0].bottom,
+            footerFits: parts.every((part) =>
+              part.bottom <= footer.bottom + 0.1 && part.right <= footer.right + 0.1
+            ),
             photoHeight: photo.height,
             photoWidth: photo.width,
             title: title.height,
@@ -60,8 +67,14 @@ async function checkHikeLocation(page, origin, locale, directory, title, localit
     for (const item of heights) {
       assert.ok(Math.abs(item.photoHeight - (item.photoWidth * 267) / 350) < 0.1)
       assert.ok(Math.abs(item.title - titleBudget) < 0.1)
-      assert.ok(item.footer >= 52 && item.contentBottom <= 0.1)
+      assert.ok(item.footer >= 52 && item.footerFits && item.contentBottom <= 0.1)
+      const footerHeight = item.wrappedFooter ? item.footer : 52
+      const expectedHeight = (item.photoWidth * 267) / 350 + titleBudget + footerHeight + item.border
+      assert.ok(Math.abs(item.height - expectedHeight) < 0.1, JSON.stringify({ width, locale, item, expectedHeight }))
       if (item.gap !== undefined) assert.ok(Math.abs(item.gap - 8) < 0.1)
+    }
+    if (width === 320 && locale === 'en') {
+      assert.ok(heights.some((item) => item.wrappedFooter), 'Expected the long-distance footer to wrap')
     }
     if (width === 1001) {
       if (firstHeights) {
@@ -126,7 +139,7 @@ export async function browseHikes(context, origin) {
 
     for (const [locale, directory, title, locality, fallback] of [
       ['en', 'hikes', 'Juniper ridge', 'Juniper ridge', 'Juniper ridge'],
-      ['sv', 'vandringar', 'Enåsen', 'Dalgången nedanför åsen', 'Enåsleden'],
+      ['sv', 'vandringar', 'Enåsen', 'Dalgången mellan Rövarleden och Järnsjöleden', 'Enåsleden'],
       ['cs', 'hiky', 'Jalovcový hřeben', 'Údolí pod hřebenem', 'Jalovcový hřeben'],
     ]) {
       await checkHikeLocation(page, origin, locale, directory, title, locality, fallback)

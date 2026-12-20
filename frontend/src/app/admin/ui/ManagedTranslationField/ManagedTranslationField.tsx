@@ -691,6 +691,7 @@ function ManagedFieldContent({
   const popupLocale = menu?.locale
   const targetFlags = adminTargetLocales.map((locale) => {
     const unit = target(locale)
+
     return (
       <TranslationFlag
         key={locale}
