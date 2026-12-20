@@ -26,6 +26,7 @@ import { EditorComparison } from '../../EditorComparison/EditorComparison'
 import { HikeDates } from '../../HikeDates/HikeDates'
 import { Fields } from '../../Fields/Fields'
 import { EditorFieldRow, EditorFormGroup } from '../../EditorFieldRow/EditorFieldRow'
+import { formDimensions } from '../../adminFormLayout'
 import { FieldHelp } from '../../FieldHelp/FieldHelp'
 import { Panel, Panels, PanelStack } from '../../EditorPanels/EditorPanels'
 import { HikeCards } from '../HikeCards/HikeCards'
@@ -48,6 +49,15 @@ import {
 } from '@/admin/resources'
 import { hikePanelFields, type HikeFieldScope } from '@/admin/hikeWorkspace'
 import messages from '@/admin/messages/en.json'
+
+// Subgrid shares language rows across both columns. Resolve the standard label widths
+// against one half of the identity panel since these rows cannot also be size containers.
+const identityLabelWidths = Object.fromEntries(
+  formDimensions.labels.map(({ minimum, width }) => [
+    `@container identity (min-width: ${Math.max(768, 2 * minimum + formDimensions.gap)}px)`,
+    { '& [data-editor-field-row] > div': { '--admin-field-label-width': `${width}px` } },
+  ]),
+)
 
 const c = messages.hikeEditor
 const fieldLabels: Partial<Record<string, string>> = {
@@ -337,21 +347,23 @@ export const HikeFields = memo(function HikeFields({
             title={c.identity}
             icon={IconFingerprint}
           >
-            <Panels align="start" fieldGroups>
-              <EditorFormGroup width="wide">
-                {field('source.title')}
-                {field('status')}
-                {paths
-                  .filter(
-                    (path) =>
-                      !['source.title', 'source.hiking_locality', 'tag_ids', 'status'].includes(
-                        path,
-                      ) && !hikePanelFields.timeline.includes(path),
-                  )
-                  .map((name) => field(name))}
-              </EditorFormGroup>
-              <EditorFormGroup width="wide">{field('source.hiking_locality')}</EditorFormGroup>
-            </Panels>
+            <Box className={styles.identity}>
+              <Box className={styles.identityGrid} sx={identityLabelWidths}>
+                <EditorFormGroup width="wide">
+                  {field('source.title')}
+                  {field('status')}
+                  {paths
+                    .filter(
+                      (path) =>
+                        !['source.title', 'source.hiking_locality', 'tag_ids', 'status'].includes(
+                          path,
+                        ) && !hikePanelFields.timeline.includes(path),
+                    )
+                    .map((name) => field(name))}
+                </EditorFormGroup>
+                <EditorFormGroup width="wide">{field('source.hiking_locality')}</EditorFormGroup>
+              </Box>
+            </Box>
           </Panel>
           {field('tag_ids')}
           <Panel

@@ -166,14 +166,18 @@ function missingTranslationLabel({
   return publication_required ? m.requiredMissing : m.missing
 }
 
-export function flagState(item?: TranslationUnit, anticipated = false) {
+export function flagState(
+  item?: TranslationUnit,
+  anticipated = false,
+  missing = item?.availability === 'missing',
+) {
   if (item?.processing === 'failed') {
     return { label: item.failure || m.failed, color: 'var(--mui-palette-error-main)' }
   }
   if (item?.processing) {
     return { label: m[item.processing], color: 'var(--mui-palette-primary-main)', active: true }
   }
-  if (item?.availability === 'missing') {
+  if (item && missing) {
     return {
       label: missingTranslationLabel(item),
       color: 'var(--mui-palette-warning-main)',
@@ -202,6 +206,7 @@ export function TranslationFlag({
   locale,
   item,
   anticipated,
+  missing,
   selected,
   popupId,
   compact = false,
@@ -212,6 +217,7 @@ export function TranslationFlag({
   locale: Locale
   item?: TranslationUnit
   anticipated?: boolean
+  missing?: boolean
   selected?: boolean
   popupId?: string
   compact?: boolean
@@ -229,7 +235,7 @@ export function TranslationFlag({
     }
   }, [])
   useEffect(() => cancel, [cancel])
-  const status = flagState(item, anticipated)
+  const status = flagState(item, anticipated, missing)
   const label = [messages.galleryLanguages[locale], status?.label].filter(Boolean).join(' · ')
   const artwork = (
     <Box
@@ -372,7 +378,7 @@ function ManagedFieldContent({
   showLabel = true,
 }: ManagedFieldProps) {
   const sourceValue = editor.value
-  const singleLineTarget = field === 'hike.title' || field === 'hike.hiking_locality'
+  const singleLineTarget = field === 'hike.hiking_locality'
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
@@ -423,9 +429,17 @@ function ManagedFieldContent({
     : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
+  function targetMissing(unit: TranslationUnit) {
+    return sourcePresent && !(drafts[unit.locale]?.text ?? unit.target)?.trim()
+  }
+
+  const missingLocales = units
+    .filter(targetMissing)
+    .map((unit) => unit.locale)
+    .join(' ')
   let missingTranslation: TranslationGap | undefined
   if (sourcePresent) {
-    if (units.some((unit) => !(drafts[unit.locale]?.text ?? unit.target)?.trim())) {
+    if (missingLocales) {
       missingTranslation = 'target'
     }
   } else if (units.some((unit) => unit.target)) {
@@ -569,10 +583,7 @@ function ManagedFieldContent({
     const unit = target(locale)
     const draft = drafts[locale]
     const issue = scope?.publicationIssue?.(id, field, locale)
-    const translationHint =
-      sourcePresent && unit?.availability === 'missing' && !draft?.text.trim()
-        ? missingTranslationLabel(unit)
-        : undefined
+    const translationHint = unit && targetMissing(unit) ? missingTranslationLabel(unit) : undefined
     const missing = !issue?.invalid && Boolean(issue || translationHint)
     const savedOrigin =
       draft?.text !== undefined && draft.text !== unit?.target
@@ -694,6 +705,7 @@ function ManagedFieldContent({
             locale={locale}
             item={unit}
             anticipated={anticipatedLocales.includes(locale)}
+            missing={missingLocales.includes(locale)}
             selected={long ? locale === language : undefined}
             onSelect={
               long
@@ -714,7 +726,17 @@ function ManagedFieldContent({
           />
         )
       }),
-    [units, anticipatedLocales, long, language, popupLocale, popupId, openMenu, scheduleClose],
+    [
+      units,
+      anticipatedLocales,
+      missingLocales,
+      long,
+      language,
+      popupLocale,
+      popupId,
+      openMenu,
+      scheduleClose,
+    ],
   )
 
   const sourceEditor = (

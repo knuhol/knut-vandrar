@@ -126,10 +126,6 @@ it('edits independent short text rows and saves with the keyboard save shortcut'
     expect(target).toBeEnabled()
   })
   expect(screen.getAllByRole('textbox')).toHaveLength(3)
-  expect(target).toBeInstanceOf(HTMLInputElement)
-  expect(screen.getByRole('textbox', { name: /title · english/i })).toBeInstanceOf(
-    HTMLInputElement,
-  )
   fireEvent.change(target, { target: { value: 'Vandring' } })
   const saved = {
     ...base,

@@ -2,3 +2,48 @@
   min-width: 0;
   position: relative;
 }
+
+.identity {
+  container: identity / inline-size;
+}
+
+.identityGrid {
+  display: grid;
+  gap: var(--admin-panel-gap);
+  @container identity (min-width: 48rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mui-spacing) calc(2 * var(--mui-spacing));
+
+    > [data-editor-form-group] {
+      display: contents;
+    }
+
+    .field {
+      grid-column: 1;
+    }
+
+    // Carry the shared language tracks through the standard field and label wrappers.
+    :is([data-field='source.title'], [data-field='source.hiking_locality']) {
+      grid-row: 1 / span 3;
+
+      [data-editor-control] {
+        --admin-field-control-row: 1 / span 3;
+      }
+
+      &,
+      div:has([data-editor-control]),
+      [data-editor-control],
+      [data-editor-control] > [data-editor-input] {
+        display: grid;
+        container-type: normal;
+        grid-template-rows: subgrid;
+        grid-row: 1 / span 3;
+        align-self: stretch;
+      }
+    }
+
+    [data-field='source.hiking_locality'] {
+      grid-column: 2;
+    }
+  }
+}
