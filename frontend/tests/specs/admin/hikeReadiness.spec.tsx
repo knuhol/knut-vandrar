@@ -179,7 +179,9 @@ test.each([
       </AdminPage>,
     )
     await waitFor(
-      () => expect(container.querySelector('[data-admin-page]')).not.toHaveAttribute('hidden'),
+      () => {
+        expect(container.querySelector('[data-admin-page]')).not.toHaveAttribute('hidden')
+      },
       { timeout: 10_000 },
     )
 
