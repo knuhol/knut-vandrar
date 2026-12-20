@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 export async function checkEditorialAccess(page, origin) {
   await page.goto(origin + '/admin/api-access')
   await page.getByRole('heading', { name: 'API access', exact: true }).waitFor()
+  await page.getByText('Hiking locality (CS, EN, SV)', { exact: true }).waitFor()
   const system = page.locator('[data-admin-sidebar] section[aria-label="System"] a')
   assert.deepEqual(
     (await system.evaluateAll((links) => links.map((link) => link.pathname))).slice(0, 2),

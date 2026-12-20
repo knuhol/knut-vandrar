@@ -236,6 +236,7 @@
             "schema": {
               "enum": [
                 "title",
+                "hiking_locality",
                 "tagline",
                 "summary_markdown",
                 "description_markdown"
@@ -294,6 +295,7 @@
             "schema": {
               "enum": [
                 "title",
+                "hiking_locality",
                 "tagline",
                 "summary_markdown",
                 "description_markdown"

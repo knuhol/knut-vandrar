@@ -38,7 +38,7 @@ Use GET /hikes with `q`, `published`, `year`, `offset` and `limit` for discovery
 
 | Item | Read / write |
 | --- | --- |
-| Localized title, tagline, summary_markdown, description_markdown | GET /text/{field}, PATCH the same path |
+| Localized title, hiking_locality, tagline, summary_markdown, description_markdown | GET /text/{field}, PATCH the same path |
 | Photos | GET /photos, POST original bytes to the collection. GET, PUT original bytes or DELETE /photos/{photo_id} |
 | Caption and alt text | GET or PATCH /photos/{photo_id}/{caption or alt} |
 | Cover, featured photos and order | GET or PUT /cover, /photos/featured or /photos/order |
