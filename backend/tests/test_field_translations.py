@@ -1,5 +1,6 @@
 """Field context, restoration and protection through actual editor writes."""
 
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -15,9 +16,11 @@ from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
 from knut_vandrar_backend.translations.lifecycle import (
     Action,
     ArticleSource,
+    Generation,
     Unit,
     apply_action,
     read_unit,
+    write_target,
 )
 from tests.helpers import _db_session
 
@@ -793,3 +796,56 @@ def test_a_draft_without_a_czech_row_reopens_and_accepts_a_source_edit(
         editor_client.get(path + "?locale=en").json()["translation"]["title"]
         == "Hike through the Highlands"
     )
+
+
+@pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize("protected", [False, True])
+def test_replace_hike_preserves_omitted_locality(
+    editor_client: TestClient, api_database: sessionmaker[Session], published: bool, protected: bool
+) -> None:
+    from knut_vandrar_backend.api.editing import editable_fields
+    from knut_vandrar_backend.api.hikes import HikeWrite
+    from tests.test_kv55_domain import publishable_plan
+
+    owner, _, _ = publishable_plan(editor_client, publish=published)
+    endpoint = f"/api/hikes/{owner}"
+    fields = f"/api/translations/fields/hike/hiking_locality/{owner}"
+    assert edit_source(
+        editor_client,
+        endpoint,
+        "hiking_locality",
+        None,
+        "Åre",
+        context={"published": published, "status": "planned"},
+    ).is_success
+    with api_database.begin() as db:
+        unit = read_unit(db, FIELDS["hike.hiking_locality"], UUID(owner), "en")
+        if protected:
+            write_target(db, unit, "Åre valley", action="save")
+        else:
+            write_target(
+                db,
+                unit,
+                "Åre valley",
+                action="generated",
+                generation=Generation("fixture", "fixture", "test", datetime.now(UTC)),
+            )
+
+    before = editor_client.get(fields).json()
+    detail = editor_client.get(endpoint, params={"locale": "cs"}).json()
+    payload = editable_fields(HikeWrite, detail)
+    del payload["source"]["hiking_locality"]
+    response = editor_client.put(endpoint, json=payload)
+    assert response.status_code == 200, response.text
+    assert editor_client.get(fields).json() == before
+
+    payload["source"]["hiking_locality"] = None
+    response = editor_client.put(endpoint, json=payload)
+    if protected:
+        assert response.status_code == 409
+        assert editor_client.get(fields).json() == before
+    else:
+        assert response.status_code == 200, response.text
+        assert all(
+            not row["source"] and not row["target"] for row in editor_client.get(fields).json()
+        )
