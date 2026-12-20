@@ -1,4 +1,7 @@
 .flag.flag {
+  &[data-line-height] {
+    block-size: 1lh;
+  }
   margin-right: calc(0.5 * var(--mui-spacing));
 }
 

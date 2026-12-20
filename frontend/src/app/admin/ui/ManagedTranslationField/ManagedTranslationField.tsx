@@ -47,7 +47,7 @@ import { fieldChange } from '@/admin/persistence'
 import type { TranslationGap } from '@/admin/editorStructure'
 import { ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
-import { adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
+import { adminLocales, adminTargetLocales, EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import {
   readTranslation,
   isMarkdownField,
@@ -60,6 +60,8 @@ import {
 } from '@/admin/managedTranslations'
 import messages from '@/admin/messages/en.json'
 import type { Locale } from '@/i18n/routing'
+
+export const SeparateTranslationRows = createContext(false)
 
 export const ManagedTranslationScope = createContext<{
   id: string
@@ -376,6 +378,7 @@ function ManagedFieldContent({
   maxLength,
   showLabel = true,
 }: ManagedFieldProps) {
+  const separateRows = useContext(SeparateTranslationRows)
   const sourceValue = editor.value
   const optionalLocality = field === 'hike.hiking_locality'
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
@@ -597,6 +600,7 @@ function ManagedFieldContent({
           error={issue?.invalid}
           helperText={issue?.message || translationHint}
           fullWidth
+          lineHeightFlag={separateRows && !optionalLocality}
           languageFlag={languageFlag}
           multiline={!optionalLocality}
           markdown={long && isMarkdownField(field)}
@@ -728,6 +732,7 @@ function ManagedFieldContent({
     <EditingTextField
       {...editor}
       fullWidth
+      lineHeightFlag={separateRows && editor.multiline}
       languageFlag={long ? undefined : sourceFlag}
       {...textRows}
       slotProps={{
@@ -738,6 +743,84 @@ function ManagedFieldContent({
       }}
     />
   )
+
+  const feedbackMessage = error || loaded.error || (separateRows && conflict && m.conflict)
+  const feedback = (
+    <>
+      {feedbackMessage && <Alert severity="error">{feedbackMessage}</Alert>}
+      {conflict && (
+        <Stack
+          direction="row"
+          className={styles.footer}
+          useFlexGap
+          flexWrap={separateRows ? 'wrap' : undefined}
+        >
+          <Button
+            onClick={() => {
+              resolve(false)
+            }}
+            disabled={loaded.refreshing}
+          >
+            {m.keepInput}
+          </Button>
+          <Button
+            onClick={() => {
+              resolve(true)
+            }}
+            disabled={loaded.refreshing}
+          >
+            {m.useSaved}
+          </Button>
+        </Stack>
+      )}
+    </>
+  )
+  const popover = (
+    <TranslationPopover
+      popup={menu}
+      id={popupId}
+      unit={selection}
+      pending={pending}
+      status={
+        selection
+          ? flagState(selection, anticipatedOutdated(selection), targetMissing(selection))
+          : undefined
+      }
+      close={closeMenu}
+      hovered={cancelClose}
+      left={scheduleClose}
+      onAction={(action) => {
+        if (selection) {
+          void save(selection.locale, action, selection)
+        }
+      }}
+    />
+  )
+
+  if (separateRows) {
+    return (
+      <>
+        {adminLocales.map((locale, index) => (
+          <EditorFieldRow key={locale}>
+            <Box data-editor-control>
+              {locale === EDITORIAL_SOURCE_LOCALE && (
+                <FormLabel component="span" data-editor-label required={requiredLabel}>
+                  {label}
+                </FormLabel>
+              )}
+              <Stack data-editor-input className={styles.fields}>
+                {locale === EDITORIAL_SOURCE_LOCALE
+                  ? sourceEditor
+                  : input(locale, targetFlags[index - 1])}
+                {locale === (conflict ?? EDITORIAL_SOURCE_LOCALE) && feedback}
+              </Stack>
+            </Box>
+          </EditorFieldRow>
+        ))}
+        {popover}
+      </>
+    )
+  }
 
   return (
     <Stack className={styles.translation}>
@@ -816,46 +899,8 @@ function ManagedFieldContent({
           </Box>
         </EditorFieldRow>
       )}
-      {(error || loaded.error) && <Alert severity="error">{error || loaded.error}</Alert>}
-      {conflict && (
-        <Stack direction="row" className={styles.footer}>
-          <Button
-            onClick={() => {
-              resolve(false)
-            }}
-            disabled={loaded.refreshing}
-          >
-            {m.keepInput}
-          </Button>
-          <Button
-            onClick={() => {
-              resolve(true)
-            }}
-            disabled={loaded.refreshing}
-          >
-            {m.useSaved}
-          </Button>
-        </Stack>
-      )}
-      <TranslationPopover
-        popup={menu}
-        id={popupId}
-        unit={selection}
-        pending={pending}
-        status={
-          selection
-            ? flagState(selection, anticipatedOutdated(selection), targetMissing(selection))
-            : undefined
-        }
-        close={closeMenu}
-        hovered={cancelClose}
-        left={scheduleClose}
-        onAction={(action) => {
-          if (selection) {
-            void save(selection.locale, action, selection)
-          }
-        }}
-      />
+      {feedback}
+      {popover}
     </Stack>
   )
 }

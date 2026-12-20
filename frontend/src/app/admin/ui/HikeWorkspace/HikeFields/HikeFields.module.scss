@@ -3,53 +3,36 @@
   position: relative;
 }
 
-.field[data-field='source.title']
-  :global(.MuiInputBase-multiline)
-  :global(.MuiInputAdornment-root) {
-  height: 1lh;
-}
-
 .identity {
   container: identity / inline-size;
 }
 
-.identityGrid {
+.identityGrid,
+.identityLanguages {
   display: grid;
-  gap: var(--admin-panel-gap);
-  @container identity (min-width: 48rem) {
+  min-width: 0;
+  gap: var(--mui-spacing);
+}
+
+@container identity (width < 48rem) {
+  .identityDetails {
+    margin-block-end: calc(var(--admin-panel-gap) - var(--mui-spacing));
+  }
+}
+
+@container identity (min-width: 48rem) {
+  .identityGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--mui-spacing) calc(2 * var(--mui-spacing));
+    column-gap: calc(2 * var(--mui-spacing));
+  }
 
-    > [data-editor-form-group] {
-      display: contents;
-    }
+  .identityLanguages {
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+  }
 
-    .field {
-      grid-column: 1;
-    }
-
-    // Carry the shared language tracks through the standard field and label wrappers.
-    :is([data-field='source.title'], [data-field='source.hiking_locality']) {
-      grid-row: 1 / span 3;
-
-      [data-editor-control] {
-        --admin-field-control-row: 1 / span 3;
-      }
-
-      &,
-      div:has([data-editor-control]),
-      [data-editor-control],
-      [data-editor-control] > [data-editor-input] {
-        display: grid;
-        container-type: normal;
-        grid-template-rows: subgrid;
-        grid-row: 1 / span 3;
-        align-self: stretch;
-      }
-    }
-
-    [data-field='source.hiking_locality'] {
-      grid-column: 2;
-    }
+  .identityDetails {
+    grid-column: 1;
+    grid-row: 4;
   }
 }

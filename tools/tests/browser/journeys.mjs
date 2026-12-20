@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkHikeIdentity } from './hikeIdentity.mjs'
 import { checkEditorialAccess } from './editorial.mjs'
 
 const TEMPLATE_GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="fixture">
@@ -418,6 +419,7 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     } finally {
       await editorial.close()
     }
+    await checkHikeIdentity(context, origin)
     await prepareRoute(context.request, proxy, headers, locationId)
     const hikeId = await documentHike(page, proxy)
     const write = proxy + '/hikes/' + hikeId
