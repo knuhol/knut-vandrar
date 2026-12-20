@@ -11,7 +11,6 @@ import { Container } from '@/components/Container/Container'
 import { Heading } from '@/components/Heading/Heading'
 import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
 import { HikeCardGrid, HikeMapPreview } from '@/components/HikeCard/HikeCard'
-import { HikeCardSizing } from '@/components/HikeCard/HikeCardSizing'
 import { HikeSelectionFrame } from '@/components/HikeCard/HikeSelectionFrame'
 import { HikeSelectionProvider } from '@/components/HikeCard/HikeSelection'
 import { SectionNavigation } from '@/components/SectionNavigation/SectionNavigation'
@@ -173,7 +172,7 @@ export default async function Hikes({ params }: Props) {
         }
       />
       <SectionNavigation label={t('pageContents')} items={navigation} />
-      <HikeCardSizing id="hike-collection" className={`section-anchor-flush ${styles.collection}`}>
+      <div id="hike-collection" className={`section-anchor-flush ${styles.collection}`}>
         {draftYears.length > 0 && (
           <section
             id={DRAFT_HIKES_SECTION_ID}
@@ -256,7 +255,7 @@ export default async function Hikes({ params }: Props) {
             <p className={styles.empty}>{t('empty')}</p>
           </Container>
         )}
-      </HikeCardSizing>
+      </div>
     </HikeSelectionProvider>
   )
 }

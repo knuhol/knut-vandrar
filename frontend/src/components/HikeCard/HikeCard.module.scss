@@ -140,25 +140,18 @@
 .title {
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   align-items: flex-start;
+  min-height: calc(var(--spacing-hike-title-min) + 2px);
   padding: calc(var(--spacing) * 4);
   overflow-wrap: anywhere;
-}
-
-.cardSizing {
-  display: contents;
-}
-
-.cardTitle {
-  --title-min-height: var(--spacing-hike-title-min);
-  min-height: max(calc(var(--title-min-height) + 2px), var(--hike-card-title-height, 0px));
 
   @include viewport.from(tablet) {
-    --title-min-height: var(--spacing-hike-title-compact);
+    min-height: calc(var(--spacing-hike-title-compact) + 2px);
   }
 
   @include viewport.from(desktop) {
-    --title-min-height: var(--spacing-hike-title-min);
+    min-height: calc(var(--spacing-hike-title-min) + 2px);
   }
 }
 
@@ -177,7 +170,7 @@
   }
 }
 
-.footerContent,
+.footer,
 .identity,
 .details,
 .flags,
@@ -188,23 +181,14 @@
 }
 
 .footer {
-  display: grid;
-  align-items: center;
-  min-height: var(--spacing-hike-footer-min);
-  background: var(--hike-footer);
-}
-
-.card .footer {
-  min-height: max(var(--spacing-hike-footer-min), var(--hike-card-footer-height, 0px));
-}
-
-.footerContent {
   font-family: var(--font-sans);
+  min-height: var(--spacing-hike-footer-min);
   flex-wrap: wrap;
   justify-content: space-between;
   column-gap: calc(var(--spacing) * 3);
   row-gap: var(--spacing);
   padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3.5);
+  background: var(--hike-footer);
   font-size: var(--text-sm);
   line-height: var(--leading-tight);
 }
@@ -275,6 +259,10 @@
   color: var(--color-ink);
   font-size: var(--text-base);
   font-weight: var(--font-weight-semibold);
+}
+
+.preview .title {
+  min-height: auto;
 }
 
 @media (hover: hover) {

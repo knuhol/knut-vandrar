@@ -85,7 +85,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
       : t('distance', { value: format.number(hike.distance_km, { maximumFractionDigits: 0 }) })
 
   return (
-    <div className={styles.footerContent}>
+    <div className={styles.footer}>
       <div className={styles.identity}>
         <div
           className={styles.flags}
@@ -157,22 +157,18 @@ function HikeCard({ hike, group }: { hike: CollectionHike; group: string }) {
       locationId={locationId}
     >
       <HikeCover hike={hike} />
-      <div className={styles.cardTitle}>
-        <div className={styles.title}>
-          <Heading as="h3" id={titleId} tone="inverse">
-            {hike.title || t('untitledHike')}
-          </Heading>
-          {place && (
-            <p id={locationId} className={styles.titleLocation}>
-              <IconMapPin size={16} aria-hidden="true" />
-              <span>{place}</span>
-            </p>
-          )}
-        </div>
+      <div className={styles.title}>
+        <Heading as="h3" id={titleId} tone="inverse">
+          {hike.title || t('untitledHike')}
+        </Heading>
+        {place && (
+          <p id={locationId} className={styles.titleLocation}>
+            <IconMapPin size={16} aria-hidden="true" />
+            <span>{place}</span>
+          </p>
+        )}
       </div>
-      <div className={styles.footer}>
-        <HikeCardFooter hike={hike} />
-      </div>
+      <HikeCardFooter hike={hike} />
     </HikeCardLink>
   )
 }
@@ -200,9 +196,7 @@ export function HikeMapPreview({ hike }: { hike: CollectionHike }) {
           </ButtonLink>
         </div>
       </div>
-      <div className={styles.footer}>
-        <HikeCardFooter hike={hike} />
-      </div>
+      <HikeCardFooter hike={hike} />
     </article>
   )
 }

@@ -16,6 +16,7 @@ from uuid import UUID
 
 HIKE = UUID("a0000000-0000-4000-8000-000000000001")
 DRAFT = UUID("a0000000-0000-4000-8000-000000000002")
+UNLOCATED = UUID("a0000000-0000-4000-8000-000000000004")
 NEIGHBOR = UUID("a0000000-0000-4000-8000-000000000003")
 LOCATION = UUID("b0000000-0000-4000-8000-000000000001")
 PHOTO = UUID("c0000000-0000-4000-8000-000000000001")
@@ -120,7 +121,9 @@ def serve(directory):
     from knut_vandrar_backend.translations.fields import FIELDS, SOURCE
 
     if not Path(main.__file__).resolve().is_relative_to(backend_source):
-        raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
+        raise RuntimeError(
+            "FastAPI was imported from outside the exported backend tree."
+        )
 
     app = main.app
     # Import the real recording without looking up names on an external map service.
@@ -141,7 +144,11 @@ def serve(directory):
                 )
             ]
         )
-        db.add(HikingLocation(id=LOCATION, published=True, created_at=fixed, updated_at=fixed))
+        db.add(
+            HikingLocation(
+                id=LOCATION, published=True, created_at=fixed, updated_at=fixed
+            )
+        )
         db.flush()
         db.add_all(
             [
@@ -200,6 +207,16 @@ def serve(directory):
                 updated_at=fixed,
             )
         )
+        db.add(
+            Hike(
+                id=UNLOCATED,
+                published=True,
+                status=HikeStatus.PLANNED,
+                initial_status=HikeStatus.PLANNED,
+                created_at=fixed,
+                updated_at=fixed,
+            )
+        )
         db.flush()
         db.add(
             HikeTranslation(
@@ -215,7 +232,9 @@ def serve(directory):
         db.add_all(
             [
                 PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT),
-                PageDefinition(key=PageKey.PRIVACY_POLICY, template=PageTemplate.STANDARD),
+                PageDefinition(
+                    key=PageKey.PRIVACY_POLICY, template=PageTemplate.STANDARD
+                ),
             ]
         )
         db.flush()
@@ -232,6 +251,17 @@ def serve(directory):
                     title="Pine ridge",
                     slug="pine-ridge",
                     summary_markdown="Through the pines.",
+                    created_at=fixed,
+                    updated_at=fixed,
+                )
+            )
+            db.add(
+                HikeTranslation(
+                    hike_id=UNLOCATED,
+                    locale_code=code,
+                    title="Two paths to the falls",
+                    slug="two-paths",
+                    summary_markdown="Across the valley.",
                     created_at=fixed,
                     updated_at=fixed,
                 )
@@ -398,7 +428,9 @@ def serve(directory):
     server = uvicorn.Server(
         uvicorn.Config(app, lifespan="off", access_log=False, log_level="warning")
     )
-    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread = threading.Thread(
+        target=server.run, kwargs={"sockets": [sock]}, daemon=True
+    )
     thread.start()
     try:
         until = time.monotonic() + 15
@@ -414,7 +446,9 @@ def serve(directory):
         with urlopen(upload, timeout=15) as result:
             cover = {"photo_id": json.load(result)["id"], "expected": None}
         headers["Content-Type"] = "application/json"
-        apply = Request(photos + "/cover", json.dumps(cover).encode(), headers, method="PUT")
+        apply = Request(
+            photos + "/cover", json.dumps(cover).encode(), headers, method="PUT"
+        )
         with urlopen(apply, timeout=15):
             ready = True
 
