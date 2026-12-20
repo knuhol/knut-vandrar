@@ -444,7 +444,6 @@
     "controlEnter": "Ctrl ↵",
     "commandShiftEnter": "⌘ ⇧ ↵",
     "controlShiftEnter": "Ctrl Shift ↵",
-    "hikeNavigation": "← Previous hike · → Next hike",
     "hikeNavigationLoadFailed": "Could not load the hike list for keyboard navigation."
   },
   "previewMarkdown": "Preview Markdown",
