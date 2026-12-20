@@ -88,6 +88,37 @@ def test_hiking_locality_migration_preserves_existing_text(empty_postgres: Engin
         )
 
 
+@pytest.mark.parametrize("unassigned", [False, True])
+def test_locality_inherits_peer_assignment_by_id(empty_postgres: Engine, unassigned: bool) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_007_hike_privacy")
+        db.execute(
+            text(
+                "UPDATE translation_configurations SET name='Renamed' WHERE name='General content'"
+            )
+        )
+        db.execute(
+            text(
+                "UPDATE translation_configurations SET name='General content' WHERE name='Hike content'"
+            )
+        )
+        if unassigned:
+            db.execute(
+                text(
+                    "UPDATE translation_field_policies SET configuration_id=NULL WHERE field_type='location.name'"
+                )
+            )
+        assignment = text(
+            "SELECT configuration_id FROM translation_field_policies WHERE field_type=:field"
+        )
+        expected = db.execute(assignment, {"field": "location.name"}).scalar_one()
+        assert (expected is None) == unassigned
+        command.upgrade(config, "head")
+        assert db.execute(assignment, {"field": "hike.hiking_locality"}).scalar_one() == expected
+
+
 def test_native_beta_catalogue(migrated_postgres: sessionmaker[Session]) -> None:
     with migrated_postgres() as db:
         assert_beta_schema(db.connection())
@@ -744,7 +775,9 @@ def test_cutover_preserves_profile_customizations_and_later_edits(
         assert current.swedish.endswith("Keep club names.")
         assert "Use genomvandring or gå hela leden" not in current.swedish
         assert current.glossary == [{"source_term": "Sörmlandsleden", "do_not_translate": True}]
-        assert db.execute(policy).all() == before_policy
+        expected_policy = dict(before_policy)
+        expected_policy["hike.hiking_locality"] = expected_policy["location.name"]
+        assert dict(db.execute(policy).all()) == expected_policy
         archived = db.scalar(
             text(
                 "SELECT snapshot->>'instructions' FROM translation_configuration_history WHERE id=:id"

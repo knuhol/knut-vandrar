@@ -17,7 +17,7 @@ def upgrade():
         INSERT INTO translation_field_policies (field_type, configuration_id)
         VALUES (
             'hike.hiking_locality',
-            (SELECT id FROM translation_configurations WHERE name = 'General content')
+            (SELECT configuration_id FROM translation_field_policies WHERE field_type = 'location.name')
         )
         """
     )
