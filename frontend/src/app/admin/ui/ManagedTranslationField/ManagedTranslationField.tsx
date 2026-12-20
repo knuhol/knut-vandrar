@@ -377,7 +377,7 @@ function ManagedFieldContent({
   showLabel = true,
 }: ManagedFieldProps) {
   const sourceValue = editor.value
-  const singleLineTarget = field === 'hike.hiking_locality'
+  const optionalLocality = field === 'hike.hiking_locality'
   const textRows = long ? { minRows: editor.minRows ?? 4, maxRows: editor.maxRows ?? 15 } : {}
   const scope = useContext(ManagedTranslationScope)
   const owner = useContext(DraftOwner)
@@ -428,8 +428,12 @@ function ManagedFieldContent({
     : /\P{White_Space}/u.test(sourceValue)
   const sourcePresent =
     sourceValue === (savedSource ?? '') ? Boolean(units[0]?.source_fingerprint) : draftHasSource
+  function targetText(unit: TranslationUnit) {
+    return (drafts[unit.locale]?.text ?? unit.target)?.trim()
+  }
+
   function targetMissing(unit: TranslationUnit) {
-    return sourcePresent && !(drafts[unit.locale]?.text ?? unit.target)?.trim()
+    return sourcePresent && !targetText(unit)
   }
 
   let missingTranslation: TranslationGap | undefined
@@ -437,7 +441,7 @@ function ManagedFieldContent({
     if (units.some((unit) => targetMissing(unit))) {
       missingTranslation = 'target'
     }
-  } else if (units.some((unit) => unit.target)) {
+  } else if (!optionalLocality && units.some((unit) => targetText(unit))) {
     missingTranslation = 'source'
   }
 
@@ -594,7 +598,7 @@ function ManagedFieldContent({
           helperText={issue?.message || translationHint}
           fullWidth
           languageFlag={languageFlag}
-          multiline={!singleLineTarget}
+          multiline={!optionalLocality}
           markdown={long && isMarkdownField(field)}
           minRows={textRows.minRows}
           value={draft?.text ?? unit?.target ?? ''}

@@ -130,9 +130,13 @@ test('hike readiness highlights blocked relationships and missing required and o
   ).toHaveAccessibleDescription('Ready Actual route GPX/ZIP')
 })
 
-test.each([null, 'Rövarleden a Järnsjöleden'])(
-  'shows locality translation gaps in General only when Czech is populated (%s)',
-  async (locality) => {
+test.each([
+  { locality: null, translated: false },
+  { locality: 'Rövarleden a Järnsjöleden', translated: false },
+  { locality: 'Rövarleden a Järnsjöleden', translated: true },
+])(
+  'shows current optional locality warnings in General ($locality, translated=$translated)',
+  async ({ locality, translated }) => {
     const title = 'Na stará známá místa'
     const hike = {
       id: 'hike',
@@ -161,6 +165,8 @@ test.each([null, 'Rövarleden a Järnsjöleden'])(
           translationFixtures('hike', 'hike.hiking_locality', locality).map((unit) => ({
             ...unit,
             publication_required: false,
+            target: translated ? locality : null,
+            protected: translated,
           })),
         )
       }
@@ -184,17 +190,32 @@ test.each([null, 'Rövarleden a Järnsjöleden'])(
     )
     await waitFor(() => {
       expect(general).toHaveAccessibleDescription(
-        locality ? labels.missingTranslations : labels.ready,
+        locality && !translated ? labels.missingTranslations : labels.ready,
       )
     })
     for (const target of targets) {
-      if (locality) {
+      if (locality && !translated) {
         expect(target).toHaveAccessibleDescription(messages.managedTranslations.missing)
         expect(target.closest('[data-admin-field-missing]')).toBeInTheDocument()
-      } else {
+      } else if (!locality) {
         expect(target).toBeDisabled()
         expect(target.closest('[data-admin-field-missing]')).not.toBeInTheDocument()
       }
+    }
+    if (translated) {
+      const source = screen.getByRole('textbox', { name: /Hiking locality · Czech/ })
+      fireEvent.change(source, { target: { value: '' } })
+      expect(general).toHaveAccessibleDescription(labels.ready)
+      for (const target of targets) {
+        expect(target).toBeDisabled()
+      }
+      fireEvent.change(source, { target: { value: locality } })
+      for (const target of targets) {
+        fireEvent.change(target, { target: { value: '' } })
+      }
+      expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      fireEvent.change(source, { target: { value: '' } })
+      expect(general).toHaveAccessibleDescription(labels.ready)
     }
     if (!locality) {
       const source = screen.getByRole('textbox', { name: /Hiking locality · Czech/ })
