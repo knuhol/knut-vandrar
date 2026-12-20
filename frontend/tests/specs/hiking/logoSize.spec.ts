@@ -7,12 +7,12 @@ jest.mock('@/config/server', () => ({ serverConfig: { apiBaseUrl: 'https://api.e
 jest.mock('@/api/client', () => ({ viewerFetch: jest.fn() }))
 jest.mock('next/cache', () => ({ unstable_cache: (read: unknown) => read }))
 
-const mark = '<circle cx="50" cy="50" r="50"/>'
-const letters = Array.from(
+const MARK = '<circle cx="50" cy="50" r="50"/>'
+const LETTERS = Array.from(
   { length: 10 },
   (_, index) => `<path d="M${String(108 + index * 30)} 30h12v30h10v10h-22Z"/>`,
 ).join('')
-const pair = '<rect width="80" height="100"/><path d="M110 15h290v25H110ZM110 60h265v25H110Z"/>'
+const PAIR = '<rect width="80" height="100"/><path d="M110 15h290v25H110ZM110 60h265v25H110Z"/>'
 
 function response(svg: string) {
   return new Response(svg, {
@@ -33,14 +33,14 @@ function measure(art: string, view = '0 0 400 100', attributes = '') {
 
 test.each([60, 100, 140])('emblems use canvas proportions at width %i', async (width) => {
   const view = `0 0 ${String(width)} 100`
-  expect(await measure(mark, view)).toEqual(
+  expect(await measure(MARK, view)).toEqual(
     await measure('<rect width="100%" height="100%"/>', view),
   )
-  expect((await measure(mark, view))?.factor).toBeCloseTo((178 / 180) * Math.cbrt(width / 100))
+  expect((await measure(MARK, view))?.factor).toBeCloseTo((178 / 180) * Math.cbrt(width / 100))
 })
 
 test('lettering survives illustration, colour, origin, scale and unit changes', async () => {
-  const art = mark + letters
+  const art = MARK + LETTERS
   const expected = await measure(art)
   expect(expected?.factor).toBeCloseTo((27.85 / 180) * 10)
   expect(await measure(art, '0 0 400 100', 'fill="white" width="40mm" height="10mm"')).toEqual(
@@ -53,12 +53,12 @@ test('lettering survives illustration, colour, origin, scale and unit changes', 
       'width="800" height="200"',
     ),
   ).toEqual(expected)
-  expect((await measure(letters, '108 30 292 40'))?.factor).toBeCloseTo((27.85 / 180) * 7.3)
+  expect((await measure(LETTERS, '108 30 292 40'))?.factor).toBeCloseTo((27.85 / 180) * 7.3)
 })
 
 test('repeated two-line signatures keep their symbol height', async () => {
-  expect((await measure(pair))?.factor).toBeCloseTo((74 / 180) * 4)
-  const stack = pair + `<g transform="translate(0 120)">${pair}</g>`
+  expect((await measure(PAIR))?.factor).toBeCloseTo((74 / 180) * 4)
+  const stack = PAIR + `<g transform="translate(0 120)">${PAIR}</g>`
   expect((await measure(stack, '0 0 440 220'))?.factor).toBeCloseTo((74 / 180) * 4.4)
 })
 
@@ -100,6 +100,6 @@ test('missing, replaced, inaccessible and malformed logos leave the CSS slot int
   for (const revision of ['previous', 'original', 'original']) {
     expect(await logoSize('location', revision, false)).toBeNull()
   }
-  expect(await measure(mark, '0 0 1000 2')).toBeNull()
-  expect(await measure(mark, 'bogus')).toBeNull()
+  expect(await measure(MARK, '0 0 1000 2')).toBeNull()
+  expect(await measure(MARK, 'bogus')).toBeNull()
 })
