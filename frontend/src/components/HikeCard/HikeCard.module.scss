@@ -138,28 +138,34 @@
 }
 
 .title {
+  --title-min-height: var(--spacing-hike-title-min);
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-start;
-  min-height: var(--spacing-hike-title-min);
+  min-height: calc(var(--title-min-height) + 2px);
   padding: calc(var(--spacing) * 4);
   overflow-wrap: anywhere;
 
   @include viewport.from(tablet) {
-    min-height: var(--spacing-hike-title-compact);
+    --title-min-height: var(--spacing-hike-title-compact);
   }
 
   @include viewport.from(desktop) {
-    min-height: var(--spacing-hike-title-min);
+    --title-min-height: var(--spacing-hike-title-min);
   }
+}
+
+.card .title:not(:has(.titleLocation)) {
+  /* Match the extra title space on cards whose location adds 2 px to the content. */
+  padding-block-end: calc(var(--spacing) * 4 + 2px);
 }
 
 .titleLocation {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  margin-block-start: 6px;
+  margin-block-start: 8px;
   color: var(--color-beige);
   font-size: var(--text-sm);
   font-weight: 400;
