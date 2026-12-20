@@ -155,3 +155,49 @@ def test_configuration_and_all_paid_entry_points_require_documented_effort(
         cli.main()
     assert exc.value.code == 2
     assert editor_client.get(base + "/processing").json()["jobs"]["total"] == 0
+
+
+def test_new_releases_follow_project_inventory(
+    editor_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = "/api/translations"
+    release = "gpt-6.3-astra"
+    snapshot = "gpt-12.14-astra-2031-07-12"
+    inventory: dict[str, date | None] = dict.fromkeys(
+        [release, snapshot, "gpt-12.14-audio", "gpt-12.14-astra-preview", "gpt-image-1"]
+    )
+    monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
+    models = editor_client.get(root + "/models").json()["models"]
+    choices = {m["id"]: m["reasoning_efforts"] for m in models if m["available"]}
+    efforts = ["low", "medium", "high", "xhigh", "max"]
+    assert choices == {release: efforts, snapshot: efforts}
+
+    (existing,) = editor_client.get(root + "/configurations").json()
+    path = root + "/configurations/" + existing["id"]
+    payload = {key: existing[key] for key in ("name", "instructions", "english", "swedish")}
+    payload.update(model=release, reasoning_effort="max")
+    assert editor_client.put(path, json=payload).is_success
+    assert editor_client.put(path, json={**payload, "reasoning_effort": "none"}).status_code == 422
+    del inventory[release]
+    assert editor_client.put(path, json=payload).status_code == 409
+    assert editor_client.get(root + "/processing").json()["jobs"]["total"] == 0
+
+
+@pytest.mark.parametrize(
+    ("model", "efforts"),
+    [
+        ("gpt-6.2-astra", model_catalog.EXTENDED),
+        ("gpt-7.1-sol", model_catalog.EXTENDED),
+        ("gpt-6-sol", ("none", *model_catalog.EXTENDED)),
+        ("gpt-5.6-sol", ("none", *model_catalog.EXTENDED)),
+        ("gpt-7-luna", ("none", *model_catalog.EXTENDED)),
+        ("gpt-6.1-terra", ("none", *model_catalog.EXTENDED)),
+        ("gpt-5.4-mini-2026-03-17", ("none", "low", "medium", "high", "xhigh")),
+        ("gpt-7", ("none", "low", "medium", "high", "xhigh")),
+        ("gpt-6.3-astra-2026-13-01", ()),
+        ("gpt-6.3-codex", ()),
+        ("gpt-4.1", ()),
+    ],
+)
+def test_text_family_efforts(model: str, efforts: tuple[str, ...]) -> None:
+    assert model_status(model, {model: None}).reasoning_efforts == efforts
