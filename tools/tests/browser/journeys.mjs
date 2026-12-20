@@ -326,6 +326,16 @@ async function verifyPublicHike(reader, origin) {
     await page.getByRole('heading', { level: 1, name: PUBLISHED_TITLE }).waitFor()
     await page.getByText('1 km', { exact: true }).first().waitFor()
     await page.getByText('37 m', { exact: true }).first().waitFor()
+    const logo = page.locator('#trail img[src*="/logo"]')
+    await logo.scrollIntoViewIfNeeded()
+    await logo.evaluate((image) => image.decode())
+    for (const [width, expected] of [[1280, 178], [320, 150]]) {
+      await page.setViewportSize({ width, height: 800 })
+      const box = await logo.boundingBox()
+      assert.equal(Math.round(box.width), expected)
+      assert.equal(Math.round(box.height), expected)
+      assert.ok(box.x >= 0 && box.x + box.width <= width)
+    }
   } finally {
     await page.close()
   }
@@ -430,8 +440,8 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
     await editDraft(page, write)
     assert.equal((await reader.request.get(origin + PUBLIC_PATH)).status(), 404)
     await publishHike(page, proxy, hikeId)
-    await verifyPublicHike(reader, origin)
     await checkProxyRoutes(context.request, proxy, headers, locationId)
+    await verifyPublicHike(reader, origin)
     await checkUploads(context.request, proxy, headers, hikeId, image)
     assert.equal((await context.request.delete(auth, { headers: crossOrigin })).status(), 403)
     assert.equal((await context.request.get(listing)).status(), 200)

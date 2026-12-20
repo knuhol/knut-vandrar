@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 import { IconArrowUpRight as ArrowUpRight } from '@tabler/icons-react'
@@ -38,6 +39,13 @@ export function TrailFacts({
   const t = useTranslations('Site')
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
   const tags = location.tags ?? []
+  const size = location.logo_size
+  const logoStyle = size
+    ? ({
+        '--logo-ratio': size.aspect_ratio,
+        '--logo-width': size.width_factor,
+      } as CSSProperties)
+    : undefined
 
   return (
     <HikeSection
@@ -103,6 +111,7 @@ export function TrailFacts({
               height={160}
               sizes="(min-width: 641px) 33vw, 100vw"
               className={styles.logo}
+              style={logoStyle}
               unoptimized
             />
           </div>

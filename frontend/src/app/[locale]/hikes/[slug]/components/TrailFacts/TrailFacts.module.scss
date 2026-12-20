@@ -66,14 +66,19 @@
 .logo {
   display: block;
   height: auto;
-  max-height: calc(var(--spacing) * 25);
+  --logo-base: calc(var(--spacing) * 38);
+  --logo-cap: calc(var(--spacing) * 42);
   width: 100%;
-  max-width: calc(var(--spacing) * 80);
+  aspect-ratio: var(--logo-ratio, 2);
+  max-width: min(
+    calc(var(--logo-base) * var(--logo-width, 1.5)),
+    calc(var(--logo-cap) * var(--logo-ratio, 2))
+  );
   object-fit: contain;
-  object-position: left;
+  object-position: left bottom;
   @include viewport.from(tablet) {
-    max-height: calc(var(--spacing) * 30);
-    max-width: calc(var(--spacing) * 100);
+    --logo-base: calc(var(--spacing) * 45);
+    --logo-cap: calc(var(--spacing) * 49);
   }
 }
 
