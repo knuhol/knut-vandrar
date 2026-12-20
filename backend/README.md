@@ -84,9 +84,13 @@ worker claims and revalidates jobs against the Czech source, requested target an
 invalid output have at most five attempts. An uncertain provider result requires a separate retry
 acknowledgment. Active jobs lock changes to the configuration, assignments, and field protection.
 
-The configured provider key needs model-list access. Maintain
-[model capability declarations](src/knut_vandrar_backend/translations/model_catalog.py) against the
-provider’s model cards and deprecation schedule. A failed inventory lookup preserves saved
+The configured provider key needs model-list access. Admin discovers model IDs from the
+[project inventory](https://developers.openai.com/api/reference/resources/models/methods/list)
+once per minute on demand. New versions and dated snapshots of supported text families appear
+automatically. The inventory omits structured output support and reasoning settings. Check the
+[family rules](src/knut_vandrar_backend/translations/model_catalog.py) against the model cards
+when a new family appears or capabilities change. Discovery never submits a translation.
+A failed inventory lookup preserves saved
 selections and blocks new paid submissions while access is unknown. A deprecated model can run an
 existing valid configuration while available. New, edited, and duplicated configurations require a
 supported selection.
