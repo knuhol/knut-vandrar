@@ -44,7 +44,7 @@ export function EntityHeader({
   actionInformation?: readonly (string | false | undefined)[]
   actionProgress?: string
   compact?: boolean
-  keyboardShortcuts?: { keys: string; label: string }
+  keyboardShortcuts?: string
 }) {
   return (
     <Box className={styles.header}>
@@ -68,8 +68,7 @@ export function EntityHeader({
               component="h1"
               variant="h5"
               className={styles.titleLine}
-              title={keyboardShortcuts?.label}
-              aria-keyshortcuts={keyboardShortcuts?.keys}
+              aria-keyshortcuts={keyboardShortcuts}
             >
               {entity && (
                 <Box component="span" className={styles.icon}>

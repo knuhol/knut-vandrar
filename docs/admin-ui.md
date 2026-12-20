@@ -196,7 +196,7 @@ own keyboard input while open. Keep action hints discoverable and leave destruct
 shortcuts.
 
 In an individual hike editor, press Left Arrow for the previous hike or Right Arrow for the next
-hike. The hike heading exposes the shortcuts. Navigation follows the Hikes list grouping, sort,
+hike. The hike header shows the shortcuts. Navigation follows the Hikes list grouping, sort,
 search and lifecycle filter carried by the link from the list. Links without list options use the
 default Hikes ordering. The shortcuts stop at either end of the matching list and leave the current
 hike in place if it is outside those results. The destination opens the same editor section when

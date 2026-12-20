@@ -27,8 +27,14 @@ export function allowsHikeArrowShortcut(event: globalThis.KeyboardEvent) {
     return false
   }
 
-  return !document.querySelector(
-    '[role="alertdialog"], [role="combobox"][aria-expanded="true"], [aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"], [data-section-index] [data-open] [data-section-link]',
+  const sectionsToggle = document.querySelector('[data-section-index] button[data-open]')
+  const sectionsOpen = sectionsToggle && getComputedStyle(sectionsToggle).display !== 'none'
+
+  return (
+    !sectionsOpen &&
+    !document.querySelector(
+      '[role="alertdialog"], [role="combobox"][aria-expanded="true"], [aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]',
+    )
   )
 }
 

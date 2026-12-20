@@ -142,6 +142,58 @@ test('gives editors, keyboard controls, menus and modified keystrokes precedence
   expect(onNavigate).not.toHaveBeenCalled()
 })
 
+test('gives the open section disclosure precedence while its toggle is visible', async () => {
+  const onNavigate = jest.fn()
+  function editor(toggleVisible: boolean) {
+    return (
+      <>
+        <nav data-section-index>
+          <button type="button" data-open style={{ display: toggleVisible ? 'block' : 'none' }}>
+            Sections
+          </button>
+        </nav>
+        <Workspace id="second" onNavigate={onNavigate} />
+      </>
+    )
+  }
+  const { rerender } = render(editor(true))
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+  expect(onNavigate).not.toHaveBeenCalled()
+
+  rerender(editor(false))
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+  await waitFor(() => {
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('keeps the editor usable and restores navigation after retrying a failed list read', async () => {
+  const onNavigate = jest.fn()
+  const directory = jest.mocked(useDirectoryItems)
+  const ready = directory('admin-listings/hikes')
+  const retry = jest.fn(() => {
+    directory.mockReturnValue(ready)
+  })
+  directory.mockReturnValue({
+    ...ready,
+    error: { message: 'Hikes unavailable', statusCode: 503 },
+    retry,
+  })
+  const workspace = <Workspace id="second" onNavigate={onNavigate} />
+  const { rerender } = render(workspace)
+  expect(screen.getByRole('textbox', { name: 'Hike title' })).toBeVisible()
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(retry).toHaveBeenCalledTimes(1)
+  rerender(<Workspace id="second" onNavigate={onNavigate} />)
+
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+  await waitFor(() => {
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+})
+
 test('uses the existing discard confirmation and keeps the editor on cancel', async () => {
   const onNavigate = jest.fn()
   render(<Workspace id="second" dirty onNavigate={onNavigate} />)

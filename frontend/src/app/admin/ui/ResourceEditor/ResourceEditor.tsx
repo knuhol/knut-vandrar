@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Alert, Stack } from '@mui/material'
+import { Alert, Stack, Typography } from '@mui/material'
 import { useAdminNavigate } from '../useAdminNavigate'
 import { EditorFieldset } from '../EditorFieldset/EditorFieldset'
 import { EntityAction } from '../EditorActions/EditorActions'
@@ -1671,13 +1671,18 @@ function Editor({
       entity={entity}
       name={hikeEditor ? hikeName : savedName || resource.label}
       breadcrumbName={savedName}
-      keyboardShortcuts={hikeEditor ? hikeArrowShortcuts : undefined}
+      keyboardShortcuts={hikeEditor ? hikeArrowShortcuts.keys : undefined}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
       dirty={dirty || importDirty || templateDirty}
       metadata={
         hikeEditor ? (
-          <LifecycleStatus status={source.status} />
+          <>
+            <LifecycleStatus status={source.status} />
+            <Typography variant="caption" color="text.secondary">
+              {hikeArrowShortcuts.label}
+            </Typography>
+          </>
         ) : pageIdentity ? (
           <PageLocaleIdentity identity={pageIdentity} />
         ) : undefined

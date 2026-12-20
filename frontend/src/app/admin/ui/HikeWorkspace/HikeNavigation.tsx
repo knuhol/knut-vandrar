@@ -1,6 +1,7 @@
 import { useAdminPageVisible } from '../AdminPage/AdminPage'
 import { useDirectoryItems } from '../EntityList/DirectoryRead'
 import { useEditorSections } from '../EditorSections/EditorSections'
+import { ReadError } from '../ReadError'
 import { useAdminNavigate } from '../useAdminNavigate'
 import { hikeEditorHref } from '@/admin/hikeNavigation'
 import {
@@ -9,6 +10,7 @@ import {
   type AdminListItem,
   type ListingOptions,
 } from '@/admin/listings'
+import messages from '@/admin/messages/en.json'
 import { allowsHikeArrowShortcut } from '@/admin/shortcuts'
 import { usePageShortcut } from '@/navigation/usePageShortcut'
 
@@ -16,7 +18,7 @@ export function HikeNavigation({ id, options }: { id: string; options: ListingOp
   const navigate = useAdminNavigate()
   const pageVisible = useAdminPageVisible()
   const { activeSection } = useEditorSections()
-  const { items, initialPending, error } = useDirectoryItems<AdminListItem>(
+  const { items, initialPending, error, retry } = useDirectoryItems<AdminListItem>(
     'admin-listings/hikes',
     listingQueryFilters(options),
   )
@@ -36,5 +38,7 @@ export function HikeNavigation({ id, options }: { id: string; options: ListingOp
   usePageShortcut('arrowleft', (event) => move(ordered[index - 1], event), { enabled })
   usePageShortcut('arrowright', (event) => move(ordered[index + 1], event), { enabled })
 
-  return null
+  return error ? (
+    <ReadError message={messages.keyboardShortcuts.hikeNavigationLoadFailed} retry={retry} />
+  ) : null
 }
