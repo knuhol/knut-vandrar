@@ -666,8 +666,8 @@ def test_native_postgres_crossed_model_submissions_lock_owners_consistently(
     monkeypatch.setattr(model_catalog, "model_inventory", lambda: (inventory, None))
     monkeypatch.setattr(
         model_catalog,
-        "MODEL_EFFORTS",
-        model_catalog.MODEL_EFFORTS | dict.fromkeys(inventory, ("medium",)),
+        "LEGACY_EFFORTS",
+        model_catalog.LEGACY_EFFORTS | dict.fromkeys(inventory, ("medium",)),
     )
     first, second = sorted((uuid4(), uuid4()))
     with migrated_postgres.begin() as db:

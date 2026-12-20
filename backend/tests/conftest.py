@@ -142,8 +142,8 @@ def api_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     test_models = {"test-model", "another-model"}
     monkeypatch.setattr(
         model_catalog,
-        "MODEL_EFFORTS",
-        model_catalog.MODEL_EFFORTS | dict.fromkeys(test_models, ("medium",)),
+        "LEGACY_EFFORTS",
+        model_catalog.LEGACY_EFFORTS | dict.fromkeys(test_models, ("medium",)),
     )
     monkeypatch.setattr(
         model_catalog, "model_inventory", lambda: (dict.fromkeys(test_models), None)

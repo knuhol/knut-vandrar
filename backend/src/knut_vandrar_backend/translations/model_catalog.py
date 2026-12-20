@@ -1,6 +1,7 @@
 """OpenAI project availability and the capabilities required by field translation."""
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from functools import lru_cache
@@ -14,33 +15,23 @@ from pydantic import BaseModel
 
 from knut_vandrar_backend.settings import settings
 
-# Vetted Responses models with strict structured output. Efforts come from the
-# model cards and reasoning guide. https://developers.openai.com/api/docs/models/all
+# /v1/models reports availability, but omits reasoning and structured output capabilities.
+# Match general-purpose text families across releases. Exclude specialist variants such
+# as audio, realtime and Codex which cannot inherit these translation settings.
+TEXT_MODEL = re.compile(r"gpt-([1-9][0-9]*)(?:[.][0-9]+)?(?:-(astra|sol|luna|terra|mini|nano))?")
 STANDARD = ("low", "medium", "high")
 EXTENDED = (*STANDARD, "xhigh", "max")
-MODEL_EFFORTS = {
-    **dict.fromkeys(("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"), EXTENDED),
-    **dict.fromkeys(
-        (
-            "gpt-6.1-terra",
-            "gpt-6-luna",
-            "gpt-6-sol",
-            "gpt-5.6-sol",
-            "gpt-5.6-terra",
-            "gpt-5.6-luna",
-        ),
-        ("none", *EXTENDED),
-    ),
-    **dict.fromkeys(
-        ("gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.2"), ("none", *STANDARD, "xhigh")
-    ),
+LEGACY_EFFORTS = {
     **dict.fromkeys(("gpt-5", "gpt-5-mini", "gpt-5-nano"), ("minimal", *STANDARD)),
+    "gpt-5.1": ("none", *STANDARD),
+    "gpt-6-sol": ("none", *EXTENDED),
     "o3": STANDARD,
 }
 
 # Published dates also cover saved models the provider no longer lists or omits metadata for.
 # https://developers.openai.com/api/docs/deprecations
 PUBLISHED_SHUTDOWNS = {
+    **dict.fromkeys(("gpt-5.1", "gpt-5.4-nano"), date(2027, 4, 1)),
     **dict.fromkeys(
         (
             "gpt-5",
@@ -148,9 +139,26 @@ def model_inventory() -> tuple[dict[str, date | None] | None, CatalogError | Non
         return None, exc.code
 
 
+def reasoning_efforts(family: str) -> tuple[str, ...]:
+    if family in LEGACY_EFFORTS:
+        return LEGACY_EFFORTS[family]
+
+    match = TEXT_MODEL.fullmatch(family)
+    if not match or int(match[1]) < 5:
+        return ()
+
+    generation, variant = match.groups()
+    if variant == "astra" or (variant == "sol" and generation != "5"):
+        return EXTENDED
+    if variant in ("luna", "terra", "sol"):
+        return ("none", *EXTENDED)
+
+    return ("none", *STANDARD, "xhigh")
+
+
 def model_status(model: str, inventory: Mapping[str, date | None] | None) -> TranslationModel:
     family = model_family(model)
-    efforts = MODEL_EFFORTS.get(family, ())
+    efforts = reasoning_efforts(family)
     shutdown = (
         (inventory or {}).get(model)
         or PUBLISHED_SHUTDOWNS.get(model)
