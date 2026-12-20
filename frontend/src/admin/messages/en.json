@@ -21,7 +21,7 @@
     "adminOnly": "Administrator-only operations",
     "editableItems": [
       "Article text and translations (CS, EN, SV)",
-      "Titles, taglines and summaries",
+      "Titles, locality, taglines and summaries",
       "Gallery photographs, captions, alt text and order",
       "Featured and cover photographs",
       "Hike-specific achievements"
@@ -30,7 +30,7 @@
       "Information cards",
       "Hike dates, distance and elevation",
       "GPX/KML and route templates",
-      "Hiking locations"
+      "Associated hiking trails and areas"
     ],
     "adminItems": [
       "Publish or unpublish hikes",
@@ -90,6 +90,7 @@
       "summary_markdown": "Update summary",
       "title": "Update title",
       "tagline": "Update tagline",
+      "hiking_locality": "Update hiking locality",
       "caption": "Update caption",
       "alt": "Update alt text",
       "order_photos": "Reorder gallery",
@@ -281,6 +282,7 @@
     "assignmentFields": {
       "hike.title": "Title",
       "hike.tagline": "Tagline",
+      "hike.hiking_locality": "Hiking locality",
       "hike.summary_markdown": "Summary",
       "hike.description_markdown": "Article",
       "hike_geographic_label.geographic_label": "Geographic label",
@@ -1404,6 +1406,7 @@
     "location": "Location",
     "general": "General",
     "identity": "Hike identity",
+    "hikingLocality": "Hiking locality",
     "timeline": "Timeline",
     "lifecycle": "Lifecycle",
     "actions": "Hike actions",

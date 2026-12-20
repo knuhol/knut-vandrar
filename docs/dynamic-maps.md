@@ -11,8 +11,10 @@ overlays. Inline maps preserve page scrolling and use modifier-key zoom or two-f
 Fullscreen maps accept ordinary scroll and touch gestures. A basemap failure displays a warning and
 the GPX download in the inline map’s reserved space.
 
-The overview shows published hikes with known start coordinates. Markers cluster at low zoom and
-selection highlights the corresponding card. The map reserves its space before loading. An
+The overview shows published hikes with known start coordinates. Each marker displays the first
+available label in the current language, in this order: hiking locality, associated trail or area,
+start name, broader geographic label, then hike title. Markers cluster at low zoom and selection
+highlights the corresponding card. The map reserves its space before loading. An
 interactive loading state covers initial tiles, camera, and markers. Failed or stalled requests
 release that state and leave the collection usable.
 

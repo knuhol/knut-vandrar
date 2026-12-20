@@ -130,6 +130,130 @@ test('hike readiness highlights blocked relationships and missing required and o
   ).toHaveAccessibleDescription('Ready Actual route GPX/ZIP')
 })
 
+test.each([
+  { locality: null, translated: false },
+  { locality: 'Rövarleden a Järnsjöleden', translated: false },
+  { locality: 'Rövarleden a Järnsjöleden', translated: true },
+])(
+  'shows current optional locality warnings in General ($locality, translated=$translated)',
+  async ({ locality, translated }) => {
+    const title = 'Na stará známá místa'
+    const hike = {
+      id: 'hike',
+      status: 'completed',
+      actual_start_at: '2026-09-17T08:00:00Z',
+      actual_end_at: '2026-09-17T11:00:00Z',
+      published: true,
+      time_zone: 'Europe/Stockholm',
+      translation: { title, hiking_locality: locality },
+    }
+    jest.mocked(api).mockImplementation((path) => {
+      if (path === 'hikes/hike?locale=cs') {
+        return Promise.resolve(hike)
+      }
+      if (path === 'translations/fields/hike/title/hike') {
+        return Promise.resolve(
+          translationFixtures('hike', 'hike.title', title).map((unit) => ({
+            ...unit,
+            target: 'Back on familiar ground',
+            availability: 'available',
+          })),
+        )
+      }
+      if (path === 'translations/fields/hike/hiking_locality/hike') {
+        return Promise.resolve(
+          translationFixtures('hike', 'hike.hiking_locality', locality).map((unit) => ({
+            ...unit,
+            publication_required: false,
+            target: translated ? locality : null,
+            protected: translated,
+          })),
+        )
+      }
+
+      return Promise.resolve([])
+    })
+    const { container } = render(
+      <AdminPage>
+        <ResourceEditor resource={resources[0]} recordId="hike" onDirtyChange={jest.fn()} />
+      </AdminPage>,
+    )
+    await waitFor(
+      () => {
+        expect(container.querySelector('[data-admin-page]')).not.toHaveAttribute('hidden')
+      },
+      { timeout: 10_000 },
+    )
+
+    const editor = messages.hikeEditor
+    const labels = messages.editor.readiness
+    const general = screen.getByRole('button', { name: editor.general })
+    if (general.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(general)
+    }
+    const targets = ['English', 'Swedish'].map((language) =>
+      screen.getByLabelText(`${editor.hikingLocality} · ${language}`),
+    )
+    await waitFor(() => {
+      expect(general).toHaveAccessibleDescription(
+        locality && !translated ? labels.missingTranslations : labels.ready,
+      )
+    })
+    for (const target of targets) {
+      if (locality && !translated) {
+        expect(target).toHaveAccessibleDescription(messages.managedTranslations.missing)
+        expect(target.closest('[data-admin-field-missing]')).toBeInTheDocument()
+      } else if (!locality) {
+        expect(target).toBeDisabled()
+        expect(target.closest('[data-admin-field-missing]')).not.toBeInTheDocument()
+      }
+    }
+    if (translated) {
+      const source = screen.getByLabelText(/Hiking locality · Czech/)
+      fireEvent.change(source, { target: { value: '' } })
+      expect(general).toHaveAccessibleDescription(labels.ready)
+      for (const target of targets) {
+        expect(target).toBeDisabled()
+      }
+      fireEvent.change(source, { target: { value: locality } })
+      for (const target of targets) {
+        fireEvent.change(target, { target: { value: '' } })
+      }
+      expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      fireEvent.change(source, { target: { value: '' } })
+      expect(general).toHaveAccessibleDescription(labels.ready)
+    }
+    if (!locality) {
+      const source = screen.getByLabelText(/Hiking locality · Czech/)
+      fireEvent.change(source, { target: { value: 'Rövarleden' } })
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      })
+      for (const target of targets) {
+        expect(target).toHaveAccessibleDescription(messages.managedTranslations.missing)
+        fireEvent.change(target, { target: { value: 'Rövarleden' } })
+        expect(target).not.toHaveAccessibleDescription(messages.managedTranslations.missing)
+      }
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.ready)
+      })
+      fireEvent.change(targets[0], { target: { value: '' } })
+      expect(targets[0]).toHaveAccessibleDescription(messages.managedTranslations.missing)
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.missingTranslations)
+      })
+      fireEvent.change(targets[0], { target: { value: 'Rövarleden' } })
+      await waitFor(() => {
+        expect(general).toHaveAccessibleDescription(labels.ready)
+      })
+    }
+    expect(
+      screen.getByRole('button', { name: editor.sections.article }),
+    ).not.toHaveAccessibleDescription(labels.missingTranslations)
+  },
+  15_000,
+)
+
 test('required sections show Ready with optional translation gaps and Missing alone if a requirement is unmet', () => {
   const section = (progress: 'ready' | 'missing') => (
     <EditorSections structure={[{ id: 'notes', title: 'Notes', progress, required: true }]}>

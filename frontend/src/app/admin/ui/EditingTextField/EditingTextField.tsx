@@ -17,6 +17,7 @@ export type EditingTextFieldProps = TextFieldProps & {
   'data-field'?: string
   'data-admin-field-missing'?: boolean
   markdown?: boolean
+  lineHeightFlag?: boolean
   languageFlag?: ReactNode
 }
 
@@ -77,6 +78,7 @@ const EditingControl = memo(function EditingControl({
   onBlur,
   markdown,
   languageFlag,
+  lineHeightFlag,
   ...props
 }: EditingTextFieldProps) {
   // Retain the focused DOM buffer across acknowledgements that trim input.
@@ -116,7 +118,11 @@ const EditingControl = memo(function EditingControl({
                 },
                 ...(languageFlag && {
                   startAdornment: (
-                    <InputAdornment position="start" className={styles.flag}>
+                    <InputAdornment
+                      position="start"
+                      className={styles.flag}
+                      data-line-height={lineHeightFlag || undefined}
+                    >
                       {languageFlag}
                     </InputAdornment>
                   ),

@@ -335,6 +335,7 @@ class HikeTranslation(Base):
     locale_code: Mapped[str] = mapped_column(ForeignKey("languages.code", ondelete="RESTRICT"))
 
     title: Mapped[str] = mapped_column(String(240), nullable=False)
+    hiking_locality: Mapped[str | None] = mapped_column(String(160))
     tagline: Mapped[str | None] = mapped_column(String(500))
     summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     description_markdown: Mapped[str | None] = mapped_column(Text)

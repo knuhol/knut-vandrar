@@ -91,6 +91,7 @@ class HikeGeographicLabelContent(BaseModel):
 class HikeSourceContent(HikeGeographicLabelContent):
     model_config = ConfigDict(json_schema_extra=source_schema("hike", "hike_geographic_label"))
     title: IdentityText = Field(min_length=1, max_length=240)
+    hiking_locality: str | None = Field(default=None, max_length=160)
     tagline: str | None = Field(default=None, max_length=500)
     summary_markdown: str = ""
     description_markdown: str | None = None

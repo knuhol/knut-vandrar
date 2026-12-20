@@ -1,4 +1,5 @@
 import { useTranslations } from 'next-intl'
+import { IconMapPin } from '@tabler/icons-react'
 
 import styles from './HikeMasthead.module.scss'
 import { HikeCoverPicture } from './HikeCoverPicture'
@@ -8,15 +9,14 @@ import { Container } from '@/components/Container/Container'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeStats } from '@/app/[locale]/components/HikeStats/HikeStats'
-import { hasCompleteHikeStats } from '@/hiking/stats'
 import { hikeCoverSources } from '@/api/images'
 import type { Hike } from '@/api/hikes'
 import { Link } from '@/i18n/navigation'
 
 export function HikeMasthead({ hike }: { hike: Hike }) {
   const t = useTranslations('Site')
-  const hasCompleteStats = hasCompleteHikeStats(hike)
   const covers = hikeCoverSources(hike)
+  const place = hike.translation.hiking_locality?.trim() || hike.location?.name.trim()
 
   return (
     <header className={styles.landscape} data-header-backdrop={covers ? '' : undefined}>
@@ -59,12 +59,13 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
           <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
             {hike.translation.title || t('untitledHike')}
           </Heading>
-          {hike.translation.tagline && <p className={styles.lead}>{hike.translation.tagline}</p>}
-          {hasCompleteStats && (
-            <div className={styles.stats}>
-              <HikeStats hike={hike} variant="cover" />
-            </div>
+          {place && (
+            <p className={styles.hikeLocation}>
+              <IconMapPin aria-hidden="true" />
+              <span>{place}</span>
+            </p>
           )}
+          <HikeStats hike={hike} variant="cover" />
         </div>
       </Container>
     </header>

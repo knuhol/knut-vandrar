@@ -76,11 +76,15 @@ test('saving the hike identity does not submit article edits from the same Engli
 
 test('General saves identity and lifecycle dates together', () => {
   const schema = schemaFor('HikeWrite')
-  const baseline = { status: 'planned', actual_start_at: null, source: { title: 'North' } }
+  const baseline = {
+    status: 'planned',
+    actual_start_at: null,
+    source: { title: 'North', hiking_locality: null },
+  }
   const value = {
     status: 'ongoing',
     actual_start_at: '2027-07-01T10:00:00Z',
-    source: { title: 'South' },
+    source: { title: 'South', hiking_locality: 'Lower valley' },
   }
   const scopes = hikeFieldScopes(schema)
   expect(sectionSubmission(schema, scopes.journey, baseline, value).snapshot).toEqual(value)

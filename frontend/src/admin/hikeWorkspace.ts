@@ -47,7 +47,14 @@ export const hikePanelFields = {
 }
 
 const scopes = {
-  journey: ['source.title', 'tag_ids', 'status', 'time_zone', ...hikePanelFields.timeline],
+  journey: [
+    'source.title',
+    'source.hiking_locality',
+    'tag_ids',
+    'status',
+    'time_zone',
+    ...hikePanelFields.timeline,
+  ],
   route: [
     ...hikePanelFields.selectedRoute,
     ...hikePanelFields.metrics,

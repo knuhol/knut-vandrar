@@ -142,26 +142,32 @@
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-start;
-  min-height: var(--spacing-hike-title-min);
+  min-height: calc(var(--spacing-hike-title-min) + 2px);
   padding: calc(var(--spacing) * 4);
   overflow-wrap: anywhere;
 
   @include viewport.from(tablet) {
-    min-height: var(--spacing-hike-title-compact);
+    min-height: calc(var(--spacing-hike-title-compact) + 2px);
   }
 
   @include viewport.from(desktop) {
-    min-height: var(--spacing-hike-title-min);
+    min-height: calc(var(--spacing-hike-title-min) + 2px);
   }
 }
 
-.titleContext {
-  margin-block-start: auto;
-  padding-block-start: var(--spacing);
-  color: var(--color-cream);
+.titleLocation {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 8px;
+  color: var(--color-beige);
   font-size: var(--text-sm);
-  font-weight: var(--font-weight-semibold);
-  opacity: 0.86;
+  font-weight: 400;
+  line-height: var(--leading-tight);
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
 .footer,

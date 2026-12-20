@@ -44,6 +44,7 @@ class OvernightTotal(BaseModel):
 class HikeLocalizedRead(BaseModel):
     locale: str
     title: str
+    hiking_locality: str | None = None
     tagline: str | None
     summary_markdown: str
     description_markdown: str | None
@@ -106,6 +107,7 @@ class BulkWandChange(BaseModel):
 
 
 class HikeRead(HikeExtra, TranslatedSectionRead):
+    category: HikeCategory | None = None
     page_content: HikePageContentRead | None = None
     awaiting_departure: bool = False
     final_mapshare_error: str | None = None
@@ -185,6 +187,7 @@ class CollectionHikeRead(BaseModel):
     slug: str
     geographic_label: str | None
     location_name: str | None
+    hiking_locality: str | None = None
     country_codes: list[str]
     start: Annotated[list[float], Field(min_length=2, max_length=2)] | None
     end: Annotated[list[float], Field(min_length=2, max_length=2)] | None

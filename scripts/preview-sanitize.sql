@@ -6,7 +6,7 @@ DECLARE
     expected_schema text := current_setting('kv.preview_schema', true);
 BEGIN
     IF expected_schema IS NULL
-        OR expected_schema NOT IN ('beta_001', 'beta_005_about_copy', 'beta_006_editorial_access', 'beta_007_hike_privacy')
+        OR expected_schema NOT IN ('beta_001', 'beta_005_about_copy', 'beta_006_editorial_access', 'beta_007_hike_privacy', 'beta_008_hiking_locality')
         OR (SELECT array_agg(version_num) FROM public.alembic_version)
             IS DISTINCT FROM ARRAY[expected_schema]::varchar[]
     THEN
@@ -14,11 +14,12 @@ BEGIN
     END IF;
 
     -- Older seeds need replay identities intact until the privacy migration.
-    IF expected_schema <> 'beta_007_hike_privacy' AND EXISTS (SELECT FROM public.hike_replays) THEN
+    IF expected_schema NOT IN ('beta_007_hike_privacy', 'beta_008_hiking_locality')
+        AND EXISTS (SELECT FROM public.hike_replays) THEN
         RAISE EXCEPTION 'Cannot sanitize legacy replay identities before privacy migration';
     END IF;
 
-    IF expected_schema IN ('beta_006_editorial_access', 'beta_007_hike_privacy') THEN
+    IF expected_schema IN ('beta_006_editorial_access', 'beta_007_hike_privacy', 'beta_008_hiking_locality') THEN
         TRUNCATE public.editorial_access_events, public.editorial_credentials;
     END IF;
 

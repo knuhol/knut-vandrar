@@ -1,6 +1,6 @@
 """Versioned editorial REST application. Its credentials never enter the admin API."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, get_args
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -170,10 +170,7 @@ def hike_detail(db: Db, hike_id: UUID) -> dict[str, Any]:
         "ascent_m": hike.ascent_m,
         "time_zone": hike.time_zone,
         "route_template_id": hike.track_collection_id,
-        "fields": {
-            name: text_item(db, "hike", hike.id, name)
-            for name in ("title", "tagline", "summary_markdown", "description_markdown")
-        },
+        "fields": {name: text_item(db, "hike", hike.id, name) for name in get_args(HikeField)},
     }
 
 

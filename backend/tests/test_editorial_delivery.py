@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access, operations
+from knut_vandrar_backend.hikes.editing import update_hike_source
 from knut_vandrar_backend.models.editorial import EditorialCredential, EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
@@ -68,6 +69,7 @@ def seed(editor: TestClient, db: sessionmaker[Session], published: bool) -> str:
     return id
 
 
+@pytest.mark.parametrize("field", ["tagline", "hiking_locality"])
 @pytest.mark.parametrize("environment", ["local", "dev", "prod"])
 @pytest.mark.parametrize("published", [False, True])
 @pytest.mark.parametrize(
@@ -81,10 +83,12 @@ def test_text_grants_and_replay(
     environment: str,
     published: bool,
     grants: list[str],
+    field: str,
 ) -> None:
     auth = issue(editor_client, monkeypatch, grants, environment)
     hike = seed(editor_client, api_database, published)
-    path = f"{BASE}/hikes/{hike}/text/tagline"
+    detail_path = f"{BASE}/hikes/{hike}"
+    path = f"{detail_path}/text/{field}"
     previous = reader_client.get(path, headers=auth)
     assert previous.status_code == 200
     headers = {**auth, "If-Match": previous.headers["etag"], "Idempotency-Key": key()}
@@ -102,6 +106,7 @@ def test_text_grants_and_replay(
     assert result.json()["outcome"] == "committed"
     readback = reader_client.get(path, headers=auth)
     assert readback.json()["values"] == body["values"]
+    assert reader_client.get(detail_path, headers=auth).json()["fields"][field] == readback.json()
     assert reader_client.patch(path, json=body, headers=headers).json()["replayed"]
     receipt = reader_client.get(BASE + "/receipts/" + headers["Idempotency-Key"], headers=auth)
     assert receipt.json()["request_id"] == result.headers["x-request-id"]
@@ -117,22 +122,27 @@ def test_text_grants_and_replay(
     )
 
 
+@pytest.mark.parametrize("name", ["tagline", "hiking_locality"])
 def test_source_removal_requires_explicit_translation_clears(
     editor_client: TestClient,
     reader_client: TestClient,
     api_database: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
+    name: str,
 ) -> None:
     auth = issue(editor_client, monkeypatch, [READ, PUBLISHED], "local")
     hike = seed(editor_client, api_database, True)
-    field = FIELDS["hike.tagline"]
+    field = FIELDS[f"hike.{name}"]
     with api_database.begin() as db:
+        owner = db.get_one(Hike, UUID(hike))
+        update_hike_source(db, owner, {name: "Český text"}, None)
+        db.flush()
         generation = Generation("openai", "test-model", "fixture", datetime.now(UTC))
         english = read_unit(db, field, UUID(hike), "en")
-        write_target(db, english, "English tagline", action="generated", generation=generation)
+        write_target(db, english, "English text", action="generated", generation=generation)
         swedish = read_unit(db, field, UUID(hike), "sv")
-        write_target(db, swedish, "Swedish tagline", action="manual")
-    path = f"{BASE}/hikes/{hike}/text/tagline"
+        write_target(db, swedish, "Swedish text", action="manual")
+    path = f"{BASE}/hikes/{hike}/text/{name}"
     previous = reader_client.get(path, headers=auth)
     assert previous.status_code == 200
     headers = {**auth, "If-Match": previous.headers["etag"]}

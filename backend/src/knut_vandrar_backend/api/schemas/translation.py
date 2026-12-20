@@ -19,6 +19,7 @@ class FieldTranslationRead(BaseModel):
     owner_id: UUID
     locale: TargetLocale
     locale_enabled: bool = True
+    publication_required: bool = True
     label: str
     long: bool
     source: str | None
@@ -81,6 +82,7 @@ class FieldTranslationRead(BaseModel):
             locale=unit.locale,
             label=unit.field.label,
             long=unit.field.long,
+            publication_required=unit.field.publication_required,
             source=unit.source,
             target=target,
             article_source=unit.article_source,

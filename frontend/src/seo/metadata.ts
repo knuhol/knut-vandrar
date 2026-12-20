@@ -10,6 +10,7 @@ const socialLocales = { sv: 'sv_SE', en: 'en_GB', cs: 'cs_CZ' } as const
 export function pageMetadata({
   locale,
   title,
+  titleSeparator = ' · ',
   description,
   path,
   languages,
@@ -21,6 +22,7 @@ export function pageMetadata({
 }: {
   locale: Locale
   title: string
+  titleSeparator?: string
   description: string
   path: string
   languages: Record<string, string>
@@ -38,7 +40,7 @@ export function pageMetadata({
         alt: imageAlt,
         ...siteIdentity.sharingImage,
       }
-  const fullTitle = `${title} · ${siteIdentity.name}`
+  const fullTitle = `${title}${titleSeparator}${siteIdentity.name}`
   const socialDescription =
     description.length > 125
       ? `${description

@@ -1,5 +1,6 @@
 """Field context, restoration and protection through actual editor writes."""
 
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -15,9 +16,11 @@ from knut_vandrar_backend.translations.fields import FIELDS, TargetLocale
 from knut_vandrar_backend.translations.lifecycle import (
     Action,
     ArticleSource,
+    Generation,
     Unit,
     apply_action,
     read_unit,
+    write_target,
 )
 from tests.helpers import _db_session
 
@@ -480,6 +483,81 @@ def test_nested_translation_blockers_keep_child_identity_and_link_to_parent(
     } == names
 
 
+def test_hiking_locality_uses_managed_translations_without_blocking_publication(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    client = editor_client
+    owner, _, _ = publishable_plan(client)
+    endpoint = f"/api/hikes/{owner}"
+    fields = f"/api/translations/fields/hike/hiking_locality/{owner}"
+    field = "hike.hiking_locality"
+    saved = client.get(endpoint).json()
+    assert saved["translation"]["hiking_locality"] is None
+    assert saved["location"] is not None
+    assert all(unit["availability"] == "not_applicable" for unit in client.get(fields).json())
+    policies = {row["field_type"]: row for row in client.get("/api/translations/policies").json()}
+    assert policies[field]["configuration_id"] == policies["location.name"]["configuration_id"]
+    assert policies[field]["configuration_id"] is not None
+
+    source = edit_source(
+        client,
+        endpoint,
+        "hiking_locality",
+        None,
+        "  Údolí   pod horou  ",
+        context={"published": True, "status": "planned"},
+    )
+    assert source.is_success, source.text
+    assert source.json()["translation"]["hiking_locality"] == "Údolí pod horou"
+    assert source.json()["translation_blockers"] == saved["translation_blockers"]
+
+    slugs = {row["locale"]: row["slug"] for row in saved["available_translations"]}
+    unfilled = reader_client.get(f"/api/hikes/en/{slugs['en']}")
+    assert unfilled.is_success, unfilled.text
+    assert unfilled.json()["translation"]["hiking_locality"] is None
+
+    locality = {
+        "cs": "Údolí pod horou",
+        "en": "Valley below the mountain",
+        "sv": "Dalen nedanför fjället",
+    }
+    targets = {}
+    for unit in client.get(fields).json():
+        assert unit["availability"] == "missing" and not unit["publication_required"]
+        assert unit["configuration_name"] == "General content"
+        result = change(client, fields, unit, action="save", text=locality[unit["locale"]])
+        assert result.is_success, result.text
+        targets[unit["locale"]] = result.json()["target_revision"]
+
+    for locale, slug in slugs.items():
+        detail = reader_client.get(f"/api/hikes/{locale}/{slug}")
+        assert detail.is_success, detail.text
+        assert detail.json()["translation"]["hiking_locality"] == locality[locale]
+        collection = reader_client.get("/api/hikes/collection", params={"locale": locale})
+        row = next(item for item in collection.json() if item["id"] == owner)
+        assert row["hiking_locality"] == locality[locale]
+        assert row["location_name"] != locality[locale]
+
+    cleared = edit_source(
+        client,
+        endpoint,
+        "hiking_locality",
+        "Údolí pod horou",
+        None,
+        context={"published": True, "status": "planned"},
+        protected_translation_removals={field: targets},
+    )
+    assert cleared.is_success, cleared.text
+    assert cleared.json()["translation_blockers"] == saved["translation_blockers"]
+    for locale, slug in slugs.items():
+        detail = reader_client.get(f"/api/hikes/{locale}/{slug}")
+        assert detail.is_success, detail.text
+        assert detail.json()["translation"]["hiking_locality"] is None
+    assert all(unit["availability"] == "not_applicable" for unit in client.get(fields).json())
+
+
 def test_hike_section_saves_both_targets_against_the_new_source(
     postgres_editor_client: TestClient,
 ) -> None:
@@ -718,3 +796,56 @@ def test_a_draft_without_a_czech_row_reopens_and_accepts_a_source_edit(
         editor_client.get(path + "?locale=en").json()["translation"]["title"]
         == "Hike through the Highlands"
     )
+
+
+@pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize("protected", [False, True])
+def test_replace_hike_preserves_omitted_locality(
+    editor_client: TestClient, api_database: sessionmaker[Session], published: bool, protected: bool
+) -> None:
+    from knut_vandrar_backend.api.editing import editable_fields
+    from knut_vandrar_backend.hikes.values import HikeWrite
+    from tests.test_kv55_domain import publishable_plan
+
+    owner, _, _ = publishable_plan(editor_client, publish=published)
+    endpoint = f"/api/hikes/{owner}"
+    fields = f"/api/translations/fields/hike/hiking_locality/{owner}"
+    assert edit_source(
+        editor_client,
+        endpoint,
+        "hiking_locality",
+        None,
+        "Åre",
+        context={"published": published, "status": "planned"},
+    ).is_success
+    with api_database.begin() as db:
+        unit = read_unit(db, FIELDS["hike.hiking_locality"], UUID(owner), "en")
+        if protected:
+            write_target(db, unit, "Åre valley", action="save")
+        else:
+            write_target(
+                db,
+                unit,
+                "Åre valley",
+                action="generated",
+                generation=Generation("fixture", "fixture", "test", datetime.now(UTC)),
+            )
+
+    before = editor_client.get(fields).json()
+    detail = editor_client.get(endpoint, params={"locale": "cs"}).json()
+    payload = editable_fields(HikeWrite, detail)
+    del payload["source"]["hiking_locality"]
+    response = editor_client.put(endpoint, json=payload)
+    assert response.status_code == 200, response.text
+    assert editor_client.get(fields).json() == before
+
+    payload["source"]["hiking_locality"] = None
+    response = editor_client.put(endpoint, json=payload)
+    if protected:
+        assert response.status_code == 409
+        assert editor_client.get(fields).json() == before
+    else:
+        assert response.status_code == 200, response.text
+        assert all(
+            not row["source"] and not row["target"] for row in editor_client.get(fields).json()
+        )

@@ -17,14 +17,17 @@ export function HikeCardLink({
   category,
   covers,
   titleId,
+  locationId,
   children,
 }: Pick<CollectionHike, 'id' | 'slug' | 'category'> & {
   covers: CoverSources | null
   titleId: string
+  locationId?: string
   children: ReactNode
 }) {
   const selection = useHikeSelection()
   const selected = selection.id === id
+  const descriptionIds = [locationId, selected && `${titleId}-selection`].filter(Boolean).join(' ')
 
   function prefetchCover() {
     if (covers) {
@@ -41,7 +44,7 @@ export function HikeCardLink({
       data-map-selectable={selection.enabled || undefined}
       data-map-selected={selected || undefined}
       aria-labelledby={titleId}
-      aria-describedby={selected ? `${titleId}-selection` : undefined}
+      aria-describedby={descriptionIds || undefined}
       onFocus={prefetchCover}
       onPointerEnter={prefetchCover}
     >

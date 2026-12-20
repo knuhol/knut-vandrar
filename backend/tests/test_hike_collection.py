@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import DateTime, String, column, literal, select, text, values
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.api.schemas.hike import OngoingHikeRead
 from knut_vandrar_backend.hikes import collection_time
 from knut_vandrar_backend.hikes.collection import (
     HikeCategory,
@@ -30,6 +31,7 @@ from knut_vandrar_backend.hikes.collection_time import postgres_crosses_confirma
 from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
+from knut_vandrar_backend.models.location import HikeGeographicLabel, HikeGeographicLabelTranslation
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
 from tests.helpers import _db_session
@@ -210,6 +212,10 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
     compact = client.get("/api/hikes/collection", params={"locale": locale})
     assert compact.is_success, compact.text
     assert {row["id"]: row["category"] for row in compact.json()} == expected
+    for row in compact.json():
+        detail = postgres_reader_client.get(f"/api/hikes/{locale}/{row['slug']}")
+        assert detail.is_success, detail.text
+        assert detail.json()["category"] == row["category"]
     all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
     assert all_rows["total"] == len(expected)
     for category in ("long_distance", "multi_day", "day", None):
@@ -567,6 +573,13 @@ def test_collection_and_drafts_are_distinct_authorization_paths(
     assert not first["published"]
 
     assert reader_client.get("/api/hikes/collection").json() == published
+    published_detail = reader_client.get("/api/hikes/cs/hike-1")
+    assert published_detail.is_success, published_detail.text
+    assert published_detail.json()["category"] == published[0]["category"]
+    draft_detail = editor_client.get("/api/hikes/cs/hike-2")
+    assert draft_detail.is_success, draft_detail.text
+    assert draft_detail.json()["category"] == drafts.json()[0]["category"]
+    assert reader_client.get("/api/hikes/cs/hike-2").status_code == 404
     assert reader_client.get("/api/hikes/collection-drafts").status_code == 401
     assert reader_client.get("/api/hikes?limit=1").json()["items"][0]["published"]
     basemap = reader_client.get("/api/hikes/collection-map").json()
@@ -588,3 +601,42 @@ def test_actual_start_prefers_tracked_evidence_over_the_route_plan() -> None:
     assert collection_endpoint(hike, start=True) == [12, 61]
     hike.status = HikeStatus.ONGOING
     assert collection_endpoint(hike, start=True) == [13, 62]
+
+
+def test_ongoing_announcement_uses_locality_then_public_location(
+    editor_client: TestClient, reader_client: TestClient, api_database: sessionmaker[Session]
+) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    owner, _, _ = publishable_plan(editor_client)
+    with api_database.begin() as db:
+        hike = db.get_one(Hike, UUID(owner))
+        hike.status = HikeStatus.ONGOING
+        hike.actual_start_at = datetime.now(UTC)
+        translation = next(row for row in hike.translations if row.locale_code == "en")
+        translation.hiking_locality = "Local valley"
+        db.merge(HikeGeographicLabel(id=hike.id))
+        db.flush()
+        db.merge(
+            HikeGeographicLabelTranslation(
+                label_id=hike.id, locale_code="en", geographic_label="Northern region"
+            )
+        )
+
+    def place() -> str | None:
+        result = reader_client.get("/api/hikes/ongoing?include_announcement=true&locale=en")
+        assert result.is_success
+
+        announcement = OngoingHikeRead.model_validate(result.json()).announcement
+        assert announcement is not None
+
+        return announcement.geographic_label
+
+    assert place() == "Local valley"
+    with api_database.begin() as db:
+        hike = db.get_one(Hike, UUID(owner))
+        next(row for row in hike.translations if row.locale_code == "en").hiking_locality = None
+    assert place() == "Test area"
+    with api_database.begin() as db:
+        db.get_one(Hike, UUID(owner)).location_id = None
+    assert place() is None
