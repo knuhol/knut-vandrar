@@ -617,6 +617,7 @@ def test_ongoing_announcement_uses_locality_then_public_location(
     def place() -> str | None:
         result = reader_client.get("/api/hikes/ongoing?include_announcement=true&locale=en")
         assert result.is_success
+
         return result.json()["announcement"]["geographic_label"]
 
     assert place() == "Local valley"

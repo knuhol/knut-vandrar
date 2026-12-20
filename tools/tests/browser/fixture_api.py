@@ -121,9 +121,7 @@ def serve(directory):
     from knut_vandrar_backend.translations.fields import FIELDS, SOURCE
 
     if not Path(main.__file__).resolve().is_relative_to(backend_source):
-        raise RuntimeError(
-            "FastAPI was imported from outside the exported backend tree."
-        )
+        raise RuntimeError("FastAPI was imported from outside the exported backend tree.")
 
     app = main.app
     # Import the real recording without looking up names on an external map service.
@@ -144,11 +142,7 @@ def serve(directory):
                 )
             ]
         )
-        db.add(
-            HikingLocation(
-                id=LOCATION, published=True, created_at=fixed, updated_at=fixed
-            )
-        )
+        db.add(HikingLocation(id=LOCATION, published=True, created_at=fixed, updated_at=fixed))
         db.flush()
         db.add_all(
             [
@@ -232,9 +226,7 @@ def serve(directory):
         db.add_all(
             [
                 PageDefinition(key=PageKey.ABOUT, template=PageTemplate.ABOUT),
-                PageDefinition(
-                    key=PageKey.PRIVACY_POLICY, template=PageTemplate.STANDARD
-                ),
+                PageDefinition(key=PageKey.PRIVACY_POLICY, template=PageTemplate.STANDARD),
             ]
         )
         db.flush()
@@ -428,9 +420,7 @@ def serve(directory):
     server = uvicorn.Server(
         uvicorn.Config(app, lifespan="off", access_log=False, log_level="warning")
     )
-    thread = threading.Thread(
-        target=server.run, kwargs={"sockets": [sock]}, daemon=True
-    )
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     try:
         until = time.monotonic() + 15
@@ -446,9 +436,7 @@ def serve(directory):
         with urlopen(upload, timeout=15) as result:
             cover = {"photo_id": json.load(result)["id"], "expected": None}
         headers["Content-Type"] = "application/json"
-        apply = Request(
-            photos + "/cover", json.dumps(cover).encode(), headers, method="PUT"
-        )
+        apply = Request(photos + "/cover", json.dumps(cover).encode(), headers, method="PUT")
         with urlopen(apply, timeout=15):
             ready = True
 

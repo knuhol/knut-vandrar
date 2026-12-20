@@ -109,10 +109,6 @@
   gap: calc(0.5 * var(--mui-spacing));
 }
 
-.fields :global(.MuiInputBase-multiline) :global(.MuiInputAdornment-root) {
-  height: 1lh;
-}
-
 .fields {
   gap: var(--mui-spacing);
 }

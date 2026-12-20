@@ -3,6 +3,12 @@
   position: relative;
 }
 
+.field[data-field='source.title']
+  :global(.MuiInputBase-multiline)
+  :global(.MuiInputAdornment-root) {
+  height: 1lh;
+}
+
 .identity {
   container: identity / inline-size;
 }
