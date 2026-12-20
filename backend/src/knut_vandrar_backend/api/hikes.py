@@ -450,16 +450,16 @@ def get_ongoing_hike(
     )
     if include_announcement and hike.published:
         localized = _localized(db, translation, display_locale)
-        geographic_label = localized.geographic_label
-        if not geographic_label and hike.location and hike.location.published:
-            geographic_label = project_row(
+        place = localized.hiking_locality
+        if not place and hike.location and hike.location.published:
+            place = project_row(
                 "location",
                 db.get(LocationTranslation, (hike.location_id, locale)),
             ).name
 
         active_hike.announcement = HikeAnnouncementRead(
             title=localized.title,
-            geographic_label=geographic_label or None,
+            geographic_label=place or None,
             cover_sources=_cover_sources(
                 hike,
                 request,

@@ -599,3 +599,31 @@ def test_actual_start_prefers_tracked_evidence_over_the_route_plan() -> None:
     assert collection_endpoint(hike, start=True) == [12, 61]
     hike.status = HikeStatus.ONGOING
     assert collection_endpoint(hike, start=True) == [13, 62]
+
+
+def test_ongoing_announcement_uses_locality_then_public_location(
+    editor_client: TestClient, reader_client: TestClient, api_database: sessionmaker[Session]
+) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    owner, _, _ = publishable_plan(editor_client)
+    with api_database.begin() as db:
+        hike = db.get_one(Hike, UUID(owner))
+        hike.status = HikeStatus.ONGOING
+        hike.actual_start_at = datetime.now(UTC)
+        translation = next(row for row in hike.translations if row.locale_code == "en")
+        translation.hiking_locality = "Local valley"
+
+    def place() -> str | None:
+        result = reader_client.get("/api/hikes/ongoing?include_announcement=true&locale=en")
+        assert result.is_success
+        return result.json()["announcement"]["geographic_label"]
+
+    assert place() == "Local valley"
+    with api_database.begin() as db:
+        hike = db.get_one(Hike, UUID(owner))
+        next(row for row in hike.translations if row.locale_code == "en").hiking_locality = None
+    assert place() == "Test area"
+    with api_database.begin() as db:
+        db.get_one(Hike, UUID(owner)).location_id = None
+    assert place() is None
