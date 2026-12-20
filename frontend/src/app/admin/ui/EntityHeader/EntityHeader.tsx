@@ -27,6 +27,7 @@ export function EntityHeader({
   actionInformation,
   actionProgress,
   compact = false,
+  keyboardShortcuts,
 }: {
   entity?: Identity
   accent?: Identity
@@ -43,6 +44,7 @@ export function EntityHeader({
   actionInformation?: readonly (string | false | undefined)[]
   actionProgress?: string
   compact?: boolean
+  keyboardShortcuts?: { keys: string; label: string }
 }) {
   return (
     <Box className={styles.header}>
@@ -62,7 +64,13 @@ export function EntityHeader({
                 {dirty && <UnsavedBadge />}
               </Stack>
             )}
-            <Typography component="h1" variant="h5" className={styles.titleLine}>
+            <Typography
+              component="h1"
+              variant="h5"
+              className={styles.titleLine}
+              title={keyboardShortcuts?.label}
+              aria-keyshortcuts={keyboardShortcuts?.keys}
+            >
               {entity && (
                 <Box component="span" className={styles.icon}>
                   <EntityIcon entity={entity} accent={accent} size={22} />

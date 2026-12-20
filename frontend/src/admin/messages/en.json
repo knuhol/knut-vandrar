@@ -441,7 +441,8 @@
     "commandEnter": "⌘ ↵",
     "controlEnter": "Ctrl ↵",
     "commandShiftEnter": "⌘ ⇧ ↵",
-    "controlShiftEnter": "Ctrl Shift ↵"
+    "controlShiftEnter": "Ctrl Shift ↵",
+    "hikeNavigation": "← Previous hike · → Next hike"
   },
   "previewMarkdown": "Preview Markdown",
   "unableToSignIn": "Unable to sign in",

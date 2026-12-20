@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Alert, Stack } from '@mui/material'
 import { useAdminNavigate } from '../useAdminNavigate'
 import { EditorFieldset } from '../EditorFieldset/EditorFieldset'
@@ -22,6 +23,7 @@ import { PanelStack } from '../EditorPanels/EditorPanels'
 import { EditorWorkspace } from '../EditorWorkspace/EditorWorkspace'
 import { HikeAutomation } from '../HikeAutomationIndicator/HikeAutomationIndicator'
 import { HikeFields } from '../HikeWorkspace/HikeFields/HikeFields'
+import { HikeNavigation } from '../HikeWorkspace/HikeNavigation'
 
 import { DraftOwner, PersistenceControls } from '../PersistenceControls/PersistenceControls'
 import { EditorCreation } from '../EditorCreation/EditorCreation'
@@ -82,7 +84,8 @@ import {
   type SectionInfo,
   type TranslationGap,
 } from '@/admin/editorStructure'
-import { saveFormShortcut } from '@/admin/shortcuts'
+import { hikeArrowShortcuts, saveFormShortcut } from '@/admin/shortcuts'
+import { hikeListOptions } from '@/admin/hikeNavigation'
 import {
   incompleteHikeCoordinates,
   initialHikeSection,
@@ -231,6 +234,7 @@ function Editor({
   refreshing?: boolean
 }) {
   const navigate = useAdminNavigate()
+  const searchParams = useSearchParams()
   const [source, setSource] = useState(() => record(saved))
   const [dependentSnapshot, setDependentSnapshot] = useState(source)
   const savedName = text(
@@ -1667,6 +1671,7 @@ function Editor({
       entity={entity}
       name={hikeEditor ? hikeName : savedName || resource.label}
       breadcrumbName={savedName}
+      keyboardShortcuts={hikeEditor ? hikeArrowShortcuts : undefined}
       actionsLabel={hikeEditor ? messages.hikeEditor.actions : undefined}
       publication={publication}
       dirty={dirty || importDirty || templateDirty}
@@ -1731,9 +1736,15 @@ function Editor({
     />
   )
 
+  const requestedHikeSection = hikeEditor ? searchParams?.get('section') : undefined
   let initialSection
   if (hikeEditor) {
     initialSection = (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
+    if (requestedHikeSection) {
+      initialSection = workspace.some(({ id }) => id === requestedHikeSection)
+        ? requestedHikeSection
+        : 'journey'
+    }
   } else if (resource.manualLocales) {
     initialSection = 'publication'
   } else {
@@ -1747,6 +1758,7 @@ function Editor({
       disableUnavailableLinks={hikeEditor}
       indicateDirty
       initialSection={initialSection}
+      unavailableInitialSectionFallback={requestedHikeSection ? 'journey' : undefined}
       aliases={hikeEditor ? hikeSectionAliases : undefined}
       structure={hikeEditor ? workspace : editorStructure(resource, groups)}
     >
@@ -1758,6 +1770,7 @@ function Editor({
           )}
           {hikeEditor && (
             <>
+              <HikeNavigation id={id} options={hikeListOptions(searchParams)} />
               {workspace.map(({ id: sectionId, title }) => {
                 if (sectionId === 'supplementary' || !Object.hasOwn(scopes, sectionId)) {
                   return <Fragment key={sectionId}>{specialist(sectionId)}</Fragment>

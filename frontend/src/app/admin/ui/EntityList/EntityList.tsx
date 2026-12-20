@@ -12,7 +12,11 @@ import { CollectionDirectory } from './CollectionDirectory/CollectionDirectory'
 import { EntityDirectoryPresentation } from './DirectoryParts/DirectoryParts'
 import { AppliedOptions, ListOptions, useListOptions } from './ListOptions/ListOptions'
 import { useDirectoryItems } from './DirectoryRead'
-import type { AdminListItem, EntityListingResource } from '@/admin/listings'
+import {
+  listingQueryFilters,
+  type AdminListItem,
+  type EntityListingResource,
+} from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { resources } from '@/admin/resources'
 import { adminHref } from '@/admin/routes'
@@ -28,18 +32,10 @@ export function EntityList({
 }) {
   const options = useListOptions(resource)
   const { items, total, pending, initialPending, error, retry, more, fetching, loadMore } =
-    useDirectoryItems<AdminListItem>(
-      `admin-listings/${resource}`,
-      [
-        { field: 'grouped', operator: 'eq', value: 'true' },
-        { field: 'sort', operator: 'eq', value: options.sort },
-        { field: 'q', operator: 'eq', value: options.search.trim() },
-        ...(options.status
-          ? [{ field: 'status', operator: 'eq' as const, value: options.status }]
-          : []),
-      ],
-      { enabled: !options.open, loadAll: false },
-    )
+    useDirectoryItems<AdminListItem>(`admin-listings/${resource}`, listingQueryFilters(options), {
+      enabled: !options.open,
+      loadAll: false,
+    })
   useInitialAdminRead({ pending: initialPending, error: error?.message, retry })
 
   return (
@@ -68,7 +64,7 @@ export function EntityList({
       <Box aria-busy={pending}>
         <EntityDirectoryPresentation>
           <Stack spacing={3.5}>
-            {resource === 'hikes' && <Hikes items={items} />}
+            {resource === 'hikes' && <Hikes items={items} options={options} />}
             {resource === 'page-locales' && (
               <Pages items={items} descending={options.sort === 'title-desc'} />
             )}
