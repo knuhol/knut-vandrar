@@ -14,10 +14,11 @@ from knut_vandrar_backend.hikes.collection_time import (
     crosses_confirmation,
     postgres_crosses_confirmation,
 )
-from knut_vandrar_backend.hikes.lifecycle import TERMINAL, optional_instant
+from knut_vandrar_backend.hikes.lifecycle import TERMINAL, instant, optional_instant
 from knut_vandrar_backend.hikes.time_zones import IANA_ZONE_NAMES
+from knut_vandrar_backend.maps.route_countries import route_countries
 from knut_vandrar_backend.models.enums import HikeStatus
-from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.hike import Hike, HikeRouteCountries
 from knut_vandrar_backend.models.overnight import OvernightStay
 
 HikeCategory = Literal["long_distance", "multi_day", "day"]
@@ -188,3 +189,27 @@ def collection_endpoint(hike: Hike, *, start: bool) -> list[float] | None:
         return None
 
     return [float(longitude), float(latitude)]
+
+
+def collection_countries(
+    hike: Hike,
+    snapshot: HikeRouteCountries | None,
+    start: list[float] | None,
+    end: list[float] | None,
+    location_country: str | None,
+) -> list[str]:
+    if (
+        snapshot
+        and snapshot.status == hike.status
+        and instant(snapshot.hike_updated_at) == instant(hike.updated_at)
+        and snapshot.country_codes
+    ):
+        return snapshot.country_codes
+
+    countries = route_countries(point for point in (start, end) if point is not None)
+    if countries:
+        return countries
+    if location_country:
+        return [location_country]
+
+    return []

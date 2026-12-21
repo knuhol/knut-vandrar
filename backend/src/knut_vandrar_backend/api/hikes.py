@@ -66,6 +66,7 @@ from knut_vandrar_backend.hikes.collection import (
     HikeCategoryFilter,
     category_condition,
     collection_category,
+    collection_countries,
     collection_duration,
     collection_endpoint,
     collection_minutes,
@@ -125,6 +126,7 @@ from knut_vandrar_backend.models.location import (
     HikeGeographicLabel,
     HikeGeographicLabelTranslation,
     HikingLocation,
+    LocationCountry,
     LocationTranslation,
 )
 from knut_vandrar_backend.models.photo import Photo
@@ -314,6 +316,13 @@ def _collection(
     if not drafts:
         mountain_location = mountain_location.where(HikingLocation.published)
 
+    location_country = select(func.min(LocationCountry.country_code)).where(
+        LocationCountry.location_id == Hike.location_id
+    )
+    if not drafts:
+        location_country = location_country.join(HikingLocation).where(HikingLocation.published)
+    single_country = location_country.having(func.count() == 1).scalar_subquery()
+
     # Each join uses an owner/locale key. Only covers have multiple assets, loaded separately.
     rows = db.execute(
         select(
@@ -323,6 +332,7 @@ def _collection(
             label.geographic_label,
             place.c.name,
             mountain_location.exists(),
+            single_country,
         )
         .select_from(HikeTranslation)
         .join(Hike)
@@ -351,9 +361,8 @@ def _collection(
     )
     zone_names = collection_zone_names(db)
     projected = []
-    for row, snapshot, stay, label_text, stored_location_name, is_mountain in rows:
+    for row, snapshot, stay, label_text, stored_location_name, is_mountain, country in rows:
         hike = row.hike
-        country_codes = _current_countries(hike, snapshot)
         location_name = stored_location_name
         if hike.location_id and not location_name:
             location_name = ""
@@ -366,23 +375,14 @@ def _collection(
                 geographic_label=label_text,
                 confirmed_stay=stay,
                 zone_names=zone_names,
-                country_codes=country_codes,
+                country_snapshot=snapshot,
+                location_country=country,
                 location_name=location_name,
                 location_is_mountain=is_mountain,
             )
         )
 
     return projected
-
-
-def _current_countries(hike: Hike, snapshot: HikeRouteCountries | None) -> list[str]:
-    """Suppress a stale country list until its route snapshot catches up to the hike."""
-    if snapshot is None or snapshot.status != hike.status:
-        return []
-    if instant(snapshot.hike_updated_at) != instant(hike.updated_at):
-        return []
-
-    return snapshot.country_codes
 
 
 def _collection_hike(
@@ -393,12 +393,15 @@ def _collection_hike(
     geographic_label: str | None,
     confirmed_stay: bool,
     zone_names: frozenset[str],
-    country_codes: list[str],
+    country_snapshot: HikeRouteCountries | None,
+    location_country: str | None,
     location_name: str | None,
     location_is_mountain: bool,
 ) -> CollectionHikeRead:
     hike = row.hike
     start, end = collection_period(hike)
+    start_position = collection_endpoint(hike, start=True)
+    end_position = collection_endpoint(hike, start=False)
     elapsed = collection_duration(start, end)
     distance_km = None
     if hike.distance_km is not None:
@@ -421,9 +424,11 @@ def _collection_hike(
         location_name=location_name,
         location_is_mountain=location_is_mountain,
         hiking_locality=row.hiking_locality,
-        country_codes=country_codes,
-        start=collection_endpoint(hike, start=True),
-        end=collection_endpoint(hike, start=False),
+        country_codes=collection_countries(
+            hike, country_snapshot, start_position, end_position, location_country
+        ),
+        start=start_position,
+        end=end_position,
         start_name=hike.start_point,
         end_name=end_name,
         start_at=start,

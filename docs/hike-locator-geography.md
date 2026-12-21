@@ -31,6 +31,9 @@ leaves unsampled crossings unconfirmed.
 The backend ships a separate gzip-compressed Natural Earth 5.1.1
 [1:10m country dataset](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/).
 To regenerate it, pass the original 1:10m archive and an output path to the preparation script
-without a region archive. The worker stores ordered country codes and freshness metadata. Flags
-remain empty while the route-country projection is stale after a change to the hike’s evidence or
-lifecycle. Locator covers use the same country codes.
+without a region archive. The worker stores ordered country codes and freshness metadata. The
+collection uses a current, nonempty route projection first, then classifies the saved start and
+end positions using the same country boundaries. If neither source resolves a country, a linked
+trail or hiking area supplies its country when it has exactly one. Public reads only use this
+association for published trails and areas. Locator covers and footer flags use the same resolved
+country codes.
