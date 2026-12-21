@@ -10,6 +10,7 @@ import { TrailPracticalities } from '../TrailPracticalities/TrailPracticalities'
 
 import { HikeSection } from '../HikeSection/HikeSection'
 import styles from './TrailFacts.module.scss'
+import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { hasCountryFlag } from '@/components/Flag/assets'
 import { PublicFlag } from '@/components/PublicFlag/PublicFlag'
@@ -64,19 +65,21 @@ export async function TrailFacts({
             <div>
               <dt className="visually-hidden">{t('name')}</dt>
               <dd className={styles.name}>
-                {location.official_url ? (
-                  <a
-                    className={`${styles.link} link-dotted`}
-                    href={location.official_url}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    {location.name}
-                    <ArrowUpRight className={styles.externalIcon} aria-hidden="true" />
-                  </a>
-                ) : (
-                  location.name
-                )}
+                <Heading as="h3" tone="brand">
+                  {location.official_url ? (
+                    <a
+                      className="link-dotted"
+                      href={location.official_url}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      {location.name}
+                      <ArrowUpRight className={styles.externalIcon} aria-hidden="true" />
+                    </a>
+                  ) : (
+                    location.name
+                  )}
+                </Heading>
               </dd>
             </div>
             {location.country_codes.length > 0 && (
