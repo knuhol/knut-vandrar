@@ -397,7 +397,7 @@ export function HikeOverviewMap({
                       </span>
                     )}
                     <span className={styles.chooserText}>
-                      <strong>{hike.title}</strong>
+                      <strong>{hike.label}</strong>
                       {hike.year != null && <span>{hike.year}</span>}
                     </span>
                   </button>
