@@ -237,8 +237,7 @@ async function checkManualDistance(page, proxy, headers, locationId) {
 
     await page.goto(new URL('/admin/hikes/' + id + '#route', proxy).href)
     const input = page.getByRole('spinbutton', { name: 'Distance (km)' })
-    const route = page.locator('#route button[aria-controls$="-content"]').first()
-    if ((await route.getAttribute('aria-expanded')) !== 'true') await route.click()
+    await input.waitFor()
     assert.equal(await input.inputValue(), withPlan ? String(distance) : '')
     const distanceSaved = () =>
       page.waitForResponse(
