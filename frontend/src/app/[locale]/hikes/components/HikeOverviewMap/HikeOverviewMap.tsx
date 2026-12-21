@@ -399,27 +399,25 @@ export function HikeOverviewMap({
             closeLabel={t('closeChooser')}
             onDismiss={dismissChooser}
           >
-            <ul>
-              {chooser.hikes.map((hike) => (
-                <li key={hike.id}>
-                  <button
-                    type="button"
-                    className={`focus-inset ${styles.chooserRow}`}
-                    data-hike-category={hike.category ?? 'unknown'}
-                    aria-pressed={id === hike.id}
-                    onClick={() => {
-                      selectHike(hike, true)
-                    }}
-                  >
-                    <MapPicture hike={hike} chooser />
-                    <span className={styles.chooserText}>
-                      <strong>{hike.label}</strong>
-                      {hike.year != null && <span>{hike.year}</span>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {chooser.hikes.map((hike) => (
+              <li key={hike.id}>
+                <button
+                  type="button"
+                  className={`focus-inset ${styles.chooserRow}`}
+                  data-hike-category={hike.category ?? 'unknown'}
+                  aria-pressed={id === hike.id}
+                  onClick={() => {
+                    selectHike(hike, true)
+                  }}
+                >
+                  <MapPicture hike={hike} chooser />
+                  <span className={styles.chooserText}>
+                    <strong>{hike.label}</strong>
+                    {hike.year != null && <span>{hike.year}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
           </ClusterChooser>
         )}
       </div>

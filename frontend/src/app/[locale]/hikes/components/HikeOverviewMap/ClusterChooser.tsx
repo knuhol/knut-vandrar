@@ -28,12 +28,14 @@ export function ClusterChooser({
   const dialog = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const entries = useRef<HTMLDivElement>(null)
+  const items = useRef<HTMLUListElement>(null)
 
   useLayoutEffect(() => {
     const root = viewport.current
     const surface = dialog.current
     const list = entries.current
-    if (!root || !surface || !list) {
+    const content = items.current
+    if (!root || !surface || !list || !content) {
       return
     }
     const owner = anchor.ownerDocument
@@ -46,7 +48,7 @@ export function ClusterChooser({
 
     function update() {
       frame = 0
-      if (!root || !surface || !list || !anchor.isConnected) {
+      if (!root || !surface || !list || !content || !anchor.isConnected) {
         onDismiss(false)
         return
       }
@@ -69,7 +71,9 @@ export function ClusterChooser({
         { left: left + inset, top: top + inset, right: right - inset, bottom: bottom - inset },
         cluster,
         preferredWidth,
-        surface.offsetHeight - list.offsetHeight + list.scrollHeight,
+        surface.getBoundingClientRect().height -
+          list.getBoundingClientRect().height +
+          content.getBoundingClientRect().height,
         gap,
       )
       if (!placement) {
@@ -151,7 +155,7 @@ export function ClusterChooser({
             <IconX aria-hidden="true" />
           </button>
           <div className={styles.chooserEntries} ref={entries}>
-            {children}
+            <ul ref={items}>{children}</ul>
           </div>
         </div>
       </div>
