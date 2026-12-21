@@ -1,7 +1,8 @@
 """Refresh a bounded batch of route-country projections outside public requests."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
+from xml.etree.ElementTree import ParseError
 
 from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.orm import Session
@@ -13,19 +14,29 @@ from knut_vandrar_backend.maps.route_countries import route_countries
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeRouteCountries
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.garmin import Fix
 from knut_vandrar_backend.tracking.imported_evidence import ImportedEvidence
 from knut_vandrar_backend.tracking.store import inreach_fixes
 
 
 def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[float]]:
-    """After completion a recording supersedes tracking. An ongoing hike can extend it with later fixes."""
-    if hike.status == HikeStatus.PLANNED:
-        if route := selected_route(db, hike):
-            for planned_line in route.lines:
-                yield from planned_line
+    """Use actual positions when available and the selected template otherwise."""
+    if hike.status != HikeStatus.PLANNED:
+        actual = _actual_route_evidence(db, hike, now)
+        first = next(actual, None)
+        if first is not None:
+            yield first
+            yield from actual
 
-        return
+            return
 
+    if route := selected_route(db, hike):
+        for planned_line in route.lines:
+            yield from planned_line
+
+
+def _actual_route_evidence(db: Session, hike: Hike, now: datetime) -> Iterator[Sequence[float]]:
+    """Prefer the recording, extending it with later fixes while the hike is ongoing."""
     start, end = tracking_window(hike)
     if hike.actual_start_at:
         actual_start = instant(hike.actual_start_at)
@@ -45,7 +56,7 @@ def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[
 
     try:
         parts = original.parts
-    except (OSError, ValueError):
+    except (OSError, ParseError, ValueError):
         parts = []
 
     has_recording = False
@@ -67,10 +78,30 @@ def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[
         return
 
     if original.normalized is not None:
-        fixes = original.eligible(since=start, until=until)
-    else:
-        fixes = inreach_fixes(db, hike, until=until)
+        try:
+            normalized_fixes = original.eligible(since=start, until=until)
+        except (OSError, ValueError):
+            normalized_fixes = []
 
+        normalized_positions = _fix_positions(normalized_fixes, start, last_recorded_at)
+        first = next(normalized_positions, None)
+        if first is not None:
+            yield first
+            yield from normalized_positions
+
+            return
+
+    try:
+        fixes = inreach_fixes(db, hike, until=until)
+    except (OSError, ParseError, ValueError):
+        return
+
+    yield from _fix_positions(fixes, start, last_recorded_at)
+
+
+def _fix_positions(
+    fixes: Iterable[Fix], start: datetime | None, last_recorded_at: datetime | None
+) -> Iterator[Sequence[float]]:
     for fix in fixes:
         if not fix.data["valid"]:
             continue
@@ -108,7 +139,7 @@ def refresh_route_countries(db: Session, now: datetime, *, limit: int = 8) -> in
         try:
             countries = route_countries(route_evidence(db, hike, now))
         except (OSError, ValueError):
-            # A missing original or unusable template supplies no confirmed country.
+            # Unusable route evidence supplies no country.
             countries = []
 
         snapshot = previous or HikeRouteCountries(hike_id=hike.id)

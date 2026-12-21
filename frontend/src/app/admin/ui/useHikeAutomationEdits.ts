@@ -18,16 +18,18 @@ export function useHikeAutomationEdits(
   source: Record<string, Json>,
   baseline: Json,
   value: Json,
+  sameManualDistance: boolean,
 ) {
   const [pending, setPending] = useState<Record<string, Preview>>({})
   const [previewing, setPreviewing] = useState('')
   const savedGroups = record(source.automation)
-  const groups = protectEditedAutomation(
-    savedGroups,
-    changes(baseline, value).map(({ path }) => path.join('.')),
-  )
+  const editedFields = changes(baseline, value).map(({ path }) => path.join('.'))
+  if (sameManualDistance) {
+    editedFields.push('distance_km')
+  }
+  const groups = protectEditedAutomation(savedGroups, editedFields)
   let displayed = value
-  const dirtyFields = new Set<string>()
+  const dirtyFields = new Set<string>(sameManualDistance ? ['distance_km'] : [])
   for (const [name, preview] of Object.entries(pending)) {
     groups[name] = preview.group
     for (const [field, next] of Object.entries(preview.fields)) {
