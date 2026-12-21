@@ -21,8 +21,8 @@ export function HikeCoverPicture({
   title: string
 }) {
   const picture = useRef<HTMLPictureElement>(null)
-  // The cover includes the header and is at least one small viewport tall.
-  const [lakeSizes, setLakeSizes] = useState(`max(100vw, ${String(LAKE_ASPECT_RATIO * 100)}svh)`)
+  // Estimate the cover from the viewport for the first image request.
+  const [lakeSizes, setLakeSizes] = useState(`max(100vw, ${String(LAKE_ASPECT_RATIO * 100)}vh)`)
   const engraved = !covers
 
   useEffect(() => {
