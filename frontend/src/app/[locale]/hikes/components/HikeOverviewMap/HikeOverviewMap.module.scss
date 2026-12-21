@@ -174,11 +174,9 @@
   &::before {
     content: '';
     position: absolute;
-    // Keep the edge crop from the Pencil marker artwork.
-    inset: -1px;
+    inset: 0;
     background: var(--engraving-ink);
-    // Use the small export of the river engraving with the marker's heavier linework.
-    mask: url('/assets/river-engraving-marker.webp') center / cover no-repeat;
+    mask: url('/assets/swedish-lake-engraving-960.png') center / contain no-repeat;
   }
 }
 

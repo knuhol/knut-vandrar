@@ -37,38 +37,44 @@
 .engraving {
   --engraving-ground: var(--color-neutral-base);
   --engraving-ink: #858076;
-  --engraving-fade-end: 60.5%;
-  --engraving-fade: color-mix(in srgb, var(--engraving-ground) 90%, transparent);
   position: absolute;
   inset: 0;
   z-index: -10;
   pointer-events: none;
   background: var(--engraving-ground);
 
-  @include viewport.from(tablet) {
-    --engraving-fade-end: 63.7%;
-  }
-
-  &::before,
-  &::after {
+  &::before {
     content: '';
     position: absolute;
     inset: 0;
-  }
-
-  &::before {
     background: var(--engraving-ink);
-    mask: url('/assets/river-engraving.svg') center / cover no-repeat;
-  }
-
-  &::after {
-    background: linear-gradient(
-      to bottom,
-      var(--engraving-fade) 6.7%,
-      transparent 16.2% 44.5%,
-      color-mix(in srgb, var(--engraving-ground) 38%, transparent) 56%,
-      var(--engraving-fade) var(--engraving-fade-end)
+    opacity: 0.65;
+    mask-repeat: no-repeat;
+    mask-position: center 38%;
+    mask-size: max(100%, 36rem) auto;
+    mask-image: image-set(
+      url('/assets/swedish-lake-engraving-960.png') 1.5x,
+      url('/assets/swedish-lake-engraving-1920.png') 3x
     );
+
+    @include viewport.from(tablet) {
+      mask-size: contain;
+      mask-image: image-set(
+        url('/assets/swedish-lake-engraving-960.png') 1x,
+        url('/assets/swedish-lake-engraving-1920.png') 2x
+      );
+    }
+
+    @media (width > 960px) {
+      mask-image: image-set(
+        url('/assets/swedish-lake-engraving-1920.png') 1x,
+        url('/assets/swedish-lake-engraving-3840.png') 2x
+      );
+    }
+
+    @media (width > 1920px) {
+      mask-image: url('/assets/swedish-lake-engraving-3840.png');
+    }
   }
 }
 
