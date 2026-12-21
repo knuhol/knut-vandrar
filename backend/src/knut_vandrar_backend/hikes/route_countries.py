@@ -1,6 +1,6 @@
 """Refresh a bounded batch of route-country projections outside public requests."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import String, and_, cast, or_, select
@@ -18,14 +18,22 @@ from knut_vandrar_backend.tracking.store import inreach_fixes
 
 
 def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[float]]:
-    """After completion a recording supersedes tracking. An ongoing hike can extend it with later fixes."""
-    if hike.status == HikeStatus.PLANNED:
-        if route := selected_route(db, hike):
-            for planned_line in route.lines:
-                yield from planned_line
+    """Use actual positions when available and the selected template otherwise."""
+    if hike.status != HikeStatus.PLANNED:
+        actual = _actual_route_evidence(db, hike, now)
+        first = next(actual, None)
+        if first is not None:
+            yield first
+            yield from actual
+            return
 
-        return
+    if route := selected_route(db, hike):
+        for planned_line in route.lines:
+            yield from planned_line
 
+
+def _actual_route_evidence(db: Session, hike: Hike, now: datetime) -> Iterator[Sequence[float]]:
+    """Prefer the recording, extending it with later fixes while the hike is ongoing."""
     start, end = tracking_window(hike)
     if hike.actual_start_at:
         actual_start = instant(hike.actual_start_at)
@@ -108,7 +116,7 @@ def refresh_route_countries(db: Session, now: datetime, *, limit: int = 8) -> in
         try:
             countries = route_countries(route_evidence(db, hike, now))
         except (OSError, ValueError):
-            # A missing original or unusable template supplies no confirmed country.
+            # Unusable route evidence supplies no country.
             countries = []
 
         snapshot = previous or HikeRouteCountries(hike_id=hike.id)

@@ -8,15 +8,27 @@ export function useEditableRecord(initial: () => Json) {
     return { baseline, value: baseline, conflicts: [] }
   })
   const pendingWrite = useRef<symbol | null>(null)
-  const edit = useCallback((value: Json) => {
+  const edit = useCallback((value: Json, explicitPath?: string[]) => {
     setState((current) => ({
       ...current,
       value,
+      ...(explicitPath && {
+        explicitPaths: [
+          ...(current.explicitPaths ?? []).filter((path) => !valuesEqual(path, explicitPath)),
+          explicitPath,
+        ],
+      }),
       conflicts: current.conflicts.filter(
         (path) => !valuesEqual(fieldAt(value, path), fieldAt(current.baseline, path)),
       ),
     }))
   }, [])
+  function forgetExplicit(path: string[]) {
+    setState((current) => ({
+      ...current,
+      explicitPaths: current.explicitPaths?.filter((other) => other !== path),
+    }))
+  }
   const accept = useCallback((saved: Json) => {
     if (!pendingWrite.current) {
       setState((current) => reconcile(current, saved))
@@ -54,11 +66,14 @@ export function useEditableRecord(initial: () => Json) {
         ? withField(current.value, path, fieldAt(current.baseline, path))
         : current.value,
       conflicts: current.conflicts.filter((other) => !valuesEqual(other, path)),
+      ...(useSaved && {
+        explicitPaths: current.explicitPaths?.filter((other) => !valuesEqual(other, path)),
+      }),
     }))
   }
   function reset(value: Json) {
     setState({ baseline: value, value, conflicts: [] })
   }
 
-  return { ...state, edit, accept, acceptEquivalent, begin, resolve, reset }
+  return { ...state, edit, accept, acceptEquivalent, begin, forgetExplicit, resolve, reset }
 }

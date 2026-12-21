@@ -305,13 +305,12 @@ function Editor({
   const scopes = useMemo(() => hikeFieldScopes(schema), [schema])
   const edits = useEditableRecord(() => (id ? writeValue(schema, saved) : initialValue(schema)))
   const { value, baseline: savedValue, edit: setValue } = edits
-  const [enteredDistance, setEnteredDistance] = useState<{ baseline: number }>()
+  const distanceEdit = edits.explicitPaths?.find((path) => path[0] === 'distance_km')
   const savedDistance = record(savedValue).distance_km
   const plannedDistance = record(record(source.automation).distance).source === 'planned'
   const sameManualDistance =
-    plannedDistance &&
+    Boolean(distanceEdit) &&
     typeof savedDistance === 'number' &&
-    enteredDistance?.baseline === savedDistance &&
     record(value).distance_km === savedDistance
   const automationEdits = useHikeAutomationEdits(id, source, savedValue, value, sameManualDistance)
   const savedLocation = record(source.location)
@@ -741,9 +740,6 @@ function Editor({
           !metricsOnly,
         )
         automationEdits.acknowledge(pendingWands)
-        if (scoped.some(({ path }) => path[0] === 'distance_km')) {
-          setEnteredDistance((current) => (current === enteredDistance ? undefined : current))
-        }
         if (
           datasetEdits ||
           confirmations.confirm_route_replacement ||
@@ -1037,7 +1033,7 @@ function Editor({
   }, [issues, locationId, publicationAttempted, translationBlockers])
   const hikeEditor = Boolean(id && resource.kind === 'hike')
   const changeValue = useCallback(
-    (next: Json, shown?: Json) => {
+    (next: Json, shown?: Json, explicitPath?: string[]) => {
       const current = latestInput.current
       // A memoized section can retain an earlier view while a different section is edited.
       const working =
@@ -1085,7 +1081,7 @@ function Editor({
         return updated
       })
       latestInput.current = prepareDraft(schema, working)
-      setValue(latestInput.current)
+      setValue(latestInput.current, explicitPath)
     },
     [hikeEditor, schema, scopes, setValue],
   )
@@ -1532,8 +1528,8 @@ function Editor({
   }
   function editHikeFields(next: Json, shown: Json, field?: string) {
     const editsDistance = field === 'distance_km'
-    if (editsDistance && plannedDistance && typeof savedDistance === 'number') {
-      setEnteredDistance({ baseline: savedDistance })
+    const explicitPath = editsDistance && plannedDistance ? [field] : undefined
+    if (explicitPath) {
       setFailures((previous) => (previous.route ? { ...previous, route: '' } : previous))
     }
     const touched = changes(shown, next)
@@ -1561,6 +1557,8 @@ function Editor({
     automationEdits.acknowledge(overridden)
     changeValue(
       touched.reduce((working, edit) => withField(working, edit.path, edit.value), updated),
+      undefined,
+      explicitPath,
     )
   }
   function hikeFields(scope: HikeFieldScope) {
@@ -1575,8 +1573,8 @@ function Editor({
             if (!isLocked()) {
               setFailures((previous) => ({ ...previous, [scope]: '' }))
               await automationEdits.stage(group, action, automationEdits.forFields(scopes[scope]))
-              if (group === 'distance') {
-                setEnteredDistance((current) => (current === enteredDistance ? undefined : current))
+              if (group === 'distance' && distanceEdit) {
+                edits.forgetExplicit(distanceEdit)
               }
             }
           },

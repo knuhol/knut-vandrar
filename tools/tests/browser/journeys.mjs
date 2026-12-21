@@ -216,6 +216,7 @@ async function checkManualDistance(page, proxy, headers, locationId) {
         template: withPlan
           ? {
               mode: 'custom',
+              template_name: 'Manual distance regression',
               direction: 'forward',
               orientation: 'preserve',
               planning: {
@@ -236,15 +237,44 @@ async function checkManualDistance(page, proxy, headers, locationId) {
 
     await page.goto(new URL('/admin/hikes/' + id + '#route', proxy).href)
     const input = page.getByRole('spinbutton', { name: 'Distance (km)' })
-    const route = page.getByRole('button', { name: 'Route', exact: true })
+    const route = page.locator('#route button[aria-controls$="-content"]').first()
     if ((await route.getAttribute('aria-expanded')) !== 'true') await route.click()
     assert.equal(await input.inputValue(), withPlan ? String(distance) : '')
-    const [saved] = await Promise.all([
+    const distanceSaved = () =>
       page.waitForResponse(
         (response) => response.url() === write && response.request().method() === 'PATCH',
-      ),
-      input.fill(String(distance)),
-    ])
+      )
+    if (withPlan) {
+      // A second editor changes the distance just before the equal-distance write reaches the API.
+      await page.route(write, async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback()
+        const concurrent = await request.patch(write, {
+          headers,
+          data: {
+            context: { published: false, status: 'planned' },
+            changes: [{ path: ['distance_km'], before: distance, value: distance + 1 }],
+          },
+        })
+        assert.ok(concurrent.ok(), await concurrent.text())
+        await page.unroute(write)
+        await route.fallback()
+      })
+    }
+    let [saved] = await Promise.all([distanceSaved(), input.fill(String(distance))])
+    if (withPlan) {
+      assert.equal(saved.status(), 412, await saved.text())
+      const conflict = page.getByRole('alert').filter({ hasText: 'distance_km' })
+      await conflict.waitFor()
+      const message = await conflict.textContent()
+      assert.ok(message.includes('Your value · ' + String(distance)))
+      assert.ok(message.includes('Saved value · ' + String(distance + 1)))
+      assert.equal(await input.inputValue(), String(distance))
+      const [retried] = await Promise.all([
+        distanceSaved(),
+        page.getByRole('button', { name: 'Keep my edit' }).click(),
+      ])
+      saved = retried
+    }
     assert.ok(saved.ok(), await saved.text())
     assert.equal((await saved.json()).automation.distance.source, 'manual')
 
@@ -262,7 +292,7 @@ async function checkManualDistance(page, proxy, headers, locationId) {
     assert.ok(complete.ok(), await complete.text())
     await page.reload()
     assert.equal(await input.inputValue(), String(distance))
-    const collection = await request.get(proxy + '/hikes/collection-drafts?locale=cs')
+    const collection = await request.get(proxy + '/hikes/collection-drafts?locale=en')
     assert.ok(collection.ok(), await collection.text())
     const hike = (await collection.json()).find((item) => item.id === id)
     assert.equal(hike.distance_km, distance)
@@ -270,6 +300,11 @@ async function checkManualDistance(page, proxy, headers, locationId) {
     const filtered = await request.get(proxy + '/hikes?category=day&limit=100')
     assert.ok(filtered.ok(), await filtered.text())
     assert.ok((await filtered.json()).items.some((item) => item.id === id))
+
+    await page.goto(new URL('/en/hikes', proxy).href)
+    const card = page.locator(`#draft-hikes a[data-link-kind="card"][href="/en/hikes/${hike.slug}"]`)
+    await card.getByText('Day hike', { exact: true }).waitFor()
+    await card.getByText(`${Math.round(distance)} km`, { exact: true }).waitFor()
   }
 }
 
