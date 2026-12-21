@@ -22,7 +22,7 @@ export function HikeCoverPicture({
 }) {
   const picture = useRef<HTMLPictureElement>(null)
   // The cover includes the header and is at least one small viewport tall.
-  const [lakeSizes, setLakeSizes] = useState(`max(100vw, ${LAKE_ASPECT_RATIO * 100}svh)`)
+  const [lakeSizes, setLakeSizes] = useState(`max(100vw, ${String(LAKE_ASPECT_RATIO * 100)}svh)`)
   const engraved = !covers
 
   useEffect(() => {
@@ -34,11 +34,13 @@ export function HikeCoverPicture({
     const observer = new ResizeObserver(([{ contentRect }]) => {
       // The landscape can be wider than the visible box when it scales to fill its height.
       const sourceWidth = Math.max(contentRect.width, contentRect.height * LAKE_ASPECT_RATIO)
-      setLakeSizes(`${Math.ceil(sourceWidth)}px`)
+      setLakeSizes(`${String(Math.ceil(sourceWidth))}px`)
     })
     observer.observe(element)
 
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [engraved])
 
   return (
