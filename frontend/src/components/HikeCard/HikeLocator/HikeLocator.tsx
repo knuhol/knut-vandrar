@@ -14,9 +14,9 @@ export function HikeLocator({ hike }: { hike: CollectionHike }) {
       ? Math.abs(hike.start[0] - hike.end[0]) < 0.001 &&
         Math.abs(hike.start[1] - hike.end[1]) < 0.001
       : Boolean(hike.start_name && hike.start_name === hike.end_name)
-  const points = hike.start ? [hike.start] : []
-  const artwork = locatorArtwork(hike.country_codes, points)
-  const countryCodes = artwork?.codes ?? hike.country_codes
+  const point = hike.start ?? hike.end
+  const countryCodes = hike.country_codes
+  const artwork = locatorArtwork(countryCodes, point ? [point] : [])
   const country = countryCodes.length === 1 ? names.of(countryCodes[0]) : undefined
   const region = artwork?.region
   const regionName = region?.names[locale] ?? region?.names.en
@@ -58,7 +58,7 @@ export function HikeLocator({ hike }: { hike: CollectionHike }) {
           viewBox={`0 0 ${String(artwork.width)} ${String(artwork.height)}`}
           aria-hidden="true"
           data-regional={artwork.regional}
-          data-single-country={artwork.codes.length === 1 || undefined}
+          data-single-country={countryCodes.length === 1 || undefined}
         >
           {artwork.regional && (
             <path d={artwork.countries} className={styles.countries} fillRule="evenodd" />

@@ -57,10 +57,6 @@ function intersects(first: Bounds, second: Bounds, margin = 0) {
   )
 }
 
-const geography = Object.entries(countryRings).flatMap(([code, rings]) =>
-  rings?.length ? [{ code, rings: rings.map((ring) => ({ ring, box: bounds([ring]) })) }] : [],
-)
-
 function mainland(rings: Ring[], points: GeographicPoint[]) {
   const anchored = rings.filter((ring) => points.some((point) => contains(ring, point)))
   const main =
@@ -80,20 +76,7 @@ function mainland(rings: Ring[], points: GeographicPoint[]) {
 }
 
 export function locatorArtwork(codes: string[], points: GeographicPoint[]) {
-  const known =
-    codes.length > 0
-      ? codes
-      : geography.flatMap(({ code, rings }) =>
-          points.some((point) =>
-            includesPoint(
-              rings.map(({ ring }) => ring),
-              point,
-            ),
-          )
-            ? [code]
-            : [],
-        )
-  const mainRings = known.flatMap((code) => mainland(countryRings[code] ?? [], points))
+  const mainRings = codes.flatMap((code) => mainland(countryRings[code] ?? [], points))
   if (mainRings.length === 0) {
     return null
   }
@@ -108,7 +91,7 @@ export function locatorArtwork(codes: string[], points: GeographicPoint[]) {
   )
   // Single-country silhouettes sit beneath the right-aligned county and country labels.
   const halfWidth = ((fit.right - fit.left) * longitudeScale * scale) / 2
-  const preferredX = WIDTH * (known.length === 1 ? 0.745 : 0.68)
+  const preferredX = WIDTH * (codes.length === 1 ? 0.745 : 0.68)
   const mapX = Math.min(preferredX, WIDTH - halfWidth - 14)
   const mapY = HEIGHT * 0.52
   const project = ([x, y]: GeographicPoint) => [
@@ -117,8 +100,8 @@ export function locatorArtwork(codes: string[], points: GeographicPoint[]) {
   ]
   const path = (rings: Ring[]) =>
     rings.map((ring) => `M${ring.map((point) => project(point).join(',')).join('L')}Z`).join('')
-  const regional = known.length < 4
-  const administrative = regional ? known.flatMap((code) => regionRings[code] ?? []) : []
+  const regional = codes.length < 4
+  const administrative = regional ? codes.flatMap((code) => regionRings[code] ?? []) : []
   const selectedRegions = administrative.filter(({ rings }) =>
     points.some((point) => includesPoint(rings, point)),
   )
@@ -127,7 +110,6 @@ export function locatorArtwork(codes: string[], points: GeographicPoint[]) {
   return {
     width: WIDTH,
     height: HEIGHT,
-    codes: known,
     regional,
     region: selectedRegions.length === 1 ? selectedRegions[0] : undefined,
     countries: path(mainRings),

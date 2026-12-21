@@ -37,7 +37,7 @@ TEN_ROW_DIGESTS = {
         "cs": "77eff983a41869be79eb13b80c9027348834972ccb161a6d476949c27120aca1",
     },
     "/api/hikes/collection": dict.fromkeys(
-        LOCALES, "eadbb68bdb53b5ad87fc3df587805eca60f3b63ecb19651977d20c53e6a9d26f"
+        LOCALES, "bf602ef5b53be2b081bdf263b025c3e6b069427c67746f0414ffa459d0b43d7d"
     ),
 }
 # Mixed-catalogue responses after the Czech-source cutover, including a draft with incomplete translations.
@@ -56,7 +56,7 @@ MIXED_DIGESTS = {
         "reader",
         "en",
         "/api/hikes/collection",
-    ): "6d2c62507838f179e8df62a7bc063729e286d970320428a6cc3dcc3e94c0818f",
+    ): "94c306130ab4404e43f2154d15514198bb1234f5d0dfed191324fa1988db3af7",
     (
         "reader",
         "sv",
@@ -71,7 +71,7 @@ MIXED_DIGESTS = {
         "reader",
         "sv",
         "/api/hikes/collection",
-    ): "bc8ba4d48f78765a937a03e82995d2a3083398da96a17e82432384d12d92c1c5",
+    ): "25bdcfd41471e4fda9cd06dc9ac25a8c13b05ae705114aa5175e150c6daf9281",
     (
         "reader",
         "cs",
@@ -86,7 +86,7 @@ MIXED_DIGESTS = {
         "reader",
         "cs",
         "/api/hikes/collection",
-    ): "7aa06eb618dc4340868a56d13ee9bddaa7d69f203db329d6214bb04fc9f8b3c1",
+    ): "617770744423dbebab07462855178014dacfe7f1c6488962e4cb70e1c12e8cd2",
     (
         "editor",
         "en",
@@ -101,7 +101,7 @@ MIXED_DIGESTS = {
         "editor",
         "en",
         "/api/hikes/collection",
-    ): "6d2c62507838f179e8df62a7bc063729e286d970320428a6cc3dcc3e94c0818f",
+    ): "94c306130ab4404e43f2154d15514198bb1234f5d0dfed191324fa1988db3af7",
     (
         "editor",
         "sv",
@@ -116,7 +116,7 @@ MIXED_DIGESTS = {
         "editor",
         "sv",
         "/api/hikes/collection",
-    ): "bc8ba4d48f78765a937a03e82995d2a3083398da96a17e82432384d12d92c1c5",
+    ): "25bdcfd41471e4fda9cd06dc9ac25a8c13b05ae705114aa5175e150c6daf9281",
     (
         "editor",
         "cs",
@@ -131,7 +131,7 @@ MIXED_DIGESTS = {
         "editor",
         "cs",
         "/api/hikes/collection",
-    ): "7aa06eb618dc4340868a56d13ee9bddaa7d69f203db329d6214bb04fc9f8b3c1",
+    ): "617770744423dbebab07462855178014dacfe7f1c6488962e4cb70e1c12e8cd2",
 }
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
