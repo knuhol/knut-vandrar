@@ -25,6 +25,7 @@ def route_evidence(db: Session, hike: Hike, now: datetime) -> Iterable[Sequence[
         if first is not None:
             yield first
             yield from actual
+
             return
 
     if route := selected_route(db, hike):
