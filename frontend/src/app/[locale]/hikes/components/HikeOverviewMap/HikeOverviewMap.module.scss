@@ -486,6 +486,10 @@
   border-radius: var(--radius-status);
 }
 
+.chooserPicture[data-engraving]::before {
+  mask-size: cover;
+}
+
 .chooserText {
   display: grid;
   gap: var(--spacing);
