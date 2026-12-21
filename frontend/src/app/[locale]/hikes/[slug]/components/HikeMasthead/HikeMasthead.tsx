@@ -21,16 +21,19 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
   return (
     <header
       className={styles.landscape}
-      data-header-backdrop={covers ? '' : undefined}
+      data-header-backdrop=""
       data-hike-category={hike.category ?? 'unknown'}
     >
+      <HikeCoverPicture key={covers?.mobile} covers={covers} title={hike.translation.title} />
       {covers ? (
-        <>
-          <HikeCoverPicture key={covers.mobile} covers={covers} title={hike.translation.title} />
-          <div className={styles.shade} />
-        </>
+        <div className={styles.shade} />
       ) : (
-        <div className={styles.engraving} aria-hidden="true" />
+        <svg className={styles.engravingFilter} width="0" height="0" aria-hidden="true">
+          <filter id="hike-cover-engraving-ink">
+            <feFlood floodColor="var(--engraving-ink, #858076)" floodOpacity="0.65" />
+            <feComposite in2="SourceAlpha" operator="in" />
+          </filter>
+        </svg>
       )}
       <div className={styles.breadcrumbBar}>
         <Container>

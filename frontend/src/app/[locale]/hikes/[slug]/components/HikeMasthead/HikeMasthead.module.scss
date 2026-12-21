@@ -34,56 +34,24 @@
   );
 }
 
-.engraving {
-  --engraving-ground: var(--color-neutral-base);
-  --engraving-ink: #858076;
-  position: absolute;
-  inset: 0;
-  z-index: -10;
-  pointer-events: none;
-  background: var(--engraving-ground);
+.cover[data-engraving] {
+  background-color: var(--engraving-ground, var(--color-neutral-base));
 
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: var(--engraving-ink);
-    opacity: 0.65;
-    mask-repeat: no-repeat;
-    mask-position: center 38%;
-    mask-size: max(100%, 36rem) auto;
-    mask-image: image-set(
-      url('/assets/swedish-lake-engraving-960.png') 1.5x,
-      url('/assets/swedish-lake-engraving-1920.png') 3x
-    );
-
-    @include viewport.from(tablet) {
-      mask-size: contain;
-      mask-image: image-set(
-        url('/assets/swedish-lake-engraving-960.png') 1x,
-        url('/assets/swedish-lake-engraving-1920.png') 2x
-      );
-    }
-
-    @media (width > 960px) {
-      mask-image: image-set(
-        url('/assets/swedish-lake-engraving-1920.png') 1x,
-        url('/assets/swedish-lake-engraving-3840.png') 2x
-      );
-    }
-
-    @media (width > 1920px) {
-      mask-image: url('/assets/swedish-lake-engraving-3840.png');
-    }
+  img {
+    filter: url('#hike-cover-engraving-ink');
   }
 }
 
-.landscape[data-hike-category='multi_day'] .engraving {
+.engravingFilter {
+  position: absolute;
+}
+
+.landscape[data-hike-category='multi_day'] {
   --engraving-ground: var(--color-forest);
   --engraving-ink: #89a28b;
 }
 
-.landscape[data-hike-category='day'] .engraving {
+.landscape[data-hike-category='day'] {
   --engraving-ground: var(--color-hike-day-footer);
   --engraving-ink: #adb49e;
 }
