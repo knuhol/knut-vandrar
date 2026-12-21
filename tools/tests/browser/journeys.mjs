@@ -291,6 +291,16 @@ async function checkManualDistance(page, proxy, headers, locationId) {
       },
     })
     assert.ok(complete.ok(), await complete.text())
+    if (withPlan) {
+      const automated = await request.put(write + '/automation/distance', {
+        headers,
+        data: { enabled: true },
+      })
+      assert.ok(automated.ok(), await automated.text())
+      const distanceAutomation = (await automated.json()).automation.distance
+      assert.equal(distanceAutomation.enabled, true)
+      assert.equal(distanceAutomation.source, 'planned')
+    }
     await page.reload()
     assert.equal(await input.inputValue(), String(distance))
     const collection = await request.get(proxy + '/hikes/collection-drafts?locale=en')
@@ -305,7 +315,13 @@ async function checkManualDistance(page, proxy, headers, locationId) {
     await page.goto(new URL('/en/hikes', proxy).href)
     const card = page.locator(`#draft-hikes a[data-link-kind="card"][href="/en/hikes/${hike.slug}"]`)
     await card.getByText('Day hike', { exact: true }).waitFor()
-    await card.getByText(`${Math.round(distance)} km`, { exact: true }).waitFor()
+    const distanceLabel = `${Math.round(distance)} km`
+    await card.getByText(distanceLabel, { exact: true }).waitFor()
+    await card.click()
+    await page
+      .getByRole('region', { name: 'This hike' })
+      .getByText(distanceLabel, { exact: true })
+      .waitFor()
   }
 }
 

@@ -1,6 +1,7 @@
 """Lifecycle-specific facts used by the public hike collection."""
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from math import ceil
 from typing import Literal
 
@@ -32,26 +33,6 @@ def collection_period(hike: Hike) -> tuple[datetime | None, datetime | None]:
         start, end = hike.planned_start_at, hike.planned_end_at
 
     return optional_instant(start), optional_instant(end)
-
-
-def collection_distance(hike: Hike) -> float | None:
-    """Use planned alternatives before completion and reject a plan as evidence of actual distance."""
-    distance = (hike.automation or {}).get("distance", {})
-    source = distance.get("source")
-    if hike.status in TERMINAL and source == "planned":
-        return None
-    if hike.status not in TERMINAL and source not in {None, "manual", "planned"}:
-        planned = distance.get("alternatives", {}).get("planned")
-
-        if planned and planned[0] is not None:
-            return float(planned[0])
-
-        return None
-
-    if hike.distance_km is not None:
-        return float(hike.distance_km)
-
-    return None
 
 
 def collection_duration(start: datetime | None, end: datetime | None) -> timedelta | None:
@@ -88,7 +69,7 @@ def collection_overnights(
 
 
 def experience_category(
-    distance: float | None, elapsed: timedelta | None, overnight: bool | None
+    distance: Decimal | None, elapsed: timedelta | None, overnight: bool | None
 ) -> HikeCategory | None:
     far_enough = distance is not None and distance > LONG_DISTANCE_KM
     long_enough = elapsed is not None and elapsed > LONG_DURATION
@@ -114,9 +95,7 @@ def collection_category(
     overnight = collection_overnights(
         hike, start, end, confirmed_stay=confirmed_stay, zone_names=zone_names
     )
-    return experience_category(
-        collection_distance(hike), collection_duration(start, end), overnight
-    )
+    return experience_category(hike.distance_km, collection_duration(start, end), overnight)
 
 
 def confirmed_stay_condition() -> ColumnElement[bool]:
@@ -138,14 +117,7 @@ def category_condition(category: HikeCategoryFilter, db: Session) -> ColumnEleme
     terminal = Hike.status.in_(TERMINAL)
     start = case((terminal, Hike.actual_start_at), else_=Hike.planned_start_at)
     end = case((terminal, Hike.actual_end_at), else_=Hike.planned_end_at)
-    evidence = Hike.automation["distance"]
-    source = evidence["source"].as_string()
-    planned = evidence["alternatives"]["planned"][0].as_float()
-    distance = case(
-        (and_(terminal, source == "planned"), None),
-        (and_(~terminal, source.not_in(("manual", "planned"))), planned),
-        else_=Hike.distance_km,
-    )
+    distance = Hike.distance_km
 
     elapsed: ColumnElement[int] | ColumnElement[float]
     if dialect == "sqlite":
