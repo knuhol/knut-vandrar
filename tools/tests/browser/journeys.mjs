@@ -246,18 +246,20 @@ async function checkManualDistance(page, proxy, headers, locationId) {
       )
     if (withPlan) {
       // A second editor changes the distance just before the equal-distance write reaches the API.
+      let competingWriteSent = false
       await page.route(write, async (route) => {
-        if (route.request().method() !== 'PATCH') return route.fallback()
-        const concurrent = await request.patch(write, {
-          headers,
-          data: {
-            context: { published: false, status: 'planned' },
-            changes: [{ path: ['distance_km'], before: distance, value: distance + 1 }],
-          },
-        })
-        assert.ok(concurrent.ok(), await concurrent.text())
-        await page.unroute(write)
-        await route.fallback()
+        if (route.request().method() === 'PATCH' && !competingWriteSent) {
+          competingWriteSent = true
+          const concurrent = await request.patch(write, {
+            headers,
+            data: {
+              context: { published: false, status: 'planned' },
+              changes: [{ path: ['distance_km'], before: distance, value: distance + 1 }],
+            },
+          })
+          assert.ok(concurrent.ok(), await concurrent.text())
+        }
+        await route.continue()
       })
     }
     let [saved] = await Promise.all([distanceSaved(), input.fill(String(distance))])
