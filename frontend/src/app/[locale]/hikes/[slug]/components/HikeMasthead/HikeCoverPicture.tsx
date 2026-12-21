@@ -1,19 +1,38 @@
 import styles from './HikeMasthead.module.scss'
-import type { CoverSources } from '@/api/images'
+import { coverSourceSet, fallbackCoverFor, type CoverSources } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { responsiveMedia } from '@/config/breakpoints'
 
-export function HikeCoverPicture({ covers, title }: { covers: CoverSources; title: string }) {
+// The 2.4:1 engraving may fill the cover by height and extend past its visible width.
+const FALLBACK_SIZES = 'max(100vw, 240vh)'
+
+export function HikeCoverPicture({
+  covers,
+  mountainLocation,
+  title,
+}: {
+  covers: CoverSources | null
+  mountainLocation?: boolean
+  title: string
+}) {
+  const sources = covers ?? fallbackCoverFor(mountainLocation)
+
   return (
-    <picture className={styles.cover}>
-      {covers.wide && (
-        <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={covers.wide} />
+    <picture className={styles.cover} data-engraving={covers ? undefined : ''}>
+      {sources.wide && (
+        <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={sources.wide} />
       )}
-      <source media={responsiveMedia.fullHikeCover} srcSet={covers.full} />
-      <source media={responsiveMedia.desktopHikeCover} srcSet={covers.desktop} />
+      {covers ? (
+        <>
+          <source media={responsiveMedia.fullHikeCover} srcSet={covers.full} />
+          <source media={responsiveMedia.desktopHikeCover} srcSet={covers.desktop} />
+        </>
+      ) : (
+        <source srcSet={coverSourceSet(sources)} sizes={FALLBACK_SIZES} />
+      )}
       <RevealImage
-        src={covers.mobile}
-        alt={title}
+        src={sources.mobile}
+        alt={covers ? title : ''}
         fill
         fit="cover"
         loading="eager"

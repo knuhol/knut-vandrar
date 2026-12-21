@@ -136,6 +136,7 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     article_source_locale: str | None = None
     has_geographic_label: bool = False
     location: LocationRead | None
+    location_is_mountain: bool = False
     status: HikeStatus
     planned_start_at: datetime | None
     planned_end_at: datetime | None
@@ -187,6 +188,7 @@ class CollectionHikeRead(BaseModel):
     slug: str
     geographic_label: str | None
     location_name: str | None
+    location_is_mountain: bool = Field(default=False, exclude_if=lambda value: not value)
     hiking_locality: str | None = None
     country_codes: list[str]
     start: Annotated[list[float], Field(min_length=2, max_length=2)] | None

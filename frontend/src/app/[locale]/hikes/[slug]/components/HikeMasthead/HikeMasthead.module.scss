@@ -21,17 +21,71 @@
   text-shadow: var(--text-shadow-on-image);
 }
 
-.shade {
+.shade,
+.engravingShade {
   pointer-events: none;
   position: absolute;
   inset: 0;
   z-index: -10;
+}
+
+.shade {
   background: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--color-neutral-base) 65%, transparent),
     color-mix(in srgb, var(--color-neutral-base) 35%, transparent) 35%,
     color-mix(in srgb, var(--color-neutral-base) 85%, transparent)
   );
+}
+
+.engravingShade {
+  --engraving-ground-shade: var(--engraving-ground, var(--color-neutral-base));
+
+  background: linear-gradient(
+    to bottom,
+    transparent 44%,
+    color-mix(in srgb, var(--engraving-ground-shade) 14%, transparent) 53%,
+    color-mix(in srgb, var(--engraving-ground-shade) 34%, transparent) 63%,
+    color-mix(in srgb, var(--engraving-ground-shade) 58%, transparent) 75%,
+    color-mix(in srgb, var(--engraving-ground-shade) 73%, transparent) 89%,
+    color-mix(in srgb, var(--engraving-ground-shade) 80%, transparent) 100%
+  );
+}
+
+.cover[data-engraving] {
+  background-color: var(--engraving-ground, var(--color-neutral-base));
+
+  img {
+    filter: url('#hike-cover-engraving-ink');
+
+    // Feather the visible top edge below the sticky navigation.
+    mask-image: linear-gradient(
+      to bottom,
+      #000 var(--header-height),
+      transparent var(--header-height),
+      rgb(0 0 0 / 25%) calc(var(--header-height) + 18px),
+      rgb(0 0 0 / 75%) calc(var(--header-height) + 38px),
+      #000 calc(var(--header-height) + 60px)
+    );
+
+    @include viewport.below(tablet) {
+      object-position: 30% center;
+    }
+  }
+}
+
+.engravingFilter {
+  position: absolute;
+}
+
+.landscape[data-hike-category='multi_day'] {
+  --engraving-ground: var(--color-forest);
+  --engraving-ink: #89a28b;
+}
+
+.landscape[data-hike-category='day'] {
+  --engraving-ground: var(--color-hike-day-footer);
+  --engraving-ink: #adb49e;
 }
 
 .breadcrumbBar {

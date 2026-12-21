@@ -128,6 +128,13 @@ Read the full cover or request the `thumbnail`, `card`, `mobile`, `desktop`, or 
 `GET /api/hikes/{hike_id}/cover-image`. The database backup identifies the cover and its required
 files. The matching media archive contains the bytes.
 
+The shared fallback is packaged with the app and served from `GET /api/hikes/fallback/cover-image`.
+Its master is kept alongside the derivatives in
+[`media/fallback_cover`](src/knut_vandrar_backend/media/fallback_cover/). To replace it, generate
+the cover variants with `optimize_cover_images` and the marker thumbnail with
+`encode_gallery_images` using the gallery thumbnail profile. Update the frontend's version
+digests to match the encoded files.
+
 ## Tests
 
 Install the [development tools](../docs/local-development.md#development-tools). Run the backend suite from `backend/` with synthetic
