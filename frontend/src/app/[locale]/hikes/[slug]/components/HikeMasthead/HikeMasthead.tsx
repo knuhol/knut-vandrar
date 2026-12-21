@@ -25,9 +25,8 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
       data-hike-category={hike.category ?? 'unknown'}
     >
       <HikeCoverPicture key={covers?.mobile} covers={covers} title={hike.translation.title} />
-      {covers ? (
-        <div className={styles.shade} />
-      ) : (
+      <div className={covers ? styles.shade : styles.engravingShade} />
+      {!covers && (
         <svg className={styles.engravingFilter} width="0" height="0" aria-hidden="true">
           <filter id="hike-cover-engraving-ink">
             <feFlood floodColor="var(--engraving-ink, #858076)" floodOpacity="0.65" />

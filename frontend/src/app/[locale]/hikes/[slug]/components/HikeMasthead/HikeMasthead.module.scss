@@ -21,16 +21,42 @@
   text-shadow: var(--text-shadow-on-image);
 }
 
-.shade {
+.shade,
+.engravingShade {
   pointer-events: none;
   position: absolute;
   inset: 0;
   z-index: -10;
+}
+
+.shade {
   background: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--color-neutral-base) 65%, transparent),
     color-mix(in srgb, var(--color-neutral-base) 35%, transparent) 35%,
     color-mix(in srgb, var(--color-neutral-base) 85%, transparent)
+  );
+}
+
+.engravingShade {
+  --engraving-ground-shade: var(--engraving-ground, var(--color-neutral-base));
+  --engraving-edge: color-mix(
+    in srgb,
+    var(--engraving-ground-shade) calc(230 / 255 * 100%),
+    transparent
+  );
+  --engraving-fade-end: 60.5%;
+
+  @include viewport.from(tablet) {
+    --engraving-fade-end: 63.7%;
+  }
+
+  background: linear-gradient(
+    to bottom,
+    var(--engraving-edge) 6.7%,
+    transparent 16.2% 44.5%,
+    color-mix(in srgb, var(--engraving-ground-shade) calc(98 / 255 * 100%), transparent) 56%,
+    var(--engraving-edge) var(--engraving-fade-end)
   );
 }
 
