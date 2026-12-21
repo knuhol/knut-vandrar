@@ -125,3 +125,37 @@ test('the draft and its baseline stay separate until the submitted scope is ackn
     description: 'Unsaved in another section',
   })
 })
+
+test.each([false, true])(
+  'resolves a refreshed explicit edit using the saved value %s',
+  (useSaved) => {
+    const path = ['distance_km']
+    const baseline = { distance_km: 14 }
+    const { result } = renderHook(() => useEditableRecord(() => baseline))
+    act(() => {
+      result.current.edit(baseline, path)
+    })
+    const pending = result.current.begin([{ path, before: 14, value: 14 }])
+    pending?.finish()
+    act(() => {
+      result.current.accept({ distance_km: 15 })
+    })
+    expect(result.current.conflicts).toEqual([path])
+    expect(result.current.value).toEqual(baseline)
+    expect(result.current.baseline).toEqual({ distance_km: 15 })
+
+    act(() => {
+      result.current.resolve(path, useSaved)
+    })
+    expect(result.current.conflicts).toEqual([])
+    expect(result.current.value).toEqual({ distance_km: useSaved ? 15 : 14 })
+    if (!useSaved) {
+      const retry = result.current.begin([{ path, before: 15, value: 14 }])
+      act(() => {
+        retry?.acknowledge(baseline)
+        retry?.finish()
+      })
+    }
+    expect(result.current.explicitPaths ?? []).toEqual([])
+  },
+)

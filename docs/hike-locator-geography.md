@@ -21,10 +21,11 @@ and highlights verified participating countries for long routes.
 
 ## Route-country flags
 
-The classifier uses the selected planned GPX for planned hikes and original recorded GPX or eligible
-observations after departure. It applies the actual and tracking windows when timestamps are
+The classifier uses the selected planned GPX for planned hikes. After departure it uses the original
+recorded GPX or eligible tracking observations, falling back to the selected route template when no
+actual positions are available. It applies the actual and tracking windows when timestamps are
 available. An ongoing hike can also include eligible tracking observations beyond its recording. The
-classifier checks observed positions in evidence order, omits ambiguous boundary positions, and
+classifier checks positions in route order, omits ambiguous boundary positions, and
 leaves unsampled crossings unconfirmed.
 
 The backend ships a separate gzip-compressed Natural Earth 5.1.1
@@ -32,4 +33,4 @@ The backend ships a separate gzip-compressed Natural Earth 5.1.1
 To regenerate it, pass the original 1:10m archive and an output path to the preparation script
 without a region archive. The worker stores ordered country codes and freshness metadata. Flags
 remain empty while the route-country projection is stale after a change to the hike’s evidence or
-lifecycle. Locator covers use the same verified codes.
+lifecycle. Locator covers use the same country codes.

@@ -64,6 +64,7 @@ export interface EditState {
   baseline: Json
   value: Json
   conflicts: string[][]
+  explicitPaths?: string[][]
 }
 
 export function fieldChange(value: Json | undefined, baseline: Json | undefined) {
@@ -79,10 +80,16 @@ export function reconcile(state: EditState, saved: Json, sent: Change[] = []): E
     (base, edit) => withField(base, edit.path, edit.value),
     state.baseline,
   )
+  const explicitPaths = state.explicitPaths?.filter(
+    (path) => !sent.some((edit) => valuesEqual(edit.path, path)),
+  )
   let value = saved
   const conflicts: string[][] = []
   function merge(base: Json, local: Json, remote: Json, path: string[]) {
-    if (valuesEqual(local, base) || valuesEqual(local, remote)) {
+    const explicit = explicitPaths?.some((target) =>
+      path.every((part, index) => part === target[index]),
+    )
+    if ((!explicit && valuesEqual(local, base)) || valuesEqual(local, remote)) {
       return
     }
     if (
@@ -106,5 +113,5 @@ export function reconcile(state: EditState, saved: Json, sent: Change[] = []): E
   }
   merge(expected, state.value, saved, [])
 
-  return { baseline: saved, value, conflicts }
+  return { baseline: saved, value, conflicts, ...(explicitPaths?.length && { explicitPaths }) }
 }

@@ -169,7 +169,7 @@ displayed name.
 - Apply the [candidate order](architecture.md#derived-hike-data) and show available alternatives.
   Stage General, Route, and Geography automation changes with their fields. Previews roll back.
   After a source or lifecycle change, keep progress visible until dependent stages and stays
-  refresh.
+  refresh. Typing a distance saves it as manual even when it equals the planned distance.
 - Treat actual GPX/KML files, reversible removals, and tracking fields as one dirty scope. Preserve
   selections and reuse the receipt identity on retry.
   [Recording imports](track-imports.md#actual-evidence)

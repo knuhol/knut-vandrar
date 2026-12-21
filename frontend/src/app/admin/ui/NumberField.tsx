@@ -17,6 +17,7 @@ export function NumberField({
   integer,
   unit,
   disabled,
+  reportSameValue,
 }: {
   value: Json
   onChange: (next: number | 'invalid' | null) => void
@@ -30,6 +31,7 @@ export function NumberField({
   integer: boolean
   unit?: string
   disabled?: boolean
+  reportSameValue?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const reported = useRef(value)
@@ -77,7 +79,10 @@ export function NumberField({
       }}
       onInput={(event) => {
         const element = event.target as HTMLInputElement
-        if (element.validity.badInput) {
+        if (
+          element.validity.badInput ||
+          (reportSameValue && element.valueAsNumber === reported.current)
+        ) {
           read(element)
         }
       }}
