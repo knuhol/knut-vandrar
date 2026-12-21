@@ -12090,6 +12090,11 @@ export const openapi = {
             ],
             "title": "Location Name"
           },
+          "location_is_mountain": {
+            "type": "boolean",
+            "title": "Location Is Mountain",
+            "default": false
+          },
           "hiking_locality": {
             "anyOf": [
               {

@@ -1,10 +1,5 @@
 import styles from './HikeMasthead.module.scss'
-import {
-  FALLBACK_COVER_SOURCES,
-  MOUNTAIN_FALLBACK_COVER_SOURCES,
-  coverSourceSet,
-  type CoverSources,
-} from '@/api/images'
+import { coverSourceSet, fallbackCoverFor, type CoverSources } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { responsiveMedia } from '@/config/breakpoints'
 
@@ -20,8 +15,7 @@ export function HikeCoverPicture({
   mountainLocation?: boolean
   title: string
 }) {
-  const fallback = mountainLocation ? MOUNTAIN_FALLBACK_COVER_SOURCES : FALLBACK_COVER_SOURCES
-  const sources = covers ?? fallback
+  const sources = covers ?? fallbackCoverFor(mountainLocation)
 
   return (
     <picture className={styles.cover} data-engraving={covers ? undefined : ''}>

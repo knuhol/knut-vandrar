@@ -20,7 +20,7 @@ import { useOverviewMap } from './useOverviewMap'
 import type { MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
 
-import { FALLBACK_COVER_SOURCES } from '@/api/images'
+import { fallbackCoverFor } from '@/api/images'
 import { mapAttribution } from '@/maps/publicMap'
 import mapStyles from '@/maps/PublicMap.module.scss'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
@@ -43,6 +43,7 @@ export type MapHike = {
   label: string
   year?: number
   photo?: string
+  mountainLocation?: boolean
   category: CollectionHike['category']
   chooserOrder: number
   start: Start
@@ -80,9 +81,29 @@ function clusterPaint(hikes: MapHike[]) {
     .join(', ')})`
 }
 
-const engravingStyle = {
-  '--marker-engraving': `url("${FALLBACK_COVER_SOURCES.thumbnail}")`,
-} as CSSProperties
+function MapPicture({ hike, chooser = false }: { hike: MapHike; chooser?: boolean }) {
+  const { thumbnail } = fallbackCoverFor(hike.mountainLocation)
+  const engraving = { '--marker-engraving': `url("${thumbnail}")` } as CSSProperties
+
+  return (
+    <span
+      className={chooser ? styles.chooserPicture : styles.markerPicture}
+      data-engraving={hike.photo ? undefined : ''}
+      style={hike.photo ? undefined : engraving}
+    >
+      {hike.photo && (
+        <Image
+          src={hike.photo}
+          alt=""
+          fill
+          sizes={chooser ? '72px' : '120px'}
+          className={styles.photo}
+          unoptimized
+        />
+      )}
+    </span>
+  )
+}
 
 function MarkerContents({ hike }: { hike: MapHike }) {
   return (
@@ -93,15 +114,7 @@ function MarkerContents({ hike }: { hike: MapHike }) {
           {hike.label}
         </span>
       </span>
-      <span
-        className={styles.markerPicture}
-        data-engraving={hike.photo ? undefined : ''}
-        style={hike.photo ? undefined : engravingStyle}
-      >
-        {hike.photo && (
-          <Image src={hike.photo} alt="" fill sizes="120px" className={styles.photo} unoptimized />
-        )}
-      </span>
+      <MapPicture hike={hike} />
       <span className={styles.markerCheck} aria-hidden="true">
         <IconCheck stroke={2.25} />
       </span>
@@ -398,18 +411,7 @@ export function HikeOverviewMap({
                       selectHike(hike, true)
                     }}
                   >
-                    {hike.photo && (
-                      <span className={styles.chooserPicture}>
-                        <Image
-                          src={hike.photo}
-                          alt=""
-                          fill
-                          sizes="72px"
-                          className={styles.photo}
-                          unoptimized
-                        />
-                      </span>
-                    )}
+                    <MapPicture hike={hike} chooser />
                     <span className={styles.chooserText}>
                       <strong>{hike.label}</strong>
                       {hike.year != null && <span>{hike.year}</span>}

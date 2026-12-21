@@ -303,6 +303,17 @@ def _collection(
     else:
         row_condition = hike_locale_row_condition(locale)
 
+    mountain_location = (
+        select(LocationTag.tag_id)
+        .join(HikingLocation, HikingLocation.id == LocationTag.location_id)
+        .where(
+            LocationTag.location_id == Hike.location_id,
+            LocationTag.tag_id == MOUNTAIN_LOCATION_TAG_ID,
+        )
+    )
+    if not drafts:
+        mountain_location = mountain_location.where(HikingLocation.published)
+
     # Each join uses an owner/locale key. Only covers have multiple assets, loaded separately.
     rows = db.execute(
         select(
@@ -311,6 +322,7 @@ def _collection(
             confirmed_stay_condition(),
             label.geographic_label,
             place.c.name,
+            mountain_location.exists(),
         )
         .select_from(HikeTranslation)
         .join(Hike)
@@ -339,7 +351,7 @@ def _collection(
     )
     zone_names = collection_zone_names(db)
     projected = []
-    for row, snapshot, stay, label_text, stored_location_name in rows:
+    for row, snapshot, stay, label_text, stored_location_name, is_mountain in rows:
         hike = row.hike
         country_codes = _current_countries(hike, snapshot)
         location_name = stored_location_name
@@ -356,6 +368,7 @@ def _collection(
                 zone_names=zone_names,
                 country_codes=country_codes,
                 location_name=location_name,
+                location_is_mountain=is_mountain,
             )
         )
 
@@ -382,6 +395,7 @@ def _collection_hike(
     zone_names: frozenset[str],
     country_codes: list[str],
     location_name: str | None,
+    location_is_mountain: bool,
 ) -> CollectionHikeRead:
     hike = row.hike
     start, end = collection_period(hike)
@@ -405,6 +419,7 @@ def _collection_hike(
         slug=row.slug,
         geographic_label=geographic_label,
         location_name=location_name,
+        location_is_mountain=location_is_mountain,
         hiking_locality=row.hiking_locality,
         country_codes=country_codes,
         start=collection_endpoint(hike, start=True),

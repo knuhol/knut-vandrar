@@ -71,6 +71,10 @@ export const MOUNTAIN_FALLBACK_COVER_SOURCES = fallbackCoverSources(
   'mountain',
 )
 
+export function fallbackCoverFor(mountainLocation?: boolean) {
+  return mountainLocation ? MOUNTAIN_FALLBACK_COVER_SOURCES : FALLBACK_COVER_SOURCES
+}
+
 export function coverSourceSet(cover: CoverSources | null, onlyUrls?: (string | undefined)[]) {
   return Object.entries(cover?.responsive ?? {})
     .filter(([, url]) => !onlyUrls || onlyUrls.includes(url))

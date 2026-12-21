@@ -140,6 +140,7 @@ export default async function Hikes({ params }: Props) {
         title,
         label: overviewMarkerLabel(hike, title),
         photo: cover?.thumbnail ?? cover?.card,
+        mountainLocation: hike.location_is_mountain,
         year: collectionDates(hike).year,
         start: [hike.start[0], hike.start[1]],
         category: hike.category,

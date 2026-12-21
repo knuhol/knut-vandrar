@@ -8,7 +8,6 @@
   --panel-inline-start: max(var(--spacing-hike-panel-inset), env(safe-area-inset-left));
   --panel-inline-end: max(var(--spacing-hike-panel-inset), env(safe-area-inset-right));
   --panel-block-start: max(var(--spacing-hike-panel-inset), env(safe-area-inset-top));
-  --chooser-inset: 6px;
   position: relative;
   isolation: isolate;
   height: 100%;
@@ -166,7 +165,8 @@
   border-radius: 0 0 var(--radius-status) var(--radius-status);
 }
 
-.markerPicture[data-engraving] {
+.markerPicture[data-engraving],
+.chooserPicture[data-engraving] {
   --engraving-ink: #d4cbb7;
   --engraving-ground: #3d3d3d;
   background: var(--engraving-ground);
@@ -180,12 +180,14 @@
   }
 }
 
-.marker[data-hike-category='multi_day'] .markerPicture[data-engraving] {
+.marker[data-hike-category='multi_day'] .markerPicture[data-engraving],
+.chooserRow[data-hike-category='multi_day'] .chooserPicture[data-engraving] {
   --engraving-ground: var(--hike-footer);
   --engraving-ink: #ced8c2;
 }
 
-.marker[data-hike-category='day'] .markerPicture[data-engraving] {
+.marker[data-hike-category='day'] .markerPicture[data-engraving],
+.chooserRow[data-hike-category='day'] .chooserPicture[data-engraving] {
   --engraving-ground: var(--hike-footer);
   --engraving-ink: #d8d6c4;
 }
@@ -464,7 +466,7 @@
   height: 100%;
   align-items: center;
   gap: calc(var(--spacing) * 2);
-  padding: var(--chooser-inset);
+  padding: 6px;
   cursor: pointer;
   border-radius: var(--radius-sm);
   background: var(--hike-title);

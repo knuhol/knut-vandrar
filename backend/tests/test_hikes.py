@@ -117,6 +117,9 @@ def test_mountain_cover_classification_uses_the_linked_location_assignment(
     assert response.is_success
     assert response.json()["location"]["tags"] == []
     assert response.json()["location_is_mountain"] is True
+    collection = reader_client.get("/api/hikes/collection").json()
+    item = next(item for item in collection if item["id"] == str(hike_id))
+    assert item["location_is_mountain"] is True
 
 
 @pytest.mark.parametrize("locale", ["en", "sv", "cs"])
