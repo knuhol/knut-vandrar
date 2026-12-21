@@ -68,10 +68,11 @@ metadata does not make the hike public.
 
 The collection uses the same classification for display and SQL filtering. Distance over 100 km or
 duration over 120 elapsed hours qualifies as long distance. At or below these thresholds,
-classification requires a distance, a positive duration, and overnight evidence. Planned and ongoing
-hikes use the planned window and distance. Crossing the next 04:00 in the hike’s time zone indicates
-a planned overnight. Completed and aborted hikes use actual dates and require distance evidence
-beyond the planned route. A confirmed stay establishes an overnight for finished hikes. A window
+classification requires a distance, a positive duration, and overnight evidence. The card, hike
+page, and category filter use the hike’s saved distance. Automation selects and saves that value.
+Classification uses it regardless of its source. Planned and ongoing hikes use their planned window.
+Crossing the next 04:00 in the hike’s time zone indicates a planned overnight. Completed and aborted
+hikes use actual dates. A confirmed stay establishes an overnight for finished hikes. A window
 that ends before the next 04:00 qualifies as a day hike. A finished hike that crosses that boundary
 without a confirmed stay stays unclassified.
 [Category implementation](../backend/src/knut_vandrar_backend/hikes/collection.py)

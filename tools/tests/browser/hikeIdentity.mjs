@@ -93,15 +93,16 @@ async function checkIdentity(page, origin, width) {
     await page.keyboard.press('Escape')
     const keep = locality.getByRole('button', { name: 'Keep my edit' })
     const restore = locality.getByRole('button', { name: 'Use saved text' })
+    await keep.focus()
+    // The conflict controls are actionable once the latest translation has been read.
+    await keep.click({ trial: true })
+    await restore.click({ trial: true })
     await follows(english, alert)
     for (const button of [keep, restore]) {
       await follows(alert, button)
       await follows(button, localities.last())
     }
     await checkRows()
-    await keep.focus()
-    await keep.click({ trial: true })
-    await restore.click({ trial: true })
     await locality.getByRole('button', { name: action }).press('Enter')
     await alert.waitFor({ state: 'hidden' })
     assert.equal(await english.inputValue(), action === 'Keep my edit' ? edited : saved)

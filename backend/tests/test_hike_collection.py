@@ -20,7 +20,6 @@ from knut_vandrar_backend.api.schemas.hike import OngoingHikeRead
 from knut_vandrar_backend.hikes import collection_time
 from knut_vandrar_backend.hikes.collection import (
     HikeCategory,
-    collection_distance,
     collection_duration,
     collection_endpoint,
     collection_overnights,
@@ -35,6 +34,9 @@ from knut_vandrar_backend.models.location import HikeGeographicLabel, HikeGeogra
 from knut_vandrar_backend.models.overnight import OvernightStay
 from knut_vandrar_backend.overnights.detect import next_confirmation_boundary
 from tests.helpers import _db_session
+from tests.test_hike_imports import UNTIMED, draft
+from tests.test_kv55_automation import patch_fields
+from tests.test_kv55_domain import file, location
 
 DAY = timedelta(days=1)
 
@@ -142,9 +144,9 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
             "Deleted night", None, status=HikeStatus.COMPLETED, elapsed=2 * DAY, stay="deleted"
         ),
         CategoryCase(
-            "Terminal planned distance ignored",
-            None,
-            distance="150",
+            "Completed uses saved template distance",
+            "day",
+            distance="14.47",
             status=HikeStatus.COMPLETED,
             source="planned",
         ),
@@ -186,22 +188,29 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         CategoryCase("PostgreSQL file notation is not an IANA input", None, zone=":CET"),
         CategoryCase("An abbreviation outside IANA", None, zone="PST"),
         CategoryCase(
-            "Ongoing uses planned alternative",
-            "long_distance",
+            "Ongoing uses the saved distance over the planned alternative",
+            "day",
             distance="10",
             status=HikeStatus.ONGOING,
             source="live",
             planned_distance=125,
         ),
         CategoryCase(
-            "Planned hike without planned measurement", None, distance="120", source="recorded"
+            "Planned hike uses the saved distance without a planned alternative",
+            "long_distance",
+            distance="120",
+            source="recorded",
         ),
     ]
     expected = {}
+    expected_distances: dict[str, float | None] = {}
     with _db_session(client) as db, db.begin():
         for index, scenario in enumerate(cases, start=1):
             ident = UUID(int=index)
             expected[str(ident)] = scenario.expected
+            expected_distances[str(ident)] = None
+            if scenario.distance is not None:
+                expected_distances[str(ident)] = float(scenario.distance)
 
             db.add(_category_hike(ident, scenario))
             if scenario.stay:
@@ -216,6 +225,7 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         detail = postgres_reader_client.get(f"/api/hikes/{locale}/{row['slug']}")
         assert detail.is_success, detail.text
         assert detail.json()["category"] == row["category"]
+        assert detail.json()["distance_km"] == row["distance_km"] == expected_distances[row["id"]]
     all_rows = client.get("/api/hikes", params={"locale": locale, "limit": 100}).json()
     assert all_rows["total"] == len(expected)
     for category in ("long_distance", "multi_day", "day", None):
@@ -509,7 +519,7 @@ def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() ->
         beginning, end = collection_period(hike)
 
         return experience_category(
-            collection_distance(hike),
+            hike.distance_km,
             collection_duration(beginning, end),
             collection_overnights(hike, beginning, end, confirmed_stay=True),
         )
@@ -518,13 +528,50 @@ def test_aborted_hike_uses_actuals_after_starting_with_a_long_distance_plan() ->
     hike.status = HikeStatus.ONGOING
     hike.distance_km = Decimal("25")
     hike.automation = {"distance": {"source": "live", "alternatives": {"planned": [150]}}}
-    assert collection_distance(hike) == 150
-    assert category() == "long_distance"
+    assert category() == "long_distance"  # The planned duration still exceeds five days.
     hike.status = HikeStatus.ABORTED
     hike.actual_end_at = start + 3 * DAY
     hike.distance_km = Decimal("60")
     hike.automation = {"distance": {"source": "recorded"}}
     assert category() == "multi_day"
+
+
+def test_completed_draft_with_distance_automation_shows_saved_distance_everywhere(
+    editor_client: TestClient,
+) -> None:
+    hike = draft(
+        editor_client,
+        location(editor_client),
+        template={
+            "mode": "custom",
+            "direction": "forward",
+            "orientation": "preserve",
+            "template_name": "Distance automation regression",
+            "planning": file(UNTIMED),
+        },
+    )
+    hike_id = hike["id"]
+    detail = patch_fields(
+        editor_client,
+        f"/api/hikes/{hike_id}",
+        status="completed",
+        actual_start_at="2023-07-15T11:19:00Z",
+        actual_end_at="2023-07-15T16:40:00Z",
+    )
+    distance = detail["distance_km"]
+    assert distance > 0
+    assert detail["automation"]["distance"]["enabled"] is True
+    assert detail["automation"]["distance"]["source"] == "planned"
+    assert detail["category"] == "day"
+
+    collection = editor_client.get("/api/hikes/collection-drafts?locale=cs")
+    assert collection.is_success, collection.text
+    card = next(row for row in collection.json() if row["id"] == hike_id)
+    assert card["distance_km"] == distance
+    assert card["category"] == "day"
+    filtered = editor_client.get("/api/hikes?locale=cs&category=day")
+    assert filtered.is_success, filtered.text
+    assert {row["id"]: row["distance_km"] for row in filtered.json()["items"]}[hike_id] == distance
 
 
 def test_collection_and_drafts_are_distinct_authorization_paths(
