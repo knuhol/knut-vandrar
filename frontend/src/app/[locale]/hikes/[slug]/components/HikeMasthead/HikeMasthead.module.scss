@@ -39,6 +39,10 @@
 
   img {
     filter: url('#hike-cover-engraving-ink');
+
+    @include viewport.below(tablet) {
+      object-position: 6% center;
+    }
   }
 }
 
