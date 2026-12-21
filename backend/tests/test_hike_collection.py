@@ -203,7 +203,7 @@ def test_filtered_pages_and_compact_collection_agree_on_the_category_truth_table
         ),
     ]
     expected = {}
-    expected_distances = {}
+    expected_distances: dict[str, float | None] = {}
     with _db_session(client) as db, db.begin():
         for index, scenario in enumerate(cases, start=1):
             ident = UUID(int=index)
