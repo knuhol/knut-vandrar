@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from math import ceil
+from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
 from uuid import UUID
 
@@ -105,6 +106,7 @@ from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
     effective_hike_cover,
+    fallback_cover_asset,
 )
 from knut_vandrar_backend.media.encoding import fit_image_dimensions
 from knut_vandrar_backend.media.storage import file_key, media_path
@@ -127,6 +129,7 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.models.tag import LocationTag
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import retained_fixes
@@ -154,6 +157,8 @@ from knut_vandrar_backend.translations.public import (
     project_row,
     publication_translation_blockers,
 )
+
+MOUNTAIN_LOCATION_TAG_ID = UUID("2c51b94f-d337-5d32-b4d7-a7db2f3a2042")
 
 router = APIRouter(prefix="/api/hikes", tags=["hikes"], route_class=UploadBoundRoute)
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -298,6 +303,17 @@ def _collection(
     else:
         row_condition = hike_locale_row_condition(locale)
 
+    mountain_location = (
+        select(LocationTag.tag_id)
+        .join(HikingLocation, HikingLocation.id == LocationTag.location_id)
+        .where(
+            LocationTag.location_id == Hike.location_id,
+            LocationTag.tag_id == MOUNTAIN_LOCATION_TAG_ID,
+        )
+    )
+    if not drafts:
+        mountain_location = mountain_location.where(HikingLocation.published)
+
     # Each join uses an owner/locale key. Only covers have multiple assets, loaded separately.
     rows = db.execute(
         select(
@@ -306,6 +322,7 @@ def _collection(
             confirmed_stay_condition(),
             label.geographic_label,
             place.c.name,
+            mountain_location.exists(),
         )
         .select_from(HikeTranslation)
         .join(Hike)
@@ -334,7 +351,7 @@ def _collection(
     )
     zone_names = collection_zone_names(db)
     projected = []
-    for row, snapshot, stay, label_text, stored_location_name in rows:
+    for row, snapshot, stay, label_text, stored_location_name, is_mountain in rows:
         hike = row.hike
         country_codes = _current_countries(hike, snapshot)
         location_name = stored_location_name
@@ -351,6 +368,7 @@ def _collection(
                 zone_names=zone_names,
                 country_codes=country_codes,
                 location_name=location_name,
+                location_is_mountain=is_mountain,
             )
         )
 
@@ -377,6 +395,7 @@ def _collection_hike(
     zone_names: frozenset[str],
     country_codes: list[str],
     location_name: str | None,
+    location_is_mountain: bool,
 ) -> CollectionHikeRead:
     hike = row.hike
     start, end = collection_period(hike)
@@ -400,6 +419,7 @@ def _collection_hike(
         slug=row.slug,
         geographic_label=geographic_label,
         location_name=location_name,
+        location_is_mountain=location_is_mountain,
         hiking_locality=row.hiking_locality,
         country_codes=country_codes,
         start=collection_endpoint(hike, start=True),
@@ -571,6 +591,22 @@ def get_hike(
 
 
 @router.get(
+    "/fallback/cover-image",
+    response_class=Response,
+    responses={**IMAGE_RESPONSES, 307: {"description": "Cover has a newer version"}},
+)
+def get_fallback_cover_image(
+    request: Request,
+    variant: CoverVariant | Literal["thumbnail"] | None = None,
+    v: str | None = None,
+    terrain: Literal["lowland", "mountain"] = "lowland",
+) -> Response:
+    path, content_type, checksum = fallback_cover_asset(variant or "image", terrain)
+
+    return _cover_image_response(path, content_type, checksum, request, v, PUBLIC_MEDIA_CACHE)
+
+
+@router.get(
     "/{hike_id}/cover-image",
     name="get_hike_cover_image",
     response_class=Response,
@@ -604,23 +640,35 @@ def get_hike_cover_image(
             checksum = derivative.sha256
             content_type = COVER_DERIVATIVE_TYPES[derivative.kind]
 
-    if v is not None and v != checksum:
+    path = media_path(settings.media_root, file_key(checksum))
+    if admin:
+        cache_control = "private, no-store"
+    else:
+        cache_control = PUBLIC_MEDIA_CACHE
+
+    return _cover_image_response(path, content_type, checksum, request, v, cache_control)
+
+
+def _cover_image_response(
+    path: Path,
+    content_type: str,
+    checksum: str,
+    request: Request,
+    version: str | None,
+    cache_control: str,
+) -> Response:
+    if version is not None and version != checksum:
         current = request.url.include_query_params(v=checksum)
 
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
 
-    path = media_path(settings.media_root, file_key(checksum))
     if not path.is_file():
         raise HTTPException(404, "Cover file not found")
 
     response = image_response(path.read_bytes, content_type, checksum, request)
-
-    if admin:
-        response.headers["Cache-Control"] = "private, no-store"
-    else:
-        response.headers["Cache-Control"] = PUBLIC_MEDIA_CACHE
+    response.headers["Cache-Control"] = cache_control
 
     return response
 
@@ -1019,6 +1067,8 @@ def _detail(
         english_title=titles.get(PUBLIC_DEFAULT_LOCALE),
         source_title=source_title,
         location=location,
+        location_is_mountain=location is not None
+        and db.get(LocationTag, (location.id, MOUNTAIN_LOCATION_TAG_ID)) is not None,
         cover_photo_id=cover_photo_id,
         translation=_localized(db, translation, locale),
         article_source_locale=article_source,

@@ -1,8 +1,15 @@
 'use client'
 
-import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslations } from 'next-intl'
-import { IconArrowDown, IconCheck, IconInfoCircle, IconPhotoOff } from '@tabler/icons-react'
+import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
 import styles from './HikeOverviewMap.module.scss'
@@ -13,6 +20,7 @@ import { useOverviewMap } from './useOverviewMap'
 import type { MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
 
+import { fallbackCoverFor } from '@/api/images'
 import { mapAttribution } from '@/maps/publicMap'
 import mapStyles from '@/maps/PublicMap.module.scss'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
@@ -35,6 +43,7 @@ export type MapHike = {
   label: string
   year?: number
   photo?: string
+  mountainLocation?: boolean
   category: CollectionHike['category']
   chooserOrder: number
   start: Start
@@ -72,6 +81,30 @@ function clusterPaint(hikes: MapHike[]) {
     .join(', ')})`
 }
 
+function MapPicture({ hike, chooser = false }: { hike: MapHike; chooser?: boolean }) {
+  const { thumbnail } = fallbackCoverFor(hike.mountainLocation)
+  const engraving = { '--marker-engraving': `url("${thumbnail}")` } as CSSProperties
+
+  return (
+    <span
+      className={chooser ? styles.chooserPicture : styles.markerPicture}
+      data-engraving={hike.photo ? undefined : ''}
+      style={hike.photo ? undefined : engraving}
+    >
+      {hike.photo && (
+        <Image
+          src={hike.photo}
+          alt=""
+          fill
+          sizes={chooser ? '72px' : '120px'}
+          className={styles.photo}
+          unoptimized
+        />
+      )}
+    </span>
+  )
+}
+
 function MarkerContents({ hike }: { hike: MapHike }) {
   return (
     <>
@@ -81,13 +114,7 @@ function MarkerContents({ hike }: { hike: MapHike }) {
           {hike.label}
         </span>
       </span>
-      <span className={styles.markerPicture}>
-        {hike.photo ? (
-          <Image src={hike.photo} alt="" fill sizes="120px" className={styles.photo} unoptimized />
-        ) : (
-          <IconPhotoOff aria-hidden="true" />
-        )}
-      </span>
+      <MapPicture hike={hike} />
       <span className={styles.markerCheck} aria-hidden="true">
         <IconCheck stroke={2.25} />
       </span>
@@ -372,38 +399,25 @@ export function HikeOverviewMap({
             closeLabel={t('closeChooser')}
             onDismiss={dismissChooser}
           >
-            <ul>
-              {chooser.hikes.map((hike) => (
-                <li key={hike.id}>
-                  <button
-                    type="button"
-                    className={`focus-inset ${styles.chooserRow}`}
-                    data-hike-category={hike.category ?? 'unknown'}
-                    aria-pressed={id === hike.id}
-                    onClick={() => {
-                      selectHike(hike, true)
-                    }}
-                  >
-                    {hike.photo && (
-                      <span className={styles.chooserPicture}>
-                        <Image
-                          src={hike.photo}
-                          alt=""
-                          fill
-                          sizes="72px"
-                          className={styles.photo}
-                          unoptimized
-                        />
-                      </span>
-                    )}
-                    <span className={styles.chooserText}>
-                      <strong>{hike.label}</strong>
-                      {hike.year != null && <span>{hike.year}</span>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {chooser.hikes.map((hike) => (
+              <li key={hike.id}>
+                <button
+                  type="button"
+                  className={`focus-inset ${styles.chooserRow}`}
+                  data-hike-category={hike.category ?? 'unknown'}
+                  aria-pressed={id === hike.id}
+                  onClick={() => {
+                    selectHike(hike, true)
+                  }}
+                >
+                  <MapPicture hike={hike} chooser />
+                  <span className={styles.chooserText}>
+                    <strong>{hike.label}</strong>
+                    {hike.year != null && <span>{hike.year}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
           </ClusterChooser>
         )}
       </div>

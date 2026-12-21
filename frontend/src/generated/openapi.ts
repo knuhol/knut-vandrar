@@ -6388,6 +6388,101 @@ export const openapi = {
         }
       }
     },
+    "/api/hikes/fallback/cover-image": {
+      "get": {
+        "tags": [
+          "hikes"
+        ],
+        "summary": "Get Fallback Cover Image",
+        "operationId": "get_fallback_cover_image_api_hikes_fallback_cover_image_get",
+        "parameters": [
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "card",
+                    "mobile",
+                    "desktop",
+                    "wide"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "thumbnail"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Variant"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          },
+          {
+            "name": "terrain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "lowland",
+                "mountain"
+              ],
+              "type": "string",
+              "default": "lowland",
+              "title": "Terrain"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/gif": {},
+              "image/webp": {},
+              "image/avif": {},
+              "image/svg+xml": {}
+            }
+          },
+          "307": {
+            "description": "Cover has a newer version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/hikes/{hike_id}/cover-image": {
       "get": {
         "tags": [
@@ -11995,6 +12090,11 @@ export const openapi = {
             ],
             "title": "Location Name"
           },
+          "location_is_mountain": {
+            "type": "boolean",
+            "title": "Location Is Mountain",
+            "default": false
+          },
           "hiking_locality": {
             "anyOf": [
               {
@@ -15469,6 +15569,11 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "location_is_mountain": {
+            "type": "boolean",
+            "title": "Location Is Mountain",
+            "default": false
           },
           "status": {
             "$ref": "#/components/schemas/HikeStatus"

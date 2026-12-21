@@ -31,6 +31,7 @@ PUBLIC_READS = {
     "/api/hikes/collection-map",
     "/api/hikes/ongoing",
     "/api/hikes/{hike_id}",
+    "/api/hikes/fallback/cover-image",
     "/api/hikes/{hike_id}/cover-image",
     "/api/hikes/{locale}/{slug}",
     "/api/hikes/{hike_id}/neighbors/{locale}",
