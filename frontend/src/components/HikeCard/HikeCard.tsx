@@ -11,6 +11,7 @@ import type { CollectionHike } from '@/api/hikes'
 import { coverSourceSet, hikeCoverSources } from '@/api/images'
 import { ButtonLink } from '@/components/Button/Button'
 import { Flag } from '@/components/Flag/Flag'
+import { hasCountryFlag } from '@/components/Flag/assets'
 import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
@@ -63,7 +64,7 @@ function HikeCardFooter({ hike }: { hike: CollectionHike }) {
   const locale = useLocale()
   const names = new Intl.DisplayNames(locale, { type: 'region' })
   const { seasons, year } = collectionDates(hike)
-  const countries = hike.country_codes
+  const countries = hike.country_codes.filter(hasCountryFlag)
   const displayedCountries = countries.length > 2 ? countries.slice(0, 1) : countries
   const elapsed = hike.duration_minutes
 
