@@ -65,7 +65,6 @@ from knut_vandrar_backend.hikes.collection import (
     HikeCategoryFilter,
     category_condition,
     collection_category,
-    collection_distance,
     collection_duration,
     collection_endpoint,
     collection_minutes,
@@ -382,7 +381,10 @@ def _collection_hike(
     hike = row.hike
     start, end = collection_period(hike)
     elapsed = collection_duration(start, end)
-    kilometres = collection_distance(hike)
+    distance_km = None
+    if hike.distance_km is not None:
+        distance_km = float(hike.distance_km)
+
     end_name = None
     if hike.status != HikeStatus.ABORTED:
         end_name = hike.end_point
@@ -408,7 +410,7 @@ def _collection_hike(
         end_at=end,
         actual_end_at=optional_instant(hike.actual_end_at),
         time_zone=hike.time_zone,
-        distance_km=kilometres,
+        distance_km=distance_km,
         duration_minutes=collection_minutes(elapsed),
         cover_sources=_cover_sources(hike, request, row.locale_code),
     )
