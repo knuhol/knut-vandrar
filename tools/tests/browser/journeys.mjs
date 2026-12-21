@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { checkHikeIdentity } from './hikeIdentity.mjs'
 import { checkEditorialAccess } from './editorial.mjs'
 
@@ -202,6 +203,74 @@ async function prepareRoute(request, proxy, headers, locationId) {
     data: { published: true },
   })
   assert.ok(published.ok(), await published.text())
+}
+
+async function checkManualDistance(page, proxy, headers, locationId) {
+  const request = page.request
+  for (const withPlan of [true, false]) {
+    const created = await request.post(proxy + '/hike-imports', {
+      headers,
+      data: {
+        request_id: randomUUID(),
+        location_id: locationId,
+        template: withPlan
+          ? {
+              mode: 'custom',
+              direction: 'forward',
+              orientation: 'preserve',
+              planning: {
+                filename: 'manual-distance.gpx',
+                content: Buffer.from(TEMPLATE_GPX).toString('base64'),
+              },
+            }
+          : null,
+      },
+    })
+    assert.equal(created.status(), 201, await created.text())
+    const { id } = await created.json()
+    const write = proxy + '/hikes/' + id
+    const original = await (await request.get(write)).json()
+    const distance = withPlan ? original.distance_km : 3.5
+    assert.equal(original.automation.distance.source, withPlan ? 'planned' : null)
+    assert.ok(distance > 0)
+
+    await page.goto(new URL('/admin/hikes/' + id + '#route', proxy).href)
+    const input = page.getByRole('spinbutton', { name: 'Distance (km)' })
+    const route = page.getByRole('button', { name: 'Route', exact: true })
+    if ((await route.getAttribute('aria-expanded')) !== 'true') await route.click()
+    assert.equal(await input.inputValue(), withPlan ? String(distance) : '')
+    const [saved] = await Promise.all([
+      page.waitForResponse(
+        (response) => response.url() === write && response.request().method() === 'PATCH',
+      ),
+      input.fill(String(distance)),
+    ])
+    assert.ok(saved.ok(), await saved.text())
+    assert.equal((await saved.json()).automation.distance.source, 'manual')
+
+    const complete = await request.patch(write, {
+      headers,
+      data: {
+        context: { published: false, status: 'planned' },
+        changes: Object.entries({
+          status: 'completed',
+          actual_start_at: '2026-06-07T08:00:00Z',
+          actual_end_at: '2026-06-07T11:00:00Z',
+        }).map(([field, value]) => ({ path: [field], before: original[field], value })),
+      },
+    })
+    assert.ok(complete.ok(), await complete.text())
+    await page.reload()
+    assert.equal(await input.inputValue(), String(distance))
+    const collection = await request.get(proxy + '/hikes/collection-drafts?locale=cs')
+    assert.ok(collection.ok(), await collection.text())
+    const hike = (await collection.json()).find((item) => item.id === id)
+    assert.equal(hike.distance_km, distance)
+    assert.equal(hike.category, 'day')
+    const filtered = await request.get(proxy + '/hikes?category=day&limit=100')
+    assert.ok(filtered.ok(), await filtered.text())
+    assert.ok((await filtered.json()).items.some((item) => item.id === id))
+  }
 }
 
 async function documentHike(page, proxy) {
@@ -431,6 +500,8 @@ export async function publishAsAdmin({ context, reader, origin, password, locati
       await editorial.close()
     }
     await checkHikeIdentity(context, origin)
+    await checkManualDistance(page, proxy, headers, locationId)
+    await page.goto(origin + '/admin/hikes')
     await prepareRoute(context.request, proxy, headers, locationId)
     const hikeId = await documentHike(page, proxy)
     const write = proxy + '/hikes/' + hikeId

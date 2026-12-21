@@ -76,7 +76,7 @@ type HikeFieldsProps = {
   baseline: Json
   editorContext: Omit<FieldContext, 'value' | 'schema'>
   issues: Record<string, string>
-  onChange: (next: Json, shown: Json) => void
+  onChange: (next: Json, shown: Json, field?: string) => void
   onRelationshipChange: (field: 'location_id' | 'track_collection_id', next: Json) => void
 }
 
@@ -300,7 +300,7 @@ export const HikeFields = memo(function HikeFields({
           if (key === 'location_id' || key === 'track_collection_id') {
             onRelationshipChange(key, next)
           } else {
-            onChange(withField(value, path, next), value)
+            onChange(withField(value, path, next), value, name)
           }
         }}
       />

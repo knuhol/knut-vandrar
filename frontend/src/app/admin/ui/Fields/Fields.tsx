@@ -790,6 +790,7 @@ function ScalarFieldControl({
         min={field.minimum}
         max={field.maximum}
         integer={field.type === 'integer'}
+        reportSameValue={rootSchema === 'HikeWrite' && path === 'distance_km'}
       />
     )
   }
