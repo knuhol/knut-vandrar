@@ -25,8 +25,12 @@ function fallbackCoverSources(
 ) {
   const source = (kind: keyof typeof digests) => {
     const query = new URLSearchParams({ v: digests[kind] })
-    if (kind !== 'full') query.set('variant', kind)
-    if (terrain) query.set('terrain', terrain)
+    if (kind !== 'full') {
+      query.set('variant', kind)
+    }
+    if (terrain) {
+      query.set('terrain', terrain)
+    }
 
     return imageUrl(`/api/hikes/fallback/cover-image?${query}`)
   }

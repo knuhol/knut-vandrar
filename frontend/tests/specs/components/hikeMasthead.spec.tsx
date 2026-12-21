@@ -69,9 +69,9 @@ test.each([false, true])(
     )
     const picture = container.querySelector('picture[data-engraving]')
     expect(picture).not.toBeNull()
-    const srcSet = picture?.querySelector('source')?.getAttribute('srcset') ?? ''
-    expect(srcSet).toContain('/api/hikes/fallback/cover-image')
-    expect(srcSet.includes('terrain=mountain')).toBe(mountainLocation)
+    const sourceSet = picture?.querySelector('source')?.getAttribute('srcset') ?? ''
+    expect(sourceSet).toContain('/api/hikes/fallback/cover-image')
+    expect(sourceSet.includes('terrain=mountain')).toBe(mountainLocation)
   },
 )
 
