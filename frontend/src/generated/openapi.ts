@@ -6439,6 +6439,20 @@ export const openapi = {
               ],
               "title": "V"
             }
+          },
+          {
+            "name": "terrain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "lowland",
+                "mountain"
+              ],
+              "type": "string",
+              "default": "lowland",
+              "title": "Terrain"
+            }
           }
         ],
         "responses": {
@@ -15550,6 +15564,11 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "location_is_mountain": {
+            "type": "boolean",
+            "title": "Location Is Mountain",
+            "default": false
           },
           "status": {
             "$ref": "#/components/schemas/HikeStatus"

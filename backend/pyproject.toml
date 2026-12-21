@@ -97,4 +97,9 @@ show_error_codes = true
 [tool.setuptools.package-data]
 "knut_vandrar_backend.tags" = ["icons.txt"]
 "knut_vandrar_backend.maps" = ["route-country-boundaries.json.gz"]
-"knut_vandrar_backend.media" = ["fallback_cover/*.webp", "fallback_cover/*.avif"]
+"knut_vandrar_backend.media" = [
+    "fallback_cover/*.webp",
+    "fallback_cover/*.avif",
+    "fallback_cover/mountain/*.webp",
+    "fallback_cover/mountain/*.avif",
+]

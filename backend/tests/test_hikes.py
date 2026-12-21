@@ -32,6 +32,7 @@ from tests.helpers import (
 )
 
 
+@pytest.mark.parametrize("terrain", [None, "mountain"])
 @pytest.mark.parametrize(
     ("variant", "media_type", "size"),
     [
@@ -44,9 +45,15 @@ from tests.helpers import (
     ],
 )
 def test_fallback_cover_uses_versioned_transparent_variants(
-    reader_client: TestClient, variant: str | None, media_type: str, size: tuple[int, int]
+    reader_client: TestClient,
+    terrain: str | None,
+    variant: str | None,
+    media_type: str,
+    size: tuple[int, int],
 ) -> None:
     params = {"v": "old"}
+    if terrain:
+        params["terrain"] = terrain
     if variant:
         params["variant"] = variant
     redirected = reader_client.get(
@@ -56,6 +63,8 @@ def test_fallback_cover_uses_versioned_transparent_variants(
     assert redirected.headers["cache-control"] == "no-store"
 
     url = redirected.headers["location"]
+    if terrain:
+        assert "terrain=mountain" in url
     response = reader_client.get(url)
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
@@ -69,6 +78,45 @@ def test_fallback_cover_uses_versioned_transparent_variants(
     cached = reader_client.get(url, headers={"If-None-Match": response.headers["etag"]})
     assert cached.status_code == 304
     assert cached.headers["cache-control"] == response.headers["cache-control"]
+
+
+def test_mountain_cover_classification_uses_the_linked_location_assignment(
+    editor_client: TestClient, reader_client: TestClient
+) -> None:
+    from knut_vandrar_backend.models.tag import LocationTag, Tag
+
+    mountain_tag = UUID("2c51b94f-d337-5d32-b4d7-a7db2f3a2042")
+    area = editor_client.post(
+        "/api/locations", json={"kind": "area", "source": {"name": "Area"}, "country_codes": ["SE"]}
+    ).json()
+    location_id = UUID(area["id"])
+    path = f"/api/locations/{location_id}"
+    _complete_location(editor_client, path)
+    assert editor_client.post(path + "/publication", json={"published": True}).is_success
+
+    hike = editor_client.post("/_test/published-hikes", json=_planned_payload()).json()
+    hike_id = UUID(hike["id"])
+    route = f"/api/hikes/{hike_id}"
+    assert reader_client.get(route).json()["location_is_mountain"] is False
+
+    with _db_session(editor_client) as db:
+        stored_hike = db.get_one(Hike, hike_id)
+        stored_hike.location_id = location_id
+        db.commit()
+
+    assert reader_client.get(route).json()["location_is_mountain"] is False
+
+    with _db_session(editor_client) as db:
+        # The selection works even when no translated tag is available to the reader.
+        db.add(Tag(id=mountain_tag, name_key="hory", icon="mountain", position=100))
+        db.flush()
+        db.add(LocationTag(location_id=location_id, tag_id=mountain_tag))
+        db.commit()
+
+    response = reader_client.get(route)
+    assert response.is_success
+    assert response.json()["location"]["tags"] == []
+    assert response.json()["location_is_mountain"] is True
 
 
 @pytest.mark.parametrize("locale", ["en", "sv", "cs"])

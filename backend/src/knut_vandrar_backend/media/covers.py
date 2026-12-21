@@ -33,10 +33,14 @@ COVER_DERIVATIVE_TYPES = {
 
 
 @cache
-def fallback_cover_asset(kind: str) -> tuple[Path, str, str]:
+def fallback_cover_asset(kind: str, terrain: str = "lowland") -> tuple[Path, str, str]:
     content_type = _derivative_type(kind)
     extension = content_type.removeprefix("image/")
-    path = Path(__file__).with_name("fallback_cover") / f"{kind}.{extension}"
+    directory = Path(__file__).with_name("fallback_cover")
+    if terrain == "mountain":
+        directory /= "mountain"
+
+    path = directory / f"{kind}.{extension}"
 
     return path, content_type, file_digest(path)
 

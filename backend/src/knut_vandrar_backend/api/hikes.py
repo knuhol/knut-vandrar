@@ -129,6 +129,7 @@ from knut_vandrar_backend.models.location import (
 )
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.models.tag import LocationTag
 from knut_vandrar_backend.overnights.service import read_stays
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tracking.completion import retained_fixes
@@ -156,6 +157,8 @@ from knut_vandrar_backend.translations.public import (
     project_row,
     publication_translation_blockers,
 )
+
+MOUNTAIN_LOCATION_TAG_ID = UUID("2c51b94f-d337-5d32-b4d7-a7db2f3a2042")
 
 router = APIRouter(prefix="/api/hikes", tags=["hikes"], route_class=UploadBoundRoute)
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -581,8 +584,9 @@ def get_fallback_cover_image(
     request: Request,
     variant: CoverVariant | Literal["thumbnail"] | None = None,
     v: str | None = None,
+    terrain: Literal["lowland", "mountain"] = "lowland",
 ) -> Response:
-    path, content_type, checksum = fallback_cover_asset(variant or "image")
+    path, content_type, checksum = fallback_cover_asset(variant or "image", terrain)
 
     return _cover_image_response(path, content_type, checksum, request, v, PUBLIC_MEDIA_CACHE)
 
@@ -1045,6 +1049,8 @@ def _detail(
         english_title=titles.get(PUBLIC_DEFAULT_LOCALE),
         source_title=source_title,
         location=location,
+        location_is_mountain=location is not None
+        and db.get(LocationTag, (location.id, MOUNTAIN_LOCATION_TAG_ID)) is not None,
         cover_photo_id=cover_photo_id,
         translation=_localized(db, translation, locale),
         article_source_locale=article_source,

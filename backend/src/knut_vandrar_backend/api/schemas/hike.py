@@ -136,6 +136,7 @@ class HikeRead(HikeExtra, TranslatedSectionRead):
     article_source_locale: str | None = None
     has_geographic_label: bool = False
     location: LocationRead | None
+    location_is_mountain: bool = False
     status: HikeStatus
     planned_start_at: datetime | None
     planned_end_at: datetime | None
