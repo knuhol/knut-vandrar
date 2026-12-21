@@ -166,6 +166,32 @@
   border-radius: 0 0 var(--radius-status) var(--radius-status);
 }
 
+.markerPicture[data-engraving] {
+  --engraving-ink: #d4cbb7;
+  --engraving-ground: #3d3d3d;
+  background: var(--engraving-ground);
+
+  &::before {
+    content: '';
+    position: absolute;
+    // Keep the edge crop from the Pencil marker artwork.
+    inset: -1px;
+    background: var(--engraving-ink);
+    // Use the small export of the river engraving with the marker's heavier linework.
+    mask: url('/assets/river-engraving-marker.webp') center / cover no-repeat;
+  }
+}
+
+.marker[data-hike-category='multi_day'] .markerPicture[data-engraving] {
+  --engraving-ground: var(--hike-footer);
+  --engraving-ink: #ced8c2;
+}
+
+.marker[data-hike-category='day'] .markerPicture[data-engraving] {
+  --engraving-ground: var(--hike-footer);
+  --engraving-ink: #d8d6c4;
+}
+
 .markerCheck {
   position: absolute;
   inset-block-start: var(--spacing);
@@ -518,7 +544,6 @@
   object-fit: cover;
 }
 
-.markerPicture > svg,
 .panelControl > svg {
   width: calc(var(--spacing) * 5);
   height: calc(var(--spacing) * 5);

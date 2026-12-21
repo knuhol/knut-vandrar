@@ -34,6 +34,54 @@
   );
 }
 
+.engraving {
+  --engraving-ground: var(--color-neutral-base);
+  --engraving-ink: #858076;
+  --engraving-fade-end: 60.5%;
+  --engraving-fade: color-mix(in srgb, var(--engraving-ground) 90%, transparent);
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  background: var(--engraving-ground);
+
+  @include viewport.from(tablet) {
+    --engraving-fade-end: 63.7%;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &::before {
+    background: var(--engraving-ink);
+    mask: url('/assets/river-engraving.svg') center / cover no-repeat;
+  }
+
+  &::after {
+    background: linear-gradient(
+      to bottom,
+      var(--engraving-fade) 6.7%,
+      transparent 16.2% 44.5%,
+      color-mix(in srgb, var(--engraving-ground) 38%, transparent) 56%,
+      var(--engraving-fade) var(--engraving-fade-end)
+    );
+  }
+}
+
+.landscape[data-hike-category='multi_day'] .engraving {
+  --engraving-ground: var(--color-forest);
+  --engraving-ink: #89a28b;
+}
+
+.landscape[data-hike-category='day'] .engraving {
+  --engraving-ground: var(--color-hike-day-footer);
+  --engraving-ink: #adb49e;
+}
+
 .breadcrumbBar {
   position: absolute;
   inset-inline: 0;

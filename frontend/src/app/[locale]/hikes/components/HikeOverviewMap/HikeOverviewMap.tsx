@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
-import { IconArrowDown, IconCheck, IconInfoCircle, IconPhotoOff } from '@tabler/icons-react'
+import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
 import styles from './HikeOverviewMap.module.scss'
@@ -81,11 +81,9 @@ function MarkerContents({ hike }: { hike: MapHike }) {
           {hike.label}
         </span>
       </span>
-      <span className={styles.markerPicture}>
-        {hike.photo ? (
+      <span className={styles.markerPicture} data-engraving={hike.photo ? undefined : ''}>
+        {hike.photo && (
           <Image src={hike.photo} alt="" fill sizes="120px" className={styles.photo} unoptimized />
-        ) : (
-          <IconPhotoOff aria-hidden="true" />
         )}
       </span>
       <span className={styles.markerCheck} aria-hidden="true">

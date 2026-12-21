@@ -19,11 +19,19 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
   const place = hike.translation.hiking_locality?.trim() || hike.location?.name.trim()
 
   return (
-    <header className={styles.landscape} data-header-backdrop={covers ? '' : undefined}>
-      {covers && (
-        <HikeCoverPicture key={covers.mobile} covers={covers} title={hike.translation.title} />
+    <header
+      className={styles.landscape}
+      data-header-backdrop={covers ? '' : undefined}
+      data-hike-category={hike.category ?? 'unknown'}
+    >
+      {covers ? (
+        <>
+          <HikeCoverPicture key={covers.mobile} covers={covers} title={hike.translation.title} />
+          <div className={styles.shade} />
+        </>
+      ) : (
+        <div className={styles.engraving} aria-hidden="true" />
       )}
-      <div className={styles.shade} />
       <div className={styles.breadcrumbBar}>
         <Container>
           <nav aria-label={t('breadcrumbs')} className={styles.breadcrumb}>
