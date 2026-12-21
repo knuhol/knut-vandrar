@@ -176,7 +176,7 @@
     position: absolute;
     inset: 0;
     background: var(--engraving-ink);
-    mask: url('/assets/swedish-lake-engraving-sunburst.png') center / contain no-repeat;
+    mask: var(--marker-engraving) center / contain no-repeat;
   }
 }
 

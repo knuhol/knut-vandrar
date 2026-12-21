@@ -1,9 +1,10 @@
 import styles from './HikeMasthead.module.scss'
-import type { CoverSources } from '@/api/images'
+import { FALLBACK_COVER_SOURCES, coverSourceSet, type CoverSources } from '@/api/images'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const LAKE_ENGRAVING = '/assets/swedish-lake-engraving-sunburst.png'
+// The 2.4:1 engraving may fill the cover by height and extend past its visible width.
+const FALLBACK_SIZES = 'max(100vw, 240vh)'
 
 export function HikeCoverPicture({
   covers,
@@ -12,19 +13,23 @@ export function HikeCoverPicture({
   covers: CoverSources | null
   title: string
 }) {
+  const sources = covers ?? FALLBACK_COVER_SOURCES
+
   return (
     <picture className={styles.cover} data-engraving={covers ? undefined : ''}>
-      {covers && (
+      {sources.wide && (
+        <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={sources.wide} />
+      )}
+      {covers ? (
         <>
-          {covers.wide && (
-            <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={covers.wide} />
-          )}
           <source media={responsiveMedia.fullHikeCover} srcSet={covers.full} />
           <source media={responsiveMedia.desktopHikeCover} srcSet={covers.desktop} />
         </>
+      ) : (
+        <source srcSet={coverSourceSet(sources)} sizes={FALLBACK_SIZES} />
       )}
       <RevealImage
-        src={covers?.mobile ?? LAKE_ENGRAVING}
+        src={sources.mobile}
         alt={covers ? title : ''}
         fill
         fit="cover"

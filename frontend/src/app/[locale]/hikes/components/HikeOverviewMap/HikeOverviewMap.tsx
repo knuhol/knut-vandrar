@@ -1,6 +1,13 @@
 'use client'
 
-import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslations } from 'next-intl'
 import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
@@ -13,6 +20,7 @@ import { useOverviewMap } from './useOverviewMap'
 import type { MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
 
+import { FALLBACK_COVER_SOURCES } from '@/api/images'
 import { mapAttribution } from '@/maps/publicMap'
 import mapStyles from '@/maps/PublicMap.module.scss'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
@@ -72,6 +80,10 @@ function clusterPaint(hikes: MapHike[]) {
     .join(', ')})`
 }
 
+const engravingStyle = {
+  '--marker-engraving': `url("${FALLBACK_COVER_SOURCES.thumbnail}")`,
+} as CSSProperties
+
 function MarkerContents({ hike }: { hike: MapHike }) {
   return (
     <>
@@ -81,7 +93,11 @@ function MarkerContents({ hike }: { hike: MapHike }) {
           {hike.label}
         </span>
       </span>
-      <span className={styles.markerPicture} data-engraving={hike.photo ? undefined : ''}>
+      <span
+        className={styles.markerPicture}
+        data-engraving={hike.photo ? undefined : ''}
+        style={hike.photo ? undefined : engravingStyle}
+      >
         {hike.photo && (
           <Image src={hike.photo} alt="" fill sizes="120px" className={styles.photo} unoptimized />
         )}

@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from math import ceil
+from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
 from uuid import UUID
 
@@ -105,6 +106,7 @@ from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
     effective_hike_cover,
+    fallback_cover_asset,
 )
 from knut_vandrar_backend.media.encoding import fit_image_dimensions
 from knut_vandrar_backend.media.storage import file_key, media_path
@@ -571,6 +573,21 @@ def get_hike(
 
 
 @router.get(
+    "/fallback/cover-image",
+    response_class=Response,
+    responses={**IMAGE_RESPONSES, 307: {"description": "Cover has a newer version"}},
+)
+def get_fallback_cover_image(
+    request: Request,
+    variant: CoverVariant | Literal["thumbnail"] | None = None,
+    v: str | None = None,
+) -> Response:
+    path, content_type, checksum = fallback_cover_asset(variant or "image")
+
+    return _cover_image_response(path, content_type, checksum, request, v, PUBLIC_MEDIA_CACHE)
+
+
+@router.get(
     "/{hike_id}/cover-image",
     name="get_hike_cover_image",
     response_class=Response,
@@ -604,23 +621,32 @@ def get_hike_cover_image(
             checksum = derivative.sha256
             content_type = COVER_DERIVATIVE_TYPES[derivative.kind]
 
-    if v is not None and v != checksum:
+    path = media_path(settings.media_root, file_key(checksum))
+    cache_control = "private, no-store" if admin else PUBLIC_MEDIA_CACHE
+
+    return _cover_image_response(path, content_type, checksum, request, v, cache_control)
+
+
+def _cover_image_response(
+    path: Path,
+    content_type: str,
+    checksum: str,
+    request: Request,
+    version: str | None,
+    cache_control: str,
+) -> Response:
+    if version is not None and version != checksum:
         current = request.url.include_query_params(v=checksum)
 
         return RedirectResponse(
             f"{current.path}?{current.query}", headers={"Cache-Control": "no-store"}
         )
 
-    path = media_path(settings.media_root, file_key(checksum))
     if not path.is_file():
         raise HTTPException(404, "Cover file not found")
 
     response = image_response(path.read_bytes, content_type, checksum, request)
-
-    if admin:
-        response.headers["Cache-Control"] = "private, no-store"
-    else:
-        response.headers["Cache-Control"] = PUBLIC_MEDIA_CACHE
+    response.headers["Cache-Control"] = cache_control
 
     return response
 
