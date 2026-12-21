@@ -12,9 +12,9 @@ test('Czech notice uses the approved production pop-up sections and footer link'
   )
   expect(screen.queryByRole('link')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Proč tolik angličtiny?' }))
-  const intro = screen.getByText('Články píšu nejdřív česky. Na hiky tedy chodím už v originále.')
+  const intro = screen.getByText('O hikování tady píšu tak, jak se o něm normálně bavím.')
   const description = screen.getByText(
-    'Většinu hikovací terminologie jsem si totiž osvojil v angličtině a švédštině. Výrazy jako hike, trail nebo thru-hike používám naprosto přirozeně i v češtině, takže mi přijde celkem logické o hikování stejně tak i psát.',
+    'Články píšu nejdřív česky. Většinu hikovací terminologie jsem si ale osvojil v angličtině a švédštině, takže výrazy jako hike, trail nebo thru-hike používám úplně běžně i v češtině.',
   )
   const link = screen.getByRole('link', {
     name: 'Proč píšu hike a trail (včetně malého slovníčku)',

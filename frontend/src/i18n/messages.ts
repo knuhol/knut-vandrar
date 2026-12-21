@@ -1051,9 +1051,9 @@ export const messages = {
       days: '{count, plural, one {# den} few {# dny} other {# dní}}',
       ascent: 'Stoupání',
       translationNoticeLabel: 'Proč tolik angličtiny?',
-      translationNoticeTitle: 'Články píšu nejdřív česky. Na hiky tedy chodím už v originále.',
+      translationNoticeTitle: 'O hikování tady píšu tak, jak se o něm normálně bavím.',
       translationNoticeDescription:
-        'Většinu hikovací terminologie jsem si totiž osvojil v angličtině a švédštině. Výrazy jako hike, trail nebo thru-hike používám naprosto přirozeně i v češtině, takže mi přijde celkem logické o hikování stejně tak i psát.',
+        'Články píšu nejdřív česky. Většinu hikovací terminologie jsem si ale osvojil v angličtině a švédštině, takže výrazy jako hike, trail nebo thru-hike používám úplně běžně i v češtině.',
       translationNotesLink: 'Proč píšu hike a trail (včetně malého slovníčku)',
       pageContents: 'Na této stránce',
       breadcrumbs: 'Drobečková navigace',
