@@ -641,7 +641,10 @@ def get_hike_cover_image(
             content_type = COVER_DERIVATIVE_TYPES[derivative.kind]
 
     path = media_path(settings.media_root, file_key(checksum))
-    cache_control = "private, no-store" if admin else PUBLIC_MEDIA_CACHE
+    if admin:
+        cache_control = "private, no-store"
+    else:
+        cache_control = PUBLIC_MEDIA_CACHE
 
     return _cover_image_response(path, content_type, checksum, request, v, cache_control)
 
