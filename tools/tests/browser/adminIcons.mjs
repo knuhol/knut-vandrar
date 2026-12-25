@@ -14,7 +14,7 @@ async function checkListing(page) {
   await Promise.all([
     tree.locator(`path[d="${TREE_PATH}"]`).waitFor({ state: 'attached' }),
     mountain.locator(`path[d="${MOUNTAIN_PATH}"]`).waitFor({ state: 'attached' }),
-    tagLink(page, 'Orientační bod').locator('svg.icon-tabler-tag').waitFor(),
+    tagLink(page, 'Orientační bod').locator('svg.tabler-icon-tag').waitFor(),
   ])
   assert.equal(await tree.getAttribute('stroke'), 'currentColor')
 }
@@ -75,8 +75,8 @@ export async function checkAdminIcons(browser, origin, signIn) {
     const requested = page.waitForRequest(ICON_ASSET)
     await page.goto(origin + '/admin/tags', { waitUntil: 'domcontentloaded' })
     await requested
-    await tagLink(page, 'Les').locator('svg.icon-tabler-tag').waitFor()
-    await tagLink(page, 'Hory').locator('svg.icon-tabler-tag').waitFor()
+    await tagLink(page, 'Les').locator('svg.tabler-icon-tag').waitFor()
+    await tagLink(page, 'Hory').locator('svg.tabler-icon-tag').waitFor()
     release.resolve()
     await checkListing(page)
     assert.deepEqual([...attempts.values()], [2, 2])
