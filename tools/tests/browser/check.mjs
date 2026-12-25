@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
+import { checkAdminIcons } from './adminIcons.mjs'
 import { checkFieldGroups } from './field.mjs'
 import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
@@ -431,6 +432,7 @@ try {
   browser = await chromium.launch({
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
+  await checkAdminIcons(browser, origin, signIn)
   await checkStreaming(browser, origin, api, signIn)
   await checkImages(browser, origin, api)
   console.log('Verified delayed cover delivery, reloads and accessible motion settings')

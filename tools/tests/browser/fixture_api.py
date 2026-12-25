@@ -161,13 +161,20 @@ def serve(directory):
                 for code, name in LOCATION_NAMES.items()
             ]
         )
-        tag = Tag(name_key="woodland", icon="tag", position=0)
-        db.add(tag)
-        db.flush()
-        db.add_all(
-            TagTranslation(tag_id=tag.id, locale_code=locale, name=name)
-            for locale, name in (("en", "Woodland"), ("sv", "Skog"), ("cs", "Les"))
-        )
+        for position, (key, icon, names) in enumerate(
+            (
+                ("woodland", "trees", ("Woodland", "Skog", "Les")),
+                ("mountains", "mountain", ("Mountains", "Fjäll", "Hory")),
+                ("landmark", "tag", ("Landmark", "Landmärke", "Orientační bod")),
+            )
+        ):
+            tag = Tag(name_key=key, icon=icon, position=position)
+            db.add(tag)
+            db.flush()
+            db.add_all(
+                TagTranslation(tag_id=tag.id, locale_code=locale, name=name)
+                for locale, name in zip(("en", "sv", "cs"), names, strict=True)
+            )
         db.add(
             Hike(
                 id=HIKE,

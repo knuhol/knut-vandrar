@@ -5,60 +5,64 @@ import { outlineAssets } from './outlineAssets.generated'
 
 type Geometry = Readonly<Partial<Record<string, readonly string[]>>>
 type Asset = (typeof outlineAssets)[number]
-const cache = new Map<Asset, Geometry>()
-const pending = new Map<Asset, Promise<Geometry>>()
 
-function load(loader: Asset) {
-  const ready = cache.get(loader)
-  if (ready) {
-    return Promise.resolve(ready)
+const requests = new Map<Asset, Promise<Geometry>>()
+
+async function readGeometry(asset: Asset, cache: RequestCache): Promise<Geometry> {
+  const response = await fetch('/assets/tag-icons/' + asset.file, {
+    cache,
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) {
+    throw new Error('Icon geometry unavailable')
   }
-  const started = pending.get(loader)
+
+  return (await response.json()) as Geometry
+}
+
+function loadGeometry(asset: Asset) {
+  const started = requests.get(asset)
   if (started) {
     return started
   }
-  async function read() {
-    try {
-      const response = await fetch('/assets/tag-icons/' + loader.file)
-      if (!response.ok) {
-        throw new Error('Icon geometry unavailable')
-      }
-      const geometry = (await response.json()) as Geometry
-      cache.set(loader, geometry)
 
-      return geometry
-    } finally {
-      pending.delete(loader)
-    }
-  }
-  const request = read()
-  pending.set(loader, request)
+  const request = readGeometry(asset, 'default')
+    .catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+
+      return readGeometry(asset, 'reload')
+    })
+    .catch((error: unknown) => {
+      requests.delete(asset)
+      throw error
+    })
+  requests.set(asset, request)
 
   return request
 }
 
 export function AdminSupportedIcon({ icon, size }: { icon: string; size: number }) {
-  const loader =
+  const asset =
     icon === 'tag'
       ? undefined
       : outlineAssets.find(({ last }) => icon.localeCompare(last, 'en') <= 0)
-  const [result, setResult] = useState<{ loader: Asset; failed: boolean }>()
+  const [loaded, setLoaded] = useState<{ asset: Asset; geometry: Geometry }>()
 
   useEffect(() => {
-    if (!loader || typeof fetch !== 'function') {
+    if (!asset || typeof fetch !== 'function') {
       return
     }
+
     let active = true
-    const asset = loader
+    const selectedAsset = asset
     async function refresh() {
-      let failed = false
       try {
-        await load(asset)
+        const geometry = await loadGeometry(selectedAsset)
+        if (active) {
+          setLoaded({ asset: selectedAsset, geometry })
+        }
       } catch {
-        failed = true
-      }
-      if (active) {
-        setResult({ loader: asset, failed })
+        // Keep the tag fallback visible if the asset remains unavailable.
       }
     }
     void refresh()
@@ -66,11 +70,11 @@ export function AdminSupportedIcon({ icon, size }: { icon: string; size: number 
     return () => {
       active = false
     }
-  }, [loader])
+  }, [asset])
 
-  const geometry = loader && cache.get(loader)
+  const geometry = loaded && loaded.asset === asset ? loaded.geometry : undefined
   const paths = geometry && Object.hasOwn(geometry, icon) ? geometry[icon] : undefined
-  if (!paths && (!loader || geometry || (result?.loader === loader && result.failed))) {
+  if (!paths) {
     return <IconTag aria-hidden="true" size={size} />
   }
 
@@ -86,7 +90,7 @@ export function AdminSupportedIcon({ icon, size }: { icon: string; size: number 
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {paths?.map((d, index) => (
+      {paths.map((d, index) => (
         <path key={index} d={d} />
       ))}
     </svg>
