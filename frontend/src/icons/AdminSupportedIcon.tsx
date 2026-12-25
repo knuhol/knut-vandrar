@@ -28,7 +28,7 @@ function createGeometryStore(file: string) {
   let retryDelay = 0
 
   async function load() {
-    if (geometry || loading || retry !== undefined || !listeners.size) {
+    if (geometry || loading || retry !== undefined || listeners.size === 0) {
       return
     }
 
@@ -37,7 +37,7 @@ function createGeometryStore(file: string) {
       geometry = await readGeometry(file, retryDelay ? 'reload' : 'default')
     } catch {
       retryDelay = retryDelay ? Math.min(retryDelay * 2, MAX_RETRY_DELAY) : INITIAL_RETRY_DELAY
-      if (listeners.size) {
+      if (listeners.size > 0) {
         retry = setTimeout(() => {
           retry = undefined
           void load()
@@ -48,7 +48,9 @@ function createGeometryStore(file: string) {
     }
 
     if (geometry) {
-      listeners.forEach((listener) => listener())
+      for (const listener of listeners) {
+        listener()
+      }
     }
   }
 
@@ -60,7 +62,7 @@ function createGeometryStore(file: string) {
 
     return () => {
       listeners.delete(listener)
-      if (!listeners.size && retry !== undefined) {
+      if (listeners.size === 0 && retry !== undefined) {
         clearTimeout(retry)
         retry = undefined
       }
