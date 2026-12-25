@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { IconTag } from '@tabler/icons-react'
 
 import { outlineAssets } from './outlineAssets.generated'
 
 type Geometry = Readonly<Partial<Record<string, readonly string[]>>>
-type Asset = (typeof outlineAssets)[number]
 
-const requests = new Map<Asset, Promise<Geometry>>()
+const INITIAL_RETRY_DELAY = 250
+const MAX_RETRY_DELAY = 30_000
 
-async function readGeometry(asset: Asset, cache: RequestCache): Promise<Geometry> {
-  const response = await fetch('/assets/tag-icons/' + asset.file, {
+async function readGeometry(file: string, cache: RequestCache): Promise<Geometry> {
+  const response = await fetch('/assets/tag-icons/' + file, {
     cache,
     signal: AbortSignal.timeout(10_000),
   })
@@ -20,59 +20,65 @@ async function readGeometry(asset: Asset, cache: RequestCache): Promise<Geometry
   return (await response.json()) as Geometry
 }
 
-function loadGeometry(asset: Asset) {
-  const started = requests.get(asset)
-  if (started) {
-    return started
-  }
+function createGeometryStore(file: string) {
+  const listeners = new Set<() => void>()
+  let geometry: Geometry | undefined
+  let loading = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryDelay = 0
 
-  const request = readGeometry(asset, 'default')
-    .catch(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-
-      return readGeometry(asset, 'reload')
-    })
-    .catch((error: unknown) => {
-      requests.delete(asset)
-      throw error
-    })
-  requests.set(asset, request)
-
-  return request
-}
-
-export function AdminSupportedIcon({ icon, size }: { icon: string; size: number }) {
-  const asset =
-    icon === 'tag'
-      ? undefined
-      : outlineAssets.find(({ last }) => icon.localeCompare(last, 'en') <= 0)
-  const [loaded, setLoaded] = useState<{ asset: Asset; geometry: Geometry }>()
-
-  useEffect(() => {
-    if (!asset || typeof fetch !== 'function') {
+  async function load() {
+    if (geometry || loading || retry !== undefined || !listeners.size) {
       return
     }
 
-    let active = true
-    const selectedAsset = asset
-    async function refresh() {
-      try {
-        const geometry = await loadGeometry(selectedAsset)
-        if (active) {
-          setLoaded({ asset: selectedAsset, geometry })
-        }
-      } catch {
-        // Keep the tag fallback visible if the asset remains unavailable.
+    loading = true
+    try {
+      geometry = await readGeometry(file, retryDelay ? 'reload' : 'default')
+    } catch {
+      retryDelay = retryDelay ? Math.min(retryDelay * 2, MAX_RETRY_DELAY) : INITIAL_RETRY_DELAY
+      if (listeners.size) {
+        retry = setTimeout(() => {
+          retry = undefined
+          void load()
+        }, retryDelay)
       }
+    } finally {
+      loading = false
     }
-    void refresh()
+
+    if (geometry) {
+      listeners.forEach((listener) => listener())
+    }
+  }
+
+  function subscribe(listener: () => void) {
+    listeners.add(listener)
+    if (typeof fetch === 'function') {
+      void load()
+    }
 
     return () => {
-      active = false
+      listeners.delete(listener)
+      if (!listeners.size && retry !== undefined) {
+        clearTimeout(retry)
+        retry = undefined
+      }
     }
-  }, [asset])
+  }
 
-  const geometry = loaded && loaded.asset === asset ? loaded.geometry : undefined
+  return { subscribe, snapshot: () => geometry }
+}
+
+const assets = outlineAssets.map(({ last, file }) => ({ last, store: createGeometryStore(file) }))
+type GeometryStore = ReturnType<typeof createGeometryStore>
+
+function serverSnapshot() {
+  return undefined
+}
+
+function OutlineIcon({ icon, size, store }: { icon: string; size: number; store: GeometryStore }) {
+  const geometry = useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot)
   const paths = geometry && Object.hasOwn(geometry, icon) ? geometry[icon] : undefined
   if (!paths) {
     return <IconTag aria-hidden="true" size={size} />
@@ -95,4 +101,14 @@ export function AdminSupportedIcon({ icon, size }: { icon: string; size: number 
       ))}
     </svg>
   )
+}
+
+export function AdminSupportedIcon({ icon, size }: { icon: string; size: number }) {
+  const asset =
+    icon === 'tag' ? undefined : assets.find(({ last }) => icon.localeCompare(last, 'en') <= 0)
+  if (!asset) {
+    return <IconTag aria-hidden="true" size={size} />
+  }
+
+  return <OutlineIcon icon={icon} size={size} store={asset.store} />
 }

@@ -123,6 +123,7 @@ def serve(directory):
         TranslationConfiguration,
         TranslationFieldPolicy,
     )
+    from knut_vandrar_backend.tags.service import name_key
     from knut_vandrar_backend.translations.fields import FIELDS, SOURCE
 
     if not Path(main.__file__).resolve().is_relative_to(backend_source):
@@ -161,19 +162,19 @@ def serve(directory):
                 for code, name in LOCATION_NAMES.items()
             ]
         )
-        for position, (key, icon, names) in enumerate(
+        for position, (icon, names) in enumerate(
             (
-                ("woodland", "trees", ("Woodland", "Skog", "Les")),
-                ("mountains", "mountain", ("Mountains", "Fjäll", "Hory")),
-                ("landmark", "tag", ("Landmark", "Landmärke", "Orientační bod")),
+                ("trees", {"en": "Woodland", "sv": "Skog", "cs": "Les"}),
+                ("mountain", {"en": "Mountains", "sv": "Fjäll", "cs": "Hory"}),
+                ("tag", {"en": "Landmark", "sv": "Landmärke", "cs": "Orientační bod"}),
             )
         ):
-            tag = Tag(name_key=key, icon=icon, position=position)
+            tag = Tag(name_key=name_key(names[SOURCE]), icon=icon, position=position)
             db.add(tag)
             db.flush()
             db.add_all(
                 TagTranslation(tag_id=tag.id, locale_code=locale, name=name)
-                for locale, name in zip(("en", "sv", "cs"), names, strict=True)
+                for locale, name in names.items()
             )
         db.add(
             Hike(

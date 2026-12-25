@@ -65,7 +65,7 @@ export async function checkAdminIcons(browser, origin, signIn) {
       const url = route.request().url()
       const count = (attempts.get(url) ?? 0) + 1
       attempts.set(url, count)
-      if (count === 1) {
+      if (count <= 2) {
         await release.promise
         await route.fulfill({ status: 503 })
       } else {
@@ -79,7 +79,7 @@ export async function checkAdminIcons(browser, origin, signIn) {
     await tagLink(page, 'Hory').locator('svg.tabler-icon-tag').waitFor()
     release.resolve()
     await checkListing(page)
-    assert.deepEqual([...attempts.values()], [2, 2])
+    assert.deepEqual([...attempts.values()], [3, 3])
   } finally {
     release.resolve()
     await cold.close()
