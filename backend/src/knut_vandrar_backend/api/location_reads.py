@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.schemas.location import (
-    DiscoveryBounds,
     LocationRead,
     RatingWrite,
     TranslationMetadata,
@@ -105,14 +104,12 @@ def read_locations(
         for locale in locales:
             target = translations.get((key, locale))
             text = project_row("location", target)
-            bounds = None
-            if entity.discovery_bounds is not None:
-                bounds = DiscoveryBounds.model_validate(entity.discovery_bounds)
-
             result[key, locale] = LocationRead(
                 id=key,
                 kind=entity.kind,
-                discovery_bounds=bounds,
+                main_template_id=entity.main_template_id,
+                polygon_filename=entity.polygon_filename,
+                polygon_revision=entity.polygon_revision,
                 published=entity.published,
                 official_url=entity.official_url,
                 image_revision=logos.get(key),

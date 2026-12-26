@@ -1,6 +1,6 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_009_locations"
+revision = "beta_010_polygon"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.
@@ -415,7 +415,6 @@ polygon_revision = ["uuid", true]
 area_m2 = ["double precision", true]
 main_template_id = ["uuid", true]
 created_at = ["timestamp with time zone", false]
-discovery_bounds = ["json", true]
 hiking_months_known = ["boolean", false]
 id = ["uuid", false]
 information_checked_at = ["date", true]

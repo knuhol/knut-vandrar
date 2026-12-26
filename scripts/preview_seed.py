@@ -23,6 +23,7 @@ SEED_SCHEMAS = (
     "beta_007_hike_privacy",
     "beta_008_hiking_locality",
     "beta_009_locations",
+    "beta_010_polygon",
 )
 MAX_SEED_AGE = 7 * 24 * 60 * 60
 POSTGRES_IMAGE = "postgres:18.6-alpine"

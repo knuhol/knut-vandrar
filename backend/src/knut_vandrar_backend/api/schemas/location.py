@@ -74,26 +74,9 @@ class AchievementRead(AchievementSource, TranslatedSectionRead):
     translation: TranslationMetadata
 
 
-class DiscoveryBounds(BaseModel):
-    south: float = Field(ge=-90, le=90)
-    north: float = Field(ge=-90, le=90)
-    west: float = Field(ge=-180, le=180)
-    east: float = Field(ge=-180, le=180)
-
-    @model_validator(mode="after")
-    def validate_order(self) -> "DiscoveryBounds":
-        message = "Discovery bounds must enclose an area"
-        if self.south >= self.north:
-            raise FieldProblem("north", message)
-        if self.west == self.east:
-            raise FieldProblem("east", message)
-
-        return self
-
-
 class LocationWrite(BaseModel):
     kind: LocationKind = LocationKind.TRAIL
-    discovery_bounds: DiscoveryBounds | None = None
+    main_template_id: UUID | None = None
     source: LocationSource
     tag_ids: list[UUID] = Field(default_factory=list)
     official_url: HttpUrl | None = None
@@ -147,7 +130,9 @@ class LocationWrite(BaseModel):
 class LocationRead(LocationSource, TranslatedSectionRead):
     name: str
     tags: list[PublishedTag] = Field(default_factory=list)
-    discovery_bounds: DiscoveryBounds | None = None
+    main_template_id: UUID | None = None
+    polygon_filename: str | None = None
+    polygon_revision: UUID | None = None
     published: bool = True
     id: UUID
     kind: LocationKind

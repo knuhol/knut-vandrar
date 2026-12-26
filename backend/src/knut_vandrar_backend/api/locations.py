@@ -4,7 +4,7 @@ import hashlib
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
@@ -31,6 +31,7 @@ from knut_vandrar_backend.api.schemas.location import (
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.locations.geometry import read_polygon
 from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
 from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
@@ -41,6 +42,7 @@ from knut_vandrar_backend.models.location import (
     LocationLogo,
     LocationRating,
 )
+from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tags.service import (
     assignments,
     write_assignments,
@@ -63,7 +65,7 @@ def require_location(db: Session, location_id: UUID, *, for_update: bool = False
     return entity
 
 
-def lock_logo_owner(db: Session, location_id: UUID, draft_only: bool) -> HikingLocation:
+def lock_location_media(db: Session, location_id: UUID, draft_only: bool) -> HikingLocation:
     entity = require_location(db, location_id, for_update=True)
     if draft_only and entity.published:
         raise HTTPException(412, {"code": "context_changed"})
@@ -83,10 +85,22 @@ def save_location(
     fields = payload.model_dump(
         exclude={"source", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
     )
-    if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
-        fields.pop("discovery_bounds", None)
     if payload.kind != "area":
-        fields["discovery_bounds"] = None
+        clear_polygon(entity)
+    if "main_template_id" not in payload.model_fields_set and payload.kind == "trail":
+        fields.pop("main_template_id")
+    elif payload.main_template_id:
+        template = db.get(TrackCollection, payload.main_template_id, with_for_update=True)
+        if payload.kind != "trail" or not template or template.location_id != entity.id:
+            raise HTTPException(
+                422,
+                [
+                    {
+                        "loc": ["main_template_id"],
+                        "msg": "Select a template belonging to this trail.",
+                    }
+                ],
+            )
 
     if payload.official_url:
         fields["official_url"] = str(payload.official_url)
@@ -278,7 +292,6 @@ def set_location_publication(
 
 @router.delete("/{location_id}", status_code=204)
 def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
-    from knut_vandrar_backend.models.track import TrackCollection
 
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
@@ -322,7 +335,7 @@ def upload_location_logo(
     expected: str | None = None,
     draft_only: bool = False,
 ) -> LocationRead:
-    entity = lock_logo_owner(db, location_id, draft_only)
+    entity = lock_location_media(db, location_id, draft_only)
     current = db.get(LocationLogo, location_id)
     revision = None
     if current:
@@ -377,7 +390,7 @@ def get_location_logo(location_id: UUID, request: Request, db: DatabaseSession) 
 def delete_location_logo(
     location_id: UUID, db: DatabaseSession, expected: str | None = None, draft_only: bool = False
 ) -> Response:
-    lock_logo_owner(db, location_id, draft_only)
+    lock_location_media(db, location_id, draft_only)
     logo = db.get(LocationLogo, location_id)
     revision = None
     if logo:
@@ -388,6 +401,71 @@ def delete_location_logo(
     if logo:
         db.delete(logo)
 
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def clear_polygon(location: HikingLocation) -> None:
+    location.polygon = None
+    location.area_m2 = None
+    location.polygon_revision = None
+    location.polygon_filename = None
+
+
+def polygon_owner(
+    db: Session, location_id: UUID, expected: str, draft_only: bool
+) -> HikingLocation:
+    lock_tracking(db)
+    location = lock_location_media(db, location_id, draft_only)
+    if location.kind != "area":
+        raise HTTPException(422, "Only hiking areas support a boundary polygon.")
+    if expected != str(location.polygon_revision or "none"):
+        raise HTTPException(412, "The saved polygon changed. Reload before replacing it.")
+
+    return location
+
+
+@router.put(
+    "/{location_id}/polygon",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
+)
+def upload_polygon(
+    location_id: UUID,
+    content: ImageBody,
+    db: DatabaseSession,
+    request: Request,
+    filename: Annotated[str, Query(min_length=1, max_length=255, pattern=r"^[^/\\\x00-\x1f]+$")],
+    expected: str,
+    optimize: bool = False,
+    draft_only: bool = False,
+) -> LocationRead:
+    try:
+        polygon, area = read_polygon(content, optimize)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    location = polygon_owner(db, location_id, expected, draft_only)
+    location.polygon = polygon
+    location.polygon_filename = filename
+    location.polygon_revision = uuid4()
+    location.area_m2 = area
+    db.commit()
+
+    return read_location(db, location, request, SOURCE, include_unnamed_tags=True)
+
+
+@router.delete("/{location_id}/polygon", status_code=204)
+def remove_polygon(
+    location_id: UUID, db: DatabaseSession, expected: str, draft_only: bool = False
+) -> Response:
+    clear_polygon(polygon_owner(db, location_id, expected, draft_only))
     db.commit()
 
     return Response(status_code=204)

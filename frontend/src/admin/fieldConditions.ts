@@ -52,7 +52,7 @@ const conditions: Partial<Record<string, Partial<Record<string, Condition>>>> = 
     stop_stage: stopping,
   },
   LocationWrite: {
-    discovery_bounds: { applies: (value) => value.kind === 'area', clearWhenHidden: true },
+    main_template_id: { applies: (value) => value.kind === 'trail', clearWhenHidden: true },
     water_sources: known('water_sources_status'),
     overnight_options: known('overnight_options_status'),
     overnight_restrictions: known('overnight_restrictions_status'),

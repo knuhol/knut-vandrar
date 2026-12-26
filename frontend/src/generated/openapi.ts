@@ -8375,6 +8375,176 @@ export const openapi = {
         }
       }
     },
+    "/api/locations/{location_id}/polygon": {
+      "put": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Upload Polygon",
+        "operationId": "upload_polygon_api_locations__location_id__polygon_put",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "title": "Filename"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Expected"
+            }
+          },
+          {
+            "name": "optimize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Optimize"
+            }
+          },
+          {
+            "name": "draft_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Remove Polygon",
+        "operationId": "remove_polygon_api_locations__location_id__polygon_delete",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Expected"
+            }
+          },
+          {
+            "name": "draft_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Draft Only"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "tags": [
@@ -12792,42 +12962,6 @@ export const openapi = {
         ],
         "title": "DatasetState"
       },
-      "DiscoveryBounds": {
-        "properties": {
-          "south": {
-            "type": "number",
-            "maximum": 90,
-            "minimum": -90,
-            "title": "South"
-          },
-          "north": {
-            "type": "number",
-            "maximum": 90,
-            "minimum": -90,
-            "title": "North"
-          },
-          "west": {
-            "type": "number",
-            "maximum": 180,
-            "minimum": -180,
-            "title": "West"
-          },
-          "east": {
-            "type": "number",
-            "maximum": 180,
-            "minimum": -180,
-            "title": "East"
-          }
-        },
-        "type": "object",
-        "required": [
-          "south",
-          "north",
-          "west",
-          "east"
-        ],
-        "title": "DiscoveryBounds"
-      },
       "DiscoverySetting": {
         "properties": {
           "armed": {
@@ -17030,15 +17164,17 @@ export const openapi = {
             "$ref": "#/components/schemas/LocationKind",
             "default": "trail"
           },
-          "discovery_bounds": {
+          "main_template_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DiscoveryBounds"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Main Template Id"
           },
           "source": {
             "$ref": "#/components/schemas/LocationSource"
@@ -17249,15 +17385,40 @@ export const openapi = {
             "type": "array",
             "title": "Tags"
           },
-          "discovery_bounds": {
+          "main_template_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DiscoveryBounds"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Main Template Id"
+          },
+          "polygon_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polygon Filename"
+          },
+          "polygon_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polygon Revision"
           },
           "published": {
             "type": "boolean",
@@ -17482,15 +17643,17 @@ export const openapi = {
             "$ref": "#/components/schemas/LocationKind",
             "default": "trail"
           },
-          "discovery_bounds": {
+          "main_template_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DiscoveryBounds"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Main Template Id"
           },
           "source": {
             "$ref": "#/components/schemas/LocationSource"

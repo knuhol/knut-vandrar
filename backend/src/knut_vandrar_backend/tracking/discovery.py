@@ -10,6 +10,7 @@ from tzfpy import get_tzs
 
 from knut_vandrar_backend.database.session import SessionLocal
 from knut_vandrar_backend.hikes.errors import HikeConflict
+from knut_vandrar_backend.locations.geometry import covers
 from knut_vandrar_backend.maps.place_names import nearby_place
 from knut_vandrar_backend.models.enums import HikeStatus, LocationKind
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -75,24 +76,12 @@ def _unique_area(db: Session, lon: float, lat: float) -> UUID | None:
         select(HikingLocation).where(
             HikingLocation.kind == LocationKind.AREA,
             HikingLocation.published,
-            HikingLocation.discovery_bounds.is_not(None),
+            HikingLocation.polygon.is_not(None),
         )
     )
     matches = []
     for candidate in candidates:
-        bounds = candidate.discovery_bounds
-        if not bounds or not bounds["south"] <= lat <= bounds["north"]:
-            continue
-
-        west, east = bounds["west"], bounds["east"]
-
-        # A bounding box can span the antimeridian.
-        if west < east:
-            inside = west <= lon <= east
-        else:
-            inside = lon >= west or lon <= east
-
-        if inside:
+        if candidate.polygon and covers(candidate.polygon, lon, lat):
             matches.append(candidate.id)
 
     if len(matches) == 1:

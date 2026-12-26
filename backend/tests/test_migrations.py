@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_009_locations"]
+    assert scripts.get_heads() == ["beta_010_polygon"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_010_polygon", "beta_009_locations"),
         ("beta_009_locations", "beta_008_hiking_locality"),
         ("beta_008_hiking_locality", "beta_007_hike_privacy"),
         ("beta_007_hike_privacy", "beta_006_editorial_access"),
@@ -613,6 +614,7 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         "beta_007_hike_privacy",
         "beta_008_hiking_locality",
         "beta_009_locations",
+        "beta_010_polygon",
     ],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
@@ -628,6 +630,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_007_hike_privacy",
             "beta_008_hiking_locality",
             "beta_009_locations",
+            "beta_010_polygon",
         ):
             credential = uuid4()
             db.execute(
@@ -705,6 +708,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_007_hike_privacy",
             "beta_008_hiking_locality",
             "beta_009_locations",
+            "beta_010_polygon",
         ):
             assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
             assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0

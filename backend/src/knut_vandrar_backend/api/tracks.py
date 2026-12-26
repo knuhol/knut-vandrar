@@ -537,6 +537,7 @@ def save_stage_order(
 
 @router.delete("/{collection_id}", status_code=204)
 def delete_collection(collection_id: UUID, db: DatabaseSession) -> Response:
+    lock_tracking(db)
     template = get_template(db, collection_id, lock=True)
     if template_has_dependents(db, template.id, lock_stages=True):
         raise HTTPException(

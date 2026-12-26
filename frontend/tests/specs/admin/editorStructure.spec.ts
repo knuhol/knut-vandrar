@@ -120,19 +120,6 @@ test('storage requirements are scoped to active controls and permit incomplete p
   expect(
     missingSectionInputs(location, { ...value, hiking_months: [] }, ['hiking_months'], true),
   ).toEqual(['hiking_months'])
-  expect(
-    missingSectionInputs(
-      location,
-      {
-        ...value,
-        kind: 'area',
-        discovery_bounds: { south: 0 },
-      },
-      ['discovery_bounds'],
-      true,
-    ),
-  ).toEqual(['discovery_bounds.north', 'discovery_bounds.west', 'discovery_bounds.east'])
-
   const hike = schemaFor('HikeWrite')
   const draft = {
     source: { title: '' },

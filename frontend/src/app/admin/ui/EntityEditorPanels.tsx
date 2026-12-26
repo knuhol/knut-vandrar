@@ -159,10 +159,10 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           fields: ['kind', 'country_codes'],
         },
         {
-          title: labels.mapCoverage,
+          title: labels.geometry,
           width: 'standard',
           icon: IconCompass,
-          fields: ['discovery_bounds'],
+          fields: ['main_template_id', 'polygon'],
         },
       ],
     ],

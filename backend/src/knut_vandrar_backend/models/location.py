@@ -76,7 +76,6 @@ class HikingLocation(Authored, Base):
             name="fk_location_main_template",
         )
     )
-    discovery_bounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True))
     official_url: Mapped[str | None] = mapped_column(String(2048))
     hiking_months_known: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()

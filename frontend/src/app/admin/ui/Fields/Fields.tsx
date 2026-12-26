@@ -398,12 +398,7 @@ export function Fields({
             baseline={record(baseline)[key]}
             onChange={(next) => {
               const updated = { ...current, [key]: next }
-              onChange(
-                label === 'discovery_bounds' &&
-                  Object.values(updated).every((coordinate) => coordinate == null)
-                  ? null
-                  : updated,
-              )
+              onChange(updated)
             }}
             label={key}
             required={
@@ -412,10 +407,7 @@ export function Fields({
                 ((root.schema === 'PageWrite' &&
                   (path === 'content' || path.startsWith('content.'))) ||
                   (path === 'source' && key === 'title'))
-              ) &&
-              field.required?.includes(key) &&
-              (label !== 'discovery_bounds' ||
-                Object.values(current).some((coordinate) => coordinate != null))
+              ) && field.required?.includes(key)
             }
             bare={nested || (bare && orderedFields(field).length === 1)}
           />
