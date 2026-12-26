@@ -122,6 +122,7 @@ def read_locations(
                 overnight_options_status=entity.overnight_options_status,
                 overnight_restrictions_status=entity.overnight_restrictions_status,
                 name=text.name,
+                description_markdown=text.description_markdown,
                 season_note=text.season_note,
                 overnight_restrictions_note=text.overnight_restrictions_note,
                 translation=TranslationMetadata(locale=locale),

@@ -24,6 +24,7 @@ from knut_vandrar_backend.validation import FieldProblem, IdentityText
 class LocationSource(BaseModel):
     model_config = ConfigDict(json_schema_extra=source_schema("location"))
     name: IdentityText = Field(min_length=1, max_length=200)
+    description_markdown: str | None = None
     season_note: str | None = None
     overnight_restrictions_note: str | None = None
 

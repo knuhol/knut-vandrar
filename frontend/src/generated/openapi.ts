@@ -17197,6 +17197,21 @@ export const openapi = {
               "max_length": 200
             }
           },
+          "description_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Markdown",
+            "x-managed-translation": {
+              "field_type": "location.description_markdown",
+              "long": true
+            }
+          },
           "season_note": {
             "anyOf": [
               {
@@ -17399,6 +17414,21 @@ export const openapi = {
               "field_type": "location.name",
               "long": false,
               "max_length": 200
+            }
+          },
+          "description_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Markdown",
+            "x-managed-translation": {
+              "field_type": "location.description_markdown",
+              "long": true
             }
           },
           "season_note": {

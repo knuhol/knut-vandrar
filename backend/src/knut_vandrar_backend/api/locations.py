@@ -31,6 +31,7 @@ from knut_vandrar_backend.api.schemas.location import (
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
 from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
 from knut_vandrar_backend.models.hike import Hike
@@ -257,6 +258,11 @@ def set_location_publication(
         raise HTTPException(
             422, [{"loc": ["country_codes"], "msg": "Select at least one country."}]
         )
+
+    if payload.published and not entity.published:
+        gaps = publication_gaps(db, entity)
+        if gaps:
+            raise HTTPException(422, [{"loc": [key], "msg": msg} for key, msg in gaps.items()])
 
     entity.published = payload.published
     db.flush()

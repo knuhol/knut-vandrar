@@ -192,7 +192,13 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
             client, "location", "name", place, language, "Test area"
         ).is_success
 
-    assert client.post(f"/api/locations/{place}/publication", json={"published": True}).is_success
+    from tests.test_location_publication import prepare_location
+
+    prepare_location(UUID(place))
+    published_location = client.post(
+        f"/api/locations/{place}/publication", json={"published": True}
+    )
+    assert published_location.is_success, published_location.text
 
     result = client.post(
         "/api/hike-imports",

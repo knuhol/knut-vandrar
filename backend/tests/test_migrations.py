@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_008_hiking_locality"]
+    assert scripts.get_heads() == ["beta_009_locations"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_009_locations", "beta_008_hiking_locality"),
         ("beta_008_hiking_locality", "beta_007_hike_privacy"),
         ("beta_007_hike_privacy", "beta_006_editorial_access"),
         ("beta_006_editorial_access", "beta_005_about_copy"),
@@ -611,6 +612,7 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         "beta_006_editorial_access",
         "beta_007_hike_privacy",
         "beta_008_hiking_locality",
+        "beta_009_locations",
     ],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
@@ -625,6 +627,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_006_editorial_access",
             "beta_007_hike_privacy",
             "beta_008_hiking_locality",
+            "beta_009_locations",
         ):
             credential = uuid4()
             db.execute(
@@ -701,6 +704,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_006_editorial_access",
             "beta_007_hike_privacy",
             "beta_008_hiking_locality",
+            "beta_009_locations",
         ):
             assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
             assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0
@@ -777,6 +781,9 @@ def test_cutover_preserves_profile_customizations_and_later_edits(
         assert current.glossary == [{"source_term": "Sörmlandsleden", "do_not_translate": True}]
         expected_policy: dict[str, str | None] = dict(before_policy)
         expected_policy["hike.hiking_locality"] = expected_policy["location.name"]
+        expected_policy["location.description_markdown"] = expected_policy["location.season_note"]
+        expected_policy["location_photo.alt"] = expected_policy["photo.alt"]
+        expected_policy["location_photo.caption"] = expected_policy["photo.caption"]
         assert dict(db.execute(policy).all()) == expected_policy
         archived = db.scalar(
             text(

@@ -103,6 +103,7 @@ from knut_vandrar_backend.hikes.values import (
     HikeWrite,
     WandChange,
 )
+from knut_vandrar_backend.locations.classification import MOUNTAIN_LOCATION_TAG_ID
 from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
@@ -159,8 +160,6 @@ from knut_vandrar_backend.translations.public import (
     project_row,
     publication_translation_blockers,
 )
-
-MOUNTAIN_LOCATION_TAG_ID = UUID("2c51b94f-d337-5d32-b4d7-a7db2f3a2042")
 
 router = APIRouter(prefix="/api/hikes", tags=["hikes"], route_class=UploadBoundRoute)
 DatabaseSession = Annotated[Session, Depends(get_db)]

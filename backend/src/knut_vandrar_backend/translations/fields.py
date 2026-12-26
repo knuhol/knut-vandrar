@@ -18,6 +18,7 @@ from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationTranslation,
 )
+from knut_vandrar_backend.models.location_photo import LocationPhoto, LocationPhotoTranslation
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.tag import Tag, TagTranslation
 
@@ -147,6 +148,15 @@ STORES = {
         "location",
     ),
     "tag": ContentStore(Tag, TagTranslation, "tag_id", "tag", "tags", ("name",), "independent"),
+    "location_photo": ContentStore(
+        LocationPhoto,
+        LocationPhotoTranslation,
+        "photo_id",
+        "photo",
+        "locations",
+        ("alt", "caption"),
+        "independent",
+    ),
     "photo": ContentStore(
         Photo,
         PhotoTranslation,
@@ -223,6 +233,24 @@ FIELDS = {
             searchable=True,
             identity_required=True,
         ),
+        TextField(
+            "location",
+            "description_markdown",
+            "Location description",
+            long=True,
+            publication_required=False,
+        ),
+        TextField(
+            "location_photo",
+            "alt",
+            "Location photo alt text",
+            1000,
+            empty="",
+            publication_required=False,
+        ),
+        TextField(
+            "location_photo", "caption", "Location photo caption", 5000, publication_required=False
+        ),
         TextField("location", "season_note", "Location season note", long=True),
         TextField(
             "location", "overnight_restrictions_note", "Location overnight restrictions", long=True
@@ -281,6 +309,10 @@ def describe_owner(db: Session, field: TextField, owner_id: UUID) -> Translation
     section = store.parent_section
     identity = STORES[store.identity_store or field.owner]
     fragment = ""
+    if isinstance(entity, LocationPhoto):
+        identity, owner_id = STORES["location"], entity.location_id
+        entity = db.get_one(HikingLocation, owner_id)
+        fragment = "#gallery"
     if section and hike_id:
         identity, owner_id = STORES["hike"], hike_id
         fragment = f"#{section}"
