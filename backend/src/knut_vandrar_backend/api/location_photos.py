@@ -116,6 +116,7 @@ def photo_read(
         result.hike_title = title
         result.candidate = photo is None
         result.available = hike.published and not hike.private
+
     return result
 
 
@@ -149,6 +150,7 @@ def selection(
             )
         )
     )
+
     return cover, featured
 
 
@@ -234,6 +236,7 @@ def location_gallery(
         for upload, translation in db.execute(uploads):
             items.append(photo_read(location_id, upload, upload, translation, locale))
     cover, featured = selection(db, location_id, public=not admin)
+
     return LocationGallery(
         items=items,
         total=linked_count + direct_count,
@@ -274,6 +277,7 @@ def upload(
         repair_files(
             {kind: file_key(row.sha256) for kind, row in saved.derivatives.items()}, digest, content
         )
+
         return read_one(db, saved)
     try:
         variants, mime, (width, height) = process_photo(content)
@@ -305,6 +309,7 @@ def upload(
     set_source(db, "location_photo", photo, {"alt": "", "caption": None})
     result = read_one(db, photo)
     db.commit()
+
     return result
 
 
@@ -332,6 +337,7 @@ def edit_text(
     result = read_one(db, photo)
     result.section_translations = finish() or None
     db.commit()
+
     return result
 
 
@@ -357,6 +363,7 @@ def reorder(
         for photo in direct:
             photo.sort_order = positions[photo.id]
     db.commit()
+
     return Response(status_code=204)
 
 
@@ -456,6 +463,7 @@ def save_selection(
         for slot, key in enumerate(ids, 1):
             selected[key].featured_slot = slot
     db.commit()
+
     return Response(status_code=204)
 
 
@@ -478,6 +486,7 @@ def delete_upload(
     retire_units(db, "location_photo", [photo_id])
     db.delete(photo)
     db.commit()
+
     return Response(status_code=204)
 
 
@@ -494,6 +503,7 @@ def image_owner(
     photo = db.scalar(query)
     if photo is None or (photo.source_id and not photo.source):
         raise HTTPException(404, "Photo not found")
+
     return photo.source or photo
 
 
@@ -509,6 +519,7 @@ def original(location_id: UUID, photo_id: UUID, db: DatabaseSession) -> FileResp
     path = media_path(settings.media_root, file_key(media.digest))
     if not path.is_file():
         raise HTTPException(404, "Original not found")
+
     return FileResponse(
         path,
         media_type=media.original_type,
@@ -538,6 +549,7 @@ def image(
     cache = PUBLIC_MEDIA_CACHE
     if admin:
         cache = "private, no-store"
+
     return FileResponse(
         path,
         media_type="image/webp",
@@ -573,6 +585,7 @@ def location_cover(
     cache = PUBLIC_MEDIA_CACHE
     if admin:
         cache = "private, no-store"
+
     return cover_image_response(
         media_path(settings.media_root, file_key(checksum)), mime, checksum, request, v, cache
     )

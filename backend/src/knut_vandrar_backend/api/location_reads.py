@@ -10,11 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.schemas.location import (
+    LocationDetailRead,
     LocationRead,
     RatingWrite,
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.tag_registry import tags_for_owners
+from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
@@ -138,7 +140,12 @@ def read_location(
     locale: str,
     *,
     include_unnamed_tags: bool = False,
-) -> LocationRead:
-    return read_locations(
+) -> LocationDetailRead:
+    location = read_locations(
         db, [entity], request, [locale], include_unnamed_tags=include_unnamed_tags
     )[entity.id, locale]
+    gaps = []
+    if not entity.published and include_unnamed_tags:
+        gaps = list(publication_gaps(db, entity).values())
+
+    return LocationDetailRead(**location.model_dump(), publication_gaps=gaps)

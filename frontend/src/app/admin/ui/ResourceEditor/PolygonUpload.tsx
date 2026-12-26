@@ -73,10 +73,11 @@ export function PolygonUpload({
   const replacing = Boolean(saved && edit?.file)
   return (
     <Stack spacing={1}>
-      {replacing && <Typography>{labels.saved}</Typography>}
-      <Typography variant="body2" color="text.secondary">
-        {replacing ? labels.active : labels.help}
-      </Typography>
+      {replacing && (
+        <Typography variant="caption">
+          {labels.saved} · {labels.active}
+        </Typography>
+      )}
       <EditorActionRow inline>
         {saved && (
           <Typography noWrap title={saved}>
@@ -113,12 +114,19 @@ export function PolygonUpload({
           label={messages.persistence.selectedRemoval}
         />
       ) : (
-        <EditorCheckbox
-          label={labels.optimize}
-          checked={optimize}
-          disabled={disabled}
-          onChange={(_, checked) => setOptimize(checked)}
-        />
+        (!saved || edit) && (
+          <EditorCheckbox
+            label={labels.optimize}
+            checked={optimize}
+            disabled={disabled}
+            onChange={(_, checked) => setOptimize(checked)}
+          />
+        )
+      )}
+      {!saved && !edit && (
+        <Typography variant="caption" color="text.secondary">
+          {labels.help}
+        </Typography>
       )}
     </Stack>
   )

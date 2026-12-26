@@ -143,6 +143,14 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
       ],
       [
         {
+          title: labels.description,
+          width: 'full',
+          icon: IconFileText,
+          fields: ['description_markdown'],
+        },
+      ],
+      [
+        {
           title: labels.visitorNotes,
           width: 'full',
           icon: IconBook,
@@ -158,6 +166,8 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           icon: IconMapPin,
           fields: ['kind', 'country_codes'],
         },
+      ],
+      [
         {
           title: labels.geometry,
           width: 'standard',

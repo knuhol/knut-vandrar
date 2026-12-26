@@ -351,6 +351,7 @@ type ArticleSource = 'en' | 'cs' | 'unknown'
 type TargetDraft = { text: string; baseline?: TranslationUnit; articleSource?: ArticleSource }
 
 type ManagedFieldProps = {
+  sourceId?: string | null
   field: string
   id: string
   label: string
@@ -369,6 +370,7 @@ export function ManagedTranslationField({ editor, ...props }: ManagedFieldProps)
 }
 
 function ManagedFieldContent({
+  sourceId,
   field,
   id,
   label,
@@ -399,7 +401,10 @@ function ManagedFieldContent({
   const [conflict, setConflict] = useState<TargetLocale>()
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
-  const read = useCallback((signal: AbortSignal) => readTranslation(field, id, signal), [field, id])
+  const read = useCallback(
+    (signal: AbortSignal) => readTranslation(field, id, signal, sourceId),
+    [field, id, sourceId],
+  )
   const openSection = useContext(EditorSectionOpen)
   const loaded = useTranslationPoll(id ? read : undefined, id, openSection)
   const { refresh, acknowledge } = loaded
@@ -464,7 +469,7 @@ function ManagedFieldContent({
       setPending(true)
       setError('')
       try {
-        const result = await writeTranslation(item, action, null, owner)
+        const result = await writeTranslation(item, action, null, owner, false, sourceId)
         acknowledge((previous) => [
           ...(previous ?? []).filter((entry) => entry.locale !== locale),
           result,

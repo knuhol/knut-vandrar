@@ -200,6 +200,7 @@ def test_replacement_and_reassignment_start_hidden(
             json={"changes": [{"path": ["source", "alt"], "before": "", "value": "Old"}]},
         )
         assert response.is_success, response.text
+
         return str(key)
 
     old = edit()

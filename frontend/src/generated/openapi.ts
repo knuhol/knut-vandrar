@@ -8613,7 +8613,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -8672,7 +8672,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -8728,7 +8728,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -8790,7 +8790,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -8899,7 +8899,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -8979,7 +8979,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -9198,7 +9198,7 @@ export const openapi = {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationRead"
+                  "$ref": "#/components/schemas/LocationDetailRead"
                 }
               }
             }
@@ -18072,6 +18072,269 @@ export const openapi = {
           "country_codes"
         ],
         "title": "LocationCreate"
+      },
+      "LocationDetailRead": {
+        "properties": {
+          "section_translations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldTranslationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Translations"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "x-managed-translation": {
+              "field_type": "location.name",
+              "long": false,
+              "max_length": 200
+            }
+          },
+          "description_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Markdown",
+            "x-managed-translation": {
+              "field_type": "location.description_markdown",
+              "long": true
+            }
+          },
+          "season_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Note",
+            "x-managed-translation": {
+              "field_type": "location.season_note",
+              "long": true
+            }
+          },
+          "overnight_restrictions_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overnight Restrictions Note",
+            "x-managed-translation": {
+              "field_type": "location.overnight_restrictions_note",
+              "long": true
+            }
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedTag"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "main_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Template Id"
+          },
+          "polygon_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polygon Filename"
+          },
+          "polygon_revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polygon Revision"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "default": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind"
+          },
+          "official_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Url"
+          },
+          "image_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Revision"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "information_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Information Checked At"
+          },
+          "country_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Country Codes"
+          },
+          "hiking_months": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiking Months"
+          },
+          "water_sources_status": {
+            "$ref": "#/components/schemas/InformationStatus"
+          },
+          "water_sources": {
+            "items": {
+              "$ref": "#/components/schemas/WaterSourceType"
+            },
+            "type": "array",
+            "title": "Water Sources"
+          },
+          "overnight_options_status": {
+            "$ref": "#/components/schemas/InformationStatus"
+          },
+          "overnight_options": {
+            "items": {
+              "$ref": "#/components/schemas/AccommodationType"
+            },
+            "type": "array",
+            "title": "Overnight Options"
+          },
+          "overnight_restrictions_status": {
+            "$ref": "#/components/schemas/InformationStatus"
+          },
+          "overnight_restrictions": {
+            "items": {
+              "$ref": "#/components/schemas/RestrictionType"
+            },
+            "type": "array",
+            "title": "Overnight Restrictions"
+          },
+          "ratings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RatingWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranslationMetadata"
+          },
+          "publication_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Publication Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "kind",
+          "official_url",
+          "logo_url",
+          "information_checked_at",
+          "country_codes",
+          "hiking_months",
+          "water_sources_status",
+          "water_sources",
+          "overnight_options_status",
+          "overnight_options",
+          "overnight_restrictions_status",
+          "overnight_restrictions",
+          "ratings",
+          "translation"
+        ],
+        "title": "LocationDetailRead"
       },
       "LocationGallery": {
         "properties": {

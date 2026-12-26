@@ -29,3 +29,11 @@
 .caption {
   display: block;
 }
+
+.thumbnail[data-hidden] {
+  opacity: 0.35;
+}
+.source {
+  max-width: 18rem;
+  min-width: 0;
+}

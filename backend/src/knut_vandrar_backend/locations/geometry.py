@@ -27,12 +27,14 @@ def shape(data: dict[str, Any]) -> Polygon:
     rings = data["coordinates"]
     outer = unwrap(rings[0], rings[0][0][0])
     holes = [unwrap(ring, outer[0][0]) for ring in rings[1:]]
+
     return Polygon(outer, holes)
 
 
 def covers(data: dict[str, Any], lon: float, lat: float) -> bool:
     boundary = shape(data)
     x = lon + 360 * round((boundary.centroid.x - lon) / 360)
+
     return bool(boundary.covers(Point(x, lat)))
 
 

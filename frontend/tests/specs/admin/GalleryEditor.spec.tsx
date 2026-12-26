@@ -438,3 +438,59 @@ test('features a photo through the draft autosave and counts selections on later
     jest.useRealTimers()
   }
 })
+
+test('location groups share selections while hidden hike photos retain their source link', async () => {
+  const direct = {
+    id: 'd',
+    alt: 'Forest',
+    thumbnail_url: '/api/forest',
+    visible: true,
+    translation: { locale: 'cs' },
+  }
+  const photo = {
+    ...direct,
+    id: 'p',
+    alt: 'Lake',
+    visible: false,
+    source_id: 'original',
+    hike_id: 'h',
+    hike_title: 'Lake walk',
+  }
+  const mock = jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) => {
+      if (path.startsWith('locations/l/photos?'))
+        return Promise.resolve({
+          items: [photo, direct],
+          total: 2,
+          featured_ids: ['d'],
+          cover_id: null,
+        })
+      return Promise.resolve([])
+    })
+  render(
+    <EditorSections initialSection="gallery">
+      <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  await screen.findByText('Lake walk')
+  expect(screen.getByText('From linked hikes')).toBeVisible()
+  expect(screen.getByText('Uploaded to this location')).toBeVisible()
+  expect(screen.queryByText(messages.hikeEditor.deletePhoto)).toBeNull()
+  const feature = screen.getByRole('button', { name: messages.galleryFeatured.set })
+  expect(feature).toBeDisabled()
+  fireEvent.click(screen.getByText(messages.locationGallery.show))
+  fireEvent.click(feature)
+  fireEvent.click(screen.getByText(messages.persistence.savePhotos))
+  await waitFor(() =>
+    expect(mock).toHaveBeenCalledWith('locations/l/photos/selection', 'PUT', {
+      visibility: [{ id: 'p', source_id: 'original', visible: true }],
+      featured: { ids: ['d', 'p'], expected: ['d'] },
+      cover: null,
+    }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: /1\. Forest/ }))
+  expect(screen.getByText(messages.hikeEditor.deletePhoto)).toBeVisible()
+  expect(mock.mock.calls.some(([path]) => path.startsWith('hikes/'))).toBe(false)
+})

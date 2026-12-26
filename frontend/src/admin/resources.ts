@@ -32,6 +32,7 @@ export const resources = [
     name: 'locations',
     label: messages.contentResources.locations,
     kind: 'location',
+    gallery: true,
     write: 'LocationWrite',
     source: 'LocationSource',
     image: 'logo',

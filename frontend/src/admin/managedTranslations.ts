@@ -86,9 +86,14 @@ export function translationFieldPath(field: string) {
     .join('/')
 }
 
-export async function readTranslation(field: string, owner: string, signal?: AbortSignal) {
+export async function readTranslation(
+  field: string,
+  owner: string,
+  signal?: AbortSignal,
+  sourceId?: string | null,
+) {
   const data = await api(
-    `translations/fields/${translationFieldPath(field)}/${owner}`,
+    `translations/fields/${translationFieldPath(field)}/${owner}${sourceId ? '?source_id=' + sourceId : ''}`,
     'GET',
     undefined,
     signal,
@@ -138,8 +143,12 @@ export async function writeTranslation(
   value: string | null = null,
   owner: string | null = null,
   confirmProtectedRemoval = false,
+  sourceId?: string | null,
 ) {
-  const query = owner ? `?draft_owner=${encodeURIComponent(owner)}` : ''
+  const params = new URLSearchParams()
+  if (owner) params.set('draft_owner', owner)
+  if (sourceId) params.set('source_id', sourceId)
+  const query = params.size ? '?' + params.toString() : ''
   const result = (await api(
     `translations/fields/${translationFieldPath(item.field_type)}/${item.owner_id}/${item.locale}${query}`,
     'PATCH',

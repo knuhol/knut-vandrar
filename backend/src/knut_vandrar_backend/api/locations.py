@@ -25,6 +25,7 @@ from knut_vandrar_backend.api.image_uploads import (
 from knut_vandrar_backend.api.location_reads import COLLECTIONS, read_location, read_locations
 from knut_vandrar_backend.api.schemas.location import (
     LocationCreate,
+    LocationDetailRead,
     LocationRead,
     LocationWrite,
 )
@@ -167,8 +168,10 @@ def list_locations(
     )
 
 
-@router.post("", response_model=LocationRead, status_code=201)
-def create_location(payload: LocationCreate, request: Request, db: DatabaseSession) -> LocationRead:
+@router.post("", response_model=LocationDetailRead, status_code=201)
+def create_location(
+    payload: LocationCreate, request: Request, db: DatabaseSession
+) -> LocationDetailRead:
     entity = HikingLocation(id=uuid4())
     finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
@@ -180,10 +183,10 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     return result
 
 
-@router.get("/{location_id}", response_model=LocationRead)
+@router.get("/{location_id}", response_model=LocationDetailRead)
 def get_location(
     location_id: UUID, request: Request, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
-) -> LocationRead:
+) -> LocationDetailRead:
     if not admin and db.scalar(select(location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
@@ -196,10 +199,10 @@ def get_location(
     )
 
 
-@router.patch("/{location_id}", response_model=LocationRead)
+@router.patch("/{location_id}", response_model=LocationDetailRead)
 def patch_location(
     location_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -233,10 +236,10 @@ def patch_location(
     return result
 
 
-@router.put("/{location_id}", response_model=LocationRead)
+@router.put("/{location_id}", response_model=LocationDetailRead)
 def update_location(
     location_id: UUID, payload: LocationWrite, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -253,10 +256,10 @@ class LocationPublication(BaseModel):
     published: bool
 
 
-@router.post("/{location_id}/publication", response_model=LocationRead)
+@router.post("/{location_id}/publication", response_model=LocationDetailRead)
 def set_location_publication(
     location_id: UUID, payload: LocationPublication, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -319,7 +322,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
 
 @router.put(
     "/{location_id}/logo",
-    response_model=LocationRead,
+    response_model=LocationDetailRead,
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -336,7 +339,7 @@ def upload_location_logo(
     db: DatabaseSession,
     expected: str | None = None,
     draft_only: bool = False,
-) -> LocationRead:
+) -> LocationDetailRead:
     entity = lock_location_media(db, location_id, draft_only)
     current = db.get(LocationLogo, location_id)
     revision = None
@@ -448,7 +451,7 @@ def upload_polygon(
     expected: str,
     optimize: bool = False,
     draft_only: bool = False,
-) -> LocationRead:
+) -> LocationDetailRead:
     try:
         polygon, area = read_polygon(content, optimize)
     except ValueError as error:

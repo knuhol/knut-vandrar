@@ -286,6 +286,9 @@
       "hike.summary_markdown": "Summary",
       "hike.description_markdown": "Article",
       "hike_geographic_label.geographic_label": "Geographic label",
+      "location.description_markdown": "Description",
+      "location_photo.alt": "Location photo description",
+      "location_photo.caption": "Location photo caption",
       "location.name": "Name",
       "location.season_note": "Season note",
       "location.overnight_restrictions_note": "Overnight restrictions",
@@ -611,6 +614,13 @@
   ],
   "gallery": "Photo gallery",
   "galleryHelp": "Upload JPEG, PNG, GIF, WebP, AVIF or HEIC/HEIF files up to 25 MB and 64 megapixels each, with up to 32,768 pixels on either side. Originals stay private.",
+  "locationGallery": {
+    "linked": "From linked hikes",
+    "uploaded": "Uploaded to this location",
+    "show": "Show in gallery",
+    "hide": "Hide from gallery",
+    "unavailable": "Only photos from a public linked hike can be shown."
+  },
   "galleryUpload": "Upload photos",
   "galleryFileTooLarge": "Photo exceeds 25 MB",
   "galleryUploaded": "Photos uploaded. No translations were queued.",
@@ -672,6 +682,7 @@
     "aside": "Aside",
     "callToAction": "Call to action",
     "locationName": "Location identity",
+    "description": "Description",
     "visitorNotes": "Visitor notes",
     "placeIdentity": "Type and membership",
     "geometry": "Geometry",
@@ -709,6 +720,7 @@
       "cta": "Button label"
     },
     "locationCaptions": {
+      "description_markdown": "Description",
       "name": "Name",
       "season_note": "Season note",
       "overnight_restrictions_note": "Overnight restrictions note",

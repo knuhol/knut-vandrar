@@ -152,6 +152,10 @@ class LocationRead(LocationSource, TranslatedSectionRead):
     translation: TranslationMetadata
 
 
+class LocationDetailRead(LocationRead):
+    publication_gaps: list[str] = Field(default_factory=list)
+
+
 class AchievementCreate(AchievementWrite, SectionTranslations):
     pass
 

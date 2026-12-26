@@ -1452,14 +1452,17 @@ function Editor({
         )
       case 'gallery':
         return (
-          <StableGallery
-            savedCover={text(source.cover_photo_id) || null}
-            onCoverSaved={refresh}
-            hikeId={id}
-            sourceMissing={sourceGapSections.has('gallery')}
-            onDirtyChange={setGalleryDirty}
-            onWriteChange={trackRelatedWrite}
-          />
+          <DraftOwner.Provider value={isLocation && draftMode ? id : owner}>
+            <StableGallery
+              location={isLocation}
+              savedCover={text(source.cover_photo_id) || null}
+              onCoverSaved={refresh}
+              hikeId={id}
+              sourceMissing={sourceGapSections.has('gallery')}
+              onDirtyChange={setGalleryDirty}
+              onWriteChange={trackRelatedWrite}
+            />
+          </DraftOwner.Provider>
         )
       case 'achievements':
         return (
@@ -1770,6 +1773,12 @@ function Editor({
       }
       actionProgress={entityProgress || undefined}
       actionErrors={[
+        ...(isLocation &&
+        !published &&
+        Array.isArray(source.publication_gaps) &&
+        !actionErrors.length
+          ? source.publication_gaps.map(text)
+          : []),
         ...(hikeEditor && issues.publish.length > 0 ? [messages.hikeWorkflow.notPublishable] : []),
         ...actionErrors,
         ...(pendingReads?.command ? pendingReads.errors : []),

@@ -34,7 +34,7 @@ export function useTranslationPoll<T>(
 }
 
 export function useCollectionTranslationReadiness(
-  hikeId: string,
+  hikeId: string | null,
   collection: 'photos' | 'achievements',
   expanded: boolean,
 ) {
@@ -49,5 +49,5 @@ export function useCollectionTranslationReadiness(
     [hikeId, collection],
   )
   // A translation change carries the child record ID, while this read covers the entire hike.
-  return useTranslationPoll(load, undefined, expanded)
+  return useTranslationPoll(hikeId ? load : undefined, undefined, expanded)
 }
