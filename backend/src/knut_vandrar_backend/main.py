@@ -22,6 +22,7 @@ from knut_vandrar_backend.api.authored import (
     achievements_router,
     geographic_labels_router,
 )
+from knut_vandrar_backend.api.destinations import router as destinations_router
 from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.field import router as field_router
 from knut_vandrar_backend.api.health import router as health_router
@@ -315,6 +316,7 @@ app.include_router(hike_imports_router)
 app.include_router(replay_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)
+app.include_router(destinations_router)
 app.include_router(location_photos_router)
 app.include_router(locations_router)
 app.include_router(health_router)

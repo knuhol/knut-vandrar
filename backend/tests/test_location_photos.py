@@ -95,6 +95,9 @@ def test_inherited_independence_and_ordinary_deletion(
     assert (
         photo["alt"] == "svalt" and photo["caption"] == "svcaption" and photo["source_id"] is None
     )
+    destination = reader.get(f"/api/locations/{place}/destination?locale=sv").json()
+    assert destination["featured"] == [photo]
+    assert destination["gallery_count"] == 2
     assert reader.get(photo["thumbnail_url"]).is_success
     assert reader.get(f"/api/locations/{place}/cover-image?variant=wide").is_success
     assert editor.get(path + "/" + key + "/original").content == content

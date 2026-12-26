@@ -1,0 +1,150 @@
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+
+from knut_vandrar_backend.api.schemas.destination import Destination
+from knut_vandrar_backend.api.schemas.location import RatingWrite
+from knut_vandrar_backend.locations.classification import Terrain
+from knut_vandrar_backend.locations.discovery import recommendations
+from knut_vandrar_backend.models.enums import LocationKind
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.location import HikingLocation
+from knut_vandrar_backend.models.location_photo import LocationCover
+from tests.helpers import _db_session, _save_translation
+from tests.test_kv55_domain import location, publishable_plan
+from tests.test_location_geometry import BOUNDARY
+from tests.test_location_publication import prepare_location
+
+
+def test_filters_and_publication(
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
+) -> None:
+    editor = postgres_editor_client
+    reader = postgres_reader_client
+    key = location(editor)
+    path = f"/api/locations/{key}"
+    payload = {
+        "kind": "area",
+        "country_codes": ["SE"],
+        "source": {"name": "Park", "description_markdown": "Les"},
+        "ratings": {"facilities": 0, "public_transport": -1, "difficulty": 2, "resupplies": 7},
+        "hiking_months": list(range(1, 13)),
+        "water_sources_status": "known",
+        "water_sources": ["tap"],
+    }
+    result = editor.put(path, json=payload)
+    assert result.is_success, result.text
+    for language in ("sv", "en"):
+        assert _save_translation(editor, "location", "name", key, language, "Park").is_success
+    assert _save_translation(
+        editor, "location", "description_markdown", key, "en", "Forest"
+    ).is_success
+    assert reader.get(path + "/destination").status_code == 404
+    assert reader.get(path + "/preview").status_code == 401
+    assert reader.get(path + "/availability").status_code == 401
+    assert editor.get(path + "/availability").json()["public_locales"] == []
+    assert editor.get(path + "/preview").json()["location"]["description_markdown"] == "Forest"
+    assert editor.get("/api/locations/collection").json() == []
+    assert reader.get("/api/locations/recommendations").json()["locations"] == []
+    prepare_location(editor, UUID(key))
+    with _db_session(editor) as db:
+        location_row = db.get_one(HikingLocation, UUID(key))
+        location_row.polygon = dict(BOUNDARY)
+        location_row.area_m2 = 61e6
+        db.commit()
+    assert editor.post(path + "/publication", json={"published": True}).is_success
+    assert editor.get(path + "/availability").json()["public_locales"] == ["cs", "en", "sv"]
+    result = reader.get(path + "/destination").json()
+    assert result["geometry"] == BOUNDARY and result["area_m2"] == 61e6
+    assert result["location"]["description_markdown"] == "Forest"
+    assert (
+        reader.get(path + "/destination?locale=sv").json()["location"]["description_markdown"]
+        is None
+    )
+    cover = result["cover_id"]
+    assert reader.get(result["cover_url"]).is_success
+    assert editor.put(
+        path + "/photos/selection", json={"featured": {"expected": [], "ids": [cover]}}
+    ).is_success
+    query = "/api/locations/collection?min_facilities=0&max_difficulty=2&water_sources=tap&hiking_months=1&hiking_months=2&terrain=lowland"
+    item = reader.get(query).json()[0]
+    assert item["matches"] and not item["failures"]
+    assert item["featured"][0]["id"] == cover
+    assert reader.get(
+        query + "&waymarking=waymarked&waymarking=partly_waymarked&waymarking=unmarked"
+    ).json()[0]["matches"]
+    item = reader.get(
+        query
+        + "&waymarking=unmarked&min_maintenance=0&min_public_transport=0&water_sources=shop&min_resupplies=8&overnight_options=tent"
+    ).json()[0]
+    assert not item["matches"]
+    assert {f["criterion"]: f["reason"] for f in item["failures"]} == {
+        "maintenance": "unrated",
+        "public_transport": "not_applicable",
+        "resupplies": "outside_range",
+        "water_sources": "unavailable",
+        "overnight_options": "unknown",
+        "waymarking": "unknown",
+    }
+    assert reader.get(query + "&hiking_months=13").status_code == 422
+    with _db_session(editor) as db:
+        db.delete(db.get_one(LocationCover, UUID(key)))
+        db.commit()
+    recommended = reader.get("/api/locations/recommendations").json()["locations"][0]
+    assert "score" not in recommended and recommended["cover_id"] is None
+    assert recommended["cover_url"].endswith("fallback/cover-image?terrain=lowland")
+    assert reader.get(query).json()[0]["matches"]
+
+
+def test_associated_hikes(editor_client: TestClient, reader_client: TestClient) -> None:
+    hike_id, _, _ = publishable_plan(editor_client)
+    place = editor_client.get("/api/hikes/" + hike_id).json()["location"]["id"]
+    path = f"/api/locations/{place}/destination?locale=cs"
+    hike = reader_client.get(path).json()["hikes"][0]
+    assert hike["id"] == hike_id and hike["actual_end_at"] is None
+    with _db_session(editor_client) as db:
+        db.get_one(Hike, UUID(hike_id)).private = True
+        db.commit()
+    assert reader_client.get(path).json()["hikes"] == []
+    assert editor_client.get(path).json()["hikes"] == []
+
+
+def test_season_pools(editor_client: TestClient) -> None:
+    key = location(editor_client)
+    base = Destination.model_validate(
+        editor_client.get(f"/api/locations/{key}/preview?locale=cs").json()
+    )
+
+    def place(
+        terrain: Terrain, month: int, score: int, title: str, trail: bool = False
+    ) -> Destination:
+        item = base.model_copy(deep=True)
+        item.location.id = uuid4()
+        item.location.name = title
+        if trail:
+            item.location.kind = LocationKind.TRAIL
+        item.location.hiking_months = [month]
+        item.location.ratings = RatingWrite(difficulty=10, maintenance=score, facilities=-1)
+        item.terrain = terrain
+
+        return item
+
+    a = place(Terrain.LOWLAND, 12, 6, "B")
+    b = place(Terrain.LOWLAND, 12, 6, "A")
+    trail = place(Terrain.LOWLAND, 12, 0, "T", True)
+    mountain = place(Terrain.MOUNTAIN, 1, 10, "M")
+    other = place(Terrain.MOUNTAIN, 12, 1, "D")
+    excluded = place(Terrain.MOUNTAIN, 12, 10, "E")
+    excluded.location.ratings = RatingWrite(facilities=-1, difficulty=10)
+    titles = {p.location.id: p.location.name for p in (a, b, trail, mountain, other, excluded)}
+    assert recommendations([a, trail, b, mountain, excluded], 12, titles) == (
+        "winter",
+        [trail, b, a],
+    )
+    assert recommendations([a, trail, b, mountain, other], 12, titles) == (
+        "winter",
+        [trail, b, other],
+    )
+    assert recommendations([a, mountain], 12, titles) == ("winter", [a, mountain])
+    for month, season in [(3, "spring"), (8, "summer"), (11, "autumn")]:
+        assert recommendations([a, mountain], month, titles) == (season, [])

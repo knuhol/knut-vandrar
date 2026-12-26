@@ -80,6 +80,8 @@ def test_template_must_belong_to_trail(editor_client: TestClient) -> None:
         == 422
     )
     assert editor_client.put(path, json=payload).json()["main_template_id"] == template
+    geometry = editor_client.get(path + "/preview?locale=cs").json()["geometry"]
+    assert geometry["type"] == "MultiLineString" and geometry["coordinates"]
     assert (
         editor_client.patch(
             path,

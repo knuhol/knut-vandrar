@@ -44,6 +44,7 @@ from knut_vandrar_backend.models.location import (
     LocationLogo,
     LocationRating,
 )
+from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tags.service import (
     assignments,
@@ -149,7 +150,8 @@ def list_locations(
 ) -> Page[LocationRead]:
     visible: ColumnElement[bool] = true()
     if not admin:
-        visible = ~location_missing(db, HikingLocation.id, locale)
+        enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+        visible = enabled & ~location_missing(db, HikingLocation.id, locale)
 
     entities = db.scalars(
         select(HikingLocation)
@@ -187,7 +189,8 @@ def create_location(
 def get_location(
     location_id: UUID, request: Request, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
 ) -> LocationDetailRead:
-    if not admin and db.scalar(select(location_missing(db, location_id, locale))):
+    enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+    if not admin and db.scalar(select(~enabled | location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
     return read_location(

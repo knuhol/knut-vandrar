@@ -7765,6 +7765,448 @@ export const openapi = {
         }
       }
     },
+    "/api/locations/collection": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Collection",
+        "operationId": "collection_api_locations_collection_get",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocationKind"
+              },
+              "default": [],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "terrain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Terrain"
+              },
+              "default": [],
+              "title": "Terrain"
+            }
+          },
+          {
+            "name": "waymarking",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Waymarking"
+              },
+              "default": [],
+              "title": "Waymarking"
+            }
+          },
+          {
+            "name": "min_public_transport",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Public Transport"
+            }
+          },
+          {
+            "name": "min_facilities",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Facilities"
+            }
+          },
+          {
+            "name": "min_maintenance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Maintenance"
+            }
+          },
+          {
+            "name": "min_resupplies",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Resupplies"
+            }
+          },
+          {
+            "name": "max_difficulty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Difficulty"
+            }
+          },
+          {
+            "name": "overnight_options",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AccommodationType"
+              },
+              "default": [],
+              "title": "Overnight Options"
+            }
+          },
+          {
+            "name": "water_sources",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/WaterSourceType"
+              },
+              "default": [],
+              "title": "Water Sources"
+            }
+          },
+          {
+            "name": "hiking_months",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "maximum": 12,
+                "minimum": 1
+              },
+              "default": [],
+              "title": "Hiking Months"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Destination"
+                  },
+                  "title": "Response Collection Api Locations Collection Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/locations/recommendations": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Recommended Locations",
+        "operationId": "recommended_locations_api_locations_recommendations_get",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendations"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/locations/{location_id}/destination": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Destination",
+        "operationId": "destination_api_locations__location_id__destination_get",
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Destination"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/locations/{location_id}/preview": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Preview Destination",
+        "operationId": "preview_destination_api_locations__location_id__preview_get",
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Destination"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/locations/{location_id}/availability": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Availability",
+        "operationId": "availability_api_locations__location_id__availability_get",
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationAvailability"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/locations/{location_id}/photos": {
       "get": {
         "tags": [
@@ -12942,6 +13384,89 @@ export const openapi = {
         ],
         "title": "AdminStageRead"
       },
+      "AreaGeometry": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": "Polygon",
+            "enum": [
+              "Polygon"
+            ]
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coordinates"
+        ],
+        "title": "AreaGeometry"
+      },
+      "AssociatedHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HikeStatus"
+          },
+          "actual_end_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual End At"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "status",
+          "actual_end_at",
+          "time_zone"
+        ],
+        "title": "AssociatedHike"
+      },
       "BatchRequest": {
         "properties": {
           "model": {
@@ -13748,6 +14273,122 @@ export const openapi = {
         ],
         "title": "DatasetState"
       },
+      "Destination": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationRead"
+          },
+          "terrain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Terrain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waymarking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Waymarking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cover_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Id"
+          },
+          "cover_url": {
+            "type": "string",
+            "title": "Cover Url"
+          },
+          "featured": {
+            "items": {
+              "$ref": "#/components/schemas/LocationPhotoRead"
+            },
+            "type": "array",
+            "title": "Featured",
+            "default": []
+          },
+          "gallery_url": {
+            "type": "string",
+            "title": "Gallery Url"
+          },
+          "gallery_count": {
+            "type": "integer",
+            "title": "Gallery Count",
+            "default": 0
+          },
+          "hikes": {
+            "items": {
+              "$ref": "#/components/schemas/AssociatedHike"
+            },
+            "type": "array",
+            "title": "Hikes",
+            "default": []
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AreaGeometry"
+              },
+              {
+                "$ref": "#/components/schemas/TrailGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geometry"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "matches": {
+            "type": "boolean",
+            "title": "Matches",
+            "default": true
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/FailedCriterion"
+            },
+            "type": "array",
+            "title": "Failures",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "location",
+          "terrain",
+          "waymarking",
+          "cover_url",
+          "gallery_url",
+          "area_m2"
+        ],
+        "title": "Destination"
+      },
       "DiscoverySetting": {
         "properties": {
           "armed": {
@@ -14443,6 +15084,61 @@ export const openapi = {
           "reason"
         ],
         "title": "EventRead"
+      },
+      "FailedCriterion": {
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "enum": [
+              "country",
+              "kind",
+              "terrain",
+              "waymarking",
+              "public_transport",
+              "facilities",
+              "maintenance",
+              "resupplies",
+              "difficulty",
+              "overnight_options",
+              "water_sources",
+              "hiking_months"
+            ],
+            "title": "Criterion"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "not_applicable",
+              "unrated",
+              "unavailable",
+              "outside_range",
+              "not_selected"
+            ],
+            "title": "Reason"
+          },
+          "missing": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "criterion",
+          "reason"
+        ],
+        "title": "FailedCriterion"
       },
       "FieldChange": {
         "properties": {
@@ -17935,6 +18631,51 @@ export const openapi = {
           "locale"
         ],
         "title": "LocaleTranslationWrite"
+      },
+      "LocationAvailability": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
+          "public_locales": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ]
+            },
+            "type": "array",
+            "title": "Public Locales"
+          },
+          "preview_locales": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ]
+            },
+            "type": "array",
+            "title": "Preview Locales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "published",
+          "public_locales",
+          "preview_locales"
+        ],
+        "title": "LocationAvailability"
       },
       "LocationCreate": {
         "properties": {
@@ -22117,6 +22858,33 @@ export const openapi = {
         "type": "object",
         "title": "RatingWrite"
       },
+      "Recommendations": {
+        "properties": {
+          "season": {
+            "type": "string",
+            "enum": [
+              "winter",
+              "spring",
+              "summer",
+              "autumn"
+            ],
+            "title": "Season"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/Destination"
+            },
+            "type": "array",
+            "title": "Locations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "season",
+          "locations"
+        ],
+        "title": "Recommendations"
+      },
       "RegistryItem": {
         "properties": {
           "kind": {
@@ -24368,6 +25136,14 @@ export const openapi = {
         ],
         "title": "TemplateSelection"
       },
+      "Terrain": {
+        "type": "string",
+        "enum": [
+          "lowland",
+          "mountain"
+        ],
+        "title": "Terrain"
+      },
       "TrackCollectionDetail": {
         "properties": {
           "id": {
@@ -24508,6 +25284,36 @@ export const openapi = {
           "hike_id"
         ],
         "title": "TrackCollectionRead"
+      },
+      "TrailGeometry": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": "MultiLineString",
+            "enum": [
+              "MultiLineString"
+            ]
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coordinates"
+        ],
+        "title": "TrailGeometry"
       },
       "TranslatedSectionPatch": {
         "properties": {
@@ -24898,6 +25704,15 @@ export const openapi = {
           "natural"
         ],
         "title": "WaterSourceType"
+      },
+      "Waymarking": {
+        "type": "string",
+        "enum": [
+          "waymarked",
+          "partly_waymarked",
+          "unmarked"
+        ],
+        "title": "Waymarking"
       },
       "YouTubeVideoCard": {
         "properties": {

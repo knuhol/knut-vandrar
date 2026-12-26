@@ -57,6 +57,7 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
+from knut_vandrar_backend.translations.public import location_missing
 
 router = APIRouter(prefix="/api/locations/{location_id}", tags=["locations"])
 Locale = Literal["en", "cs", "sv"]
@@ -67,6 +68,7 @@ def require_access(db: Session, location_id: UUID, locale: str, admin: bool) -> 
     if not admin and (
         not location.published
         or not db.scalar(select(Language.enabled).where(Language.code == locale))
+        or db.scalar(select(location_missing(db, location_id, locale)))
     ):
         raise HTTPException(404, "Location not found")
 
