@@ -1,6 +1,12 @@
 import Image from 'next/image'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
-import { IconFlower, IconLeafMaple, IconMapPin, IconSnowflake, IconSun } from '@tabler/icons-react'
+import {
+  IconSeedling,
+  IconLeafMaple,
+  IconMapPin,
+  IconSnowflake,
+  IconSun,
+} from '@tabler/icons-react'
 
 import { HikeCardLink } from './HikeCardLink'
 import { HikeBrowsePhoto } from './HikeBrowsePhoto'
@@ -21,7 +27,7 @@ import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 const seasonIcons = {
   winter: IconSnowflake,
-  spring: IconFlower,
+  spring: IconSeedling,
   summer: IconSun,
   autumn: IconLeafMaple,
 }
