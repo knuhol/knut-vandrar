@@ -2,7 +2,11 @@
 
 PostgreSQL stores media ownership, references, and editorial metadata. The private media store
 contains originals, image variants, GPX, imported MapShare KML, and normalized observations. Trail
-logos are stored in PostgreSQL.
+logos are stored in PostgreSQL. Location uploads and their cover encodings use the same digest
+store and inventory as hikes. Linked photos retain only the source photo reference and independent
+editorial text. Deleting a source removes its location choices in the same transaction. Cleanup
+must retain every digest still used by a direct upload or another cover. An exact direct-upload
+retry can repair missing files. Restore other damaged versions from the matched backup.
 [Media storage keys](../backend/src/knut_vandrar_backend/media/storage.py) use digest-based paths to
 preserve distinct versions and verify original bytes.
 

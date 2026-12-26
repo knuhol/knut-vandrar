@@ -194,7 +194,7 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
 
     from tests.test_location_publication import prepare_location
 
-    prepare_location(UUID(place))
+    prepare_location(client, UUID(place))
     published_location = client.post(
         f"/api/locations/{place}/publication", json={"published": True}
     )

@@ -35,6 +35,7 @@ from knut_vandrar_backend.api.schemas.photo import (
     PhotoWrite,
 )
 from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.media.covers import optimize_cover_images
 from knut_vandrar_backend.media.encoding import ImageEncodingError
 from knut_vandrar_backend.media.inventory import check_references
@@ -76,9 +77,13 @@ def require_derivatives(photo: Photo) -> dict[str, PhotoDerivative]:
 
 
 def repair_upload(photo: Photo, content: bytes) -> None:
-    root = settings.media_root
     keys = {kind: file_key(row.sha256) for kind, row in require_derivatives(photo).items()}
-    keys["original"] = file_key(photo.digest)
+    repair_files(keys, photo.digest, content)
+
+
+def repair_files(keys: dict[str, str], digest: str, content: bytes) -> None:
+    root = settings.media_root
+    keys["original"] = file_key(digest)
     _, missing, corrupt = check_references(root, keys.values())
     damaged = set(missing + corrupt)
     if not damaged:
@@ -305,6 +310,7 @@ def store_gallery_photo(
 
     width, height = dimensions
     if existing is not None:
+        retire_photos(db, source_id=existing.id)
         existing.digest = digest
         existing.original_type = original_type
         existing.width = width
@@ -486,11 +492,11 @@ def _cover_photo_id(cover: HikeCover | None) -> UUID | None:
     return cover.photo_id
 
 
-def _publish_cover_files(photo: Photo) -> dict[str, str]:
+def publish_cover_files(digest: str) -> dict[str, str]:
     """Check the original and publish all variants before changing cover references."""
     try:
-        original = media_path(settings.media_root, file_key(photo.digest)).read_bytes()
-        if hashlib.sha256(original).hexdigest() != photo.digest:
+        original = media_path(settings.media_root, file_key(digest)).read_bytes()
+        if hashlib.sha256(original).hexdigest() != digest:
             raise ValueError("Original checksum mismatch")
 
         derivatives = optimize_cover_images(original)
@@ -567,7 +573,7 @@ def apply_cover(
         if photo.hike_id != hike_id:
             raise HTTPException(422, "Select a photo belonging to this hike.")
 
-        files = _publish_cover_files(photo)
+        files = publish_cover_files(photo.digest)
         if cover is None:
             cover = HikeCover(hike_id=hike_id)
             db.add(cover)
@@ -614,6 +620,7 @@ def remove_photo(db: Session, photo: Photo, was_cover: bool) -> None:
         db.delete(cover)
         db.flush()
 
+    retire_photos(db, source_id=photo.id)
     retire_units(db, "photo", [photo.id])
     db.delete(photo)
 

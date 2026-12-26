@@ -1,15 +1,15 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.locations.classification import LOWLAND_LOCATION_TAG_ID
 from knut_vandrar_backend.main import app
-from knut_vandrar_backend.models.location_photo import LocationCover, LocationPhoto
+from knut_vandrar_backend.models.location_photo import LocationCover
 from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
-from tests.helpers import _save_translation
+from tests.helpers import _png_image, _save_translation
 
 
-def prepare_location(place: UUID) -> None:
+def prepare_location(client: TestClient, place: UUID) -> None:
     with app.state.testing_session_local.begin() as db:
         tag = LOWLAND_LOCATION_TAG_ID
         if not db.get(Tag, tag):
@@ -18,20 +18,13 @@ def prepare_location(place: UUID) -> None:
             for locale in ("cs", "en", "sv"):
                 db.add(TagTranslation(tag_id=tag, locale_code=locale, name="Lowlands"))
         db.add(LocationTag(location_id=place, tag_id=tag))
-        photo = uuid4()
-        db.add(
-            LocationPhoto(
-                id=photo,
-                location_id=place,
-                visible=True,
-                original_type="image/jpeg",
-                digest="a" * 64,
-                width=100,
-                height=100,
-            )
-        )
-        db.flush()
-        db.add(LocationCover(location_id=place, photo_id=photo, sha256="b" * 64))
+    path = f"/api/locations/{place}/photos"
+    uploaded = client.post(path, content=_png_image((32, 24)))
+    assert uploaded.is_success, uploaded.text
+    result = client.put(
+        path + "/selection", json={"cover": {"photo_id": uploaded.json()["id"], "expected": None}}
+    )
+    assert result.is_success, result.text
 
 
 def test_transition_only_requirements(editor_client: TestClient, reader_client: TestClient) -> None:
@@ -55,7 +48,7 @@ def test_transition_only_requirements(editor_client: TestClient, reader_client: 
             ]
         },
     ).is_success
-    prepare_location(UUID(place))
+    prepare_location(editor_client, UUID(place))
     assert editor_client.post(publish, json={"published": True}).is_success
     with app.state.testing_session_local.begin() as db:
         db.delete(db.get_one(LocationCover, UUID(place)))

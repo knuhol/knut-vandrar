@@ -1,0 +1,237 @@
+import hashlib
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from knut_vandrar_backend.media.inventory import check_references, media_references
+from knut_vandrar_backend.media.storage import file_key, media_path
+from knut_vandrar_backend.models.location_photo import LocationCover, LocationPhoto
+from knut_vandrar_backend.models.translation import FieldTranslation
+from tests.helpers import _db_session, _png_image, _save_translation
+from tests.test_kv55_domain import location, publishable_plan
+
+
+def test_direct_upload_retry_and_inventory(
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient, tmp_path: Path
+) -> None:
+    editor, reader = postgres_editor_client, postgres_reader_client
+    place = location(editor)
+    path = f"/api/locations/{place}/photos"
+    content = _png_image((68, 44))
+    key = str(uuid4())
+    params = {"request_id": key}
+    result = editor.post(path, params=params, content=content)
+    assert result.status_code == 201, result.text
+    assert reader.get(path).status_code == 404
+    assert reader.get(result.json()["thumbnail_url"]).status_code == 404
+    assert editor.get(path + "/" + key + "/original").content == content
+    assert reader.get(path + "/" + key + "/original").status_code == 401
+    assert editor.post(path, params=params, content=_png_image((16, 16))).status_code == 409
+    assert editor.put(
+        path + "/selection", json={"cover": {"photo_id": key, "expected": None}}
+    ).is_success
+    with _db_session(editor) as db:
+        _, refs = media_references(db.connection())
+        original = file_key(hashlib.sha256(content).hexdigest())
+        assert original in refs
+        assert check_references(tmp_path / "media", refs)[1:] == ([], [])
+        media_path(tmp_path / "media", original).unlink()
+    assert editor.post(path, params=params, content=content).is_success
+    assert editor.get(path).json()["total"] == 1
+    assert editor.get(path + "/" + key + "/original").content == content
+    assert editor.delete(path + "/" + key + "?was_cover=true").is_success
+    with _db_session(editor) as db:
+        assert original not in media_references(db.connection())[1]
+
+
+def test_inherited_independence_and_ordinary_deletion(
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient
+) -> None:
+    editor, reader = postgres_editor_client, postgres_reader_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    content = _png_image((128, 80))
+    original = editor.post(f"/api/hikes/{hike}/photos", content=content).json()["id"]
+    source = f"/api/photos/{original}"
+    assert editor.put(source, json={"source": {"alt": "Les", "caption": "Potok"}}).is_success
+    for language in ("sv", "en"):
+        for field in ("alt", "caption"):
+            assert _save_translation(
+                editor, "photo", field, original, language, language + field
+            ).is_success
+    private = editor.get(path).json()["items"][0]
+    assert not private["available"]
+    assert (
+        editor.put(
+            path + "/selection",
+            json={"visibility": [{"id": private["id"], "source_id": original, "visible": True}]},
+        ).status_code
+        == 422
+    )
+    assert editor.post(f"/api/hike-imports/{hike}/publish").is_success
+    gallery = editor.get(path + "?locale=cs").json()
+    item = gallery["items"][0]
+    assert item["candidate"] and not item["visible"] and item["hike_id"] == hike
+    assert reader.get(path).json()["total"] == 1
+    key = item["id"]
+    with _db_session(editor) as db:
+        assert db.get(LocationPhoto, UUID(key)) is None
+    show = {"id": key, "source_id": original, "visible": True}
+    response = editor.put(
+        path + "/selection",
+        json={
+            "visibility": [show],
+            "cover": {"photo_id": key, "expected": gallery["cover_id"]},
+            "featured": {"ids": [key], "expected": []},
+        },
+    )
+    assert response.is_success, response.text
+    public = reader.get(path + "?locale=sv").json()
+    assert public["featured_ids"] == [key] and public["cover_id"] == key
+    photo = public["items"][0]
+    assert (
+        photo["alt"] == "svalt" and photo["caption"] == "svcaption" and photo["source_id"] is None
+    )
+    assert reader.get(photo["thumbnail_url"]).is_success
+    assert reader.get(f"/api/locations/{place}/cover-image?variant=wide").is_success
+    assert editor.get(path + "/" + key + "/original").content == content
+    assert _save_translation(editor, "location_photo", "caption", key, "sv", "Egen").is_success
+    assert editor.get(source + "?locale=sv").json()["caption"] == "svcaption"
+    assert _save_translation(editor, "photo", "caption", original, "en", "Changed").is_success
+    assert reader.get(path).json()["items"][0]["caption"] == "encaption"
+    with _db_session(editor) as db:
+        stored = db.get_one(LocationPhoto, UUID(key))
+        assert not stored.derivatives and stored.digest is None
+        assert file_key(hashlib.sha256(content).hexdigest()) in media_references(db.connection())[1]
+    assert editor.delete(source).status_code == 204
+    assert reader.get(photo["thumbnail_url"]).status_code == 404
+    assert reader.get(f"/api/locations/{place}").json()["published"]
+    assert reader.get(path).json()["featured_ids"] == []
+    with _db_session(editor) as db:
+        assert db.get(LocationCover, UUID(place)) is None
+        assert (
+            db.scalar(select(FieldTranslation).where(FieldTranslation.owner_id == UUID(key)))
+            is None
+        )
+    assert editor.patch(path + "/" + key, json={"changes": []}).status_code == 412
+
+
+def test_first_edit_then_withdrawal(editor_client: TestClient, reader_client: TestClient) -> None:
+    editor = editor_client
+    hike, _, _ = publishable_plan(editor)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((25, 31))).json()["id"]
+    candidate = editor.get(path).json()["items"][0]
+    key = candidate["id"]
+    field = f"/api/translations/fields/location_photo/alt/{key}?source_id={source}"
+    assert editor.get(field).json()[0]["field_type"] == "location_photo.alt"
+    patch = {"changes": [{"path": ["source", "alt"], "value": "Les", "before": ""}]}
+    edited = editor.patch(path + f"/{key}?source_id={source}", json=patch)
+    assert edited.is_success, edited.text
+    assert not edited.json()["visible"]
+    assert editor.get("/api/photos/" + source).json()["alt"] == ""
+    show = {"id": key, "source_id": source, "visible": True}
+    assert editor.put(
+        path + "/selection", json={"visibility": [show], "featured": {"ids": [key], "expected": []}}
+    ).is_success
+    assert reader_client.get(path).json()["total"] == 2
+    assert editor.post(f"/api/hike-imports/{hike}/unpublish").is_success
+    assert reader_client.get(path).json()["total"] == 1
+    assert editor.get(path).json()["featured_ids"] == []
+    assert editor.patch(path + "/" + key, json=patch).status_code == 412
+    assert editor.get(path).json()["items"][0]["candidate"]
+
+
+def test_competing_location_covers(postgres_editor_client: TestClient) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    editor = postgres_editor_client
+    place = location(editor)
+    path = f"/api/locations/{place}/photos"
+    ids = [editor.post(path, content=_png_image((x, 40))).json()["id"] for x in range(40, 44)]
+
+    def select_cover(key: str) -> int:
+        return editor.put(
+            path + "/selection", json={"cover": {"photo_id": key, "expected": None}}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(select_cover, ids[:2])) == [204, 412]
+    assert (
+        editor.put(path + "/selection", json={"featured": {"ids": ids, "expected": []}}).status_code
+        == 422
+    )
+    assert editor.put(
+        path + "/selection", json={"featured": {"ids": ids[:3], "expected": []}}
+    ).is_success
+    current = editor.get(path).json()["cover_id"]
+    assert editor.put(
+        path + "/selection", json={"visibility": [{"id": current, "visible": False}]}
+    ).is_success
+    saved = editor.get(path).json()
+    assert saved["cover_id"] is None and current not in saved["featured_ids"]
+
+
+def test_replacement_and_reassignment_start_hidden(
+    editor_client: TestClient, tmp_path: Path
+) -> None:
+    from knut_vandrar_backend.api.photos import store_gallery_photo
+    from knut_vandrar_backend.media.photos import process_photo
+    from knut_vandrar_backend.media.transactions import protect_transaction
+    from knut_vandrar_backend.models.photo import Photo
+
+    editor = editor_client
+    place = location(editor)
+    next_place = location(editor)
+    hike = editor.post(
+        "/api/hike-imports", json={"location_id": place, "request_id": str(uuid4())}
+    ).json()["id"]
+    path = f"/api/locations/{place}/photos"
+    original = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((65, 44))).json()["id"]
+
+    def edit() -> str:
+        key = editor.get(path).json()["items"][0]["id"]
+        response = editor.patch(
+            path + f"/{key}?source_id={original}",
+            json={"changes": [{"path": ["source", "alt"], "before": "", "value": "Old"}]},
+        )
+        assert response.is_success, response.text
+        return str(key)
+
+    old = edit()
+    with _db_session(editor) as db:
+        protect_transaction(db, tmp_path / "media")
+        content = _png_image((43, 27))
+        variants, mime, size = process_photo(content)
+        store_gallery_photo(
+            db,
+            UUID(hike),
+            content,
+            variants,
+            mime,
+            size,
+            hashlib.sha256(content).hexdigest(),
+            existing=db.get_one(Photo, UUID(original)),
+        )
+        db.commit()
+    assert (
+        editor.patch(path + f"/{old}?source_id={original}", json={"changes": []}).status_code == 412
+    )
+    new = edit()
+    assert old != new
+    response = editor.patch(
+        "/api/hikes/" + hike,
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [{"path": ["location_id"], "before": place, "value": next_place}],
+        },
+    )
+    assert response.is_success, response.text
+    assert editor.get(path).json()["total"] == 0
+    candidate = editor.get(f"/api/locations/{next_place}/photos").json()["items"][0]
+    assert candidate["candidate"] and not candidate["visible"] and not candidate["alt"]
+    assert editor.patch(path + "/" + new, json={"changes": []}).status_code == 412

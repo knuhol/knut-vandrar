@@ -35,6 +35,7 @@ from knut_vandrar_backend.hikes.publication import (
     validate_final_publication,
 )
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike, selected_route
+from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -685,6 +686,7 @@ def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -
         for translation in hike.translations:
             preserve_public_slug(db, translation)
 
+        retire_photos(db, hike_id=hike.id)
         hike.published = False
         db.commit()
 

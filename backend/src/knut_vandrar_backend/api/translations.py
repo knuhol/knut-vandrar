@@ -1,5 +1,6 @@
 """Contextual editing, editorial queues and explicit paid model requests."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session, aliased
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.editing import require_draft_owner, require_editorial_completeness
+from knut_vandrar_backend.api.location_photo_editing import edit_photo, lock_gallery
 from knut_vandrar_backend.api.schemas.pagination import Page
 from knut_vandrar_backend.api.schemas.translation import (
     FieldTranslationBatch,
@@ -22,6 +24,10 @@ from knut_vandrar_backend.api.schemas.translation import (
 )
 from knut_vandrar_backend.database.dependencies import get_db
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.locations.photos import candidate_id
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.location_photo import LocationPhoto
+from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.translation import TranslationConfiguration, TranslationJob
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations import model_catalog
@@ -117,11 +123,27 @@ def normalize_translations(
     openapi_extra={"x-admin-only": True},
 )
 def get_field_translations(
-    kind: str, name: str, owner_id: UUID, db: DatabaseSession
+    kind: str, name: str, owner_id: UUID, db: DatabaseSession, source_id: UUID | None = None
 ) -> list[FieldTranslationRead]:
     field = require_field(f"{kind}.{name}")
     owner_model = STORES[field.owner].editor_owner
     if db.get(owner_model, owner_id) is None:
+        if kind == "location_photo" and source_id:
+            source = db.get(Photo, source_id)
+            if source:
+                hike = db.get_one(Hike, source.hike_id)
+                if hike.location_id and candidate_id(hike.location_id, hike, source) == owner_id:
+                    return [
+                        field_read(
+                            db,
+                            replace(
+                                read_unit(db, FIELDS[f"photo.{name}"], source.id, locale),
+                                field=field,
+                                owner_id=owner_id,
+                            ),
+                        )
+                        for locale in TARGETS
+                    ]
         raise HTTPException(404, "Translation owner not found")
 
     return [field_read(db, read_unit(db, field, owner_id, locale)) for locale in TARGETS]
@@ -136,8 +158,24 @@ def update_field_translation(
     payload: FieldTranslationWrite,
     db: DatabaseSession,
     draft_owner: UUID | None = None,
+    source_id: UUID | None = None,
 ) -> FieldTranslationRead:
     field = require_field(f"{kind}.{name}")
+    if kind == "location_photo":
+        lock_tracking(db)
+        photo = db.get(LocationPhoto, owner_id)
+        location_id = None
+        if photo:
+            location_id = photo.location_id
+        elif source_id:
+            location_id = db.scalar(
+                select(Hike.location_id).join(Photo).where(Photo.id == source_id)
+            )
+        if not location_id:
+            raise HTTPException(404, "Location photo not found")
+        lock_gallery(db, location_id, draft_owner)
+        edit_photo(db, location_id, owner_id, source_id)
+        draft_owner = None
 
     return persist_target_changes(db, field, owner_id, {locale: payload}, draft_owner)[0]
 

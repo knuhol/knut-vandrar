@@ -32,6 +32,7 @@ from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
 from knut_vandrar_backend.locations.geometry import read_polygon
+from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
 from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
@@ -308,6 +309,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
             409, "Delete or replace linked route templates before deleting this location."
         )
 
+    retire_photos(db, location_id=location_id)
     retire_units(db, "location", [location_id])
     db.delete(entity)
     db.commit()

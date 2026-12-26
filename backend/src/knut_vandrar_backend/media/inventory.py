@@ -41,6 +41,17 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
             LEFT JOIN hike_photo_derivatives AS d
                 ON d.photo_id = p.id AND d.kind IN ('thumbnail', 'fullscreen')
             GROUP BY p.id HAVING count(d.kind) <> 2
+            UNION ALL
+            SELECT FROM location_photos AS p
+            LEFT JOIN location_photo_derivatives AS d
+                ON d.photo_id = p.id AND d.kind IN ('thumbnail','fullscreen')
+            WHERE p.source_id IS NULL
+            GROUP BY p.id HAVING count(d.kind) <> 2
+            UNION ALL
+            SELECT FROM location_covers AS c
+            LEFT JOIN location_cover_derivatives AS d
+                ON d.location_id = c.location_id AND d.kind IN ('card','mobile','desktop','wide')
+            GROUP BY c.location_id HAVING count(d.kind) <> 4
         )
     """)
     ):
@@ -52,6 +63,10 @@ def media_references(db: Connection) -> tuple[str, set[str]]:
         UNION SELECT sha256 FROM hike_photo_derivatives
         UNION SELECT sha256 FROM hike_covers
         UNION SELECT sha256 FROM hike_cover_derivatives
+        UNION SELECT digest FROM location_photos WHERE source_id IS NULL
+        UNION SELECT sha256 FROM location_photo_derivatives
+        UNION SELECT sha256 FROM location_covers
+        UNION SELECT sha256 FROM location_cover_derivatives
     """)
     )
     routes = db.scalars(

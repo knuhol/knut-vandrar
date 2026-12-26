@@ -794,7 +794,7 @@ def test_retranslation_stays_independent_of_freshness_approval_and_public_text(
     )
     from tests.test_location_publication import prepare_location
 
-    prepare_location(UUID(owner.split("/")[-1]))
+    prepare_location(editor_client, UUID(owner.split("/")[-1]))
     assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     saved = change(
         editor_client, field, read(editor_client, field), action="save", text="Sommar"

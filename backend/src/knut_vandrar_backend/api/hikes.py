@@ -104,6 +104,7 @@ from knut_vandrar_backend.hikes.values import (
     WandChange,
 )
 from knut_vandrar_backend.locations.classification import MOUNTAIN_LOCATION_TAG_ID
+from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.media.covers import (
     COVER_DERIVATIVE_TYPES,
     COVER_VARIANTS,
@@ -607,7 +608,7 @@ def get_fallback_cover_image(
 ) -> Response:
     path, content_type, checksum = fallback_cover_asset(variant or "image", terrain)
 
-    return _cover_image_response(path, content_type, checksum, request, v, PUBLIC_MEDIA_CACHE)
+    return cover_image_response(path, content_type, checksum, request, v, PUBLIC_MEDIA_CACHE)
 
 
 @router.get(
@@ -650,10 +651,10 @@ def get_hike_cover_image(
     else:
         cache_control = PUBLIC_MEDIA_CACHE
 
-    return _cover_image_response(path, content_type, checksum, request, v, cache_control)
+    return cover_image_response(path, content_type, checksum, request, v, cache_control)
 
 
-def _cover_image_response(
+def cover_image_response(
     path: Path,
     content_type: str,
     checksum: str,
@@ -943,6 +944,7 @@ def delete_hike(hike_id: UUID, db: DatabaseSession) -> Response:
         raise HTTPException(status_code=404, detail="Hike not found")
     if hike.id == active_replay_id(db):
         raise HTTPException(409, "Finish this replay in the Field workspace before deleting it.")
+    retire_photos(db, hike_id=hike_id)
     # Lock child owners before invalidating their jobs. Terminal jobs and history survive deletion.
     db.get(HikeGeographicLabel, hike_id, with_for_update=True)
     for kind, child in (("photo", Photo), ("achievement", HikeAchievement)):
