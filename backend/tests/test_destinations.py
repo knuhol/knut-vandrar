@@ -1,3 +1,4 @@
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -147,3 +148,63 @@ def test_season_pools(editor_client: TestClient) -> None:
     assert recommendations([a, mountain], 12, titles) == ("winter", [a, mountain])
     for month, season in [(3, "spring"), (8, "summer"), (11, "autumn")]:
         assert recommendations([a, mountain], month, titles) == (season, [])
+
+
+def test_missing_or_corrupt_stage_omits_only_its_whole_trail(
+    postgres_editor_client: TestClient, postgres_reader_client: TestClient, tmp_path: Path
+) -> None:
+    from hashlib import sha256
+
+    from knut_vandrar_backend.tracks.gpx import track_path
+    from tests.test_hike_imports import archive
+    from tests.test_kv55_domain import GPX, file
+
+    editor, reader = postgres_editor_client, postgres_reader_client
+    middle = GPX.replace(b"Test route", b"Middle")
+    bundle = archive(
+        ("01.gpx", GPX), ("02.gpx", middle), ("03.gpx", GPX.replace(b"Test route", b"End"))
+    )
+
+    def trail(data: dict[str, str]) -> str:
+        place = location(editor)
+        path = "/api/locations/" + place
+        template = editor.post(
+            "/api/track-collections",
+            json={"name": place, "location_id": place, "orientation": "preserve", "file": data},
+        )
+        assert template.is_success, template.text
+        assert editor.put(
+            path,
+            json={
+                "kind": "trail",
+                "source": {"name": "Trail"},
+                "country_codes": ["SE"],
+                "main_template_id": template.json()["id"],
+            },
+        ).is_success
+        for locale in ("en", "sv"):
+            assert _save_translation(editor, "location", "name", place, locale, "Trail").is_success
+        prepare_location(editor, UUID(place))
+        assert editor.post(path + "/publication", json={"published": True}).is_success
+
+        return place
+
+    affected = trail(file(bundle, "stages.zip"))
+    good = trail(file())
+    url = f"/api/locations/{affected}/destination"
+    assert len(reader.get(url).json()["geometry"]["coordinates"]) == 3
+    stage = track_path(tmp_path / "media", sha256(middle).hexdigest())
+    stage.unlink()
+    for attempt in range(2):
+        if attempt:
+            stage.write_bytes(b"corrupt")
+        items = {
+            item["location"]["id"]: item
+            for item in reader.get("/api/locations/collection?terrain=mountain").json()
+        }
+        assert len(items) == 2 and items[good]["geometry"]["coordinates"]
+        assert items[affected]["geometry"] is None and not items[affected]["matches"]
+        assert items[affected]["failures"][0]["criterion"] == "terrain"
+        assert reader.get(url).json()["geometry"] is None
+    stage.write_bytes(middle)
+    assert len(reader.get(url).json()["geometry"]["coordinates"]) == 3

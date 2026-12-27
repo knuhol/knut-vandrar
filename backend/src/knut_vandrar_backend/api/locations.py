@@ -88,8 +88,10 @@ def save_location(
     fields = payload.model_dump(
         exclude={"source", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
     )
-    if payload.kind != "area":
-        clear_polygon(entity)
+    if payload.kind != "area" and entity.polygon is not None:
+        raise HTTPException(
+            409, "Remove the saved polygon before changing this hiking area to a trail."
+        )
     if "main_template_id" not in payload.model_fields_set and payload.kind == "trail":
         fields.pop("main_template_id")
     elif payload.main_template_id:
@@ -281,7 +283,7 @@ def set_location_publication(
         )
 
     if payload.published and not entity.published:
-        gaps = publication_gaps(db, entity)
+        gaps = publication_gaps(db, entity, verify=True)
         if gaps:
             raise HTTPException(422, [{"loc": [key], "msg": msg} for key, msg in gaps.items()])
 
@@ -429,7 +431,14 @@ def polygon_owner(
     if location.kind != "area":
         raise HTTPException(422, "Only hiking areas support a boundary polygon.")
     if expected != str(location.polygon_revision or "none"):
-        raise HTTPException(412, "The saved polygon changed. Reload before replacing it.")
+        raise HTTPException(
+            412,
+            {
+                "code": "polygon_changed",
+                "polygon_filename": location.polygon_filename,
+                "polygon_revision": str(location.polygon_revision or "none"),
+            },
+        )
 
     return location
 

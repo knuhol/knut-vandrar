@@ -161,6 +161,7 @@ def api_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         tracks,
     )
     from knut_vandrar_backend.hikes import reconcile, route_countries
+    from knut_vandrar_backend.locations import publication
     from knut_vandrar_backend.tracking import discovery, routes, store
 
     for module in (discovery, reconcile):
@@ -172,6 +173,7 @@ def api_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         hikes,
         location_photos,
         photos,
+        publication,
         reconcile,
         route_countries,
         routes,

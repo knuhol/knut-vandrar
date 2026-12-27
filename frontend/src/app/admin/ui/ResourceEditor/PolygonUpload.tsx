@@ -10,15 +10,20 @@ import styles from './PolygonUpload.module.scss'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
-import { text, type Json } from '@/admin/resources'
+import { record, text, type Json } from '@/admin/resources'
 
 const labels = messages.geometry
 
-export function usePolygonUpload(source: Record<string, Json>) {
+export function usePolygonUpload(
+  source: Record<string, Json>,
+  updateBoundary: (filename: Json, revision: Json) => void,
+) {
   const [edit, setEdit] = useState<{ file: File | null; key: string; expected: string }>()
   const [optimize, setOptimize] = useState(false)
   const [failure, setFailure] = useState('')
+  const [conflict, setConflict] = useState(false)
   function cancel() {
+    setConflict(false)
     setEdit(undefined)
     setOptimize(false)
     setFailure('')
@@ -28,13 +33,17 @@ export function usePolygonUpload(source: Record<string, Json>) {
       return
     }
     setEdit({ file, key: crypto.randomUUID(), expected: text(source.polygon_revision) || 'none' })
-    setFailure('')
+    setFailure(conflict ? labels.conflict : '')
   }
-  async function save(id: string, draft: boolean) {
+  async function save(id: string, draft: boolean, explicit: boolean) {
     if (!edit) {
       return false
     }
-    const query = new URLSearchParams({ expected: edit.expected, draft_only: String(draft) })
+    if (conflict && (!explicit || !(await confirmAdmin('conflict', labels.confirmConflict)))) {
+      return false
+    }
+    const expected = conflict ? text(source.polygon_revision) || 'none' : edit.expected
+    const query = new URLSearchParams({ expected, draft_only: String(draft) })
     if (edit.file) {
       query.set('filename', edit.file.name)
       query.set('optimize', String(optimize))
@@ -50,7 +59,12 @@ export function usePolygonUpload(source: Record<string, Json>) {
 
       return true
     } catch (error) {
-      if (
+      const detail = error instanceof ApiError ? record(error.detail) : {}
+      if (error instanceof ApiError && error.status === 412 && detail.code === 'polygon_changed') {
+        updateBoundary(detail.polygon_filename, detail.polygon_revision)
+        setConflict(true)
+        setFailure(labels.conflict)
+      } else if (
         error instanceof ApiError &&
         error.status === 422 &&
         edit.file &&
@@ -65,6 +79,7 @@ export function usePolygonUpload(source: Record<string, Json>) {
       } else {
         setFailure(source.polygon_filename ? labels.replaceFailed : labels.failed)
       }
+
       return false
     }
   }

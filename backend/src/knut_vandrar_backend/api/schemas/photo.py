@@ -95,6 +95,8 @@ class VisibilityChange(BaseModel):
     id: UUID
     source_id: UUID | None = None
     visible: bool
+    was_cover: bool = False
+    was_featured: bool = False
 
 
 class LocationSelection(BaseModel):

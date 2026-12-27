@@ -30,9 +30,10 @@ from knut_vandrar_backend.api.schemas.photo import (
     PhotoSource,
     PhotoWrite,
 )
+from knut_vandrar_backend.locations.classification import MOUNTAIN_LOCATION_TAG_ID
 from knut_vandrar_backend.locations.photos import candidate_id
-from knut_vandrar_backend.locations.publication import usable_photo
-from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES
+from knut_vandrar_backend.locations.publication import available_covers, usable_photo
+from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES, fallback_cover_asset
 from knut_vandrar_backend.media.encoding import ImageEncodingError
 from knut_vandrar_backend.media.photos import (
     GALLERY_VARIANTS,
@@ -54,6 +55,7 @@ from knut_vandrar_backend.models.location_photo import (
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
 from knut_vandrar_backend.models.reference import Language
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tags.service import assignments
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.fields import SOURCE
 from knut_vandrar_backend.translations.lifecycle import retire_units
@@ -144,7 +146,10 @@ def selection(
     query = select(LocationPhoto.id).where(LocationPhoto.location_id == location_id)
     if public:
         query = query.where(usable_photo())
-    cover = db.scalar(query.join(LocationCover).where(LocationCover.location_id == location_id))
+    if public:
+        cover = available_covers(db, [location_id]).get(location_id)
+    else:
+        cover = db.scalar(query.join(LocationCover).where(LocationCover.location_id == location_id))
     featured = list(
         db.scalars(
             query.where(LocationPhoto.featured_slot.is_not(None)).order_by(
@@ -411,6 +416,14 @@ def save_selection(
             if hike.private or not hike.published or hike.location_id != location_id:
                 raise HTTPException(422, "Only photos from a public linked hike can be shown.")
         if not change.visible:
+            if photo.visible and (
+                change.was_cover != (photo.id == cover)
+                or change.was_featured != (photo.id in featured)
+            ):
+                raise HTTPException(
+                    412,
+                    "Cover or featured selection changed. Reload the gallery before hiding this photo.",
+                )
             hidden.add(photo.id)
             photo.featured_slot = None
         photo.visible = change.visible
@@ -576,6 +589,14 @@ def location_cover(
     cover = db.get(LocationCover, location_id)
     if not cover:
         raise HTTPException(404, "Location cover not found")
+    if location_id not in available_covers(db, [location_id], requested=variant or "image"):
+        location = require_location(db, location_id)
+        terrain = "lowland"
+        if MOUNTAIN_LOCATION_TAG_ID in assignments(db, location):
+            terrain = "mountain"
+        path, mime, checksum = fallback_cover_asset(variant or "image", terrain)
+
+        return cover_image_response(path, mime, checksum, request, None, "no-store")
     media = image_owner(db, location_id, cover.photo_id, admin)
     checksum = cover.sha256
     mime = "image/webp"

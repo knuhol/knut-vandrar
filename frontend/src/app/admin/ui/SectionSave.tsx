@@ -178,6 +178,7 @@ export function SectionSave({
   blocked,
   isLocked,
   failure,
+  retry,
   save,
   report,
   conflicts,
@@ -198,6 +199,7 @@ export function SectionSave({
   isLocked: () => boolean
   blocked: boolean
   failure?: string
+  retry?: boolean
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
@@ -247,7 +249,8 @@ export function SectionSave({
       }
       reason={blocked ? failure || labels.reviewFirst : undefined}
       failure={blocked || failure === labels.invalid ? undefined : failure}
-      action={labels.saveSection.replace('{section}', title.toLowerCase())}
+      action={retry ? messages.retry : labels.saveSection.replace('{section}', title.toLowerCase())}
+      mobileAction={retry ? messages.retry : undefined}
       submit={!embedded}
       onSave={attempt}
     />

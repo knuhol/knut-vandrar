@@ -312,6 +312,8 @@
     "active": "Remains active until the replacement succeeds.",
     "removing": "Polygon removal pending.",
     "removePrompt": "Remove the saved polygon from this hiking area?",
+    "conflict": "The saved polygon changed. Review the current boundary before retrying or cancel your change.",
+    "confirmConflict": "Apply your pending change to the newer saved boundary?",
     "failed": "Could not upload the boundary. Retry or select another GeoJSON file.",
     "searchTemplates": "Search route templates",
     "chooseTemplate": "Choose a route template for the public trail map.",

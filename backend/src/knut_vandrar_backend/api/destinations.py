@@ -1,5 +1,6 @@
 """Public location collection, destination and recommendations, with separate draft access."""
 
+import logging
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
@@ -7,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, defer, joinedload, selectinload
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.location_photos import photo_read
@@ -25,12 +26,11 @@ from knut_vandrar_backend.api.schemas.destination import (
 )
 from knut_vandrar_backend.locations.classification import TERRAIN, WAYMARKING, Terrain
 from knut_vandrar_backend.locations.discovery import failures, recommendations
-from knut_vandrar_backend.locations.publication import usable_photo
+from knut_vandrar_backend.locations.publication import available_covers, usable_photo
 from knut_vandrar_backend.maps.geometry import TrackSegment, segments, track_bytes
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.location_photo import (
-    LocationCover,
     LocationPhoto,
     LocationPhotoTranslation,
 )
@@ -53,8 +53,7 @@ def attach_photos(db: Session, items: dict[UUID, Destination], locale: str) -> N
     )
     for key, count in db.execute(counts):
         items[key].gallery_count = count
-    covers = select(LocationPhoto.location_id, LocationPhoto.id).join(LocationCover).where(visible)
-    for key, photo_id in db.execute(covers):
+    for key, photo_id in available_covers(db, items.keys()).items():
         items[key].cover_id = photo_id
         items[key].cover_url = f"/api/locations/{key}/cover-image?locale={locale}"
     featured = (
@@ -120,11 +119,23 @@ def attach_routes(db: Session, items: dict[UUID, Destination]) -> None:
         .where(TrackRoute.collection_id.in_(routes.keys()))
         .order_by(TrackRoute.position)
     )
+    unavailable = set()
     for stage in db.scalars(stages):
+        if stage.collection_id in unavailable:
+            continue
         try:
             parts = segments(track_bytes(settings.media_root, stage.digest))
-        except (ValueError, OSError) as exc:
-            raise HTTPException(503, "Trail geometry unavailable") from exc
+            if not parts:
+                raise ValueError("Empty route stage")
+        except (ValueError, OSError):
+            logging.getLogger(__name__).warning(
+                "Trail template %s has unavailable GPX media at stage %s",
+                stage.collection_id,
+                stage.id,
+            )
+            unavailable.add(stage.collection_id)
+            lines.pop(stage.collection_id, None)
+            continue
         if stage.reverse_geometry:
             parts.reverse()
             for part in parts:
@@ -145,6 +156,8 @@ def destinations(
 ) -> list[Destination]:
     locale = criteria.locale
     query = select(HikingLocation)
+    if seasonal:
+        query = query.options(defer(HikingLocation.polygon, raiseload=True))
     if location_id:
         query = query.where(HikingLocation.id == location_id)
     if not preview:
@@ -175,7 +188,7 @@ def destinations(
             cover_url=f"/api/hikes/fallback/cover-image?terrain={fallback}",
             area_m2=entity.area_m2,
         )
-        if entity.polygon and not seasonal:
+        if not seasonal and entity.polygon:
             item.geometry = AreaGeometry.model_validate(entity.polygon)
         item.failures = failures(item, criteria)
         item.matches = not item.failures

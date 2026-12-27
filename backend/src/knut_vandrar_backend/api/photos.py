@@ -1,6 +1,7 @@
 """Hike gallery uploads, localized metadata and bounded paginated delivery."""
 
 import hashlib
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
@@ -311,6 +312,8 @@ def store_gallery_photo(
     width, height = dimensions
     if existing is not None:
         retire_photos(db, source_id=existing.id)
+        # A replacement is a new candidate even when all stored image attributes match.
+        existing.updated_at = datetime.now(UTC)
         existing.digest = digest
         existing.original_type = original_type
         existing.width = width

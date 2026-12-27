@@ -491,7 +491,50 @@ test('location groups share selections while hidden hike photos retain their sou
       cover: null,
     })
   })
+  await waitFor(() => {
+    expect(screen.getByText(messages.locationGallery.hide)).toBeEnabled()
+  })
+  fireEvent.click(screen.getByText(messages.locationGallery.hide))
+  const detail = 'Reload the gallery before hiding this photo.'
+  mock.mockRejectedValueOnce(new ApiError(messages.persistence.changed, 412, [], detail))
+  fireEvent.click(screen.getByText(messages.persistence.savePhotos))
+  expect(await screen.findByText(detail)).toBeVisible()
+  await waitFor(() => {
+    expect(mock).toHaveBeenCalledWith('locations/l/photos/selection', 'PUT', {
+      visibility: [
+        { id: 'p', source_id: 'original', visible: false, was_cover: false, was_featured: true },
+      ],
+      featured: { ids: ['d'], expected: ['d', 'p'] },
+      cover: null,
+    })
+  })
+  expect(mock.mock.calls.filter(([path]) => path.startsWith('locations/l/photos?'))).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: /1\. Forest/ }))
   expect(screen.getByText(messages.hikeEditor.deletePhoto)).toBeVisible()
   expect(mock.mock.calls.some(([path]) => path.startsWith('hikes/'))).toBe(false)
+})
+
+test('a collapsed location gallery requests only its summary until opened', async () => {
+  const mock = jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValue({ items: [], total: 125, cover_id: null })
+  render(
+    <EditorSections structure={[{ id: 'gallery', title: 'Photos', progress: 'unknown' }]}>
+      <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  const button = screen.getByRole('button', { name: 'Photos' })
+  await waitFor(() => {
+    expect(button).toHaveAccessibleDescription(/125 photos/)
+  })
+  expect(mock.mock.calls.map(([path]) => path)).toEqual([
+    'locations/l/photos?locale=cs&limit=1&offset=0',
+  ])
+  mock.mockResolvedValue({ items: [], total: 0, cover_id: null })
+  await act(() => Promise.resolve(fireEvent.click(button)))
+  expect(mock.mock.calls[1][0]).toContain('limit=100')
+  fireEvent.click(button)
+  fireEvent.click(button)
+  expect(mock).toHaveBeenCalledTimes(2)
 })

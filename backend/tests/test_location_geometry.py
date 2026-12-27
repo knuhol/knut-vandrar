@@ -34,7 +34,13 @@ def test_upload_replace_and_remove(editor_client: TestClient, reader_client: Tes
     preview = editor_client.get(f"/api/locations/{place}/preview?locale=cs").json()
     assert preview["location"]["polygon_filename"] is None
     assert preview["geometry"] == BOUNDARY
-    assert editor_client.put(path, params=params, content=data).status_code == 412
+    conflict = editor_client.put(path, params=params, content=data)
+    assert conflict.status_code == 412
+    assert conflict.json()["detail"] == {
+        "code": "polygon_changed",
+        "polygon_revision": first.json()["polygon_revision"],
+        "polygon_filename": "boundary.geojson",
+    }
     params["expected"] = first.json()["polygon_revision"]
     for bad in [
         b"{}",
@@ -68,6 +74,13 @@ def test_upload_replace_and_remove(editor_client: TestClient, reader_client: Tes
         == 204
     )
     assert editor_client.get(f"/api/locations/{place}").json()["polygon_filename"] is None
+    stale = editor_client.put(path, params=params, content=data)
+    assert stale.status_code == 412
+    assert stale.json()["detail"] == {
+        "code": "polygon_changed",
+        "polygon_revision": "none",
+        "polygon_filename": None,
+    }
 
 
 def test_template_must_belong_to_trail(editor_client: TestClient) -> None:
@@ -151,3 +164,32 @@ def test_dense_boundary_simplification(latitude: float) -> None:
     assert abs(smaller_area - area) / area < 0.01
     assert covers(optimized, 18, latitude)
     assert not covers(optimized, 19, latitude)
+
+
+def test_stale_type_change_cannot_remove_a_newer_boundary(
+    postgres_editor_client: TestClient,
+) -> None:
+    client = postgres_editor_client
+    path = "/api/locations/" + location(client)
+    url = path + "/polygon"
+    data = json.dumps(BOUNDARY).encode()
+    first = client.put(
+        url, params={"expected": "none", "filename": "old.geojson"}, content=data
+    ).json()
+    new = client.put(
+        url, params={"expected": first["polygon_revision"], "filename": "new.geojson"}, content=data
+    ).json()
+    change = {"changes": [{"path": ["kind"], "before": "area", "value": "trail"}]}
+    assert client.patch(path, json=change).status_code == 409
+    assert (
+        client.put(
+            path, json={"kind": "trail", "source": {"name": "Trail"}, "country_codes": ["SE"]}
+        ).status_code
+        == 409
+    )
+    assert client.delete(url, params={"expected": first["polygon_revision"]}).status_code == 412
+    saved = client.get(path + "?locale=cs").json()
+    assert saved["kind"] == "area" and saved["polygon_revision"] == new["polygon_revision"]
+    assert client.get(path + "/preview?locale=cs").json()["geometry"] == BOUNDARY
+    assert client.delete(url, params={"expected": new["polygon_revision"]}).status_code == 204
+    assert client.patch(path, json=change).json()["kind"] == "trail"

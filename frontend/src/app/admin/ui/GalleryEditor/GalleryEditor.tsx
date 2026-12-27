@@ -112,6 +112,9 @@ export function GalleryEditor({
   const photoPath = location ? basePath : 'photos'
   const [countKnown, setCountKnown] = useState(false)
   const { isExpanded } = useEditorSections()
+  // Keep the collapsed section count without walking every linked hike's photos.
+  const [summaryKnown, setSummaryKnown] = useState(false)
+  const summaryOnly = location && !countKnown && !isExpanded(gallerySection.title)
   const translationReadiness = useCollectionTranslationReadiness(
     location ? null : hikeId,
     'photos',
@@ -253,21 +256,25 @@ export function GalleryEditor({
   const selectedCoverState = selectedPhoto ? coverState(selectedPhoto) : undefined
   const featured = featuredEdit?.ids ?? savedFeatured
   const featuredDirty = featuredEdit !== undefined && !sameSelection(featured, savedFeatured)
-  const [visibility, setVisibility] = useState<Partial<Record<string, boolean>>>({})
+  type VisibilityEdit = { visible: boolean; was_cover?: boolean; was_featured?: boolean }
+  const [visibility, setVisibility] = useState<Partial<Record<string, VisibilityEdit>>>({})
   const visibilityChanges = items.flatMap((photo) => {
-    const visible = visibility[photo.id]
-    if (visible === undefined || visible === photo.visible) {
+    const edit = visibility[photo.id]
+    if (!edit || edit.visible === photo.visible) {
       return []
     }
 
-    return [{ id: photo.id, source_id: photo.source_id ?? null, visible }]
+    return [{ id: photo.id, source_id: photo.source_id ?? null, ...edit }]
   })
   function shown(photo: Photo) {
-    return visibility[photo.id] ?? photo.visible ?? true
+    return visibility[photo.id]?.visible ?? photo.visible ?? true
   }
   function toggleVisibility(photo: Photo) {
     const visible = !shown(photo)
-    setVisibility((current) => ({ ...current, [photo.id]: visible }))
+    const edit = visible
+      ? { visible }
+      : { visible, was_cover: coverId === photo.id, was_featured: savedFeatured.includes(photo.id) }
+    setVisibility((current) => ({ ...current, [photo.id]: edit }))
     if (!visible) {
       if (coverEdit?.photoId === photo.id) {
         cancelCoverEdit()
@@ -313,7 +320,18 @@ export function GalleryEditor({
     const controller = new AbortController()
     async function load() {
       try {
-        const page = await fetchPage(basePath, 0, location ? 100 : 24, controller.signal)
+        let limit = location ? 100 : 24
+        if (summaryOnly) {
+          limit = 1
+        }
+        const page = await fetchPage(basePath, 0, limit, controller.signal)
+        if (summaryOnly && !controller.signal.aborted) {
+          setTotal(page.total)
+          setCoverId(page.cover_id ?? null)
+          setSummaryKnown(true)
+
+          return
+        }
         // Direct uploads follow inherited candidates and must remain accessible in their own group.
         while (location && page.items.length < page.total && !controller.signal.aborted) {
           const next = await fetchPage(basePath, page.items.length, 100, controller.signal)
@@ -343,7 +361,7 @@ export function GalleryEditor({
     return () => {
       controller.abort()
     }
-  }, [basePath, location, readRevision, setInitialError])
+  }, [basePath, location, readRevision, setInitialError, summaryOnly])
 
   function savePhoto(photo: Photo, explicit: boolean) {
     return run(photo.id, async () => {
@@ -531,7 +549,7 @@ export function GalleryEditor({
       setUploads((current) => current.filter((file) => file.id !== item.id))
       setTotal((current) => current + 1)
     }
-    if (uploaded) {
+    if (uploaded && !location) {
       try {
         await refresh()
       } catch (error) {
@@ -599,7 +617,20 @@ export function GalleryEditor({
           ? { ids: featured, expected: featuredConflict ? savedFeatured : featuredEdit.expected }
           : null,
       })
-      await refresh()
+      // A successful selection writes these values together, without changing gallery order.
+      setItems((current) =>
+        current.map((photo) => {
+          const edit = visibility[photo.id]
+
+          return edit ? { ...photo, visible: edit.visible } : photo
+        }),
+      )
+      if (coverDirty) {
+        setCoverId(coverEdit.photoId)
+      } else if (coverId && visibility[coverId]?.visible === false) {
+        setCoverId(null)
+      }
+      setSavedFeatured(featured)
       setVisibility({})
       setCoverEdit(undefined)
       setFeaturedEdit(undefined)
@@ -612,6 +643,9 @@ export function GalleryEditor({
         throw new Error(messages.galleryCover.conflict, { cause: error })
       }
       if (error instanceof ApiError && error.status === 412) {
+        if (visibilityChanges.length > 0 && typeof error.detail === 'string') {
+          throw new Error(error.detail, { cause: error })
+        }
         const current = error.issues.find((issue) => issue.path[0] === 'featured')?.current
         if (Array.isArray(current)) {
           setSavedFeatured(current.filter((id): id is string => typeof id === 'string'))
@@ -721,7 +755,9 @@ export function GalleryEditor({
             ? null
             : { before, value }
         })
-        await refresh(id)
+        if (!location) {
+          await refresh(id)
+        }
       })
     }
   }
@@ -735,7 +771,7 @@ export function GalleryEditor({
   const countState = hikeCountState('photos', total)
 
   let galleryProgress
-  if (location && countKnown) {
+  if (location && (summaryKnown || countKnown)) {
     galleryProgress = owner && !coverId ? ('missing' as const) : ('ready' as const)
   } else if (sourceMissing) {
     galleryProgress = 'missing' as const
@@ -826,7 +862,7 @@ export function GalleryEditor({
       title={location ? messages.contentResources.photos : messages[gallerySection.title]}
       progress={galleryProgress}
       translationsMissing={total > 0 && translationsMissing === true}
-      summary={countKnown ? countState.summary : undefined}
+      summary={summaryKnown || countKnown ? countState.summary : undefined}
       nestedDirty={dirty}
     >
       {initialError && <ReadError message={initialError} retry={retryRead} />}

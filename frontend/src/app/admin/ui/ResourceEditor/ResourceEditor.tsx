@@ -400,7 +400,9 @@ function Editor({
   const [achievementsDirty, setAchievementsDirty] = useState(false)
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
-  const polygon = usePolygonUpload(source)
+  const polygon = usePolygonUpload(source, (polygon_filename, polygon_revision) => {
+    setSource((previous) => ({ ...previous, polygon_filename, polygon_revision }))
+  })
   const image = useResourceImage({
     source,
     resource,
@@ -1214,6 +1216,7 @@ function Editor({
         validationMessage={boundary && polygon.invalid ? messages.geometry.fixInvalid : undefined}
         busy={busy || Boolean(savingScope)}
         blocked={overlap.length > 0 || routeBlocked}
+        retry={Boolean(boundary && polygon.failure)}
         failure={(boundary && polygon.failure) || saveFailure}
         save={async (explicit) => {
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
@@ -1225,7 +1228,7 @@ function Editor({
             setLocked(true)
             setWritingScope(scope)
             try {
-              if (await polygon.save(id, Boolean(draftMode))) {
+              if (await polygon.save(id, Boolean(draftMode), explicit)) {
                 refresh?.()
               }
             } finally {

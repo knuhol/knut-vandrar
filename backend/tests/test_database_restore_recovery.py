@@ -320,5 +320,123 @@ def faulted_cutover(mode: str, operation_id: str) -> None:
     endpoint.serve("cutover", "test", [operation_id])
 
 
+def test_location_database_and_media_round_trip(
+    native_media: Native,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    api_auth: None,
+    api_services: None,
+) -> None:
+    import json
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import Session, sessionmaker
+
+    from knut_vandrar_backend.main import app
+    from knut_vandrar_backend.media.cli import database_dump, media_export, media_import
+    from knut_vandrar_backend.media.inventory import check_references, media_references
+    from knut_vandrar_backend.media.storage import media_path
+    from tests.conftest import mounted_api_database
+    from tests.helpers import TEST_WRITE_TOKEN, _png_image, _save_translation
+    from tests.test_kv55_domain import publishable_plan
+    from tests.test_location_geometry import BOUNDARY
+
+    engine, _, root = native_media
+    database = engine.url.database or ""
+    sessions = sessionmaker[Session](bind=engine, autoflush=False)
+    with (
+        mounted_api_database(sessions, monkeypatch),
+        TestClient(app, headers={"Authorization": f"Bearer {TEST_WRITE_TOKEN}"}) as editor,
+        TestClient(app) as reader,
+    ):
+        hike, _, _ = publishable_plan(editor)
+        place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+        path = f"/api/locations/{place}"
+        gallery = path + "/photos"
+        assert editor.put(
+            path + "/polygon?filename=test.geojson&expected=none",
+            content=json.dumps(BOUNDARY).encode(),
+        ).is_success
+        assert editor.patch(
+            path,
+            json={
+                "changes": [
+                    {"path": ["source", "description_markdown"], "before": None, "value": "**Les**"}
+                ]
+            },
+        ).is_success
+        assert _save_translation(
+            editor, "location", "description_markdown", place, "sv", "**Skog**"
+        ).is_success
+        source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((92, 71))).json()["id"]
+        group = editor.get(gallery).json()
+        inherited = group["items"][0]["id"]
+        direct = group["cover_id"]
+        assert editor.patch(
+            f"{gallery}/{inherited}?source_id={source}",
+            json={"changes": [{"path": ["source", "alt"], "before": "", "value": "Les"}]},
+        ).is_success
+        assert _save_translation(
+            editor, "location_photo", "alt", inherited, "sv", "Skog"
+        ).is_success
+        assert editor.put(
+            gallery + "/selection",
+            json={
+                "visibility": [{"id": inherited, "source_id": source, "visible": True}],
+                "cover": {"expected": direct, "photo_id": inherited},
+                "featured": {"expected": [], "ids": [direct, inherited]},
+            },
+        ).is_success
+        before = reader.get(path + "/destination?locale=sv").json()
+        assert before["cover_id"] == inherited and before["geometry"] == BOUNDARY
+        assert before["location"]["description_markdown"] == "**Skog**"
+        assert before["featured"][1]["alt"] == "Skog"
+        with engine.connect() as db:
+            _, keys = media_references(db)
+        assert any(k.startswith("tracks/") for k in keys)
+        with Reporter(stream=StringIO()) as report:
+            target = native_endpoint(native_media, monkeypatch, report)
+            db_zip, media_zip = tmp_path / "locations.zip", tmp_path / "media.zip"
+            assert database_dump(target, report, database, db_zip).code == 0
+            assert (
+                media_export(target, argparse.Namespace(snapshot=db_zip), report, media_zip).code
+                == 0
+            )
+            # Only the disposable cluster and temporary volume owned by native_media are changed.
+            with engine.begin() as db:
+                db.execute(text("DELETE FROM location_photos"))
+                db.execute(text("UPDATE hiking_locations SET published=false, polygon=NULL"))
+            for key in keys:
+                media_path(root, key).unlink()
+            assert reader.get(path + "/destination?locale=sv").status_code == 404
+            assert media_import(target, argparse.Namespace(source=media_zip), report).code == 0
+            assert check_references(root, keys)[1:] == ([], [])
+            engine.dispose()
+            monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {database}\n"))
+            result = database_restore(
+                target, argparse.Namespace(source=db_zip, dry_run=False), report, database
+            )
+            operation = RestoreOperation(result.details["Restore operation"], database)
+            try:
+                assert result.code == 0
+                assert reader.get(path + "/destination?locale=sv").json() == before
+                assert reader.get(before["cover_url"] + "&variant=wide").is_success
+                assert reader.get(gallery + "?locale=sv").json()["featured_ids"] == [
+                    direct,
+                    inherited,
+                ]
+                for key in (direct, inherited):
+                    assert editor.get(f"{gallery}/{key}/original").is_success
+                assert editor.get(f"/api/photos/{source}").json()["alt"] == ""
+                with engine.connect() as db:
+                    assert media_references(db)[1] == keys
+            finally:
+                with maintenance(engine.url) as admin:
+                    admin.execution_options(isolation_level="AUTOCOMMIT")
+                    admin.exec_driver_sql(
+                        f"DROP DATABASE IF EXISTS {operation.previous} WITH (FORCE)"
+                    )
+
+
 if __name__ == "__main__":
     faulted_cutover(sys.argv[1], sys.argv[2])

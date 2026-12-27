@@ -2,6 +2,7 @@ import hashlib
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -173,14 +174,25 @@ def test_competing_location_covers(postgres_editor_client: TestClient) -> None:
     ).is_success
     current = editor.get(path).json()["cover_id"]
     assert editor.put(
-        path + "/selection", json={"visibility": [{"id": current, "visible": False}]}
+        path + "/selection",
+        json={
+            "visibility": [
+                {
+                    "id": current,
+                    "visible": False,
+                    "was_cover": True,
+                    "was_featured": current in ids[:3],
+                }
+            ]
+        },
     ).is_success
     saved = editor.get(path).json()
     assert saved["cover_id"] is None and current not in saved["featured_ids"]
 
 
+@pytest.mark.parametrize("identical", [True, False])
 def test_replacement_and_reassignment_start_hidden(
-    editor_client: TestClient, tmp_path: Path
+    editor_client: TestClient, tmp_path: Path, identical: bool
 ) -> None:
     from knut_vandrar_backend.api.photos import store_gallery_photo
     from knut_vandrar_backend.media.photos import process_photo
@@ -210,6 +222,8 @@ def test_replacement_and_reassignment_start_hidden(
     with _db_session(editor) as db:
         protect_transaction(db, tmp_path / "media")
         content = _png_image((43, 27))
+        if identical:
+            content = _png_image((65, 44))
         variants, mime, size = process_photo(content)
         store_gallery_photo(
             db,
@@ -314,3 +328,31 @@ def test_first_location_edit_can_be_translation_only(editor_client: TestClient) 
     saved = editor.get(path + "?locale=sv").json()["items"][0]
     assert not saved["candidate"] and not saved["visible"] and saved["alt"] == "Bokskog"
     assert editor.get(original + "?locale=sv").json()["alt"] == "Skog"
+
+
+@pytest.mark.parametrize("role", ["cover", "featured"])
+def test_stale_hide_cannot_clear_a_new_selection(
+    postgres_editor_client: TestClient, role: str
+) -> None:
+    client = postgres_editor_client
+    path = f"/api/locations/{location(client)}/photos"
+    key = client.post(path, content=_png_image((59, 33))).json()["id"]
+    stale = {
+        "visibility": [{"id": key, "visible": False, "was_cover": False, "was_featured": False}]
+    }
+    selection = {
+        "cover": {"photo_id": key, "expected": None},
+        "featured": {"ids": [key], "expected": []},
+    }
+    assert client.put(path + "/selection", json={role: selection[role]}).is_success
+    assert client.put(path + "/selection", json=stale).status_code == 412
+    saved = client.get(path).json()
+    assert saved["items"][0]["visible"]
+    if role == "cover":
+        assert saved["cover_id"] == key
+    else:
+        assert saved["featured_ids"] == [key]
+    stale["visibility"][0]["was_" + role] = True
+    assert client.put(path + "/selection", json=stale).is_success
+    saved = client.get(path).json()
+    assert saved["cover_id"] is None and not saved["featured_ids"]

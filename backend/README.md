@@ -38,7 +38,12 @@ localized name and UUID. Use `/api/locations/{id}/destination` for one entry. Th
 across locales. `/preview` and `/availability` under the same ID require Admin authentication.
 Public responses include only public associated hikes. Count entries with `status=completed` and
 use their latest non-null `actual_end_at` with the hike time zone. Leave the date unknown if
-none is recorded. Optional localized Markdown has no language fallback.
+none is recorded. Optional localized Markdown has no language fallback. If any GPX stage is
+unavailable, the affected trail keeps its filter results and returns null geometry.
+
+Remove an area's saved polygon with its expected revision before changing the type to trail.
+A stale polygon operation returns 412 with the current filename and revision. Review the saved
+boundary before explicitly retrying with that revision.
 
 Repeat list parameters for `country`, `kind`, `terrain`, `waymarking`, `hiking_months`,
 `water_sources` and `overnight_options`. The first four select alternatives. The last three
@@ -55,11 +60,13 @@ then fills vacancies by mean numeric service rating. Ties use the Czech name and
 An empty list means the homepage can omit the section.
 
 `GET /api/locations/{id}/photos` pages through the gallery. Use the returned cover URL, including
-the terrain artwork URL when there is no selection. A location without a terrain assignment uses
-the lowland artwork. Admin can save visibility, expected cover and up to three featured IDs
-together at `PUT /api/locations/{id}/photos/selection`. Upload requests accept the same raster
-formats as hikes. Keep a request UUID across retries. A stale selection or candidate requires
-a fresh read. Only direct uploads can be reordered or deleted here.
+the terrain artwork URL when the selection or its files are missing. Locations without a terrain
+assignment use the lowland artwork. Admin can save visibility, cover and up to three featured IDs
+together at `PUT /api/locations/{id}/photos/selection`. When hiding a photo, send its observed
+`was_cover` and `was_featured` flags (both default to false). A mismatch returns 412 without
+changing the gallery. Upload requests accept the same raster formats as hikes. Keep a request
+UUID across retries. A stale selection or candidate requires a fresh read. Only direct uploads
+can be reordered or deleted here.
 
 ## Backend write authentication
 

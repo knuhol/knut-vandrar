@@ -25672,6 +25672,16 @@ export const openapi = {
           "visible": {
             "type": "boolean",
             "title": "Visible"
+          },
+          "was_cover": {
+            "type": "boolean",
+            "title": "Was Cover",
+            "default": false
+          },
+          "was_featured": {
+            "type": "boolean",
+            "title": "Was Featured",
+            "default": false
           }
         },
         "type": "object",
