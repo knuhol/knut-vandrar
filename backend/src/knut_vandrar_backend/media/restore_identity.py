@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 REVISION = rb"[a-zA-Z0-9_]{1,32}"
+RESTORE_PROTOCOL = 3
 
 
 def require_restore_schema(incoming: str, supported: str) -> None:

@@ -1,5 +1,6 @@
 """The database ZIP is self-contained and atomically published."""
 
+import json
 from io import BytesIO, StringIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -7,7 +8,13 @@ from zipfile import ZipFile
 import pytest
 
 from knut_vandrar_backend.media import progress
-from knut_vandrar_backend.media.cli import Endpoint, default_output, local_temporary, zip_output
+from knut_vandrar_backend.media.cli import (
+    Endpoint,
+    default_output,
+    local_temporary,
+    restore_source_environment,
+    zip_output,
+)
 from knut_vandrar_backend.media.database_backup import (
     BACKUP_NAME,
     DUMP_NAME,
@@ -32,10 +39,15 @@ def test_database_zip_round_trip_and_streaming_progress(
     ticks = iter(range(50))
     monkeypatch.setattr(progress, "monotonic", lambda: float(next(ticks)))
     with local_temporary(output) as (temporary, stream):
-        write_database_zip(stream, BytesIO(dump), manifest, len(dump), seen.append)
+        write_database_zip(
+            stream, BytesIO(dump), manifest, len(dump), seen.append, source_environment="prod"
+        )
         stream.flush()
         with read_database_zip(temporary) as (backup, archive):
             assert backup.manifest == manifest
+            assert restore_source_environment(backup, None) == "prod"
+            with pytest.raises(ValueError, match="differs from the backup metadata"):
+                restore_source_environment(backup, "dev")
             assert set(archive.namelist()) == {DUMP_NAME, BACKUP_NAME, "manifest.json"}
             restored = BytesIO()
             verify_dump(archive, backup, seen.append, output=restored)
@@ -54,7 +66,11 @@ def test_database_zip_rejects_bad_payload_and_unexpected_members(tmp_path: Path)
     dump = b"database dump"
     with output.open("wb") as stream:
         write_database_zip(
-            stream, BytesIO(dump), Manifest.create([], "revision", "schema"), len(dump)
+            stream,
+            BytesIO(dump),
+            Manifest.create([], "revision", "schema"),
+            len(dump),
+            source_environment="local",
         )
 
     with ZipFile(output) as archive:
@@ -78,6 +94,26 @@ def test_database_zip_rejects_bad_payload_and_unexpected_members(tmp_path: Path)
 
     with pytest.raises(ValueError, match="Database ZIP must contain"), read_database_zip(output):
         pytest.fail("unexpected contents")
+
+
+def test_legacy_backup_requires_declared_environment_for_restore(tmp_path: Path) -> None:
+    buffer = BytesIO()
+    manifest = Manifest.create([], "revision", "schema")
+    write_database_zip(buffer, BytesIO(b"dump"), manifest, 4, source_environment="prod")
+    path = tmp_path / "legacy.zip"
+    with ZipFile(buffer) as archive, ZipFile(path, "w") as legacy:
+        metadata = json.loads(archive.read(BACKUP_NAME))
+        metadata.pop("source_environment")
+        metadata["version"] = 1
+        legacy.writestr(BACKUP_NAME, json.dumps(metadata))
+        for name in (DUMP_NAME, "manifest.json"):
+            legacy.writestr(name, archive.read(name))
+
+    with read_database_zip(path) as (backup, _):
+        with pytest.raises(ValueError, match="Supply --source-env"):
+            restore_source_environment(backup, None)
+
+        assert restore_source_environment(backup, "prod") == "prod"
 
 
 def test_interrupted_archive_is_not_published(tmp_path: Path) -> None:

@@ -22,6 +22,21 @@ paths refer to the machine running the client commands. Omitting `--to` writes a
 archive under the ignored `backups/` directory. The tools verify archives before publishing them and
 protect existing output paths. [Media commands](media-transfers.md#commands)
 
+From a foreground terminal, database and media commands allow the configured SSH alias to prompt
+for authentication. The command reuses its authenticated connection across remote steps and closes
+it on exit. Unattended invocations use batch mode. Both require a trusted SSH host key.
+Before a remote restore, verify authentication separately:
+
+```sh
+ssh -T -o StrictHostKeyChecking=yes ALIAS true
+```
+
+Database backups record their source environment. Older ZIPs need an explicit source, for example
+`source-env=prod` in `make data/db/restore` or `--source-env prod` in the script. Use the actual
+source environment, including for same-environment recovery. Use an updated client to read new ZIPs.
+`local` covers ordinary LOCAL and all managed previews. Direct restore between distinct LOCAL stores
+is outside this workflow. Seed a preview through the [preview sanitizer](local-previews.md#how-the-seed-works).
+
 ### Restricted Codex backups
 
 The `knut-1-vps-codex` SSH alias can download a matched pair from `knut_vandrar_prod` through the
@@ -49,19 +64,86 @@ private. Use the local preview sanitizer before any application accesses the dat
    missing or corrupt media before verifying recovery.
 4. Run the same command without `--dry-run` and enter the displayed confirmation phrase. The tool
    loads and verifies a staging database and switches database names in one PostgreSQL transaction.
-   Active connections close during the switch.
 5. Verify the restored application and media. Keep the predecessor, archives, and rollback
    protection until verification is complete.
+
+For all VPS restores, close external database clients and keep them disconnected until verification
+ends. The cutover holds the same host lock as deployment, checks for running writers at the switch,
+and refuses connected database clients. PostgreSQL stays running. Use the same deployment account
+and state directory as the deploy job. A durable maintenance hold blocks deployments and new
+cutovers even if the SSH launcher dies while Docker is still running the cutover helper. DEV
+restarts use exact Docker container IDs, wait for health checks where configured, and check for
+early restarts. These starts work without the newer `docker compose start --wait` options.
+
+- **DEV.** After confirmation and staging, the destination stops the running backend and translation
+  worker. It restarts their exact containers after a verified cross-environment switch or when it
+  confirms the original database is active after a failed switch. A successful same-environment
+  restore keeps the services offline for credential and work reconciliation. A dry run leaves
+  services running.
+- **PROD.** Stop the backend and translation worker before the live restore. Keep them stopped
+  until the owner establishes the outcome and completes the recovery checks. Start them under
+  owner control. Dry runs can proceed with services running.
+
+Before enabling live VPS restores, roll out both the hold-aware deployment script and a backend
+image advertising restore protocol 3 in each destination. The client checks the protocol before
+staging. VPS cutover checks it again under the deployment lock and invokes the endpoint that verifies
+staged Garmin credentials and requires quiescence. Update ZIP readers separately before relying
+on new v2 archives.
+
+A restore into a different environment applies the [preview cleanup policy](../scripts/preview-sanitize.sql)
+to the staging database before the switch. It removes Garmin credentials and polling state, editorial
+API credentials and access logs, import receipts, replay state, translation profiles and queues, and
+source automation state. Hike content, recorded positions, current translations, and matched media
+are retained. The source archive and original destination database stay intact. The policy does not
+edit application configuration, external logs, or the separate Admin and gate session volumes.
+Full same-environment recovery retains database-held credentials and history and requires matching keys.
+Eligible overnight stays can still trigger the destination's public map enrichment after startup.
+The sanitizer clears copied paid translation work and access credentials before any destination service starts.
+
+Cross-environment staging revokes public database connections before loading the dump. A failed or
+interrupted import or sanitizer can leave raw source data accessible to the database owner and
+administrators. Treat that staging database as private source material. After confirming that the
+original OID still owns the active name and the staging copy never switched, the owner can remove
+the exact reported staging database through PostgreSQL maintenance. Retain the archive, predecessor,
+and ambiguous staging copies until reconciliation is complete.
 
 Both restore modes check the archive hashes and confirm that the dump revision matches the manifest
 and the destination application’s Alembic head. Restore an incompatible archive under its matching
 application, or upgrade a separate restored copy through a supported path before making a new
 matched backup.
 
-If the connection drops, run the reconciliation command printed by the tool. Use the same
-destination and SSH alias. Exit status 0 means verified. Status 3 reports media warnings, and status
-1 requires investigation. If the outcome is uncertain, keep writes paused and retain the staging and
-predecessor databases while establishing which copy is active.
+If the connection drops, keep writers offline. A successful database reconciliation alone cannot
+confirm a DEV restart. A restart failure can leave an unhealthy container running even when
+database verification passed. Check the recorded DEV containers or the original PROD service set
+before reopening writes.
+
+When a maintenance hold remains, follow this order as the owner:
+
+1. Run the printed reconciliation command with the same destination and SSH alias. If the lock is
+   busy, wait and retry the read-only check. Preserve both database copies while the OIDs or
+   outcome remain uncertain.
+2. Read the `<environment>.restore` record in the deployment account's state directory. Use its
+   operation ID to check for a surviving helper with
+   `docker ps -a --filter label=org.knut-vandrar.restore-operation=<operation-id>`. Establish that
+   the helper has finished and the known database is active. Keep the hold if either is uncertain.
+3. If the incoming database is a same-environment recovery, reconcile credential revocations,
+   receipts, pending provider jobs and tracking state before authorizing application startup.
+4. Release only this environment's hold under its deployment lock, using the same account and
+   state directory as the restore. Then start the previously intended services and verify health
+   before reopening writes.
+
+   ```sh
+   environment=dev  # Set to the confirmed destination, dev or prod.
+   state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
+   flock -xn "$state_dir/$environment.lock" rm -- "$state_dir/$environment.restore"
+   ```
+
+Exit status 0 records successful verification and any automatic restart that was attempted. A
+deliberate owner-managed hold appears in the summary even on success. Status 3 reports media
+warnings, status 1 requires investigation, and status 130 reports interruption. Read the database
+and service results separately before resuming operations. Standalone reconciliation reports prior
+verification but returns status 1 while any maintenance hold remains, including a hold from a later
+operation. The owner controls service reopening.
 
 ## Database generations
 
