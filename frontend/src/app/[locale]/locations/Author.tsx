@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 import { IconArrowRight, IconArrowDown } from '@tabler/icons-react'
+import { HomePortraitLink } from '../components/Hero/HomePortraitLink'
+import hero from '../components/Hero/Hero.module.scss'
 import styles from './Author.module.scss'
 import { AuthorSignOff } from '@/components/Signature/AuthorSignOff'
 import { ButtonLink } from '@/components/Button/Button'
@@ -12,7 +14,6 @@ import { Container } from '@/components/Container/Container'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 import collage from '@/components/CollageHero/CollageHero.module.scss'
 import { authorPortrait } from '@/config/authorPortrait'
-import { Link } from '@/i18n/navigation'
 
 function useTextBounds() {
   const paragraph = useRef<HTMLParagraphElement>(null)
@@ -110,16 +111,18 @@ export function Experience({
     <div className={styles.experience}>
       <CollageArtwork tone="green" />
       <div className={styles.identity}>
-        <Link href="/about" className={styles.about} aria-label={t('aboutAuthor')}>
-          <Image
-            className={styles.portrait}
-            src={authorPortrait.src}
-            width={64}
-            height={64}
-            alt=""
-          />
-          <IconArrowRight size={21} aria-hidden="true" />
-        </Link>
+        <HomePortraitLink label={t('aboutAuthor')}>
+          <span className={styles.about}>
+            <Image
+              className={`${styles.portrait} ${hero.photo}`}
+              src={authorPortrait.src}
+              width={64}
+              height={64}
+              alt=""
+            />
+            <IconArrowRight size={21} aria-hidden="true" />
+          </span>
+        </HomePortraitLink>
         <div className={styles.mobileSignature}>
           <Signature variant="firstName" />
         </div>

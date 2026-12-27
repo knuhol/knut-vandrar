@@ -14,8 +14,8 @@ function seasons(months: number[], dots = true) {
 test('lights the shared Hike icons and their individual months in winter-first order', () => {
   const months = [2, 3, 4, 5, 9, 10]
   const { container, rerender } = render(seasons(months))
-  const groups = () => Array.from(container.querySelectorAll('[data-light]'))
-  const lights = () => groups().map((group) => group.getAttribute('data-light'))
+  const groups = () => [...container.querySelectorAll<HTMLElement>('[data-light]')]
+  const lights = () => groups().map((group) => group.dataset.light)
 
   expect(lights()).toEqual(['right', 'full', 'none', 'left'])
   expect(groups().map((group) => group.querySelectorAll('[data-active]').length)).toEqual([

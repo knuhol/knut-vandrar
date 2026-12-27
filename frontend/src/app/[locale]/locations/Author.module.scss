@@ -161,7 +161,6 @@
 .about {
   display: block;
   position: relative;
-  border-radius: 50%;
   line-height: 0;
   svg {
     position: absolute;
@@ -172,15 +171,6 @@
     color: var(--color-forest);
     background: var(--color-cream);
     border-radius: 50%;
-  }
-  @media (hover: hover) {
-    &:hover {
-      transform: translateY(-6px);
-    }
-  }
-  &:focus-visible {
-    outline: 2px solid var(--color-orange);
-    outline-offset: 6px;
   }
 }
 .intro {
