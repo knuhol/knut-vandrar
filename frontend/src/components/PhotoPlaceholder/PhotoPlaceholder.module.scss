@@ -13,7 +13,10 @@
   block-size: auto;
 }
 
-.placeholder:has(~ picture img[data-image-ready], ~ img[data-image-ready]) {
+.placeholder:has(
+  ~ picture img[data-image-ready]:not([hidden]),
+  ~ img[data-image-ready]:not([hidden])
+) {
   visibility: hidden;
 
   @media (prefers-reduced-motion: no-preference) {
