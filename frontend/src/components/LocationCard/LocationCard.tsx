@@ -18,43 +18,55 @@ import { HikeSelectionLabel } from '@/components/HikeCard/HikeSelectionLabel'
 import hikeCard from '@/components/HikeCard/HikeCard.module.scss'
 import { ButtonLink } from '@/components/Button/Button'
 import { PublicBadge, PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
+import { HikeCoverPicture } from '@/app/[locale]/hikes/[slug]/components/HikeMasthead/HikeCoverPicture'
+import masthead from '@/app/[locale]/hikes/[slug]/components/HikeMasthead/HikeMasthead.module.scss'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { Link } from '@/i18n/navigation'
 
 export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: boolean }) {
   const t = useTranslations('Site.locations')
   const [failed, setFailed] = useState(false)
-  const fallback = fallbackCoverFor(item.terrain === 'mountain')
+  const mountain = item.terrain === 'mountain'
+  if (hero && item.location.published && (!item.cover_id || failed)) {
+    return <HikeCoverPicture covers={null} mountainLocation={mountain} title="" />
+  }
+  const fallback = fallbackCoverFor(mountain)
   const variant = hero ? 'desktop' : 'card'
   const source =
     failed && item.location.published ? fallback[variant] : locationCover(item, variant)
-  if (!source || (failed && !item.location.published)) {
-    return (
+  const picture =
+    !source || (failed && !item.location.published) ? (
       <span className={styles.missing}>
         <IconPhotoQuestion size={24} aria-hidden="true" />
         {t('noPhoto')}
       </span>
+    ) : (
+      <picture className={hero ? undefined : hikeCard.photo}>
+        {hero && !failed && (
+          <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile') ?? undefined} />
+        )}
+        <RevealImage
+          src={source}
+          alt={hero ? item.location.name || t('untitled') : ''}
+          fill
+          unoptimized
+          fit="cover"
+          loading={hero ? 'eager' : 'lazy'}
+          fetchPriority={hero ? 'high' : 'auto'}
+          onError={() => {
+            setFailed(true)
+          }}
+        />
+      </picture>
     )
-  }
 
-  return (
-    <picture className={hero ? undefined : hikeCard.photo}>
-      {hero && !failed && (
-        <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile') ?? undefined} />
-      )}
-      <RevealImage
-        src={source}
-        alt={hero ? item.location.name || t('untitled') : ''}
-        fill
-        unoptimized
-        fit="cover"
-        loading={hero ? 'eager' : 'lazy'}
-        fetchPriority={hero ? 'high' : 'auto'}
-        onError={() => {
-          setFailed(true)
-        }}
-      />
-    </picture>
+  return hero ? (
+    <>
+      <div className={masthead.cover}>{picture}</div>
+      <div className={masthead.shade} />
+    </>
+  ) : (
+    picture
   )
 }
 
@@ -78,7 +90,13 @@ export function LocationSymbol({ trail }: { trail: boolean }) {
   )
 }
 
-export function WaymarkingBadge({ value }: { value: CardData['waymarking'] }) {
+export function WaymarkingBadge({
+  value,
+  kind,
+}: {
+  value: CardData['waymarking']
+  kind: CardData['location']['kind']
+}) {
   const t = useTranslations('Site.locations.waymarking')
   if (!value) {
     return null
@@ -95,7 +113,7 @@ export function WaymarkingBadge({ value }: { value: CardData['waymarking'] }) {
         />
       }
     >
-      {t(value)}
+      {t(value, { kind })}
     </PublicBadge>
   )
 }
@@ -116,7 +134,7 @@ function Badges({ item }: { item: CardData }) {
         {t(`locationKind.${location.kind}`)}
       </PublicBadge>
       {!location.published && <PublicHikeStatus status="draft" appearance="inverted" />}
-      <WaymarkingBadge value={waymarking} />
+      <WaymarkingBadge kind={location.kind} value={waymarking} />
     </div>
   )
 }

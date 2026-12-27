@@ -456,12 +456,7 @@ export function HikeOverviewMap({
           hidden={failed}
         />
         {!failed && hikes.length > 0 && (
-          <MapLoading
-            icon={locations}
-            ready={baseReady}
-            beneathHeader={!detail}
-            onRevealed={mapRevealed}
-          />
+          <MapLoading ready={baseReady} beneathHeader={!detail} onRevealed={mapRevealed} />
         )}
         {!fullscreen && renderOverlay()}
         {fullscreen && (

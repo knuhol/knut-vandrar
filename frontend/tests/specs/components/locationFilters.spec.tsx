@@ -60,13 +60,13 @@ test('lists natural water first even when it is selected last', () => {
   const applied = setup()
   fireEvent.click(screen.getByRole('button', { name: 'Water' }))
   const options = screen.getAllByRole('checkbox')
-  expect(options[0]).toHaveAccessibleName('Natural water')
+  expect(options[0]).toHaveAccessibleName('Natural water sources')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Bottled water (paid)' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Tap water' }))
   fireEvent.click(options[0])
   expect(applied).toHaveBeenLastCalledWith({ water_sources: ['natural', 'tap', 'shop'] })
   expect(screen.getAllByRole('button', { name: /^Remove / })[0]).toHaveAccessibleName(
-    'Remove Natural water',
+    'Remove Natural water sources',
   )
 })
 
@@ -81,18 +81,18 @@ test('zero is an active maximum and Any removes it', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(ratings).toHaveFocus()
   }
-  choose('Set Difficulty to zero stars')
+  choose('Difficulty – 0 stars')
   expect(applied).toHaveBeenLastCalledWith({ max_difficulty: ['0'] })
   expect(screen.getByRole('button', { name: 'Remove Difficulty ≤ 0 stars' })).toBeInTheDocument()
-  choose('Clear Difficulty rating')
+  choose('Difficulty – any rating')
   expect(applied).toHaveBeenLastCalledWith({})
 })
 
 test('navigation offers only waymarking and terrain and restores focus on dismissal', () => {
   const applied = setup()
-  const navigation = screen.getByRole('button', { name: 'Navigation' })
+  const navigation = screen.getByRole('button', { name: 'Waymarking and terrain' })
   fireEvent.click(navigation)
-  const panel = within(screen.getByRole('group', { name: 'Navigation' }))
+  const panel = within(screen.getByRole('group', { name: 'Waymarking and terrain' }))
   expect(panel.getAllByRole('group')).toHaveLength(2)
   expect(panel.getAllByRole('checkbox')).toHaveLength(3)
   expect(panel.getAllByRole('radio')).toHaveLength(3)
@@ -141,7 +141,7 @@ test('reverting updates the open controls and pressing an already active Any ski
   fireEvent.click(tap)
   fireEvent.click(tap)
   fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Clear Difficulty rating' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Difficulty – any rating' }))
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(applied).toHaveBeenCalledTimes(3)
 })

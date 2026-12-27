@@ -154,11 +154,12 @@ export default async function LocationPage(props: Props) {
           }}
         />
       )}
-      <header className={`${masthead.landscape} ${styles.hero}`} data-header-backdrop="">
-        <div className={masthead.cover}>
-          <LocationPhoto hero item={card} />
-        </div>
-        <div className={masthead.shade} />
+      <header
+        className={`${masthead.landscape} ${styles.hero}`}
+        data-header-backdrop=""
+        data-terrain={item.terrain}
+      >
+        <LocationPhoto hero item={card} />
         <div className={`${masthead.breadcrumbBar} ${styles.crumbs}`}>
           <Container>
             <nav aria-label={t('breadcrumbs')} className={masthead.breadcrumb}>
@@ -177,7 +178,7 @@ export default async function LocationPage(props: Props) {
         <Container>
           <div className={`${masthead.content} ${styles.identity} content-enter`}>
             {draft && <PublicHikeStatus status="draft" appearance="inverted" />}
-            <WaymarkingBadge value={item.waymarking} />
+            <WaymarkingBadge kind={location.kind} value={item.waymarking} />
             <Heading tone="inverse" eyebrow={eyebrow}>
               {name}
             </Heading>

@@ -34,30 +34,21 @@ export function useFilterLabels() {
   const format = useFormatter()
   const t = useTranslations('Site')
   const groups: Partial<Record<string, Record<string, string>>> = {
-    waymarking: Object.fromEntries(waymarks.map((key) => [key, t(`locations.waymarking.${key}`)])),
+    waymarking: Object.fromEntries(
+      waymarks.map((key) => [key, t(`locations.waymarking.${key}`, { kind: 'any' })]),
+    ),
     terrain: { lowland: t('locations.terrain.lowland'), mountain: t('locations.terrain.mountain') },
     hiking_months: Object.fromEntries(
       Array.from({ length: 12 }, (_, index) => [index + 1, monthName(format, index + 1)]),
     ),
     water_sources: Object.fromEntries(
-      waterSources.map((key) => [
-        key,
-        key === 'natural' ? t('locations.naturalWater') : t(`practicalities.waterSources.${key}`),
-      ]),
+      waterSources.map((key) => [key, t(`practicalities.waterSources.${key}`)]),
     ),
-    overnight_options: {
-      ...Object.fromEntries(
-        nights.map((key) => [key, t(`accommodation.${accommodationType(key)}`)]),
-      ),
-      mountain_hut: t('locations.paidHut'),
-      other_paid_accommodation: t('locations.lodging'),
-    },
+    overnight_options: Object.fromEntries(
+      nights.map((key) => [key, t(`accommodation.${accommodationType(key)}`)]),
+    ),
   }
   function rating(name: string) {
-    if (name === 'resupplies') {
-      return t('locations.resupplies')
-    }
-
     return t(`trailRatings.${name === 'public_transport' ? 'publicTransport' : name}.label`)
   }
   function threshold(name: string, value: string) {
@@ -105,13 +96,16 @@ export function Exclusion({
         if (missing?.length) {
           const values =
             criterion === 'water_sources' ? missing.toSorted(compareWaterSources) : missing
+          const unavailable =
+            criterion === 'hiking_months' ? 'locations.outOfSeason' : 'locations.unavailable'
+
           return values.map((value) => (
             <div key={criterion + String(value)}>
               <span>
                 <OptionIcon group={criterion} value={String(value)} />
                 {groups[criterion]?.[value]}
               </span>
-              <span>{t(reason === 'unknown' ? 'locations.unknown' : 'locations.unavailable')}</span>
+              <span>{t(reason === 'unknown' ? 'locations.unknown' : unavailable)}</span>
             </div>
           ))
         }
@@ -344,6 +338,7 @@ export function Filters({
                   <input
                     type={single ? 'radio' : 'checkbox'}
                     name={key}
+                    aria-label={key === 'hiking_months' ? label : undefined}
                     checked={checked}
                     disabled={key === 'waymarking' && checked && active.length === 1}
                     onChange={() => {

@@ -209,7 +209,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
               }}
             />
           ) : (
-            <p>{t('none')}</p>
+            <p>{t('empty')}</p>
           )}
           {error && <p role="alert">{t('filterError')}</p>}
           <div ref={cards} className={grid.grid} aria-busy={pending}>

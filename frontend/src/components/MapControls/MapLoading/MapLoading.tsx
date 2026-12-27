@@ -8,12 +8,10 @@ import { Logo } from '@/components/Logo/Logo'
 
 export function MapLoading({
   ready,
-  icon = false,
   beneathHeader = false,
   onRevealed,
 }: {
   ready: boolean
-  icon?: boolean
   beneathHeader?: boolean
   onRevealed?: () => void
 }) {
@@ -52,7 +50,7 @@ export function MapLoading({
       role="status"
     >
       <span className="visually-hidden">{t('loading')}</span>
-      <Logo size={icon ? 'icon' : 'compact'} variant="monochromatic" aria-hidden="true" />
+      <Logo size="compact" variant="monochromatic" aria-hidden="true" />
     </div>
   )
 }

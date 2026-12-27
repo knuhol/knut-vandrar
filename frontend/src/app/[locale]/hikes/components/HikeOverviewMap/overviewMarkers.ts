@@ -68,6 +68,11 @@ export function positionMarkers(
     const marker = layer.children.item(index) as HTMLElement | null
     if (marker) {
       const { x, y } = projectStart(map, cluster.center)
+      if (cluster.side === 'center' || cluster.side === 'above') {
+        // Keep the entire name on the map without moving the connector's anchor.
+        marker.style.setProperty('--left-limit', `${String(8 - x)}px`)
+        marker.style.setProperty('--right-limit', `${String(clientWidth - x - 8)}px`)
+      }
       marker.style.translate = `${String(x)}px ${String(y)}px`
       marker.style.visibility =
         x < 0 || x > clientWidth || y < 0 || y > clientHeight ? 'hidden' : ''

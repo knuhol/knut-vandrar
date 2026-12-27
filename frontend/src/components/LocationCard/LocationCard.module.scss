@@ -13,7 +13,7 @@
   --water: #cfcec6;
   --glyph: #192120;
   &[data-terrain='lowland'] {
-    --surface: #36504a;
+    --surface: var(--color-eucalyptus);
     --base: #49635d;
     --well: #445b55;
     --muted: #7b8980;
@@ -21,7 +21,7 @@
     --glyph: #17221f;
   }
   &[data-terrain='mountain'] {
-    --surface: #344850;
+    --surface: var(--color-lake);
     --base: #475b63;
     --well: #42545a;
     --muted: #798484;
@@ -139,8 +139,8 @@
   &::before {
     content: '';
     background: var(--color-orange);
-    width: 7px;
-    height: 14px;
+    width: var(--blaze-width, 7px);
+    height: var(--blaze-height, 14px);
     border-radius: 2px;
   }
 }

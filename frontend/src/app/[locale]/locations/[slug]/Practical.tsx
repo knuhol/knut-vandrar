@@ -52,7 +52,7 @@ export function Practical({ item }: { item: Destination }) {
             ))}
           </ul>
         )}
-        <p className={styles.guidance}>{t('practicalities.seasonNote')}</p>
+        {months.length > 0 && <p className={styles.guidance}>{t('practicalities.seasonNote')}</p>}
         {details.seasonNote && <p>{details.seasonNote}</p>}
         <div className={styles.supplies}>
           <div>

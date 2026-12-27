@@ -102,6 +102,19 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
       const container = document.createElement('div')
       container.className = styles.canvas
       target.append(container)
+      if (hikes[0].feature) {
+        // The fit and collision calculations share a footprint. Measure it once after fonts load.
+        const sample = document.createElement('span')
+        sample.className = styles.locationLabel
+        sample.style.visibility = 'hidden'
+        sample.textContent = hikes.map((item) => item.label).join('\n')
+        sample.style.whiteSpace = 'pre'
+        container.append(sample)
+        // Allow for the symbol, gap and selection checkmark.
+        const width = sample.offsetWidth + 18 + 6 + (detail ? 0 : 15 + 6)
+        container.style.setProperty('--marker-width', `${String(width)}px`)
+        sample.remove()
+      }
 
       const instance = createPublicMap(
         maplibre,

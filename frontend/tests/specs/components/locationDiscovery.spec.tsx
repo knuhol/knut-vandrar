@@ -30,6 +30,7 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
             id: 'A',
             failures: [
               { criterion: 'water_sources', reason: 'unavailable', missing: ['shop', 'natural'] },
+              { criterion: 'hiking_months', reason: 'unavailable', missing: [1] },
             ],
           },
         ]),
@@ -73,13 +74,16 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
   fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
   fireEvent.click(screen.getByRole('button', { name: 'Water' }))
   click('Tap water')
-  click('Natural water')
+  click('Natural water sources')
   click('Tap water')
   expect(request).not.toHaveBeenCalled()
   await flush()
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0][0]).toContain('water_sources=natural')
   click('Bottled water (paid)')
+  fireEvent.click(screen.getByRole('button', { name: 'Season' }))
+  click('January')
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }))
   expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true)
   await flush()
   await act(() => {
@@ -92,7 +96,9 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
   expect(card.querySelector('img')).toBe(photo)
   expect(card).toHaveAttribute('aria-disabled', 'true')
   expect(card).toHaveAttribute('tabindex', '-1')
-  expect(card).toHaveAccessibleDescription(/Natural water.*Bottled water \(paid\)/)
+  expect(card).toHaveAccessibleDescription(
+    /Natural water sources.*Bottled water \(paid\).*January.*Out of season/,
+  )
   click('Tap water')
   await flush()
   expect(screen.getByRole('alert')).toBeVisible()

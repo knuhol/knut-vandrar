@@ -13,6 +13,8 @@
   --color-cream: #faf4e5;
   --color-beige: #e8dec4;
   --color-forest: #2f4f3e;
+  --color-eucalyptus: #36504a;
+  --color-lake: #344850;
   --color-forest-dark: color-mix(in srgb, var(--color-forest) 50%, var(--color-neutral-base));
   --color-forest-soft: color-mix(in srgb, var(--color-sage) 18%, var(--color-paper));
   --color-forest-outline: color-mix(in srgb, var(--color-forest) 28%, var(--color-forest-soft));

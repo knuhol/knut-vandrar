@@ -111,28 +111,19 @@
 }
 .anchor {
   position: relative;
-  > button {
-    min-width: var(--trigger);
-    justify-content: space-between;
-  }
   &[data-filter='navigation'] {
-    --trigger: 110px;
     --panel-width: 375px;
   }
   &[data-filter='accommodation'] {
-    --trigger: 142px;
     --panel-width: 432px;
   }
   &[data-filter='water'] {
-    --trigger: 80px;
     --panel-width: 272px;
   }
   &[data-filter='season'] {
-    --trigger: 85px;
     --panel-width: 374px;
   }
   &[data-filter='ratings'] {
-    --trigger: 94px;
     --panel-width: 392px;
   }
 }
@@ -293,6 +284,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   @container (width < 380px) {
+    &[data-group='overnight_options']:lang(sv) {
+      grid-template-columns: 1fr;
+    }
     &[data-group='overnight_options'] label {
       font-size: 0.875rem;
       padding: 4px;

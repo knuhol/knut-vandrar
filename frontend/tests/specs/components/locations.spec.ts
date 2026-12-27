@@ -76,8 +76,8 @@ test('overlap selection prioritizes eligible trails, then the greatest geographi
 })
 test('cluster arcs include every filtered member in a single warm-stone segment', () => {
   const members = [marker('a', trail), marker('b', area), marker('c', trail), marker('d', area)]
-  expect(clusterPaint(members, new Set(['b', 'd']))).toBe(
-    'conic-gradient(orange 0% 50%, #A69A88 50% 100%)',
+  expect(clusterPaint([...members, marker('e', trail)], new Set(['b', 'd']))).toBe(
+    'conic-gradient(orange 0% 60%, #A69A88 60% 100%)',
   )
 })
 test('localized names can change without losing the destination identity', () => {

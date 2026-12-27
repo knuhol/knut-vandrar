@@ -581,9 +581,7 @@
 }
 
 .frame[data-locations] {
-  --marker-width: 222px;
-  --marker-label-size: 17px;
-  --marker-height: 56px;
+  --marker-height: 29px;
   .cluster:disabled {
     cursor: default;
   }
@@ -592,37 +590,35 @@
   opacity: 0.45;
   cursor: default;
 }
-.frame[data-detail] {
-  --marker-label-size: 16px;
-  --marker-width: 162px;
-}
 .frame[data-detail] .fitViewport {
   inset: 0;
 }
 .locationLabel {
   --outline-width: 2px;
+  --label-offset: clamp(var(--left-limit, -50%), -50%, var(--right-limit, 50%) - 100%);
+  --blaze-width: 8px;
+  --blaze-height: 16px;
   position: relative;
-  transform: translate(-50%, -50%);
+  transform: translate(var(--label-offset), -50%);
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: var(--feature);
   color: var(--color-cream);
   box-shadow:
-    0 0 0 2px var(--color-cream),
+    0 0 0 var(--outline-width) var(--color-cream),
     var(--shadow-sm);
-  border-radius: var(--radius-sm);
-  font: 600 var(--marker-label-size)/1.2 var(--font-heading);
-  padding: 6px 12px;
-  min-height: 36px;
+  border-radius: 5px;
+  font: 600 1rem/1.2 var(--font-body);
+  padding: 3px 9px;
+  min-height: 29px;
   width: max-content;
-  max-width: var(--marker-width);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 
   > :first-child {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     flex-shrink: 0;
   }
   > svg:first-child {
@@ -670,10 +666,10 @@
   }
 }
 .locationLabel[data-side='above'] {
-  transform: translate(-50%, calc(-100% - var(--leader)));
+  transform: translate(var(--label-offset), calc(-100% - var(--leader)));
   &::before {
     top: calc(100% + var(--outline-width));
-    right: 50%;
+    right: calc(100% + var(--label-offset));
     translate: 50% 0;
     width: 2px;
     height: calc(var(--leader) - var(--outline-width));
@@ -683,19 +679,9 @@
 }
 .frame[data-detail] .locationLabel {
   --outline-width: 0px;
-  font-family: var(--font-body);
-  min-height: 29px;
-  padding: 3px 9px;
-  border-radius: 5px;
-  gap: 6px;
-  box-shadow: var(--shadow-sm);
-  &[data-trail]::before {
-    background: #d97a00;
-  }
-  > :first-child {
-    width: 13px;
-    height: 16px;
-  }
+}
+.locationLabel[data-trail][data-side]::before {
+  background: var(--color-orange-dark);
 }
 
 .markers .locationLabel:disabled:not([data-excluded]) {

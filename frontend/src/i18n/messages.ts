@@ -332,7 +332,7 @@ export const messages = {
       },
       hikeSeason: '{season} {year, number, ::group-off}',
       seasons: { winter: 'Vinter', spring: 'Vår', summer: 'Sommar', autumn: 'Höst' },
-      locationKind: { trail: 'Led', area: 'Vandringsområde' },
+      locationKind: { trail: 'Vandringsled', area: 'Vandringsområde' },
       hikeStats: 'Vandringen i siffror',
       hikeFacts: 'Den här vandringen',
       followHike: 'Följ vandringen',

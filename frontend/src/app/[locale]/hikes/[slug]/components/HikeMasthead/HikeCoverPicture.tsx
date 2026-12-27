@@ -18,28 +18,39 @@ export function HikeCoverPicture({
   const sources = covers ?? fallbackCoverFor(mountainLocation)
 
   return (
-    <picture className={styles.cover} data-engraving={covers ? undefined : ''}>
-      {sources.wide && (
-        <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={sources.wide} />
+    <>
+      <picture className={styles.cover} data-engraving={covers ? undefined : ''}>
+        {sources.wide && (
+          <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={sources.wide} />
+        )}
+        {covers ? (
+          <>
+            <source media={responsiveMedia.fullHikeCover} srcSet={covers.full} />
+            <source media={responsiveMedia.desktopHikeCover} srcSet={covers.desktop} />
+          </>
+        ) : (
+          <source srcSet={coverSourceSet(sources)} sizes={FALLBACK_SIZES} />
+        )}
+        <RevealImage
+          src={sources.mobile}
+          alt={covers ? title : ''}
+          fill
+          fit="cover"
+          loading="eager"
+          fetchPriority="high"
+          unoptimized
+          sizes="100vw"
+        />
+      </picture>
+      <div className={covers ? styles.shade : styles.engravingShade} />
+      {!covers && (
+        <svg className={styles.engravingFilter} width="0" height="0" aria-hidden="true">
+          <filter id="hike-cover-engraving-ink">
+            <feFlood floodColor="var(--engraving-ink, #858076)" floodOpacity="0.45" />
+            <feComposite in2="SourceAlpha" operator="in" />
+          </filter>
+        </svg>
       )}
-      {covers ? (
-        <>
-          <source media={responsiveMedia.fullHikeCover} srcSet={covers.full} />
-          <source media={responsiveMedia.desktopHikeCover} srcSet={covers.desktop} />
-        </>
-      ) : (
-        <source srcSet={coverSourceSet(sources)} sizes={FALLBACK_SIZES} />
-      )}
-      <RevealImage
-        src={sources.mobile}
-        alt={covers ? title : ''}
-        fill
-        fit="cover"
-        loading="eager"
-        fetchPriority="high"
-        unoptimized
-        sizes="100vw"
-      />
-    </picture>
+    </>
   )
 }
