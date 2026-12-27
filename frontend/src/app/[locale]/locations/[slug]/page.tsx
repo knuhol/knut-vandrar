@@ -220,7 +220,7 @@ export default async function LocationPage(props: Props) {
                       size="small"
                     >
                       {t('locations.website')}
-                      <IconArrowUpRight stroke={1.9} size={20} aria-hidden="true" />
+                      <IconArrowUpRight size={18} aria-hidden="true" />
                     </ExternalButtonLink>
                   </div>
                 )}

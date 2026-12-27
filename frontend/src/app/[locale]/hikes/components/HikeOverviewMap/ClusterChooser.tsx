@@ -10,14 +10,12 @@ import styles from './HikeOverviewMap.module.scss'
 
 export function ClusterChooser({
   anchor,
-  locations,
   map,
   title,
   closeLabel,
   onDismiss,
   children,
 }: {
-  locations?: boolean
   anchor: HTMLButtonElement
   map: Map
   title: string
@@ -141,13 +139,7 @@ export function ClusterChooser({
 
   return createPortal(
     <div className={styles.chooserViewport} ref={viewport}>
-      <div
-        className={styles.chooserPopup}
-        data-locations={locations || undefined}
-        ref={dialog}
-        role="dialog"
-        aria-labelledby={heading}
-      >
+      <div className={styles.chooserPopup} ref={dialog} role="dialog" aria-labelledby={heading}>
         <div className={styles.chooser}>
           <h2 id={heading}>{title}</h2>
           <button

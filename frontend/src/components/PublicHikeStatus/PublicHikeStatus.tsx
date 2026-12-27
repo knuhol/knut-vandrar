@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { IconCalendar, IconCheck, IconFilePencil, IconFlag, IconRoute } from '@tabler/icons-react'
 
@@ -23,6 +24,25 @@ const icons = {
   aborted: IconFlag,
 }
 
+export function PublicBadge({
+  status,
+  appearance,
+  icon,
+  children,
+}: {
+  status?: keyof typeof labels
+  appearance: 'standard' | 'inverted' | 'location'
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <span className={styles.badge} data-status={status} data-appearance={appearance}>
+      {icon}
+      <BadgeLabel>{children}</BadgeLabel>
+    </span>
+  )
+}
+
 export function PublicHikeStatus({
   status,
   appearance = 'standard',
@@ -34,9 +54,12 @@ export function PublicHikeStatus({
   const Icon = status === 'live' ? undefined : icons[status]
 
   return (
-    <span className={styles.badge} data-status={status} data-appearance={appearance}>
-      {Icon ? <Icon className={styles.icon} aria-hidden="true" /> : <LiveIndicator />}
-      <BadgeLabel>{t(labels[status])}</BadgeLabel>
-    </span>
+    <PublicBadge
+      status={status}
+      appearance={appearance}
+      icon={Icon ? <Icon aria-hidden="true" /> : <LiveIndicator />}
+    >
+      {t(labels[status])}
+    </PublicBadge>
   )
 }

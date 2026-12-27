@@ -296,7 +296,12 @@ export function HikeOverviewMap({
                       <LocationSymbol trail={hike.feature.geometry.type === 'MultiLineString'} />
                       {hike.label}
                       {id === hike.id && (
-                        <IconCheck className={styles.locationTick} size={15} aria-hidden="true" />
+                        <IconCheck
+                          className={styles.locationTick}
+                          size={15}
+                          stroke={2.25}
+                          aria-hidden="true"
+                        />
                       )}
                     </button>
                   ) : (
@@ -479,7 +484,6 @@ export function HikeOverviewMap({
         )}
         {chooser && running && (
           <ClusterChooser
-            locations={locations}
             anchor={chooser.anchor}
             map={running.map}
             title={copy('chooseHike')}

@@ -5,8 +5,9 @@ import type { Destination } from '@/api/locations'
 import { locationPresentation, accommodationType } from '@/hiking/presentation'
 import { Heading } from '@/components/Heading/Heading'
 import { Seasons } from '@/components/LocationCard/Seasons'
+import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
-import { monthName, monthRange, water, waterIcons, nights } from '@/locations/presentation'
+import { monthName, monthRange, water, nights } from '@/locations/presentation'
 
 export function Practical({ item }: { item: Destination }) {
   const { location, terrain } = item
@@ -62,7 +63,7 @@ export function Practical({ item }: { item: Destination }) {
                   const Icon = waterIcons[key]
                   return (
                     <li key={key}>
-                      <Icon stroke={1.75} aria-hidden="true" />
+                      <Icon aria-hidden="true" />
                       {t(`practicalities.waterSources.${key}`)}
                     </li>
                   )
@@ -86,7 +87,7 @@ export function Practical({ item }: { item: Destination }) {
                   const { Icon, label } = accommodationAppearance(accommodationType(key))
                   return (
                     <li key={key}>
-                      <Icon stroke={1.75} aria-hidden="true" />
+                      <Icon aria-hidden="true" />
                       {t(`accommodation.${label}`)}
                     </li>
                   )

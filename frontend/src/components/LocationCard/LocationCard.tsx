@@ -5,22 +5,16 @@ import { useLocale, useTranslations } from 'next-intl'
 import { IconPhotoQuestion } from '@tabler/icons-react'
 import { Seasons } from './Seasons'
 import styles from './LocationCard.module.scss'
-import {
-  locationCover,
-  markings,
-  nights,
-  water,
-  waterIcons,
-  type CardData,
-} from '@/locations/presentation'
+import { locationCover, markings, nights, water, type CardData } from '@/locations/presentation'
 import { locationHref } from '@/locations/routes'
 import { fallbackCoverFor } from '@/api/images'
+import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType } from '@/hiking/presentation'
 import { Flag } from '@/components/Flag/Flag'
 
 import { ButtonLink } from '@/components/Button/Button'
-import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
+import { PublicBadge, PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { Link } from '@/i18n/navigation'
 
@@ -89,15 +83,17 @@ export function WaymarkingBadge({ value }: { value: CardData['waymarking'] }) {
   const Way = markings[value]
 
   return (
-    <span className={styles.badge}>
-      <Way
-        size={16}
-        stroke={1.75}
-        aria-hidden="true"
-        color={value === 'unmarked' ? 'currentColor' : 'var(--color-orange)'}
-      />
+    <PublicBadge
+      appearance="location"
+      icon={
+        <Way
+          aria-hidden="true"
+          color={value === 'unmarked' ? 'currentColor' : 'var(--color-orange)'}
+        />
+      }
+    >
       {t(value)}
-    </span>
+    </PublicBadge>
   )
 }
 
@@ -110,10 +106,12 @@ function Badges({ item }: { item: CardData }) {
       className={styles.badges}
       data-long={(location.kind === 'area' && waymarking === 'partly_waymarked') || undefined}
     >
-      <span className={styles.badge}>
-        <LocationSymbol trail={location.kind === 'trail'} />
+      <PublicBadge
+        appearance="location"
+        icon={<LocationSymbol trail={location.kind === 'trail'} />}
+      >
         {t(`locationKind.${location.kind}`)}
-      </span>
+      </PublicBadge>
       {!location.published && <PublicHikeStatus status="draft" appearance="inverted" />}
       <WaymarkingBadge value={waymarking} />
     </div>
@@ -150,7 +148,7 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
 
                     return (
                       <span key={option} title={name} data-active={active || undefined}>
-                        <Icon aria-hidden="true" stroke={1.75} size={drinking ? '75%' : '70%'} />
+                        <Icon aria-hidden="true" size={drinking ? '75%' : '70%'} />
                         <span className="visually-hidden">{name}</span>
                       </span>
                     )

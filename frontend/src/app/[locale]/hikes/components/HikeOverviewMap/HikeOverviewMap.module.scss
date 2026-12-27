@@ -706,26 +706,6 @@
 .frame[data-locations] .unavailable {
   top: 32px;
 }
-.chooserPopup[data-locations] {
-  --spacing-map-popup-width: 346px;
-  .chooser {
-    padding-top: 12px;
-  }
-  .chooser h2 {
-    font-size: 1rem;
-    line-height: 1.375;
-  }
-  .chooserRow {
-    min-height: 64px;
-  }
-  .chooserPicture {
-    min-height: 52px;
-  }
-  .chooserText strong {
-    font-size: 1rem;
-  }
-}
 .frame[data-locations] .panelContent h1 {
   text-wrap: balance;
-  letter-spacing: normal;
 }

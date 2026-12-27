@@ -1,14 +1,14 @@
-import { IconSnowflake, IconSeedling, IconSun, IconLeaf } from '@tabler/icons-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import styles from './LocationCard.module.scss'
+import { seasonIcons } from '@/icons/hiking'
 import { monthRange } from '@/locations/presentation'
 
 const seasons = [
-  [IconSnowflake, [12, 1, 2]],
-  [IconSeedling, [3, 4, 5]],
-  [IconSun, [6, 7, 8]],
-  [IconLeaf, [9, 10, 11]],
+  [seasonIcons.winter, [12, 1, 2]],
+  [seasonIcons.spring, [3, 4, 5]],
+  [seasonIcons.summer, [6, 7, 8]],
+  [seasonIcons.autumn, [9, 10, 11]],
 ] as const
 
 function seasonLight([first, middle, last]: (boolean | undefined)[]) {
@@ -46,7 +46,7 @@ export function Seasons({ months, dots = true }: { months: number[] | null; dots
             className={styles.season}
             data-light={seasonLight(active)}
           >
-            <Icon size={22} stroke={1.6} />
+            <Icon />
             {dots && (
               <span className={styles.dots}>
                 {group.map((month) => (

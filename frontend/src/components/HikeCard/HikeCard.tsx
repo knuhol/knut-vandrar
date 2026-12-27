@@ -1,12 +1,6 @@
 import Image from 'next/image'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
-import {
-  IconSeedling,
-  IconLeafMaple,
-  IconMapPin,
-  IconSnowflake,
-  IconSun,
-} from '@tabler/icons-react'
+import { IconMapPin } from '@tabler/icons-react'
 
 import { HikeCardLink } from './HikeCardLink'
 import { HikeBrowsePhoto } from './HikeBrowsePhoto'
@@ -22,15 +16,9 @@ import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import { responsiveMedia } from '@/config/breakpoints'
+import { seasonIcons } from '@/icons/hiking'
 import { collectionDates } from '@/hiking/collection'
 import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
-
-const seasonIcons = {
-  winter: IconSnowflake,
-  spring: IconSeedling,
-  summer: IconSun,
-  autumn: IconLeafMaple,
-}
 
 function HikeCover({ hike }: { hike: CollectionHike }) {
   const cover = hikeCoverSources(hike)

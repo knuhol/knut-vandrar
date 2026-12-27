@@ -85,7 +85,7 @@ export function OverviewAuthor() {
           <div className={styles.action}>
             <ButtonLink href="/about">
               {t('moreAbout')}
-              <IconArrowRight size={20} aria-hidden="true" />
+              <IconArrowRight size={18} aria-hidden="true" />
             </ButtonLink>
           </div>
         </section>
@@ -118,7 +118,7 @@ export function Experience({
             height={64}
             alt=""
           />
-          <IconArrowRight size={21} stroke={1.9} aria-hidden="true" />
+          <IconArrowRight size={21} aria-hidden="true" />
         </Link>
         <div className={styles.mobileSignature}>
           <Signature variant="firstName" />
@@ -136,7 +136,7 @@ export function Experience({
             href={{ pathname: '/locations/[slug]', params: { slug }, hash: 'associated-hikes' }}
           >
             {t('locations.moreHikes')}
-            <IconArrowDown size={16} aria-hidden="true" />
+            <IconArrowDown size={18} aria-hidden="true" />
           </ButtonLink>
         </div>
       )}

@@ -1,16 +1,8 @@
-import {
-  IconFountain,
-  IconBuildingStore,
-  IconRipple,
-  IconDirections,
-  IconSignRight,
-  IconCompass,
-} from '@tabler/icons-react'
+import { IconDirections, IconSignRight, IconCompass } from '@tabler/icons-react'
 import type { useFormatter } from 'next-intl'
 import type { Destination } from '@/api/locations'
 import { fallbackCoverFor, imageUrl } from '@/api/images'
 
-export const waterIcons = { tap: IconFountain, natural: IconRipple, shop: IconBuildingStore }
 export const water = ['tap', 'natural', 'shop'] as const
 export const nights = [
   'tent',

@@ -1,7 +1,12 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useFormatter } from 'next-intl'
-import { IconX, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import {
+  IconAdjustmentsHorizontal,
+  IconX,
+  IconChevronDown,
+  IconChevronUp,
+} from '@tabler/icons-react'
 import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
 import { water, nights, monthName, markings, type CardData } from '@/locations/presentation'
@@ -165,7 +170,7 @@ function RatingInput({
           {[1, 2, 3, 4, 5].map((star) => {
             const Icon = starIcon(Number(value) / 2, star)
 
-            return <Icon key={star} size={22} stroke={1.15} aria-hidden="true" />
+            return <Icon key={star} size={22} aria-hidden="true" />
           })}
           <input
             type="range"
@@ -399,18 +404,7 @@ export function Filters({
             setExpanded(!expanded)
           }}
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M4 7h16m-16 5h16m-16 5h16m-11-12v4m6 1v4m-5 1v4" />
-          </svg>
+          <IconAdjustmentsHorizontal size={16} aria-hidden="true" />
           {t('filters')}
           {expanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
         </button>
