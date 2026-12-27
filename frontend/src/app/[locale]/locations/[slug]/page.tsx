@@ -214,6 +214,7 @@ export default async function LocationPage(props: Props) {
                   <div className={styles.official}>
                     <ExternalButtonLink
                       href={location.official_url}
+                      aria-label={t('locations.officialName', { name })}
                       target="_blank"
                       rel="noopener noreferrer"
                       size="small"
@@ -256,7 +257,11 @@ export default async function LocationPage(props: Props) {
         </Container>
       </section>
       {gallery?.items.length ? (
-        <section className={styles.gallery} id="photos" aria-labelledby="photos-title">
+        <section
+          className={styles.gallery}
+          id="photos"
+          aria-label={t('locations.photos', { name })}
+        >
           <Container>
             <Heading id="photos-title" as="h2" eyebrow={t('locations.inspire')}>
               {t('locations.gallery')}

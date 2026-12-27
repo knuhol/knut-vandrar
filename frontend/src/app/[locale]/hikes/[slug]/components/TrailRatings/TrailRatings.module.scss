@@ -57,13 +57,12 @@
   --rating-value-width: 3rem;
   --info-size: 36px;
 
-  .introduction,
-  .description,
   .summary {
     color: inherit;
   }
   .introduction,
   .description {
+    color: var(--color-cream);
     font-size: var(--rating-value-size);
     line-height: 1.48;
     padding: 0;

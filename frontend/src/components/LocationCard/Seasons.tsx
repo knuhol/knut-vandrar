@@ -26,10 +26,16 @@ export function Seasons({ months, dots = true }: { months: number[] | null; dots
   const locale = useLocale()
   const t = useTranslations('Site.locations')
 
+  const season =
+    months?.length === 12
+      ? t('yearRound')
+      : months?.length
+        ? monthRange(locale, months)
+        : t('unknown')
   return (
     <span className={styles.seasons}>
       <span className="visually-hidden">
-        {t('onFoot')}: {months?.length ? monthRange(locale, months) : t('unknown')}
+        {t('onFoot')}: {season}
       </span>
       {seasons.map(([Icon, group]) => {
         const active = group.map((month) => months?.includes(month))

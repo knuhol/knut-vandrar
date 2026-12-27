@@ -4,6 +4,12 @@
   justify-content: space-between;
   .crumbs {
     position: static;
+    nav {
+      display: flex;
+    }
+    ol {
+      column-gap: 6px;
+    }
     overflow-wrap: anywhere;
   }
   .identity {
@@ -19,16 +25,16 @@
 }
 .identity {
   display: grid;
-  gap: 24px;
-  font-size: 1.125rem;
-  h2 {
-    margin-bottom: -12px;
-  }
+  gap: 19px;
   justify-items: start;
+  @include viewport.below(tablet) {
+    gap: 17px;
+  }
 }
 .tags {
+  margin-top: 1px;
   @include viewport.below(tablet) {
-    margin-top: -8px;
+    margin-top: -5px;
   }
 }
 .about,
@@ -57,13 +63,17 @@
       .logo {
         grid-column: 2;
         grid-row: 2/4;
+        padding-top: 6px;
       }
     }
     &:not([data-prose]) {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 32px;
+      align-items: start;
+      gap: 37px;
+      &:has(.logo) .official {
+        padding-top: 6px;
+      }
       .official {
         order: -1;
       }
@@ -129,6 +139,8 @@
   gap: 10px;
 }
 .season {
+  --season-off: 0.23;
+  --season-mask: #0000003b;
   margin-block: 12px 8px;
   > span {
     color: var(--color-forest);
@@ -273,7 +285,9 @@
   }
 }
 .associated {
-  background: var(--color-forest-soft);
+  background:
+    var(--background-surface-shadow) top/100% var(--spacing-surface-shadow) no-repeat,
+    var(--color-forest-soft);
 }
 @include viewport.below(tablet) {
   .plan,

@@ -16,7 +16,6 @@ function setup() {
     return (
       <NextIntlClientProvider locale="en" messages={messages.en}>
         <Filters
-          countries={['SE']}
           criteria={criteria}
           apply={(next) => {
             applied(next)
@@ -56,13 +55,44 @@ test('zero is an active maximum and Any removes it', () => {
     fireEvent.click(ratings)
     const difficulty = screen.getByRole('group', { name: 'Difficulty At most' })
     expect(screen.getByRole('group', { name: 'Facilities At least' })).toBeInTheDocument()
-    fireEvent.click(within(difficulty).getByRole('radio', { name }))
+    fireEvent.click(within(difficulty).getByRole('button', { name }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(ratings).toHaveFocus()
   }
-  choose('0')
+  choose('Set Difficulty to zero stars')
   expect(applied).toHaveBeenLastCalledWith({ max_difficulty: ['0'] })
   expect(screen.getByRole('button', { name: 'Remove Difficulty ≤ 0 stars' })).toBeInTheDocument()
-  choose('Any')
+  choose('Clear Difficulty rating')
   expect(applied).toHaveBeenLastCalledWith({})
+})
+
+test('navigation offers only waymarking and terrain and restores focus on dismissal', () => {
+  const applied = setup()
+  const navigation = screen.getByRole('button', { name: 'Navigation' })
+  fireEvent.click(navigation)
+  const panel = within(screen.getByRole('group', { name: 'Navigation' }))
+  expect(panel.getAllByRole('group')).toHaveLength(2)
+  expect(panel.getAllByRole('checkbox')).toHaveLength(3)
+  expect(panel.getAllByRole('radio')).toHaveLength(3)
+  fireEvent.click(panel.getByRole('checkbox', { name: 'Unmarked' }))
+  fireEvent.click(panel.getByRole('radio', { name: 'Mountains' }))
+  fireEvent.click(document.body)
+  expect(navigation).toHaveFocus()
+  expect(applied).toHaveBeenLastCalledWith({
+    waymarking: ['waymarked', 'partly_waymarked'],
+    terrain: ['mountain'],
+  })
+})
+
+test('rating selectors expose half-star steps and distinguish the unset and zero states', () => {
+  const applied = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
+  const slider = screen.getByRole('slider', { name: 'Facilities At least' })
+  expect(slider).toHaveAttribute('step', '0.5')
+  expect(slider).toHaveAttribute('aria-valuetext', 'Any')
+  fireEvent.keyDown(slider, { key: 'Home' })
+  expect(slider).toHaveAttribute('aria-valuetext', '0 stars')
+  fireEvent.change(slider, { target: { value: '2.5' } })
+  fireEvent.keyDown(slider, { key: 'Escape' })
+  expect(applied).toHaveBeenLastCalledWith({ min_facilities: ['5'] })
 })

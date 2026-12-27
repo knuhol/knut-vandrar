@@ -17,7 +17,7 @@
   }
 }
 .card {
-  --surface: var(--color-ink);
+  --surface: var(--color-neutral-base);
   --base: #363c39;
   --well: #5c6261;
   --muted: #909995;
@@ -85,6 +85,7 @@
   overflow: hidden;
 }
 .missing {
+  font-size: 1rem;
   position: absolute;
   inset: 0;
   display: grid;
@@ -94,7 +95,7 @@
   background: var(--base);
   svg {
     background: var(--color-cream);
-    color: var(--color-ink);
+    color: var(--color-forest);
     border-radius: var(--radius-sm);
     width: 40px;
     height: 40px;
@@ -253,19 +254,24 @@
   justify-items: center;
   gap: 5px;
   &[data-light='none'] svg {
-    opacity: 0.34;
+    opacity: var(--season-off, 0.34);
   }
   &[data-light='left'] svg {
-    mask-image: linear-gradient(to right, black 50%, #0005 50%);
+    mask-image: linear-gradient(to right, black 50%, var(--season-mask, #0005) 50%);
   }
   &[data-light='right'] svg {
-    mask-image: linear-gradient(to left, black 50%, #0005 50%);
+    mask-image: linear-gradient(to left, black 50%, var(--season-mask, #0005) 50%);
   }
   &[data-light='middle'] svg {
-    mask-image: linear-gradient(to right, #0005 33%, black 33% 67%, #0005 67%);
+    mask-image: linear-gradient(
+      to right,
+      var(--season-mask, #0005) 33%,
+      black 33% 67%,
+      var(--season-mask, #0005) 67%
+    );
   }
   &[data-light='edges'] svg {
-    mask-image: linear-gradient(to right, black 33%, #0005 33% 67%, black 67%);
+    mask-image: linear-gradient(to right, black 33%, var(--season-mask, #0005) 33% 67%, black 67%);
   }
 }
 .dots {
@@ -283,7 +289,7 @@
 }
 @container (width < 310px) {
   .badges[data-long] {
-    padding-left: 8px;
+    padding-inline: 8px 4px;
   }
   .body {
     padding-inline: 14px;

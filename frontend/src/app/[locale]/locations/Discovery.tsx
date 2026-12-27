@@ -18,7 +18,6 @@ type Result = { id: string; failures: Destination['failures'] }
 export function Discovery({ items, children }: { items: MappedLocation[]; children: ReactNode }) {
   const locale = useLocale()
   const t = useTranslations('Site.locations')
-  const countries = [...new Set(items.flatMap((item) => item.location.country_codes))].sort()
   const [criteria, setCriteria] = useState<Criteria>({})
   const [result, setResult] = useState<{
     criteria: Criteria
@@ -85,13 +84,13 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
     <>
       <LocationMap items={items} excluded={excluded} />
       {children}
-      <section id="explore" className={styles.collection}>
+      <section id="locations" className={styles.collection}>
         <Container>
           <Heading as="h2" eyebrow={t('explore')}>
             {t('heading')}
           </Heading>
           {items.length > 0 ? (
-            <Filters countries={countries} criteria={criteria} apply={(next) => void apply(next)} />
+            <Filters criteria={criteria} apply={(next) => void apply(next)} />
           ) : (
             <p>{t('none')}</p>
           )}
@@ -102,15 +101,16 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
               const failures = result.excluded.get(id)
 
               return (
-                <HikeSelectionFrame id={id} key={id}>
+                <HikeSelectionFrame id={id} key={id} labelId={`selected-${id}`}>
                   <LocationCard
                     item={item}
+                    describedBy={selected === id ? `selected-${id}` : undefined}
                     exclusion={
                       failures && (
                         <Exclusion
                           item={item}
                           failures={failures}
-                          countries={countries}
+
                           criteria={result.criteria}
                         />
                       )

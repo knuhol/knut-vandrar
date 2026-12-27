@@ -2,6 +2,13 @@ import { IconStar, IconStarFilled, IconStarHalfFilled } from '@tabler/icons-reac
 import { useTranslations } from 'next-intl'
 import styles from './StarRating.module.scss'
 
+export function starIcon(score: number, star: number) {
+  if (score >= star) {
+    return IconStarFilled
+  }
+  return score >= star - 0.5 ? IconStarHalfFilled : IconStar
+}
+
 export function StarRating({
   value,
   tone = 'default',
@@ -24,14 +31,7 @@ export function StarRating({
       <span className={styles.rating} aria-hidden="true">
         <span className={styles.stars} data-tone={tone} data-compact={compact || undefined}>
           {[1, 2, 3, 4, 5].map((star) => {
-            let Icon
-            if (score >= star) {
-              Icon = IconStarFilled
-            } else if (score >= star - 0.5) {
-              Icon = IconStarHalfFilled
-            } else {
-              Icon = IconStar
-            }
+            const Icon = starIcon(score, star)
 
             return <Icon key={star} className={styles.star} />
           })}

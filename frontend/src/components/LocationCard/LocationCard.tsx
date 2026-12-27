@@ -190,9 +190,11 @@ function Footer({ item }: { item: CardData }) {
 export function LocationCard({
   item,
   exclusion,
+  describedBy,
   preview = false,
 }: {
   item: CardData
+  describedBy?: string
   exclusion?: ReactNode
   preview?: boolean
 }) {
@@ -205,12 +207,16 @@ export function LocationCard({
       className={styles.card}
       data-terrain={terrain}
       data-preview={preview || undefined}
+      role={exclusion ? 'link' : undefined}
+      aria-disabled={exclusion ? true : undefined}
+      aria-labelledby={exclusion ? titleId : undefined}
+      aria-describedby={exclusion ? `${titleId}-reason` : undefined}
       data-excluded={Boolean(exclusion) || undefined}
     >
       <div className={styles.cover}>
         <LocationPhoto item={item} />
         <Badges item={item} />
-        {exclusion}
+        {exclusion && <div id={`${titleId}-reason`}>{exclusion}</div>}
         {!preview && (
           <strong id={titleId} className={styles.name}>
             {location.name || t('untitled')}
@@ -234,7 +240,13 @@ export function LocationCard({
   return exclusion || preview ? (
     card
   ) : (
-    <Link href={href} aria-labelledby={titleId} prefetch={false} className={styles.link}>
+    <Link
+      href={href}
+      aria-labelledby={titleId}
+      aria-describedby={describedBy}
+      prefetch={false}
+      className={styles.link}
+    >
       {card}
     </Link>
   )

@@ -1,18 +1,11 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
-import {
-  IconX,
-  IconChevronDown,
-  IconChevronUp,
-  IconStar,
-  IconStarFilled,
-  IconStarHalfFilled,
-} from '@tabler/icons-react'
+import { IconX, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
 import { water, nights, monthName, markings, type CardData } from '@/locations/presentation'
-import { StarRating } from '@/components/StarRating/StarRating'
+import { starIcon, StarRating } from '@/components/StarRating/StarRating'
 import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType } from '@/hiking/presentation'
 
@@ -31,29 +24,28 @@ function ratingKey(name: string) {
   return (name === 'difficulty' ? 'max_' : 'min_') + name
 }
 
-function useLabels(countries: string[]) {
+function useLabels() {
   const locale = useLocale()
   const t = useTranslations('Site')
-  const regions = new Intl.DisplayNames(locale, { type: 'region' })
   const groups: Partial<Record<string, Record<string, string>>> = {
     waymarking: Object.fromEntries(waymarks.map((key) => [key, t(`locations.waymarking.${key}`)])),
     terrain: { lowland: t('locations.terrain.lowland'), mountain: t('locations.terrain.mountain') },
-    kind: { trail: t('locationKind.trail'), area: t('locationKind.area') },
-    country: Object.fromEntries(countries.map((code) => [code, regions.of(code) ?? code])),
     hiking_months: Object.fromEntries(
       Array.from({ length: 12 }, (_, index) => [index + 1, monthName(locale, index + 1)]),
     ),
     water_sources: Object.fromEntries(
-      water.map((key) => [key, t(`practicalities.waterSources.${key}`)]),
-    ),
-    overnight_options: Object.fromEntries(
-      nights.map((key) => [
+      water.map((key) => [
         key,
-        key === 'other_paid_accommodation'
-          ? t('locations.lodging')
-          : t(`accommodation.${accommodationType(key)}`),
+        key === 'natural' ? t('locations.naturalWater') : t(`practicalities.waterSources.${key}`),
       ]),
     ),
+    overnight_options: {
+      ...Object.fromEntries(
+        nights.map((key) => [key, t(`accommodation.${accommodationType(key)}`)]),
+      ),
+      mountain_hut: t('locations.paidHut'),
+      other_paid_accommodation: t('locations.lodging'),
+    },
   }
   function rating(name: string) {
     if (name === 'resupplies') {
@@ -83,15 +75,13 @@ export function Exclusion({
   item,
   failures,
   criteria,
-  countries,
 }: {
   item: CardData
   failures: NonNullable<Destination['failures']>
   criteria: Criteria
-  countries: string[]
 }) {
   const t = useTranslations('Site')
-  const { groups, rating, threshold } = useLabels(countries)
+  const { groups, rating, threshold } = useLabels()
 
   return (
     <div className={styles.exclusion}>
@@ -100,7 +90,18 @@ export function Exclusion({
         const key = ratingKey(criterion)
         const score = criteria[key]?.at(0)
         const actual = item.location.ratings?.[criterion as (typeof scores)[number]]
-        const values = missing?.length ? missing : (criteria[criterion] ?? [])
+        if (missing?.length) {
+          return missing.map((value) => (
+            <div key={criterion + String(value)}>
+              <span>
+                <OptionIcon group={criterion} value={String(value)} />
+                {groups[criterion]?.[value]}
+              </span>
+              <span>{t(reason === 'unknown' ? 'locations.unknown' : 'locations.unavailable')}</span>
+            </div>
+          ))
+        }
+        const values = criteria[criterion] ?? []
         const label = score
           ? rating(criterion)
           : values.map((value) => groups[criterion]?.[value]).join(', ')
@@ -153,71 +154,79 @@ function RatingInput({
       </legend>
       <span>
         {label}
-        <small>
+        <small data-active={value !== undefined || undefined}>
           {operator} {value === undefined ? '' : t('locations.stars', { value: Number(value) / 2 })}
         </small>
       </span>
       <div className={styles.stars}>
-        {[1, 2, 3, 4, 5].map((star) => {
-          let Icon = IconStar
-          if (Number(value) >= star * 2) {
-            Icon = IconStarFilled
-          } else if (Number(value) === star * 2 - 1) {
-            Icon = IconStarHalfFilled
-          }
+        <span className={styles.scale}>
+          {[1, 2, 3, 4, 5].map((star) => {
+            const Icon = starIcon(Number(value) / 2, star)
 
-          return (
-            <span key={star}>
-              <Icon size={22} stroke={1.15} aria-hidden="true" />
-              {[star * 2 - 1, star * 2].map((half) => (
-                <input
-                  type="radio"
-                  name={name}
-                  key={half}
-                  aria-label={t('starRating.score', { value: half / 2 })}
-                  checked={value === String(half)}
-                  onChange={() => {
-                    change(String(half))
-                  }}
-                />
-              ))}
-            </span>
-          )
-        })}
-        {['0', ''].map((key) => (
-          <label key={key}>
-            <input
-              type="radio"
-              name={name}
-              checked={(value ?? '') === key}
-              onChange={() => {
-                change(key)
-              }}
-            />
-            {key || t('locations.any')}
-          </label>
-        ))}
+            return <Icon key={star} size={22} stroke={1.15} aria-hidden="true" />
+          })}
+          <input
+            type="range"
+            name={name}
+            min={0}
+            max={5}
+            step={0.5}
+            aria-label={`${label} ${operator}`}
+            aria-valuetext={
+              value === undefined
+                ? t('locations.any')
+                : t('locations.stars', { value: Number(value) / 2 })
+            }
+            value={Number(value ?? 0) / 2}
+            onKeyDown={(event) => {
+              if (value === undefined && ['Home', 'ArrowDown', 'ArrowLeft'].includes(event.key)) {
+                event.preventDefault()
+                change('0')
+              }
+            }}
+            onChange={(event) => {
+              change(String(event.target.valueAsNumber * 2))
+            }}
+          />
+        </span>
+        <button
+          type="button"
+          aria-pressed={value === '0'}
+          aria-label={t('locations.zeroRating', { label })}
+          onClick={() => {
+            change('0')
+          }}
+        >
+          0
+        </button>
+        <button
+          type="button"
+          aria-pressed={value === undefined}
+          aria-label={t('locations.clearRating', { label })}
+          onClick={() => {
+            change('')
+          }}
+        >
+          {t('locations.any')}
+        </button>
       </div>
     </fieldset>
   )
 }
 
 export function Filters({
-  countries,
   criteria,
   apply,
 }: {
-  countries: string[]
   criteria: Criteria
   apply: (criteria: Criteria) => void
 }) {
   const t = useTranslations('Site.locations')
-  const site = useTranslations('Site')
   const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState<Category>()
   const [draft, setDraft] = useState(criteria)
-  const { groups, rating } = useLabels(countries)
+  const { groups, rating } = useLabels()
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
@@ -233,8 +242,9 @@ export function Filters({
         return
       }
       const x = anchor.getBoundingClientRect().left
-      const right = document.documentElement.clientWidth - 12 - element.offsetWidth
-      const offset = Math.max(12, Math.min(x, right)) - x
+      const inset = root.current?.getBoundingClientRect().left ?? 12
+      const right = document.documentElement.clientWidth - inset - element.offsetWidth
+      const offset = Math.max(Math.min(inset, 12), Math.min(x, right)) - x
       element.style.left = String(offset) + 'px'
       element.style.setProperty('--pointer', String(anchor.offsetWidth / 2 - offset) + 'px')
     }
@@ -265,9 +275,12 @@ export function Filters({
     if (!open) {
       return
     }
-    function outside(event: PointerEvent) {
+    function outside(event: MouseEvent) {
       if (event.target instanceof Node && !root.current?.contains(event.target)) {
-        close()
+        close(
+          document.activeElement === document.body ||
+            Boolean(panel.current?.contains(document.activeElement)),
+        )
       }
     }
     function escape(event: KeyboardEvent) {
@@ -277,11 +290,11 @@ export function Filters({
       }
     }
     document.addEventListener('keydown', escape)
-    document.addEventListener('pointerdown', outside)
+    document.addEventListener('click', outside)
 
     return () => {
       document.removeEventListener('keydown', escape)
-      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('click', outside)
     }
   })
   function choices(key: string, title: string, single = false) {
@@ -333,8 +346,6 @@ export function Filters({
           <>
             {choices('waymarking', t('marking'))}
             {choices('terrain', t('land'), true)}
-            {choices('kind', t('kind'), true)}
-            {countries.length > 1 && choices('country', site('countries'))}
           </>
         )
       case 'water':
@@ -408,6 +419,7 @@ export function Filters({
                     key={key + value}
                     type="button"
                     className={styles.chip}
+                    data-rating={!groups[key] || undefined}
                     aria-label={t('remove', { label })}
                     onClick={() => {
                       const current = open ? draft : criteria
@@ -444,7 +456,7 @@ export function Filters({
         )}
       </div>
       {expanded && (
-        <div className={styles.row}>
+        <div className={styles.row} role="group" aria-label={t('categories')}>
           {categories.map((category) => (
             <div
               key={category}
@@ -467,7 +479,7 @@ export function Filters({
                 aria-expanded={open === category}
                 onClick={(event) => {
                   if (open === category) {
-                    close()
+                    close(true)
                     return
                   }
                   if (open) {

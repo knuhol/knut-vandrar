@@ -118,6 +118,17 @@
     width: 100%;
     height: auto;
   }
+  @include viewport.below(tablet) {
+    &:not(:has(.action)) {
+      .mobileSignature {
+        position: static;
+        margin-top: 10px;
+      }
+      p {
+        min-height: 0;
+      }
+    }
+  }
   @include viewport.from(tablet) {
     grid-template-columns: 64px minmax(0, 1fr);
     padding: 21px 18px 21px 21px;
