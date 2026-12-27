@@ -18,6 +18,7 @@ import {
   locationTranslations,
 } from '@/api/locations'
 import { getHikeCollection } from '@/api/hikes'
+import { czechMonths } from '@/i18n/locationMessages'
 import { routing } from '@/i18n/routing'
 import { Link } from '@/i18n/navigation'
 import { locationId, locationSlug, type NamedLocation } from '@/locations/routes'
@@ -41,20 +42,7 @@ const waymarkingTags = new Set([
   '3c9d9c33-fd2a-5591-a0ef-fc9a70067c95',
   '276c1edb-dd31-5fe6-b41e-fcfb77b23316',
 ])
-const czechMonths = [
-  'v lednu',
-  'v únoru',
-  'v březnu',
-  'v dubnu',
-  'v květnu',
-  'v červnu',
-  'v červenci',
-  'v srpnu',
-  'v září',
-  'v říjnu',
-  'v listopadu',
-  'v prosinci',
-]
+
 function completionMonth(locale: string, date: Date, timeZone: string) {
   const format = new Intl.DateTimeFormat(locale, {
     month: locale === 'cs' ? 'numeric' : 'long',

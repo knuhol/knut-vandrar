@@ -135,6 +135,7 @@ function RatingInput({
   change: (value: string) => void
 }) {
   const t = useTranslations('Site')
+  const locale = useLocale()
   const operator = t(name === 'difficulty' ? 'locations.maximum' : 'locations.minimum')
 
   return (
@@ -145,7 +146,7 @@ function RatingInput({
       <span>
         {label}
         <small>
-          {operator} {value === undefined ? '' : String(Number(value) / 2)}
+          {operator} {value === undefined ? '' : (Number(value) / 2).toLocaleString(locale)}
         </small>
       </span>
       <div className={styles.stars}>

@@ -288,3 +288,18 @@ export const locationMessages = {
       '{name} – sezóna, zdroje vody, možnosti noclehu, osobní hodnocení a hiky Knuta Holma.',
   },
 }
+
+export const czechMonths = [
+  'v lednu',
+  'v únoru',
+  'v březnu',
+  'v dubnu',
+  'v květnu',
+  'v červnu',
+  'v červenci',
+  'v srpnu',
+  'v září',
+  'v říjnu',
+  'v listopadu',
+  'v prosinci',
+]

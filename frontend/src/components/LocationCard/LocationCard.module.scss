@@ -77,8 +77,8 @@
 .cover {
   position: relative;
   isolation: isolate;
-  aspect-ratio: var(--aspect-hike-cover);
-  min-height: min-content;
+  // Preserve the cover ratio while leaving room for enlarged names and long filter lists.
+  min-height: calc(100cqi / (var(--aspect-hike-cover)));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -99,6 +99,21 @@
     width: 40px;
     height: 40px;
     padding: 8px;
+  }
+}
+.cover:has(.missing) {
+  background: #636a67;
+  .missing {
+    position: static;
+    order: 1;
+    margin-block: 8px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .name {
+    order: 2;
+    min-height: 0;
+    padding-top: 10px;
   }
 }
 .blaze {
@@ -302,7 +317,6 @@
     grid-template-columns: 32% minmax(0, 1fr);
 
     .cover {
-      aspect-ratio: auto;
       min-height: 136px;
     }
     .badges {
