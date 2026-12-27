@@ -1,3 +1,10 @@
+// The mask and reason share a single progress value, including on reversal.
+@property --location-exclusion {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .card {
   --surface: var(--color-neutral-base);
   --base: #363c39;
@@ -27,26 +34,21 @@
   overflow: hidden;
   container-type: inline-size;
   grid-row: 1 / -1;
+  .cover,
+  .body,
+  .footer {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: var(--color-cream);
+      opacity: calc(0.55 * var(--location-exclusion, 0));
+    }
+  }
   &[data-excluded] {
     box-shadow: var(--shadow-sm);
-    .cover,
-    .body,
-    .footer {
-      position: relative;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: var(--color-cream);
-        opacity: 0.55;
-        @media (prefers-reduced-motion: no-preference) {
-          transition: opacity var(--duration-motion) ease-out;
-          @starting-style {
-            opacity: 0;
-          }
-        }
-      }
-    }
     .cover {
       display: grid;
       grid-template-rows: 1fr auto 1fr;
@@ -61,6 +63,23 @@
       align-self: stretch;
     }
   }
+}
+.reason {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  opacity: var(--location-exclusion, 0);
+  &[aria-hidden='true'] {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    translate: 0 -50%;
+  }
+}
+.disabled {
+  --location-exclusion: 1;
+  pointer-events: none;
+  text-decoration: none;
 }
 .cover > picture {
   position: absolute;

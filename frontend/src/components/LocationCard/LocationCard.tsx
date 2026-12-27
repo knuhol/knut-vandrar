@@ -191,12 +191,14 @@ function Footer({ item }: { item: CardData }) {
 export function LocationCard({
   item,
   exclusion,
+  excluded = false,
   selected,
   preview = false,
 }: {
   item: CardData
   selected?: boolean
   exclusion?: ReactNode
+  excluded?: boolean
   preview?: boolean
 }) {
   const t = useTranslations('Site.locations')
@@ -208,16 +210,16 @@ export function LocationCard({
       className={styles.card}
       data-terrain={terrain}
       data-preview={preview || undefined}
-      role={exclusion ? 'link' : undefined}
-      aria-disabled={exclusion ? true : undefined}
-      aria-labelledby={exclusion ? titleId : undefined}
-      aria-describedby={exclusion ? `${titleId}-reason` : undefined}
-      data-excluded={Boolean(exclusion) || undefined}
+      data-excluded={excluded || undefined}
     >
       <div className={styles.cover}>
         <LocationPhoto item={item} />
         <Badges item={item} />
-        {exclusion && <div id={`${titleId}-reason`}>{exclusion}</div>}
+        {exclusion && (
+          <div className={styles.reason} aria-hidden={!excluded} id={`${titleId}-reason`}>
+            {exclusion}
+          </div>
+        )}
         {!preview && (
           <h3 id={titleId} className={styles.name}>
             {location.name || t('untitled')}
@@ -243,13 +245,7 @@ export function LocationCard({
   if (preview) {
     return card
   }
-  if (exclusion) {
-    return (
-      <div data-location-id={location.id} className={hikeCard.selectionFrame}>
-        {card}
-      </div>
-    )
-  }
+  const description = selected ? `${titleId}-selection` : undefined
 
   return (
     <Link
@@ -257,13 +253,20 @@ export function LocationCard({
       data-location-id={location.id}
       data-link-kind="card"
       data-map-selectable={selected !== undefined || undefined}
-      data-map-selected={selected || undefined}
+      data-map-selected={(!excluded && selected) || undefined}
+      aria-disabled={excluded || undefined}
+      tabIndex={excluded ? -1 : undefined}
+      onClick={(event) => {
+        if (excluded) {
+          event.preventDefault()
+        }
+      }}
       aria-labelledby={titleId}
-      aria-describedby={selected ? `${titleId}-selection` : undefined}
+      aria-describedby={excluded ? `${titleId}-reason` : description}
       prefetch={false}
-      className={hikeCard.card}
+      className={excluded ? `${hikeCard.selectionFrame} ${styles.disabled}` : hikeCard.card}
     >
-      {selected && <HikeSelectionLabel id={`${titleId}-selection`} />}
+      {!excluded && selected && <HikeSelectionLabel id={`${titleId}-selection`} />}
       {card}
     </Link>
   )

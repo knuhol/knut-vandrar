@@ -9,14 +9,6 @@ jest.mock('@/app/[locale]/locations/LocationMap', () => ({
     <output>{[...excluded].join(',')}</output>
   ),
 }))
-jest.mock('@/components/LocationCard/LocationCard', () => ({
-  LocationCard: ({ item, exclusion }: { item: MappedLocation; exclusion?: React.ReactNode }) => (
-    <article>
-      {item.location.id}
-      {exclusion}
-    </article>
-  ),
-}))
 
 test('coalesces ongoing changes, ignores superseded matches and rolls back only the failed selection', async () => {
   jest.useFakeTimers()
@@ -42,12 +34,35 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
     } as Response)
     .mockResolvedValueOnce({ ok: false } as Response)
   globalThis.fetch = request
-  const items = ['A', 'B'].map((id) => ({ location: { id } })) as MappedLocation[]
+  const items = ['A', 'B'].map((id): MappedLocation => ({
+    terrain: null,
+    waymarking: null,
+    cover_url: '',
+    cover_id: null,
+    area_m2: null,
+    flags: [],
+    location: {
+      id,
+      name: id,
+      kind: 'trail',
+      published: true,
+      country_codes: [],
+      hiking_months: null,
+      ratings: null,
+      water_sources_status: 'unknown',
+      water_sources: [],
+      overnight_options_status: 'unknown',
+      overnight_options: [],
+    },
+  }))
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Discovery items={items}>{null}</Discovery>
     </NextIntlClientProvider>,
   )
+  const card = screen.getByRole('link', { name: 'A' })
+  const photo = card.querySelector('img')
+  expect(photo).toBeInTheDocument()
   const click = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
   const flush = () =>
     act(async () => {
@@ -70,14 +85,26 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
     return Promise.resolve()
   })
   expect(screen.getByRole('status')).toHaveTextContent('A')
-  expect(screen.getAllByRole('article')[0]).toHaveTextContent('B')
-  expect(screen.getAllByRole('article')[1]).toHaveTextContent('Bottled water')
+  expect(screen.getAllByRole('link')[0]).toHaveAccessibleName('B')
+  expect(screen.getAllByRole('link')[1]).toBe(card)
+  expect(card.querySelector('img')).toBe(photo)
+  expect(card).toHaveAttribute('aria-disabled', 'true')
+  expect(card).toHaveAttribute('tabindex', '-1')
+  expect(card).toHaveAccessibleDescription(/Bottled water/)
   click('Tap water')
   await flush()
   expect(screen.getByRole('alert')).toBeVisible()
   expect(screen.getByRole('checkbox', { name: 'Tap water' })).not.toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Bottled water' })).toBeChecked()
   expect(screen.getByRole('status')).toHaveTextContent('A')
+  expect(fireEvent.click(card)).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+  await flush()
+  expect(screen.getAllByRole('link')[0]).toBe(card)
+  expect(card.querySelector('img')).toBe(photo)
+  expect(card).not.toHaveAttribute('aria-disabled')
+  expect(card).not.toHaveAttribute('aria-describedby')
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }))
   click('Tap water')
   unmount()
   await flush()

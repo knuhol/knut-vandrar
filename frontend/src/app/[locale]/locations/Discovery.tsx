@@ -15,6 +15,11 @@ import type { Destination } from '@/api/locations'
 
 type Result = { id: string; failures: Destination['failures'] }
 
+type Matches = {
+  criteria: Criteria
+  excluded: Map<string, Result['failures']>
+}
+
 function sameCriteria(a: Criteria, b: Criteria) {
   return (
     Object.keys(a).length === Object.keys(b).length &&
@@ -32,14 +37,12 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
   const t = useTranslations('Site.locations')
   const labels = useFilterLabels()
   const [criteria, setCriteria] = useState<Criteria>({})
-  const [result, setResult] = useState<{
-    criteria: Criteria
-    excluded: Map<string, Result['failures']>
-  }>({ criteria: {}, excluded: new Map() })
+  const [result, setResult] = useState<Matches>({ criteria: {}, excluded: new Map() })
+  const [leaving, setLeaving] = useState<Matches>()
   const [error, setError] = useState(false)
   const pending = !sameCriteria(criteria, result.criteria)
   const cards = useRef<HTMLDivElement>(null)
-  const previous = useRef(new Map<string, { bounds: DOMRect; excluded: boolean }>())
+  const previous = useRef(new Map<string, { bounds: DOMRect; progress: string }>())
   const { id: selected, select } = useHikeSelection()
   useEffect(() => {
     if (selected && result.excluded.has(selected)) {
@@ -81,10 +84,11 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
           for (const card of grid.querySelectorAll<HTMLElement>(':scope > [data-location-id]')) {
             previous.current.set(card.dataset.locationId ?? '', {
               bounds: card.getBoundingClientRect(),
-              excluded: card.tagName !== 'A',
+              progress: getComputedStyle(card).getPropertyValue('--location-exclusion') || '0',
             })
           }
         }
+        setLeaving(previous.current.size > 0 ? result : undefined)
         setResult({ criteria, excluded })
       } catch {
         if (!controller.signal.aborted) {
@@ -99,7 +103,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [criteria, locale, pending, result.criteria])
+  }, [criteria, locale, pending, result])
 
   useLayoutEffect(() => {
     const grid = cards.current
@@ -122,18 +126,28 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
       const last = card.getBoundingClientRect()
       const x = first.bounds.left - last.left
       const y = first.bounds.top - last.top
-      if (first.excluded && card.tagName === 'A') {
-        card.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration, easing: 'ease-out' })
-      }
-      if (x || y) {
-        card.animate([{ translate: String(x) + 'px ' + String(y) + 'px' }, { translate: '0 0' }], {
-          id: 'reorder',
-          duration,
-          easing: 'ease-out',
-        })
+      const progress = card.ariaDisabled === 'true' ? '1' : '0'
+      if (x || y || first.progress !== progress) {
+        card.animate(
+          [
+            {
+              translate: String(x) + 'px ' + String(y) + 'px',
+              '--location-exclusion': first.progress,
+            },
+            { translate: '0 0', '--location-exclusion': progress },
+          ],
+          { id: 'reorder', duration, easing: 'ease-out' },
+        )
       }
     }
     previous.current.clear()
+    const finish = window.setTimeout(() => {
+      setLeaving(undefined)
+    }, duration)
+
+    return () => {
+      window.clearTimeout(finish)
+    }
   }, [result])
   const excluded = useMemo(() => new Set(result.excluded.keys()), [result])
   const ordered = items.toSorted(
@@ -170,20 +184,24 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
           <div ref={cards} className={grid.grid} aria-busy={pending}>
             {ordered.map((item) => {
               const { id } = item.location
-              const failures = result.excluded.get(id)
+              // Keep the last explanation only while its card fades back in.
+              const reasons = excluded.has(id) ? result : leaving
+              const failures = reasons?.excluded.get(id)
 
               return (
                 <LocationCard
                   key={id}
                   item={item}
                   selected={selected === id}
+                  excluded={excluded.has(id)}
                   exclusion={
+                    reasons &&
                     failures && (
                       <Exclusion
                         labels={labels}
                         item={item}
                         failures={failures}
-                        criteria={result.criteria}
+                        criteria={reasons.criteria}
                       />
                     )
                   }
