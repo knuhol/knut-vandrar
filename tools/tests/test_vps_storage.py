@@ -370,7 +370,18 @@ except BlockingIOError:
                 process.wait(timeout=10)
 
         with (self.state / "dev.lock").open("w") as new_owner:
-            fcntl.flock(new_owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # The launcher can exit before a terminating child closes its inherited descriptor.
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    fcntl.flock(new_owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    self.assertLess(
+                        time.monotonic(), deadline, "interrupted launcher held the lock"
+                    )
+                    time.sleep(0.05)
+                else:
+                    break
         record = yaml.safe_load((self.state / "dev.restore").read_text())
         self.assertEqual(record["operation"], "a" * 24)
         self.assertEqual(record["containers"], ["a" * 64])
