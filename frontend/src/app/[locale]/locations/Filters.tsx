@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import {
   IconX,
@@ -12,6 +12,8 @@ import {
 import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
 import { water, nights, monthName, markings, type CardData } from '@/locations/presentation'
+import { StarRating } from '@/components/StarRating/StarRating'
+import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType } from '@/hiking/presentation'
 
 export type Criteria = Partial<Record<string, string[]>>
@@ -59,6 +61,15 @@ function useLabels(countries: string[]) {
   return { groups, rating, threshold }
 }
 
+function OptionIcon({ group, value }: { group: string; value: string }) {
+  if (group !== 'overnight_options') {
+    return null
+  }
+  const { Icon } = accommodationAppearance(accommodationType(value))
+
+  return <Icon size={18} aria-hidden="true" />
+}
+
 export function Exclusion({
   item,
   failures,
@@ -80,14 +91,18 @@ export function Exclusion({
         const key = ratingKey(criterion)
         const score = criteria[key]?.at(0)
         const actual = item.location.ratings?.[criterion as (typeof scores)[number]]
+        const values = missing?.length ? missing : (criteria[criterion] ?? [])
         const label = score
           ? rating(criterion)
-          : (missing?.length ? missing : (criteria[criterion] ?? []))
-              .map((value) => groups[criterion]?.[value])
-              .join(', ')
+          : values.map((value) => groups[criterion]?.[value]).join(', ')
         let detail: ReactNode
         if (reason === 'outside_range' && actual != null && score) {
-          detail = `${String(actual / 2)} ★ · ${threshold(criterion, score)}`
+          detail = (
+            <>
+              <StarRating value={actual / 2} compact />
+              <strong>{threshold(criterion, score)}</strong>
+            </>
+          )
         } else if (reason === 'not_applicable') {
           detail = t('starRating.notApplicable')
         } else {
@@ -96,8 +111,11 @@ export function Exclusion({
 
         return (
           <div key={criterion}>
-            <span>{label}</span>
-            <span>{detail}</span>
+            <span>
+              {values.length === 1 && <OptionIcon group={criterion} value={String(values[0])} />}
+              {label}
+            </span>
+            {reason === 'outside_range' ? detail : <span>{detail}</span>}
           </div>
         )
       })}
@@ -186,6 +204,7 @@ export function Filters({
 }) {
   const t = useTranslations('Site.locations')
   const site = useTranslations('Site')
+  const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState<Category>()
   const [draft, setDraft] = useState(criteria)
@@ -193,6 +212,32 @@ export function Filters({
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = panel.current
+    const anchor = trigger.current
+    if (!element || !anchor) {
+      return
+    }
+    function position() {
+      if (!element || !anchor) {
+        return
+      }
+      const x = anchor.getBoundingClientRect().left
+      const right = document.documentElement.clientWidth - 12 - element.offsetWidth
+      element.style.left = String(Math.max(12, Math.min(x, right)) - x) + 'px'
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(element)
+    observer.observe(anchor)
+    window.addEventListener('resize', position)
+
+    return () => {
+      window.removeEventListener('resize', position)
+      observer.disconnect()
+    }
+  }, [open])
   function close(restore = false) {
     if (!open) {
       return
@@ -233,7 +278,7 @@ export function Filters({
     return (
       <fieldset>
         <legend>{title}</legend>
-        <div className={styles.choices}>
+        <div className={styles.choices} data-group={key}>
           {Object.entries(single ? { '': t('any'), ...groups[key] } : (groups[key] ?? {})).map(
             ([value, label]) => {
               const checked = value ? active.includes(value) : active.length === 0
@@ -260,7 +305,8 @@ export function Filters({
                       setDraft(next)
                     }}
                   />
-                  {label}
+                  <OptionIcon group={key} value={value} />
+                  {key === 'hiking_months' ? monthName(locale, Number(value), 'short') : label}
                 </label>
               )
             },
@@ -281,11 +327,11 @@ export function Filters({
           </>
         )
       case 'water':
-        return choices('water_sources', site('practicalities.water'))
+        return choices('water_sources', t('waterHint'))
       case 'season':
-        return choices('hiking_months', t('onFoot'))
+        return choices('hiking_months', t('seasonHint'))
       case 'accommodation':
-        return choices('overnight_options', site('practicalities.overnights'))
+        return choices('overnight_options', t('accommodationHint'))
       case 'ratings':
         return scores.map((name) => {
           const key = ratingKey(name)
@@ -337,7 +383,11 @@ export function Filters({
                 className={styles.chip}
                 aria-label={t('remove', { label })}
                 onClick={() => {
-                  const next = { ...criteria, [key]: (values ?? []).filter((v) => v !== value) }
+                  const current = open ? draft : criteria
+                  const next = {
+                    ...current,
+                    [key]: (current[key] ?? []).filter((v) => v !== value),
+                  }
                   if (next[key]?.length === 0) {
                     delete next[key]
                   }
@@ -374,7 +424,9 @@ export function Filters({
                 if (
                   open === category &&
                   event.relatedTarget &&
-                  !event.currentTarget.contains(event.relatedTarget)
+                  !event.currentTarget.contains(event.relatedTarget) &&
+                  (!root.current?.contains(event.relatedTarget) ||
+                    event.relatedTarget.matches(':focus-visible'))
                 ) {
                   close()
                 }
@@ -388,8 +440,12 @@ export function Filters({
                     close()
                     return
                   }
+                  if (open) {
+                    close()
+                  } else {
+                    setDraft(criteria)
+                  }
                   trigger.current = event.currentTarget
-                  setDraft(criteria)
                   setOpen(category)
                 }}
               >
@@ -399,13 +455,8 @@ export function Filters({
               {open === category && (
                 <div
                   className={styles.panel}
-                  ref={(element) => {
-                    if (!element) {
-                      return
-                    }
-                    const bounds = element.getBoundingClientRect()
-                    element.style.marginLeft = `${String(Math.min(0, window.innerWidth - 14 - bounds.right) + Number.parseFloat(element.style.marginLeft || '0'))}px`
-                  }}
+                  ref={panel}
+                  data-category={category}
                   role="group"
                   aria-label={t(category)}
                 >
@@ -422,6 +473,7 @@ export function Filters({
                     </button>
                   </header>
                   {options(category)}
+                  {category === 'ratings' && <p>{t('ratingHint')}</p>}
                 </div>
               )}
             </div>

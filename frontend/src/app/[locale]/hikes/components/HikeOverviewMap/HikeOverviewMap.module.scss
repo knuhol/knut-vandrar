@@ -498,7 +498,7 @@
 }
 
 @media (hover: hover) {
-  .chooserRow:hover {
+  .chooserRow:enabled:hover {
     background: color-mix(in srgb, var(--hike-title) 86%, var(--color-cream));
     box-shadow: inset 0 0 0 1px var(--color-cream);
   }
@@ -581,14 +581,19 @@
 }
 
 .frame[data-locations] {
-  --marker-width: 148px;
-  --marker-height: 32px;
+  --marker-width: 172px;
+  --marker-label-size: 17px;
+  --marker-height: 56px;
   .cluster:disabled {
     cursor: default;
   }
-  .chooserRow:disabled {
-    opacity: 0.45;
-  }
+}
+.chooserRow:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.frame[data-detail] {
+  --marker-label-size: 16px;
 }
 .frame[data-detail] .fitViewport {
   inset: 0;
@@ -611,10 +616,7 @@
   max-width: var(--marker-width);
   overflow-wrap: anywhere;
   box-shadow: var(--shadow-sm);
-  &[data-trail] {
-    background: var(--color-forest);
-    border-color: var(--color-orange);
-  }
+
   &:not(:disabled) {
     cursor: pointer;
   }
@@ -631,7 +633,4 @@
   svg {
     flex-shrink: 0;
   }
-}
-.locationLabel:not([data-trail]) {
-  background: color-mix(in srgb, var(--feature) 65%, var(--color-ink));
 }

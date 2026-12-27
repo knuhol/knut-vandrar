@@ -5,6 +5,7 @@ import { Discovery } from './Discovery'
 import { OverviewAuthor } from './Author'
 import styles from './Locations.module.scss'
 import { routing } from '@/i18n/routing'
+import { hasSession } from '@/admin/security'
 import { getLocations, draftLocations } from '@/api/locations'
 import { Heading } from '@/components/Heading/Heading'
 import { Container } from '@/components/Container/Container'
@@ -22,6 +23,9 @@ export async function generateMetadata({ params }: Props) {
   const { locale } = await params
   if (!hasLocale(routing.locales, locale)) {
     return {}
+  }
+  if (await hasSession()) {
+    return { robots: { index: false, follow: false } }
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
 

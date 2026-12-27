@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useId, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { IconPolygon, IconRoute, IconArrowRight } from '@tabler/icons-react'
+import { IconPolygon, IconPhotoQuestion, IconArrowRight } from '@tabler/icons-react'
 import { Seasons } from './Seasons'
 import styles from './LocationCard.module.scss'
 import {
@@ -32,7 +32,12 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
   const source =
     failed && item.location.published ? fallback[variant] : locationCover(item, variant)
   if (!source || (failed && !item.location.published)) {
-    return <span className={styles.missing}>{t('noPhoto')}</span>
+    return (
+      <span className={styles.missing}>
+        <IconPhotoQuestion size={24} aria-hidden="true" />
+        {t('noPhoto')}
+      </span>
+    )
   }
 
   return (
@@ -42,7 +47,7 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
       )}
       <RevealImage
         src={source}
-        alt={hero ? item.location.name : ''}
+        alt={hero ? item.location.name || t('untitled') : ''}
         fill
         unoptimized
         fit="cover"
@@ -56,35 +61,47 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
   )
 }
 
+export function LocationSymbol({ trail }: { trail: boolean }) {
+  return trail ? (
+    <span aria-hidden="true" className={styles.blaze} />
+  ) : (
+    <IconPolygon size={16} aria-hidden="true" />
+  )
+}
+
+export function WaymarkingBadge({ value }: { value: CardData['waymarking'] }) {
+  const t = useTranslations('Site.locations.waymarking')
+  if (!value) {
+    return null
+  }
+  const Way = markings[value]
+
+  return (
+    <span className={styles.badge}>
+      <Way
+        aria-hidden="true"
+        color={value === 'unmarked' ? 'currentColor' : 'var(--color-orange)'}
+      />
+      {t(value)}
+    </span>
+  )
+}
+
 function Badges({ item }: { item: CardData }) {
   const { location, waymarking } = item
   const t = useTranslations('Site')
-  const Way = waymarking && markings[waymarking]
 
   return (
     <div className={styles.badges}>
       {!location.published && <PublicHikeStatus status="draft" appearance="inverted" />}
-      <span>
-        {location.kind === 'area' ? (
-          <IconPolygon aria-hidden="true" />
-        ) : (
-          <IconRoute color="var(--color-orange)" aria-hidden="true" />
-        )}
+      <span className={styles.badge}>
+        <LocationSymbol trail={location.kind === 'trail'} />
         {t(`locationKind.${location.kind}`)}
       </span>
-      {Way && (
-        <span>
-          <Way
-            aria-hidden="true"
-            color={waymarking === 'unmarked' ? 'currentColor' : 'var(--color-orange)'}
-          />
-          {t(`locations.waymarking.${waymarking}`)}
-        </span>
-      )}
+      <WaymarkingBadge value={waymarking} />
     </div>
   )
 }
-
 function PracticalBody({ location }: { location: CardData['location'] }) {
   const t = useTranslations('Site')
   return (
@@ -155,31 +172,37 @@ function Footer({ item }: { item: CardData }) {
 
 export function LocationCard({
   item,
-  excluded = false,
+  exclusion,
   preview = false,
 }: {
   item: CardData
-  excluded?: boolean
+  exclusion?: ReactNode
   preview?: boolean
 }) {
   const t = useTranslations('Site.locations')
   const { location, terrain } = item
   const href = locationHref(location)
+  const titleId = useId()
   const card = (
     <div
       className={styles.card}
       data-terrain={terrain}
       data-preview={preview || undefined}
-      data-excluded={excluded || undefined}
+      data-excluded={Boolean(exclusion) || undefined}
     >
       <div className={styles.cover}>
         <LocationPhoto item={item} />
         <Badges item={item} />
-        {!preview && <strong className={styles.name}>{location.name}</strong>}
+        {exclusion}
+        {!preview && (
+          <strong id={titleId} className={styles.name}>
+            {location.name || t('untitled')}
+          </strong>
+        )}
       </div>
       {preview ? (
         <div className={styles.previewCopy}>
-          <strong>{location.name}</strong>
+          <strong>{location.name || t('untitled')}</strong>
           <ButtonLink size="small" href={href}>
             {t(`view.${location.kind}`)}
             <IconArrowRight size={16} aria-hidden="true" />
@@ -192,10 +215,10 @@ export function LocationCard({
     </div>
   )
 
-  return excluded || preview ? (
+  return exclusion || preview ? (
     card
   ) : (
-    <Link href={href} prefetch={false} className={styles.link}>
+    <Link href={href} aria-labelledby={titleId} prefetch={false} className={styles.link}>
       {card}
     </Link>
   )

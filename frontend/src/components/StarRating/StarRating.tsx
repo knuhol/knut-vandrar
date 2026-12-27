@@ -5,7 +5,9 @@ import styles from './StarRating.module.scss'
 export function StarRating({
   value,
   tone = 'default',
+  compact = false,
 }: {
+  compact?: boolean
   value: number
   tone?: 'default' | 'caution'
 }) {
@@ -20,7 +22,7 @@ export function StarRating({
     <div>
       <span className="visually-hidden">{t('score', { value: score })}</span>
       <span className={styles.rating} aria-hidden="true">
-        <span className={styles.stars} data-tone={tone}>
+        <span className={styles.stars} data-tone={tone} data-compact={compact || undefined}>
           {[1, 2, 3, 4, 5].map((star) => {
             let Icon
             if (score >= star) {
@@ -34,7 +36,7 @@ export function StarRating({
             return <Icon key={star} className={styles.star} />
           })}
         </span>
-        <span className={styles.score}>{t('numericScore', { value: score })}</span>
+        {!compact && <span className={styles.score}>{t('numericScore', { value: score })}</span>}
       </span>
     </div>
   )

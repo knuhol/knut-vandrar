@@ -37,12 +37,14 @@ export function LocationMap({
             title: location.name,
             label: location.name,
             photo: locationCover(item, 'thumbnail') ?? undefined,
+            mountainLocation: item.terrain === 'mountain',
             category: null,
             chooserOrder: index,
             start: labelPoint(shape),
             preview: detail ? null : <LocationCard item={item} preview />,
             feature: {
               geometry: shape,
+              surface: item.terrain === 'mountain' ? '#344850' : '#36504A',
               color: location.kind === 'trail' ? '#F39200' : areaColor,
               area: item.area_m2 ?? 0,
             },
@@ -59,6 +61,7 @@ export function LocationMap({
       <p>{t('introduction')}</p>
     </>
   )
+
   return (
     <HikeOverviewMap
       hikes={markers}
@@ -70,6 +73,7 @@ export function LocationMap({
     />
   )
 }
+
 export function DestinationMap({ item }: { item: MappedLocation }) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)

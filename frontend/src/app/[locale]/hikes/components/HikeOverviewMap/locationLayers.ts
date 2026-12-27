@@ -12,7 +12,9 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
               {
                 type: 'Feature' as const,
                 id,
-                properties: { color: feature.color },
+                properties: {
+                  color: feature.geometry.type === 'Polygon' ? feature.surface : '#D97A00',
+                },
                 geometry: feature.geometry,
               },
             ]
@@ -26,7 +28,7 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
     ['case', ['boolean', ['feature-state', 'excluded'], false], 0.45, 1],
     0,
   ]
-  const selected: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
+  const trail: ExpressionSpecification = ['==', ['geometry-type'], 'LineString']
   style.layers.push(
     {
       id: 'location-areas',
@@ -35,32 +37,35 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
       filter: ['==', ['geometry-type'], 'Polygon'],
       paint: {
         'fill-color': ['get', 'color'],
-        'fill-opacity': ['*', opacity, ['case', selected, 0.5, 0.3]],
+        'fill-opacity': ['*', opacity, 0.1],
       },
     },
     {
       id: 'location-casing',
       type: 'line',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
       source: 'locations',
       paint: {
         'line-color': '#FAF4E5',
-        'line-width': ['case', selected, 8, 6],
+        'line-width': ['case', trail, 6, 4],
         'line-opacity': opacity,
       },
     },
     {
       id: 'location-boundaries',
       type: 'line',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
       source: 'locations',
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': ['case', selected, 5, 3],
+        'line-width': ['case', trail, 3, 2],
         'line-opacity': opacity,
       },
     },
     {
       id: 'location-trails',
       type: 'line',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
       source: 'locations',
       filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-width': 16, 'line-opacity': 0 },

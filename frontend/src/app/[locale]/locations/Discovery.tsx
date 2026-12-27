@@ -50,7 +50,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
       }
       const excluded = new Map<string, Result['failures']>()
       if (Object.keys(next).length > 0) {
-        const response = await fetch(`/api/locationMatches?${query}`, {
+        const response = await fetch(`/locationMatches.json?${query}`, {
           signal: controller.signal,
         })
         if (!response.ok) {
@@ -103,15 +103,19 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
 
               return (
                 <HikeSelectionFrame id={id} key={id}>
-                  <LocationCard item={item} excluded={excluded.has(id)} />
-                  {failures && (
-                    <Exclusion
-                      item={item}
-                      failures={failures}
-                      countries={countries}
-                      criteria={result.criteria}
-                    />
-                  )}
+                  <LocationCard
+                    item={item}
+                    exclusion={
+                      failures && (
+                        <Exclusion
+                          item={item}
+                          failures={failures}
+                          countries={countries}
+                          criteria={result.criteria}
+                        />
+                      )
+                    }
+                  />
                 </HikeSelectionFrame>
               )
             })}

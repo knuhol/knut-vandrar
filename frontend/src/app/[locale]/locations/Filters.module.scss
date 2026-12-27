@@ -41,8 +41,8 @@
 }
 .filters .toggle {
   border: 1px solid var(--color-forest);
-  width: 96px;
-  height: 40px;
+  min-width: 96px;
+  min-height: 40px;
   padding: 4px;
 }
 .filters button[aria-expanded='true'] {
@@ -70,7 +70,23 @@
   top: calc(100% + 6px);
   left: 0;
   z-index: 2;
-  width: min(410px, 100vw - 32px);
+  width: min(var(--panel-width, 392px), 100vw - 32px);
+  &[data-category='accommodation'] {
+    --panel-width: 432px;
+  }
+  &[data-category='water'] {
+    --panel-width: 272px;
+  }
+  &[data-category='season'] {
+    --panel-width: 374px;
+  }
+  p {
+    margin-top: 8px;
+    font-size: 0.875rem;
+  }
+  .rating + .rating {
+    border-top: 1px solid var(--color-beige);
+  }
   max-height: 65svh;
   overflow: auto;
   background: var(--color-paper);
@@ -108,7 +124,7 @@
   justify-content: space-between;
   line-height: 1.2;
   font-weight: 600;
-  min-height: 50px;
+  min-height: 42px;
   margin-top: 4px;
   small {
     display: block;
@@ -149,23 +165,64 @@
     background: var(--color-forest);
     color: var(--color-cream);
   }
+  input:focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: -2px;
+  }
   > span:has(:hover) {
     color: var(--color-orange-dark);
   }
 }
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  &[data-group='hiking_months'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  label {
+    justify-content: start;
+    padding: 6px;
+    min-height: 42px;
+  }
+  svg,
+  input {
+    flex-shrink: 0;
+  }
+}
 .exclusion {
-  margin-top: 12px;
-  padding: 12px 16px;
+  position: relative;
+  z-index: 1;
+  width: min(296px, 100% - 20px);
+  margin: 6px auto;
+  padding: 10px 14px;
   background: var(--color-paper);
-  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-sm);
   color: var(--color-forest);
-  font-size: var(--text-sm);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
   > div {
-    justify-content: space-between;
-    margin-top: 6px;
+    margin-top: 7px;
+    min-height: 22px;
+    gap: 6px;
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+    svg {
+      flex-shrink: 0;
+    }
+    strong {
+      background: var(--color-cream);
+      border-radius: var(--radius-full);
+      padding: 2px 6px;
+    }
   }
   > div:first-of-type {
     border-top: 1px solid var(--color-beige);
-    padding-top: 6px;
+    padding-top: 8px;
   }
 }

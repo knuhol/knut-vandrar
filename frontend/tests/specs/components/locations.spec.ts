@@ -45,7 +45,12 @@ function marker(id: string, geometry: Geometry, size = 0): MapHike {
     category: null,
     chooserOrder: 0,
     preview: null,
-    feature: { geometry, area: size, color: geometry.type === 'Polygon' ? 'green' : 'orange' },
+    feature: {
+      geometry,
+      surface: 'green',
+      area: size,
+      color: geometry.type === 'Polygon' ? 'green' : 'orange',
+    },
   }
 }
 test('uses the entire trail and places an area label outside its interior hole', () => {

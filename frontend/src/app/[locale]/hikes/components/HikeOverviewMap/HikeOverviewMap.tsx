@@ -28,6 +28,7 @@ import { fallbackCoverFor } from '@/api/images'
 import { mapAttribution } from '@/maps/publicMap'
 import mapStyles from '@/maps/PublicMap.module.scss'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
+import { LocationSymbol } from '@/components/LocationCard/LocationCard'
 import { Button, ButtonLink } from '@/components/Button/Button'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { MapFrame } from '@/components/MapControls/MapFrame'
@@ -53,7 +54,7 @@ export type MapHike = {
   chooserOrder: number
   start: Start
   preview: ReactNode
-  feature?: { geometry: Geometry; color: string; area: number }
+  feature?: { geometry: Geometry; color: string; surface: string; area: number }
 }
 
 type Chooser = {
@@ -67,22 +68,27 @@ function markerName(hike: MapHike) {
 }
 
 function MapPicture({ hike, chooser = false }: { hike: MapHike; chooser?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  const photo = failed ? undefined : hike.photo
   const { thumbnail } = fallbackCoverFor(hike.mountainLocation)
   const engraving = { '--marker-engraving': `url("${thumbnail}")` } as CSSProperties
 
   return (
     <span
       className={chooser ? styles.chooserPicture : styles.markerPicture}
-      data-engraving={hike.photo ? undefined : ''}
-      style={hike.photo ? undefined : engraving}
+      data-engraving={photo ? undefined : ''}
+      style={photo ? undefined : engraving}
     >
-      {hike.photo && (
+      {photo && (
         <Image
-          src={hike.photo}
+          src={photo}
           alt=""
           fill
           sizes={chooser ? '72px' : '120px'}
           className={styles.photo}
+          onError={() => {
+            setFailed(true)
+          }}
           unoptimized
         />
       )}
@@ -125,6 +131,7 @@ export function HikeOverviewMap({
   const t = useTranslations('Site.hikeCollection')
   const copy = useTranslations(locations ? 'Site.locations' : 'Site.hikeCollection')
   const mapText = useTranslations('Site.map')
+  const kind = useTranslations('Site.locationKind')
   const { id, select } = useHikeSelection()
   const [expanded, setExpanded] = useState(true)
   const [initialEntrance, setInitialEntrance] = useState(true)
@@ -182,7 +189,6 @@ export function HikeOverviewMap({
         {
           visible: visible.has(item.id),
           excluded: excluded.has(item.id),
-          selected: item.id === id,
         },
       )
     }
@@ -191,7 +197,7 @@ export function HikeOverviewMap({
         selectFeature(item)
       })
     }
-  }, [locations, running, baseReady, clusters, hikes, id, excluded, detail])
+  }, [locations, running, baseReady, clusters, hikes, excluded, detail])
 
   const dismissChooser = useCallback(
     (restoreFocus: boolean) => {
@@ -265,8 +271,7 @@ export function HikeOverviewMap({
                     <button
                       type="button"
                       className={styles.locationLabel}
-                      data-trail={hike.feature.geometry.type === 'MultiLineString' || undefined}
-                      style={{ '--feature': hike.feature.color } as CSSProperties}
+                      style={{ '--feature': hike.feature.surface } as CSSProperties}
                       aria-pressed={detail ? undefined : id === hike.id}
                       disabled={detail || excluded.has(hike.id)}
                       data-excluded={excluded.has(hike.id) || undefined}
@@ -274,6 +279,7 @@ export function HikeOverviewMap({
                         selectHike(hike)
                       }}
                     >
+                      <LocationSymbol trail={hike.feature.geometry.type === 'MultiLineString'} />
                       {hike.label}
                       {id === hike.id && <IconCheck size={17} aria-hidden="true" />}
                     </button>
@@ -462,6 +468,11 @@ export function HikeOverviewMap({
                   className={`focus-inset ${styles.chooserRow}`}
                   disabled={excluded.has(hike.id)}
                   data-hike-category={hike.category ?? 'unknown'}
+                  style={
+                    hike.feature
+                      ? ({ '--hike-title': hike.feature.surface } as CSSProperties)
+                      : undefined
+                  }
                   aria-pressed={id === hike.id}
                   onClick={() => {
                     selectHike(hike, true)
@@ -470,6 +481,11 @@ export function HikeOverviewMap({
                   <MapPicture hike={hike} chooser />
                   <span className={styles.chooserText}>
                     <strong>{hike.label}</strong>
+                    {hike.feature && (
+                      <span>
+                        {kind(hike.feature.geometry.type === 'Polygon' ? 'area' : 'trail')}
+                      </span>
+                    )}
                     {hike.year != null && <span>{hike.year}</span>}
                   </span>
                 </button>

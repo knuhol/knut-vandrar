@@ -1,5 +1,6 @@
 export const locationMessages = {
   en: {
+    untitled: 'Untitled location',
     title: 'Locations',
     mapTitle: 'Trails & hiking areas',
     heading: 'Trails and hiking areas',
@@ -40,6 +41,11 @@ export const locationMessages = {
     water: 'Water',
     overnight: 'Overnight',
     onFoot: 'Hiking season on foot',
+    waterHint: 'Require every checked source.',
+    accommodationHint: 'Every checked type must be available.',
+    seasonHint: 'Hiking on foot in every checked month.',
+    ratingHint: 'Half-star steps. 0 sets a rating. Any clears it.',
+    verified: 'Information checked and ratings assessed',
     filters: 'Filters',
     clear: 'Clear all',
     remove: 'Remove {label}',
@@ -55,7 +61,7 @@ export const locationMessages = {
     maximum: 'Max.',
     any: 'Any',
     filterError: 'Couldn’t apply filters. Try again.',
-    notSelected: 'Not selected',
+    notSelected: 'Does not match',
     authorHeading: 'Places I know firsthand',
     authorText:
       "I've hiked in every location featured here. My recommendations and ratings are based on personal experience, helping you decide where and when to hike and what to expect along the way.",
@@ -89,6 +95,7 @@ export const locationMessages = {
       '{name} – hiking season, water, overnight options, personal ratings and hikes by Knut Holm.',
   },
   sv: {
+    untitled: 'Namnlös plats',
     title: 'Platser',
     mapTitle: 'Leder och vandringsområden',
     heading: 'Leder och vandringsområden',
@@ -130,6 +137,11 @@ export const locationMessages = {
     water: 'Vatten',
     overnight: 'Övernattning',
     onFoot: 'Säsong för vandring till fots',
+    waterHint: 'Alla markerade vattenkällor måste finnas.',
+    accommodationHint: 'Alla markerade övernattningsalternativ måste finnas.',
+    seasonHint: 'Vandring till fots under alla markerade månader.',
+    ratingHint: 'Halva stjärnor. 0 är ett betyg. Alla tar bort gränsen.',
+    verified: 'Information kontrollerad och betyg satta',
     filters: 'Filter',
     clear: 'Rensa alla',
     remove: 'Ta bort {label}',
@@ -145,7 +157,7 @@ export const locationMessages = {
     maximum: 'Max.',
     any: 'Alla',
     filterError: 'Det gick inte att använda filtren. Försök igen.',
-    notSelected: 'Ej vald',
+    notSelected: 'Matchar inte',
     authorHeading: 'Platser jag själv har vandrat på',
     authorText:
       'Jag har själv vandrat på alla platser jag presenterar här. Mina tips och betyg bygger på egna erfarenheter och hjälper dig att välja var och när du vill vandra och vad du kan förvänta dig längs vägen.',
@@ -162,7 +174,7 @@ export const locationMessages = {
     intro:
       'Jag skriver bara om platser där jag själv har vandrat. Informationen och betygen bygger på mina egna erfarenheter.',
     experience:
-      'Jag har vandrat här {count, plural, one {en gång} other {# gånger}}{date, select, none {} other {, {count, plural, one {i} other {senast i}} {date}}}.',
+      'Jag har vandrat här {count, plural, one {en gång} =2 {två gånger} other {# gånger}}{date, select, none {} other {, {count, plural, one {i} other {senast i}} {date}}}.',
     moreHikes: 'Mer om mina vandringar',
     previous: 'Föregående plats',
     next: 'Nästa plats',
@@ -179,6 +191,7 @@ export const locationMessages = {
       '{name} – vandringssäsong, vatten, övernattning, personliga betyg och vandringar av Knut Holm.',
   },
   cs: {
+    untitled: 'Lokalita bez názvu',
     title: 'Lokality',
     mapTitle: 'Traily a turistické oblasti',
     heading: 'Traily a turistické oblasti',
@@ -221,6 +234,11 @@ export const locationMessages = {
     water: 'Voda',
     overnight: 'Nocleh',
     onFoot: 'Sezóna pro pěší turistiku',
+    waterHint: 'Všechny vybrané zdroje musí být dostupné.',
+    accommodationHint: 'Všechny vybrané možnosti přenocování musí být dostupné.',
+    seasonHint: 'Pěší turistika ve všech vybraných měsících.',
+    ratingHint: 'Po půl hvězdičce. 0 je hodnocení. Volba Vše zruší limit.',
+    verified: 'Informace ověřeny a hodnocení uděleno',
     filters: 'Filtry',
     clear: 'Vymazat vše',
     remove: 'Odebrat {label}',
@@ -236,7 +254,7 @@ export const locationMessages = {
     maximum: 'Max.',
     any: 'Vše',
     filterError: 'Filtry se nepodařilo použít. Zkuste to znovu.',
-    notSelected: 'Nevybráno',
+    notSelected: 'Nevyhovuje',
     authorHeading: 'Místa, která osobně znám',
     authorText:
       'Na všech místech, která tu představuji, jsem sám byl na hiku. Moje doporučení a hodnocení vycházejí z osobní zkušenosti a pomůžou vám rozhodnout se, kam a kdy vyrazit a co vás cestou čeká.',
@@ -253,7 +271,7 @@ export const locationMessages = {
     intro:
       'Popisuji jen místa, kde jsem sám chodil po horách. Informace a hodnocení vycházejí z mých vlastních zkušeností.',
     experience:
-      'Tady jsem byl na hiku {count, plural, one {jednou} =2 {dvakrát} other {#krát}}{date, select, none {} other {, {count, plural, one {} other {naposledy }}{date}}}.',
+      'Dokončil jsem tu {count, plural, one {jeden hike} =2 {dva hiky} few {# hiky} other {# hiků}}{date, select, none {} other {, {count, plural, one {} other {naposledy }}{date}}}.',
     moreHikes: 'Více o mých hicích',
     previous: 'Předchozí lokalita',
     next: 'Další lokalita',

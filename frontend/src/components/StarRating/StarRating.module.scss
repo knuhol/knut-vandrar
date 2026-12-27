@@ -20,7 +20,12 @@
   }
 }
 .star {
-  inline-size: calc(var(--spacing) * 5);
-  block-size: calc(var(--spacing) * 5);
+  inline-size: var(--rating-size, calc(var(--spacing) * 5));
+  block-size: var(--rating-size, calc(var(--spacing) * 5));
   flex-shrink: 0;
+}
+
+.stars[data-compact] .star {
+  inline-size: 15px;
+  block-size: 15px;
 }
