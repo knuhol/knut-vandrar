@@ -1,6 +1,7 @@
 """Operations use strict targeting and pre-transfer checksum comparison."""
 
 import json
+import shlex
 from io import StringIO
 from pathlib import Path
 
@@ -29,18 +30,66 @@ def test_invalid_sync_target_is_rejected(arguments_: list[str]) -> None:
     assert error.value.code == 2
 
 
-def test_endpoint_quotes_custom_ssh_checkout_path(
+@pytest.mark.parametrize("interactive", [False, True])
+def test_endpoint_ssh_options_and_checkout_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    interactive: bool,
 ) -> None:
     monkeypatch.setenv("MEDIA_REMOTE_CHECKOUTS_DIR", "/safe/path with spaces/and 'quote'")
-    endpoint = Endpoint(tmp_path, "prod", "configured-alias")
+    monkeypatch.setattr(
+        "knut_vandrar_backend.media.cli.has_foreground_terminal", lambda: interactive
+    )
+    control_path = tmp_path / "control"
+    endpoint = Endpoint(tmp_path, "prod", "configured-alias", control_path=control_path)
     command = endpoint.command("backend", "probe")
-    assert command[0] == "ssh"
+    assert command[:2] == ["ssh", "-T"]
     assert command[-3:-1] == ["--", "configured-alias"]
     assert command[-1].endswith("&& exec ./scripts/operation-endpoint.sh prod backend probe")
     assert "path with spaces" in command[-1]
     assert "StrictHostKeyChecking=yes" in command
+    assert ("BatchMode=yes" in command) is not interactive
+    assert (str(control_path) in command) is interactive
+    assert ("-oControlMaster=auto" in command) is interactive
+
+
+def test_dev_restore_sends_its_launcher_and_uses_existing_postgres() -> None:
+    root = Path(__file__).resolve().parents[2]
+    endpoint = Endpoint(root, "dev", "configured-alias", standalone_restore=True)
+    backend = endpoint.command("backend", "restore-schema")
+    postgres = endpoint.command("postgres", "pg_restore")
+
+    launcher = shlex.split(backend[-1])
+    assert launcher[-7:-5] == ["bash", "-c"]
+    assert launcher[-5] == (root / "scripts/operation-endpoint.sh").read_text(encoding="utf-8")
+    assert launcher[-4:] == ["operation-endpoint.sh", "dev", "restore-backend", "restore-schema"]
+    assert postgres[-1].endswith("./scripts/operation-endpoint.sh dev postgres pg_restore")
+
+
+def test_interactive_ssh_exposes_presence_notices_on_terminal_stderr(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ssh = tmp_path / "ssh"
+    ssh.write_text(
+        "#!/bin/sh\n"
+        "test -t 2 || exit 1\n"
+        'printf "\\rConfirm user presence for key ED25519-SK fixture\\r\\n" >&2\n'
+        'printf "\\rUser presence confirmed\\r\\n" >&2\n'
+        "cat\n",
+        encoding="utf-8",
+    )
+    ssh.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    monkeypatch.setattr("knut_vandrar_backend.media.cli.has_foreground_terminal", lambda: True)
+    messages = StringIO()
+    report = Reporter(stream=messages)
+    endpoint = Endpoint(tmp_path, "dev", "fixture", report)
+
+    assert endpoint.run("backend", "probe", data=b"payload") == b"payload"
+    assert "Confirm user presence for key ED25519-SK fixture" in messages.getvalue()
+    assert "User presence confirmed" in messages.getvalue()
+    assert report.last_detail is None
 
 
 def test_comparison_reuses_good_files_individually(

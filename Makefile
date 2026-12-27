@@ -32,7 +32,7 @@ override parameters_dev/preview/start := issue
 override parameters_dev/preview/stop := issue
 override parameters_dev/preview/remove := issue pr
 override parameters_data/db/backup := from to ssh verbose
-override parameters_data/db/restore := from to ssh reconcile database dry-run verbose
+override parameters_data/db/restore := from to ssh source-env reconcile database dry-run verbose
 override parameters_data/media/sync := from to ssh snapshot dry-run verbose
 override parameters_data/media/export := from to ssh snapshot verbose
 override parameters_data/media/import := from to ssh verbose
@@ -71,7 +71,7 @@ endif
 
 # Preserve command-line values literally when passing them to the shell.
 MAKEOVERRIDES :=
-unexport help service issue pr from to ssh verbose reconcile database snapshot target release retire-legacy dry-run model authorized-count confirm-paid
+unexport help service issue pr from to ssh source-env verbose reconcile database snapshot target release retire-legacy dry-run model authorized-count confirm-paid
 quote = '$(subst ','"'"',$(value $(1)))'
 option = $(if $(filter $(1),$(arguments)),--$(1)=$(call quote,$(1)))
 flag = $(if $(and $(filter $(1),$(arguments)),$(filter yes,$(value $(1)))),--$(1))
@@ -244,9 +244,9 @@ data/db/backup:
 
 data/db/restore:
 	@$(if $(show_usage),\
-		printf '%s\n' 'Usage: make data/db/restore from=backup.zip to=local|dev|prod [ssh=host] [dry-run=yes|no] [verbose=yes|no]' \
+		printf '%s\n' 'Usage: make data/db/restore from=backup.zip to=local|dev|prod [source-env=local|dev|prod] [ssh=host] [dry-run=yes|no] [verbose=yes|no]' \
 			'       make data/db/restore reconcile=OPERATION to=local|dev|prod [database=NAME] [ssh=host] [verbose=yes|no]',\
-		./scripts/db-restore.sh $(call option,from) $(call option,to) $(call option,ssh) \
+		./scripts/db-restore.sh $(call option,from) $(call option,to) $(call option,ssh) $(call option,source-env) \
 			$(call option,reconcile) $(call option,database) $(call flag,dry-run) $(call flag,verbose))
 
 data/media/sync:

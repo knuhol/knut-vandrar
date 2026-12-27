@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
+# An inline invocation starts in the deployed checkout selected by the SSH client.
+root="$PWD"
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+  cd "$root"
+fi
 environment="$1"
 service="$2"
 shift 2
@@ -17,12 +21,32 @@ case "$environment" in
   *) printf 'Invalid deployment environment.\n' >&2; exit 2 ;;
 esac
 case "$service" in
-  backend)
-    revision="$(git rev-parse HEAD)"
-    if [[ -n "$(git status --porcelain -- backend)" ]]; then revision="$revision-dirty"; fi
+  backend|restore-backend)
     action="$1"
     shift
-    exec "${compose[@]}" exec -T backend python -m knut_vandrar_backend.media.endpoint "$action" "$revision" "$@"
+    backend_runner=(exec -T)
+    if [[ "$service" == restore-backend ]]; then
+      case "$environment" in
+        dev|prod) ;;
+        *) printf 'Standalone backend restores require a VPS destination.\n' >&2; exit 2 ;;
+      esac
+      case "$action" in
+        check-maintenance)
+          active="$("${compose[@]}" ps --quiet backend translation-worker)"
+          if [[ -n "$active" ]]; then
+            printf 'Stop the destination backend and translation worker before restoring. Keep PostgreSQL running.\n' >&2
+            exit 1
+          fi
+          exit 0
+          ;;
+        identity|restore-schema|probe|cutover|restore-reconcile) ;;
+        *) printf 'Unsupported standalone restore operation.\n' >&2; exit 2 ;;
+      esac
+      backend_runner=(run --rm --no-deps --pull never --label traefik.enable=false -T)
+    fi
+    revision="$(git rev-parse HEAD)"
+    if [[ -n "$(git status --porcelain -- backend)" ]]; then revision="$revision-dirty"; fi
+    exec "${compose[@]}" "${backend_runner[@]}" backend python -m knut_vandrar_backend.media.endpoint "$action" "$revision" "$@"
     ;;
   postgres)
     case "$1" in pg_dump|pg_restore|createdb|dropdb) ;; *) exit 2 ;; esac
@@ -30,6 +54,17 @@ case "$service" in
       export PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD"
       exec "$@"
     ' operation-postgres "$@"
+    ;;
+  sanitize-restore)
+    if [[ $# != 2 || ! "$1" =~ ^kv_restore_[0-9a-f]{24}$ || ! "$2" =~ ^[a-zA-Z0-9_]{1,32}$ ]]; then
+      printf 'Invalid staging database or schema for restore cleanup.\n' >&2
+      exit 2
+    fi
+    exec "${compose[@]}" exec -T postgres sh -c '
+      export PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD"
+      exec psql -X -v ON_ERROR_STOP=1 --dbname="$1" \
+        --command="SET kv.preview_schema TO '\''$2'\''" --file=-
+    ' operation-sanitize "$@"
     ;;
   *) exit 2 ;;
 esac

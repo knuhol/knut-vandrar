@@ -22,6 +22,19 @@ paths refer to the machine running the client commands. Omitting `--to` writes a
 archive under the ignored `backups/` directory. The tools verify archives before publishing them and
 protect existing output paths. [Media commands](media-transfers.md#commands)
 
+From a foreground terminal, database and media commands allow the configured SSH alias to prompt
+for authentication. The command reuses its authenticated connection across remote steps and closes
+it on exit. Unattended invocations use batch mode. Both require a trusted SSH host key.
+Before a remote restore, verify authentication separately:
+
+```sh
+ssh -T -o StrictHostKeyChecking=yes ALIAS true
+```
+
+Database backups record their source environment. Older ZIPs need an explicit source, for example
+`source-env=prod` in `make data/db/restore` or `--source-env prod` in the script. Use the actual
+source environment, including for same-environment recovery. Use an updated client to read new ZIPs.
+
 ### Restricted Codex backups
 
 The `knut-1-vps-codex` SSH alias can download a matched pair from `knut_vandrar_prod` through the
@@ -52,6 +65,22 @@ private. Use the local preview sanitizer before any application accesses the dat
    Active connections close during the switch.
 5. Verify the restored application and media. Keep the predecessor, archives, and rollback
    protection until verification is complete.
+
+For a VPS cutover, use a maintenance window. After staging media and checking the dry run, stop
+the destination backend and translation worker and close other clients connected to that database.
+Keep PostgreSQL running. The restore checks that both services are stopped before creating the
+staging database. The restore and reconciliation commands send their maintenance launcher over SSH
+and run the backend checks in one-off containers from the deployed image and configuration.
+Start the application services after establishing the cutover outcome, then verify the restored
+application before resuming editorial writes.
+
+A restore into a different environment applies the [preview cleanup policy](../scripts/preview-sanitize.sql)
+to the staging database before the switch. It removes Garmin credentials and polling state, editorial
+API credentials and access logs, import receipts, replay state, translation profiles and queues, and
+source automation state. Hike content, recorded positions, current translations, and matched media
+are retained. The source archive and original destination database stay intact. The policy does not
+edit application configuration, external logs, or the separate Admin and gate session volumes.
+Full same-environment recovery retains database-held credentials and history and requires matching keys.
 
 Both restore modes check the archive hashes and confirm that the dump revision matches the manifest
 and the destination application’s Alembic head. Restore an incompatible archive under its matching

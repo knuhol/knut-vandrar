@@ -1,8 +1,10 @@
 """One-way media transfers and matched PostgreSQL backups from the operator's machine."""
 
 import argparse
+import errno
 import json
 import os
+import pty
 import re
 import shlex
 import signal
@@ -10,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +24,8 @@ from zipfile import BadZipFile, ZipFile
 
 from knut_vandrar_backend.media.archives import read_zip, write_tar
 from knut_vandrar_backend.media.database_backup import (
+    ENVIRONMENTS,
+    DatabaseBackup,
     read_database_zip,
     snapshot_manifest,
     verify_dump,
@@ -37,7 +41,6 @@ from knut_vandrar_backend.media.restore_identity import (
 )
 from knut_vandrar_backend.media.storage import sync_directory
 
-ENVIRONMENTS = ("local", "dev", "prod")
 OPERATIONS = {
     "media-sync": ("Media synchronization", "Synchronize individual verified media files", True),
     "media-export": ("Media export", "Export a verified media ZIP", False),
@@ -65,9 +68,51 @@ def signal_process_group(process: subprocess.Popen[bytes], signum: int) -> None:
         os.killpg(process.pid, signum)
 
 
+def has_foreground_terminal() -> bool:
+    if not any(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
+        return False
+
+    try:
+        with open("/dev/tty", "rb") as terminal:
+            return os.tcgetpgrp(terminal.fileno()) == os.getpgrp()
+    except OSError:
+        return False
+
+
+@contextmanager
+def operation_ssh_socket(host: str | None) -> Iterator[Path | None]:
+    if host is None or not has_foreground_terminal():
+        yield None
+        return
+
+    # Keep the socket path short enough for macOS and accessible only to this user.
+    with tempfile.TemporaryDirectory(prefix="kv-ssh-", dir="/tmp") as directory:
+        control_path = Path(directory) / "control"
+        try:
+            yield control_path
+        finally:
+            if control_path.exists():
+                with suppress(OSError, subprocess.TimeoutExpired):
+                    subprocess.run(
+                        ["ssh", "-S", str(control_path), "-O", "exit", "--", host],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                        check=False,
+                    )
+
+
 class Endpoint:
     def __init__(
-        self, root: Path, environment: str, host: str | None, report: Reporter | None = None
+        self,
+        root: Path,
+        environment: str,
+        host: str | None,
+        report: Reporter | None = None,
+        *,
+        control_path: Path | None = None,
+        standalone_restore: bool = False,
     ):
         self.root = root
         self.environment = environment
@@ -79,6 +124,9 @@ class Endpoint:
         if self.host:
             self.label = f"{environment}@{self.host}"
 
+        self.interactive_ssh = self.host is not None and has_foreground_terminal()
+        self.control_path = control_path
+        self.standalone_restore = standalone_restore
         self.report = report
 
     def command(self, service: str, *args: str) -> list[str]:
@@ -90,16 +138,21 @@ class Endpoint:
         if not checkout_root.is_absolute():
             raise ValueError("The remote checkouts directory must be absolute")
 
-        checkout = checkout_root / self.environment
-        command = f"cd {shlex.quote(str(checkout))} && exec " + shlex.join(
-            ["./scripts/operation-endpoint.sh", *arguments],
-        )
+        if self.standalone_restore and service == "backend":
+            arguments[1] = "restore-backend"
 
-        return [
+        launcher = ["./scripts/operation-endpoint.sh", *arguments]
+        if arguments[1] in {"restore-backend", "sanitize-restore"}:
+            # Use the caller's restore launcher with the deployed image and settings.
+            script = (self.root / "scripts/operation-endpoint.sh").read_text(encoding="utf-8")
+            launcher = ["bash", "-c", script, "operation-endpoint.sh", *arguments]
+
+        checkout = checkout_root / self.environment
+        command = f"cd {shlex.quote(str(checkout))} && exec " + shlex.join(launcher)
+
+        ssh_options = [
             "ssh",
             "-T",
-            "-o",
-            "BatchMode=yes",
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
@@ -108,18 +161,40 @@ class Endpoint:
             "ServerAliveInterval=15",
             "-o",
             "ServerAliveCountMax=3",
-            "--",
-            self.host,
-            command,
         ]
+        if not self.interactive_ssh:
+            ssh_options.extend(("-o", "BatchMode=yes"))
+        elif self.control_path is not None:
+            ssh_options.extend(
+                ("-S", str(self.control_path), "-oControlMaster=auto", "-oControlPersist=10m")
+            )
+
+        return [*ssh_options, "--", self.host, command]
 
     def _diagnostics(self, stream: IO[bytes]) -> None:
         report = self.report
         if report is None:
             return
 
-        for line in stream:
+        while True:
+            try:
+                line = stream.readline()
+            except OSError as error:
+                if self.interactive_ssh and error.errno == errno.EIO:
+                    break  # Some systems report PTY hangup as EIO instead of EOF.
+
+                raise
+            if not line:
+                break
+
             value = line.decode(errors="replace").strip()
+            if self.interactive_ssh and value.startswith("Confirm user presence for key "):
+                report.ssh_presence(stream, pending=True, message=value)
+                continue
+            if self.interactive_ssh and value == "User presence confirmed":
+                report.ssh_presence(stream, pending=False, message=value)
+                continue
+
             if value.startswith(EVENT_PREFIX):
                 try:
                     event = json.loads(value.removeprefix(EVENT_PREFIX))
@@ -134,6 +209,9 @@ class Endpoint:
             elif value:
                 report.diagnostic(value, error=True)
 
+        if self.interactive_ssh:
+            report.ssh_presence(stream, pending=False)
+
     @contextmanager
     def process(
         self,
@@ -142,21 +220,44 @@ class Endpoint:
         source: IO[bytes] | int = subprocess.PIPE,
         output: IO[bytes] | int = subprocess.PIPE,
     ) -> Iterator[subprocess.Popen[bytes]]:
-        """Stop the child process group on early exit, then join the diagnostics reader."""
-        diagnostics = None
-        if self.report:
-            diagnostics = subprocess.PIPE
+        """Stop the child on early exit, then join the diagnostics reader."""
+        with ExitStack() as resources:
+            diagnostics = None
+            if self.report:
+                diagnostics = subprocess.PIPE
 
-        with subprocess.Popen(
-            self.command(service, *args),
-            stdin=source,
-            stdout=output,
-            stderr=diagnostics,
-            start_new_session=True,
-        ) as process:
+            pty_reader = None
+            pty_writer = None
+            if self.report and self.interactive_ssh:
+                # OpenSSH emits FIDO presence notices only when stderr is a terminal.
+                master, slave = pty.openpty()
+                pty_reader = resources.enter_context(os.fdopen(master, "rb"))
+                pty_writer = resources.enter_context(os.fdopen(slave, "wb"))
+                diagnostics = pty_writer.fileno()
+
+            process = resources.enter_context(
+                subprocess.Popen(
+                    self.command(service, *args),
+                    stdin=source,
+                    stdout=output,
+                    stderr=diagnostics,
+                    # SSH reads the PIN from the local controlling terminal.
+                    start_new_session=not self.interactive_ssh,
+                )
+            )
+            if pty_writer is not None:
+                pty_writer.close()
+
+            def stop(signum: int) -> None:
+                if self.interactive_ssh:
+                    process.send_signal(signum)
+                else:
+                    signal_process_group(process, signum)
+
             reader = None
-            if process.stderr:
-                reader = Thread(target=self._diagnostics, args=(process.stderr,), daemon=True)
+            diagnostic_stream = pty_reader or process.stderr
+            if diagnostic_stream is not None:
+                reader = Thread(target=self._diagnostics, args=(diagnostic_stream,), daemon=True)
                 reader.start()
 
             stopped = True
@@ -165,11 +266,11 @@ class Endpoint:
                 stopped = False
             finally:
                 if stopped or process.poll() is None:
-                    signal_process_group(process, signal.SIGTERM)
+                    stop(signal.SIGTERM)
                     try:
                         process.wait(timeout=3)
                     except subprocess.TimeoutExpired:
-                        signal_process_group(process, signal.SIGKILL)
+                        stop(signal.SIGKILL)
                         process.wait()
                 if reader is not None:
                     reader.join()
@@ -242,6 +343,9 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         parser.add_argument(
             "--database", metavar="NAME", help="original destination for --reconcile"
         )
+        parser.add_argument(
+            "--source-env", choices=ENVIRONMENTS, help="source environment for an older backup"
+        )
     elif operation == "media-import":
         parser.add_argument("--from", dest="source", required=True, metavar="ARCHIVE", type=Path)
     elif operation not in {"media-cleanup", "media-backfill-gallery"}:
@@ -298,9 +402,11 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
     if ns.ssh and (ns.ssh.startswith("-") or not re.fullmatch(r"[a-zA-Z0-9_.@:\[\]-]+", ns.ssh)):
         parser.error("--ssh must be a host or configured alias")
     if operation == "db-restore" and (
-        (ns.reconcile and ns.dry_run) or (ns.database and not ns.reconcile)
+        (ns.reconcile and (ns.dry_run or ns.source_env)) or (ns.database and not ns.reconcile)
     ):
-        parser.error("--dry-run applies to --from and --database applies to --reconcile")
+        parser.error(
+            "--dry-run and --source-env apply to --from; --database applies to --reconcile"
+        )
     if operation == "media-sync" and ns.source == ns.target:
         parser.error("Choose different source and destination environments")
 
@@ -684,7 +790,9 @@ def database_dump(
         source.pg("pg_restore", "--list", source=dump)
         check.finish()
         dump.seek(0)
-        write_database_zip(local, dump, manifest, dump_size, report.update)
+        write_database_zip(
+            local, dump, manifest, dump_size, report.update, source_environment=source.environment
+        )
         local.flush()
         with read_database_zip(temporary) as (backup, archive):
             verify_dump(archive, backup, report.update)
@@ -806,6 +914,21 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
             return Result(details, 1, "Database restoration — outcome unknown")
 
 
+def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> str:
+    if backup.source_environment is not None:
+        if declared is not None and declared != backup.source_environment:
+            raise ValueError("The supplied source environment differs from the backup metadata")
+
+        return backup.source_environment
+
+    if declared is None:
+        raise ValueError(
+            "This backup has no source environment. Supply --source-env local, dev or prod."
+        )
+
+    return declared
+
+
 def database_restore(
     target: Endpoint,
     ns: argparse.Namespace,
@@ -813,9 +936,15 @@ def database_restore(
     database: str,
 ) -> Result:
     report.remaining = "Verify the backup and destination media before replacing the database"
+    if target.standalone_restore and not ns.dry_run:
+        readiness = report.start("Checking the destination maintenance window")
+        target.backend("check-maintenance")
+        readiness.finish()
+
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as revision:
         opening = report.start("Reading the database ZIP metadata")
         with read_database_zip(ns.source) as (backup, archive):
+            source_environment = restore_source_environment(backup, getattr(ns, "source_env", None))
             opening.finish()
             verify_dump(archive, backup, report.update, output=source)
             manifest = backup.manifest
@@ -852,6 +981,13 @@ def database_restore(
         preflight = json.loads(target.backend("probe", manifest.encode()))
         warnings = integrity_warning(preflight, report)
         preflight_details = {"Backup schema": actual, **restore_details(preflight, manifest)}
+        preflight_details["Backup environment"] = source_environment
+        sanitize = source_environment != target.environment
+        if sanitize:
+            preflight_details["Cross-environment cleanup"] = (
+                "Reset credentials, operation logs, pending work and source automation in staging"
+            )
+
         if ns.dry_run:
             return Result(preflight_details, _integrity_exit_code(warnings))
 
@@ -891,6 +1027,14 @@ def database_restore(
                 source=source,
             )
             restore.finish()
+            if sanitize:
+                cleanup = report.start(
+                    "Removing source-environment credentials and operational state"
+                )
+                with (target.root / "scripts/preview-sanitize.sql").open("rb") as policy:
+                    target.run("sanitize-restore", operation.staged, actual, source=policy)
+
+                cleanup.finish()
         except (ValueError, OSError, KeyboardInterrupt) as error:
             code = 1
             if isinstance(error, KeyboardInterrupt):
@@ -983,14 +1127,25 @@ def main() -> int:
     for signal_ in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signal_, interrupt)
 
-    with Reporter(verbose=ns.verbose) as report:
+    # OpenSSH can write prompts directly to the terminal between progress updates.
+    with (
+        Reporter(verbose=ns.verbose, ssh_prompts=bool(ns.ssh)) as report,
+        operation_ssh_socket(ns.ssh) as control_path,
+    ):
         if isinstance(source_value, str):
-            source = Endpoint(root, source_value, ns.ssh, report)
+            source = Endpoint(root, source_value, ns.ssh, report, control_path=control_path)
         else:
             source = None
 
         if isinstance(ns.target, str):
-            target = Endpoint(root, ns.target, ns.ssh, report)
+            target = Endpoint(
+                root,
+                ns.target,
+                ns.ssh,
+                report,
+                control_path=control_path,
+                standalone_restore=operation == "db-restore" and ns.ssh is not None,
+            )
         else:
             target = None
 
@@ -1022,6 +1177,13 @@ def main() -> int:
 
             report.header(name, fields)
             shown = True
+            if (
+                operation == "db-restore"
+                and isinstance(source_value, Path)
+                and not source_value.is_file()
+            ):
+                raise ValueError(f"Database backup file not found: {source_value.absolute()}")
+
             database = ""
             if operation in {"db-dump", "db-restore"} and (endpoint := source or target):
                 connection = report.start("Checking the selected database")

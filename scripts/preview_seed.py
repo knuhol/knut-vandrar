@@ -74,6 +74,7 @@ def acquire_archives(directory):
                 str(directory / archive),
                 *options,
             ],
+            stdin=subprocess.DEVNULL,
             # Backup diagnostics can contain production details. Keep them out of terminal logs.
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

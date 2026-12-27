@@ -41,6 +41,16 @@ class NativeEndpoint(Endpoint):
     def command(self, service: str, *args: str) -> list[str]:
         if service == "postgres":
             return list(args)
+        if service == "sanitize-restore":
+            return [
+                "psql",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=1",
+                f"--dbname={args[0]}",
+                f"--command=SET kv.preview_schema TO '{args[1]}'",
+                "--file=-",
+            ]
         if args[0] == "restore-reconcile" and self.loss == "unreachable":
             return [sys.executable, "-c", "raise SystemExit(255)"]
         if args[0] == "cutover" and self.loss != "none":
@@ -59,7 +69,7 @@ def native_endpoint(
     native: Native, monkeypatch: pytest.MonkeyPatch, report: Reporter
 ) -> NativeEndpoint:
     engine, env, _ = native
-    for name in ("pg_dump", "pg_restore", "createdb"):
+    for name in ("pg_dump", "pg_restore", "createdb", "psql"):
         if shutil.which(name) is None:
             pytest.fail(f"Native restore tests require {name} on PATH", pytrace=False)
 
@@ -73,11 +83,17 @@ def native_endpoint(
     monkeypatch.setenv("PGUSER", engine.url.username or "")
     monkeypatch.setenv("PGPASSWORD", engine.url.password or "")
 
-    return NativeEndpoint(Path.cwd(), "local", None, report)
+    return NativeEndpoint(Path(__file__).resolve().parents[2], "local", None, report)
 
 
 def archive(
-    native: Native, target: NativeEndpoint, output: Path, revision: str, declared: str
+    native: Native,
+    target: NativeEndpoint,
+    output: Path,
+    revision: str,
+    declared: str,
+    *,
+    source_environment: str = "local",
 ) -> None:
     engine, _, _ = native
     with engine.begin() as db:
@@ -91,7 +107,11 @@ def archive(
 
     with dump.open("rb") as source, output.open("wb") as stream:
         write_database_zip(
-            stream, source, Manifest.create([], "test", declared), dump.stat().st_size
+            stream,
+            source,
+            Manifest.create([], "test", declared),
+            dump.stat().st_size,
+            source_environment=source_environment,
         )
 
     with engine.begin() as db:
@@ -187,6 +207,52 @@ def hike_ids(engine_url: str, database: str) -> set[UUID]:
             return set(db.exec_driver_sql("SELECT id FROM hikes").scalars())
     finally:
         other.dispose()
+
+
+def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    engine, _, _ = native_media
+    destination = engine.url.database or ""
+    output = tmp_path / "restore.zip"
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO public.garmin_settings (password_ciphertext) VALUES ('fixture')"
+        )
+
+    with Reporter(stream=StringIO()) as report:
+        target = native_endpoint(native_media, monkeypatch, report)
+        archive(native_media, target, output, HEAD, HEAD, source_environment="prod")
+        preflight = database_restore(
+            target, argparse.Namespace(source=output, dry_run=True), report, destination
+        )
+        assert "Cross-environment cleanup" in preflight.details
+        with engine.connect() as db:
+            assert db.exec_driver_sql("SELECT count(*) FROM garmin_settings").scalar_one() == 1
+
+        monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
+        result = database_restore(
+            target, argparse.Namespace(source=output, dry_run=False), report, destination
+        )
+        operation = RestoreOperation(result.details["Restore operation"], destination)
+        try:
+            assert result.code == 0, result
+            engine.dispose()
+            with engine.connect() as db:
+                assert db.exec_driver_sql("SELECT count(*) FROM garmin_settings").scalar_one() == 0
+
+            previous = create_database_engine(engine.url.set(database=operation.previous))
+            try:
+                with previous.connect() as db:
+                    statement = "SELECT password_ciphertext FROM garmin_settings"
+                    assert db.exec_driver_sql(statement).scalar_one() == "fixture"
+            finally:
+                previous.dispose()
+        finally:
+            with maintenance(engine.url) as admin:
+                admin.execution_options(isolation_level="AUTOCOMMIT")
+                for name in (operation.staged, operation.previous):
+                    admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
 
 
 @pytest.mark.parametrize(

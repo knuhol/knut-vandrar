@@ -10,9 +10,9 @@ from pathlib import Path
 from tarfile import TarError, TarFile
 from typing import IO, BinaryIO
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from knut_vandrar_backend.database.revision import require_current_schema, supported_schema
 from knut_vandrar_backend.database.session import create_database_engine, engine
@@ -49,7 +49,9 @@ from knut_vandrar_backend.media.storage import (
     volume_lock,
 )
 from knut_vandrar_backend.media.transactions import publication_barrier
+from knut_vandrar_backend.models.tracking import GarminSettings
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.credentials import GarminCredentialError, decrypt_password
 
 
 def event(**payload: object) -> None:
@@ -258,6 +260,15 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
         staged_check = Meter("Checking the restored database before cutover", progress)
         with snapshot(operation.staged) as db:
             schema, keys = media_references(db)
+            saved_credential = db.scalar(select(GarminSettings.password_ciphertext))
+            try:
+                decrypt_password(saved_credential)
+            except GarminCredentialError:
+                raise ValueError(
+                    "The staged Garmin credential cannot be opened with the destination key. "
+                    "Verify the backup source environment or use the matching recovery key."
+                ) from None
+
         if schema != manifest.schema or keys != {item.path for item in manifest.files}:
             raise ValueError(
                 "Restored database revision or media references differ from the dump manifest"
@@ -455,11 +466,16 @@ def serve(action: str, application: str, args: list[str]) -> None:
 def main() -> int:
     try:
         serve(sys.argv[1], sys.argv[2], sys.argv[3:])
-    except SQLAlchemyError:
+    except SQLAlchemyError as error:
         # Keep connection parameters and SQL diagnostics out of operator logs.
-        event(
-            error="Database operation failed. Check connectivity, permissions, and the schema revision."
-        )
+        if isinstance(error, DBAPIError) and getattr(error.orig, "pgcode", None) == "55006":
+            event(
+                error="Database is still in use. Close remaining database clients before cutover."
+            )
+        else:
+            event(
+                error="Database operation failed. Check connectivity, permissions, and the schema revision."
+            )
 
         return 1
     except BrokenPipeError:
