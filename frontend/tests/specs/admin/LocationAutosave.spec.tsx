@@ -359,8 +359,8 @@ test('water sources show natural first without changing the saved row indexes', 
   expect(locationPatches()).toHaveLength(0)
   fireEvent.mouseDown(sources[0])
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Natural water')
-  fireEvent.click(screen.getByRole('option', { name: 'Bottled water' }))
-  expect(sources[0]).toHaveTextContent('Bottled water')
+  fireEvent.click(screen.getByRole('option', { name: 'Bottled water (paid)' }))
+  expect(sources[0]).toHaveTextContent('Bottled water (paid)')
   expect(sources[1]).toHaveTextContent('Tap water')
 })
 
