@@ -4,12 +4,14 @@ import argparse
 import os
 import shutil
 import signal
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stdout
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -66,10 +68,8 @@ class NativeEndpoint(Endpoint):
             ]
         if args[0] == "restore-reconcile" and self.loss == "unreachable":
             return [sys.executable, "-c", "raise SystemExit(255)"]
-        if args[0] == "check-maintenance":
+        if args[0] in {"check-maintenance", "check-restore-hold"}:
             return [sys.executable, "-c", "pass"]
-        if args[0] == "cutover" and self.standalone_restore:
-            return [sys.executable, *ENDPOINT, "cutover-quiesced", "test", args[1]]
         if args[0] == "cutover" and self.loss != "none":
             return [
                 sys.executable,
@@ -78,6 +78,8 @@ class NativeEndpoint(Endpoint):
                 self.loss,
                 args[1],
             ]
+        if args[0] == "cutover" and self.standalone_restore:
+            return [sys.executable, *ENDPOINT, "cutover-quiesced", "test", args[1]]
 
         return [sys.executable, *ENDPOINT, args[0], "test", *args[1:]]
 
@@ -238,10 +240,10 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
             "INSERT INTO public.garmin_settings (password_ciphertext) VALUES ('fixture')"
         )
     hike_id = uuid4()
-    with Session(engine) as db, db.begin():
-        db.add(Hike(id=hike_id, status="planned", initial_status="planned"))
-        db.flush()
-        db.add(
+    with Session(engine) as session, session.begin():
+        session.add(Hike(id=hike_id, status="planned", initial_status="planned"))
+        session.flush()
+        session.add(
             OvernightStay(
                 hike_id=hike_id,
                 latitude=59,
@@ -305,7 +307,7 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
 
             lookups: list[tuple[float, float]] = []
 
-            def public_map(latitude, longitude, _now):
+            def public_map(latitude: float, longitude: float, _now: datetime) -> str:
                 lookups.append((latitude, longitude))
 
                 return "land"
@@ -384,8 +386,12 @@ def test_vps_cutover_refuses_a_writer_returning_during_staging(
         archive(native_media, target, output, HEAD, HEAD, source_environment="prod")
         pg = target.pg
 
-        def run(*args, **kwargs):
-            pg(*args, **kwargs)
+        def run(
+            *args: str,
+            source: IO[bytes] | None = None,
+            output: IO[bytes] | int = subprocess.DEVNULL,
+        ) -> None:
+            pg(*args, source=source, output=output)
             if args[0] == "pg_restore" and any(
                 arg.startswith("--dbname=kv_restore_") for arg in args
             ):
@@ -421,6 +427,7 @@ def test_vps_cutover_refuses_a_writer_returning_during_staging(
         ("after-commit", "cutover succeeded, verification incomplete", True),
         ("post-check", "cutover succeeded, verification incomplete", True),
         ("ack", "completed", True),
+        ("dev-ack", "DEV service readiness could not be verified", True),
         ("unreachable", "outcome unknown", True),
     ],
 )
@@ -455,7 +462,12 @@ def test_restore_reconciles_real_rename_and_lost_transport(
             db.execute(text("UPDATE hikes SET id=:id"), {"id": PREVIOUS})
 
         monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
-        target.loss = loss
+        if loss == "dev-ack":
+            target.environment = "dev"
+            target.standalone_restore = True
+            target.loss = "ack"
+        else:
+            target.loss = loss
         result = database_restore(
             target, argparse.Namespace(source=output, dry_run=False), report, destination
         )
@@ -466,6 +478,9 @@ def test_restore_reconciles_real_rename_and_lost_transport(
                 assert result.code == 0
             else:
                 assert result.code == 1
+            if loss == "dev-ack":
+                assert result.details["Database verification"] == "Passed (reconciled)"
+                assert "Unverified" in result.details["DEV service readiness"]
 
             log = stream.getvalue()
             assert log.index(operation.previous) < log.index("Type ")

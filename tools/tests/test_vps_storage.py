@@ -24,7 +24,7 @@ class DevelopmentStorage(unittest.TestCase):
         self.root = Path(private.name)
         scripts = self.root / "scripts"
         scripts.mkdir()
-        for script in ("vps-compose.sh", "operation-endpoint.sh"):
+        for script in ("vps-compose.sh", "operation-endpoint.sh", "deploy.sh"):
             (scripts / script).write_bytes((ROOT / "scripts" / script).read_bytes())
 
         # Stop at the configuration boundary, before any lookup or external call.
@@ -189,7 +189,7 @@ if 'ps' in args:
         if service in args[args.index('ps') + 1:]:
             print(ids[service])
 elif 'restore-schema' in args:
-    print(json.dumps({'database': 'fixture', 'restore_protocol': 2}))
+    print(json.dumps({'database': 'fixture', 'restore_protocol': 3}))
 elif 'cutover-quiesced' in args:
     with Path('events').open('a') as log:
         log.write('cutover\\n')
@@ -213,7 +213,13 @@ action = sys.argv[1]
 ids = {'a' * 64: 'backend', 'b' * 64: 'translation-worker'}
 if action == 'inspect':
     assert ids[sys.argv[-1]] in Path('running').read_text().splitlines()
-    print('running healthy')
+    if Path('flapping-worker').exists():
+        count = Path('startup-polls')
+        restarts = int(count.read_text()) if count.exists() else 0
+        count.write_text(str(restarts + 1))
+        print(f'running {restarts} none')
+    else:
+        print('running 0 healthy')
 else:
     assert action in ('start', 'stop')
     if action == 'start' and Path('failed-restart').exists():
@@ -251,7 +257,7 @@ except BlockingIOError:
             "a" * 24,
             "fixture",
             reopen,
-            "2",
+            "3",
             automation=True,
         )
 
@@ -269,11 +275,25 @@ except BlockingIOError:
         self.automation_fixture("backend", "translation-worker")
         response = yaml.safe_load(self.cutover("dev", "recovery")[0])
         self.assertEqual(response["services"], "stopped")
+        self.assertTrue(response["maintenance_hold"])
         self.assertEqual((self.root / "running").read_text(), "")
         self.assertEqual(
             (self.root / "events").read_text().splitlines(),
             ["stop backend", "stop translation-worker", "cutover"],
         )
+        self.assert_deploy_held("dev")
+
+    def assert_deploy_held(self, environment):
+        result = subprocess.run(
+            ["bash", "scripts/deploy.sh", environment, "a" * 40],
+            cwd=self.root,
+            env=self.fixture_environment(True),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("maintenance hold requires owner reconciliation", result.stderr)
 
     def test_known_rollback_restarts_prior_containers_even_for_same_environment(self):
         self.automation_fixture("backend")
@@ -293,6 +313,15 @@ except BlockingIOError:
         response = yaml.safe_load(self.cutover("dev", "sanitized")[0])
         self.assertEqual(response["services"], "restart-failed")
         self.assertEqual(response["rollback_protection"], "fixture")
+        self.assertTrue(response["maintenance_hold"])
+
+    def test_worker_restart_loop_is_not_reported_as_healthy(self):
+        self.automation_fixture("translation-worker")
+        (self.root / "flapping-worker").touch()
+        response = yaml.safe_load(self.cutover("dev", "sanitized")[0])
+        self.assertEqual(response["services"], "restart-failed")
+        self.assertTrue(response["maintenance_hold"])
+        self.assert_deploy_held("dev")
 
     def test_prod_rechecks_services_before_dispatch_and_respects_deployment_lock(self):
         self.automation_fixture()
@@ -315,7 +344,7 @@ except BlockingIOError:
         self.automation_fixture("backend")
         (self.root / "hold-switch").touch()
         command = self.operation_command(
-            "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "2"
+            "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "3"
         )
         with subprocess.Popen(
             command,
@@ -342,9 +371,14 @@ except BlockingIOError:
 
         with (self.state / "dev.lock").open("w") as new_owner:
             fcntl.flock(new_owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with self.assertRaises(subprocess.CalledProcessError):
-                self.cutover("dev", "sanitized")
-            self.assertEqual(events.read_text().splitlines(), ["stop backend", "cutover"])
+        record = yaml.safe_load((self.state / "dev.restore").read_text())
+        self.assertEqual(record["operation"], "a" * 24)
+        self.assertEqual(record["containers"], ["a" * 64])
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.cutover("dev", "sanitized")
+        self.assertIn("maintenance hold needs owner reconciliation", error.exception.stderr)
+        self.assert_deploy_held("dev")
+        self.assertEqual(events.read_text().splitlines(), ["stop backend", "cutover"])
 
     def test_no_development_override_leaks_into_other_targets(self):
         self.switch.touch()

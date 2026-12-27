@@ -70,9 +70,10 @@ private. Use the local preview sanitizer before any application accesses the dat
 For all VPS restores, close external database clients and keep them disconnected until verification
 ends. The cutover holds the same host lock as deployment, checks for running writers at the switch,
 and refuses connected database clients. PostgreSQL stays running. Use the same deployment account
-and state directory as the deploy job. The launcher uses the host's deployment `flock`, Docker,
-and existing Compose configuration and image. DEV restarts use exact Docker container IDs and
-wait for health. These starts work without the newer `docker compose start --wait` options.
+and state directory as the deploy job. A durable maintenance hold blocks deployments and new
+cutovers even if the SSH launcher dies while Docker is still running the cutover helper. DEV
+restarts use exact Docker container IDs, wait for health checks where configured, and check for
+early restarts. These starts work without the newer `docker compose start --wait` options.
 
 - **DEV.** After confirmation and staging, the destination stops the running backend and translation
   worker. It restarts their exact containers after a verified cross-environment switch or when it
@@ -83,10 +84,11 @@ wait for health. These starts work without the newer `docker compose start --wai
   until the owner establishes the outcome and completes the recovery checks. Start them under
   owner control. Dry runs can proceed with services running.
 
-Before enabling live restores from the updated client, deploy the supporting backend image to each
-destination. The client checks its restore protocol before staging. VPS cutover checks it again
-under the deployment lock and invokes the endpoint that verifies staged Garmin credentials and
-requires quiescence. Update ZIP readers separately before relying on new v2 archives.
+Before enabling live VPS restores, roll out both the hold-aware deployment script and a backend
+image advertising restore protocol 3 in each destination. The client checks the protocol before
+staging. VPS cutover checks it again under the deployment lock and invokes the endpoint that verifies
+staged Garmin credentials and requires quiescence. Update ZIP readers separately before relying
+on new v2 archives.
 
 A restore into a different environment applies the [preview cleanup policy](../scripts/preview-sanitize.sql)
 to the staging database before the switch. It removes Garmin credentials and polling state, editorial
@@ -110,19 +112,37 @@ and the destination application’s Alembic head. Restore an incompatible archiv
 application, or upgrade a separate restored copy through a supported path before making a new
 matched backup.
 
-If the connection drops, keep the application services and external writers offline. Run the
-printed reconciliation command with the same destination and SSH alias. If a deployment or cutover
-still holds its lock, wait for it to clear and retry the read-only check. Preserve both database
-copies until the OIDs and restore evidence establish which copy is active. After a successful
-same-environment switch, reconcile credential revocations, receipts, pending provider jobs and
-tracking state before bringing the application online. Use the recorded DEV container IDs or the
-original PROD service set, and verify backend health before opening writes. A restart failure can
-leave an unhealthy container running even when database verification passed.
+If the connection drops, keep writers offline. A successful database reconciliation alone cannot
+confirm a DEV restart. A restart failure can leave an unhealthy container running even when
+database verification passed. Check the recorded DEV containers or the original PROD service set
+before reopening writes.
 
-Exit status 0 records successful verification and any automatic restart that was attempted. Status
-3 reports media warnings, status 1 requires investigation, and status 130 reports interruption.
-Read the database and service results separately before resuming operations. Standalone
-reconciliation reports the database result and leaves service control to the owner.
+When a maintenance hold remains, follow this order as the owner:
+
+1. Run the printed reconciliation command with the same destination and SSH alias. If the lock is
+   busy, wait and retry the read-only check. Preserve both database copies while the OIDs or
+   outcome remain uncertain.
+2. Read the `<environment>.restore` record in the deployment account's state directory. Use its
+   operation ID to check for a surviving helper with
+   `docker ps -a --filter label=org.knut-vandrar.restore-operation=<operation-id>`. Establish that
+   the helper has finished and the known database is active. Keep the hold if either is uncertain.
+3. If the incoming database is a same-environment recovery, reconcile credential revocations,
+   receipts, pending provider jobs and tracking state before authorizing application startup.
+4. Release only this environment's hold under its deployment lock, using the same account and
+   state directory as the restore. Then start the previously intended services and verify health
+   before reopening writes.
+
+   ```sh
+   environment=dev  # Set to the confirmed destination, dev or prod.
+   state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
+   flock -xn "$state_dir/$environment.lock" rm -- "$state_dir/$environment.restore"
+   ```
+
+Exit status 0 records successful verification and any automatic restart that was attempted. A
+deliberate owner-managed hold appears in the summary even on success. Status 3 reports media
+warnings, status 1 requires investigation, and status 130 reports interruption. Read the database
+and service results separately before resuming operations. Standalone reconciliation reports the
+database result and leaves service control to the owner.
 
 ## Database generations
 

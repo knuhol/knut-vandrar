@@ -65,8 +65,9 @@ Keep database archives and failed cross-environment staging copies under source-
 The restore restricts public access before loading staging and sanitizes source credentials,
 access records and pending provider transactions before activating a cross-environment copy.
 Same-environment recovery keeps those records and requires owner reconciliation of revocations,
-receipts, queued work and tracking before reopening. Keep writers offline when the active database
-identity or service health is uncertain. [Restore and cutover](docs/database-backups.md#restore-and-cutover)
+receipts, queued work and tracking before reopening. A durable restore hold blocks automatic
+deployment and further cutover while owner recovery is pending. Keep writers offline when the
+active database identity or service health is uncertain. [Restore and cutover](docs/database-backups.md#restore-and-cutover)
 
 ## Reviewing changes
 

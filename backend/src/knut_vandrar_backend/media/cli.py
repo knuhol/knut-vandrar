@@ -912,6 +912,9 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
 
             return Result(details, 1, "Database restoration — destination cutover still running")
 
+        if result.get("maintenance_hold"):
+            details["Maintenance hold"] = "Owner release required before reopening services"
+
     match result["status"]:
         case "verified":
             media = result["evidence"]["media"]
@@ -1005,6 +1008,8 @@ def database_restore(
             raise ValueError("The selected database changed during preflight")
         if not ns.dry_run and contract.get("restore_protocol") != RESTORE_PROTOCOL:
             raise ValueError("Update the destination backend image before running a live restore")
+        if not ns.dry_run and target.standalone_restore:
+            target.backend("check-restore-hold")
 
         source.seek(0)
         target.pg(
@@ -1162,6 +1167,17 @@ def database_restore(
     except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
         report.message(str(error) or "Interrupted by the operator.", "warning")
         result = reconcile_restore(target, report, operation)
+        if automatic_maintenance:
+            result.details["DEV service readiness"] = (
+                "Unverified after loss of the cutover response"
+            )
+            if result.code in (0, 3):
+                result.details["Next action"] = (
+                    "Check the recorded DEV containers and maintenance hold before resuming writes."
+                )
+                result.title = "Database verified — DEV service readiness could not be verified"
+                result.code = 1
+
         if isinstance(error, KeyboardInterrupt) or (
             isinstance(error, EndpointFailure) and error.code == 130
         ):
@@ -1179,6 +1195,9 @@ def database_restore(
         "Database verification": "Passed",
         "Rollback": "Previous database retained",
     }
+    if summary.get("maintenance_hold"):
+        details["Maintenance hold"] = "Owner release required before reopening services"
+
     match summary.get("services"):
         case "restart-failed":
             details["Next action"] = "Check DEV service health before resuming editorial writes."
