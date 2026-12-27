@@ -64,7 +64,18 @@ class HikingLocation(Authored, Base):
     kind: Mapped[LocationKind] = mapped_column(
         enum_type(LocationKind, "location_kind"), default=LocationKind.TRAIL, server_default="trail"
     )
-    discovery_bounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True))
+    polygon: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
+    polygon_filename: Mapped[str | None] = mapped_column(String(255))
+    polygon_revision: Mapped[UUID | None]
+    area_m2: Mapped[float | None]
+    main_template_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "track_collections.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_location_main_template",
+        )
+    )
     official_url: Mapped[str | None] = mapped_column(String(2048))
     hiking_months_known: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
@@ -93,6 +104,7 @@ class LocationTranslation(Localized, Base):
         ForeignKey("hiking_locations.id", ondelete="CASCADE"), primary_key=True
     )
     name: Mapped[str] = mapped_column(String(200))
+    description_markdown: Mapped[str | None] = mapped_column(Text)
     season_note: Mapped[str | None] = mapped_column(Text)
     overnight_restrictions_note: Mapped[str | None] = mapped_column(Text)
 

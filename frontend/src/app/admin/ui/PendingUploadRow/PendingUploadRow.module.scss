@@ -7,6 +7,12 @@
 .row {
   align-items: center;
   gap: var(--mui-spacing);
+  &[data-compact] {
+    gap: var(--admin-panel-gap);
+    &:not([data-invalid]) {
+      flex-wrap: nowrap;
+    }
+  }
   flex-wrap: wrap;
   min-width: 0;
 }

@@ -1,6 +1,6 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_008_hiking_locality"
+revision = "beta_010_polygon"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.
@@ -57,9 +57,15 @@ indexes = [
   "CREATE UNIQUE INDEX hikes_pkey ON hikes USING btree (id)",
   "CREATE UNIQUE INDEX info_card_types_pkey ON info_card_types USING btree (type)",
   "CREATE UNIQUE INDEX languages_pkey ON languages USING btree (code)",
+  "CREATE UNIQUE INDEX location_cover_derivatives_pkey ON location_cover_derivatives USING btree (location_id, kind)",
+  "CREATE UNIQUE INDEX location_covers_pkey ON location_covers USING btree (location_id)",
   "CREATE UNIQUE INDEX location_hiking_months_pkey ON location_hiking_months USING btree (location_id, month)",
   "CREATE UNIQUE INDEX location_overnight_options_pkey ON location_overnight_options USING btree (location_id, accommodation_type)",
   "CREATE UNIQUE INDEX location_overnight_restrictions_pkey ON location_overnight_restrictions USING btree (location_id, restriction_type)",
+  "CREATE UNIQUE INDEX location_photo_derivatives_pkey ON location_photo_derivatives USING btree (photo_id, kind)",
+  "CREATE UNIQUE INDEX location_photo_translations_pkey ON location_photo_translations USING btree (photo_id, locale_code)",
+  "CREATE UNIQUE INDEX location_photos_pkey ON location_photos USING btree (id)",
+  "CREATE UNIQUE INDEX location_photos_source_id_key ON location_photos USING btree (source_id)",
   "CREATE UNIQUE INDEX location_ratings_pkey ON location_ratings USING btree (location_id)",
   "CREATE UNIQUE INDEX location_tags_pkey ON location_tags USING btree (location_id, tag_id)",
   "CREATE UNIQUE INDEX location_translations_pkey ON location_translations USING btree (location_id, locale_code)",
@@ -94,6 +100,8 @@ indexes = [
   "CREATE UNIQUE INDEX uq_hike_translation_locale ON hike_translations USING btree (hike_id, locale_code)",
   "CREATE UNIQUE INDEX uq_hike_translation_slug ON hike_translations USING btree (locale_code, slug)",
   "CREATE UNIQUE INDEX uq_hikes_one_ongoing ON hikes USING btree (status) WHERE (status = 'ongoing'::hike_status)",
+  "CREATE UNIQUE INDEX uq_location_featured ON location_photos USING btree (location_id, featured_slot)",
+  "CREATE UNIQUE INDEX uq_location_photo_owner ON location_photos USING btree (location_id, id)",
   "CREATE UNIQUE INDEX uq_page_locale ON page_locales USING btree (page_key, locale)",
   "CREATE UNIQUE INDEX uq_track_collection_hike_owner ON track_collections USING btree (hike_id)",
   "CREATE UNIQUE INDEX uq_track_route_position ON track_routes USING btree (collection_id, \"position\")",
@@ -110,6 +118,11 @@ route_direction = ["forward", "backward"]
 water_source_type = ["tap", "shop", "natural"]
 
 [primary_keys]
+location_cover_derivatives = ["location_id", "kind"]
+location_covers = ["location_id"]
+location_photo_derivatives = ["photo_id", "kind"]
+location_photo_translations = ["photo_id", "locale_code"]
+location_photos = ["id"]
 editorial_credentials = ["id"]
 editorial_access_events = ["id"]
 achievement_translations = ["achievement_id", "locale_code"]
@@ -396,8 +409,12 @@ tracking_start_at = ["timestamp with time zone", true]
 updated_at = ["timestamp with time zone", false]
 
 [columns.hiking_locations]
+polygon = ["json", true]
+polygon_filename = ["character varying(255)", true]
+polygon_revision = ["uuid", true]
+area_m2 = ["double precision", true]
+main_template_id = ["uuid", true]
 created_at = ["timestamp with time zone", false]
-discovery_bounds = ["json", true]
 hiking_months_known = ["boolean", false]
 id = ["uuid", false]
 information_checked_at = ["date", true]
@@ -459,6 +476,7 @@ location_id = ["uuid", false]
 tag_id = ["uuid", false]
 
 [columns.location_translations]
+description_markdown = ["text", true]
 created_at = ["timestamp with time zone", false]
 locale_code = ["character varying(12)", false]
 location_id = ["uuid", false]
@@ -634,6 +652,25 @@ owner_id = ["uuid", false]
 revision = ["uuid", false]
 
 [constraints]
+"hiking_locations.fk_location_main_template" = "FOREIGN KEY (main_template_id) REFERENCES track_collections(id) ON DELETE SET NULL"
+"location_cover_derivatives.location_cover_derivatives_location_id_fkey" = "FOREIGN KEY (location_id) REFERENCES location_covers(location_id) ON DELETE CASCADE"
+"location_cover_derivatives.location_cover_derivatives_pkey" = "PRIMARY KEY (location_id, kind)"
+"location_covers.fk_location_cover_owned_photo" = "FOREIGN KEY (location_id, photo_id) REFERENCES location_photos(location_id, id) ON DELETE CASCADE"
+"location_covers.location_covers_location_id_fkey" = "FOREIGN KEY (location_id) REFERENCES hiking_locations(id) ON DELETE CASCADE"
+"location_covers.location_covers_pkey" = "PRIMARY KEY (location_id)"
+"location_photo_derivatives.location_photo_derivatives_photo_id_fkey" = "FOREIGN KEY (photo_id) REFERENCES location_photos(id) ON DELETE CASCADE"
+"location_photo_derivatives.location_photo_derivatives_pkey" = "PRIMARY KEY (photo_id, kind)"
+"location_photo_translations.location_photo_translations_locale_code_fkey" = "FOREIGN KEY (locale_code) REFERENCES languages(code) ON DELETE RESTRICT"
+"location_photo_translations.location_photo_translations_photo_id_fkey" = "FOREIGN KEY (photo_id) REFERENCES location_photos(id) ON DELETE CASCADE"
+"location_photo_translations.location_photo_translations_pkey" = "PRIMARY KEY (photo_id, locale_code)"
+"location_photos.ck_location_featured" = "CHECK (featured_slot >= 1 AND featured_slot <= 3 AND visible OR featured_slot IS NULL)"
+"location_photos.ck_location_photo_storage" = "CHECK (source_id IS NULL AND digest IS NOT NULL AND original_type IS NOT NULL AND width IS NOT NULL AND height IS NOT NULL OR source_id IS NOT NULL AND digest IS NULL AND original_type IS NULL AND width IS NULL AND height IS NULL)"
+"location_photos.location_photos_location_id_fkey" = "FOREIGN KEY (location_id) REFERENCES hiking_locations(id) ON DELETE CASCADE"
+"location_photos.location_photos_pkey" = "PRIMARY KEY (id)"
+"location_photos.location_photos_source_id_fkey" = "FOREIGN KEY (source_id) REFERENCES hike_photos(id) ON DELETE CASCADE"
+"location_photos.location_photos_source_id_key" = "UNIQUE (source_id)"
+"location_photos.uq_location_featured" = "UNIQUE (location_id, featured_slot)"
+"location_photos.uq_location_photo_owner" = "UNIQUE (location_id, id)"
 "editorial_credentials.editorial_credentials_pkey" = "PRIMARY KEY (id)"
 "editorial_credentials.ck_editorial_read_required" = "CHECK (can_read)"
 "editorial_credentials.ck_editorial_expiry" = "CHECK (expires_at > created_at)"
@@ -807,6 +844,10 @@ revision = ["uuid", false]
 "translation_source_revisions.translation_source_revisions_pkey" = "PRIMARY KEY (field_type, owner_id)"
 
 [defaults]
+"location_photo_translations.updated_at" = "now()"
+"location_photo_translations.created_at" = "now()"
+"location_photos.updated_at" = "now()"
+"location_photos.created_at" = "now()"
 "achievement_translations.created_at" = "now()"
 "achievement_translations.updated_at" = "now()"
 "field_translation_history.created_at" = "now()"
@@ -920,3 +961,41 @@ reason = ["character varying(240)", true]
 operation_id = ["character varying(64)", true]
 fingerprint = ["bytea", true]
 receipt = ["json", true]
+
+[columns.location_photos]
+created_at = ["timestamp with time zone", false]
+digest = ["character varying(64)", true]
+featured_slot = ["integer", true]
+height = ["integer", true]
+location_id = ["uuid", false]
+id = ["uuid", false]
+original_type = ["character varying(100)", true]
+sort_order = ["integer", false]
+updated_at = ["timestamp with time zone", false]
+width = ["integer", true]
+source_id = ["uuid", true]
+visible = ["boolean", false]
+
+[columns.location_photo_translations]
+alt = ["character varying(1000)", false]
+caption = ["text", true]
+created_at = ["timestamp with time zone", false]
+locale_code = ["character varying(12)", false]
+photo_id = ["uuid", false]
+updated_at = ["timestamp with time zone", false]
+
+[columns.location_photo_derivatives]
+kind = ["character varying(24)", false]
+photo_id = ["uuid", false]
+sha256 = ["character varying(64)", false]
+width = ["integer", false]
+
+[columns.location_covers]
+location_id = ["uuid", false]
+photo_id = ["uuid", false]
+sha256 = ["character varying(64)", false]
+
+[columns.location_cover_derivatives]
+location_id = ["uuid", false]
+kind = ["character varying(16)", false]
+sha256 = ["character varying(64)", false]

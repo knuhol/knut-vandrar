@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type * as AdminClientModule from '@/admin/client'
 import { api, ApiError } from '@/admin/client'
+import type { Confirmation } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
 import { AUTOSAVE_DELAY_MS, withField, type Change } from '@/admin/persistence'
 import { record, resources, type Json } from '@/admin/resources'
@@ -16,7 +17,11 @@ const resource = resources.find(({ name }) => name === 'locations')
 const PATH = 'locations/test-location'
 const WEBSITE = 'https://example.com/trail'
 
-async function renderLocation(published: boolean, fail = false) {
+async function renderLocation(
+  published: boolean,
+  fail = false,
+  overrides: Record<string, Json> = {},
+) {
   if (!resource) {
     throw new Error('Missing location resource')
   }
@@ -31,6 +36,7 @@ async function renderLocation(published: boolean, fail = false) {
     water_sources_status: 'known',
     overnight_options_status: 'known',
     overnight_restrictions_status: 'known',
+    ...overrides,
   }
   jest
     .mocked(api)
@@ -59,6 +65,10 @@ async function renderLocation(published: boolean, fail = false) {
     </AdminPage>
   )
   await act(() => Promise.resolve(render(editor)))
+
+  return (changes: Record<string, Json>) => {
+    location = { ...location, ...changes }
+  }
 }
 
 async function openSection(name: string) {
@@ -240,3 +250,170 @@ test.each([
     }
   },
 )
+
+test('trail geometry uses a searchable reference without a redundant popup title', async () => {
+  await renderLocation(false)
+  const { form } = await openSection('Location and geography')
+  const field = form.getByRole('combobox', { name: 'Route template' })
+  expect(field).toHaveAttribute('placeholder', messages.geometry.searchTemplates)
+  expect(form.getByRole('button', { name: 'Open' })).not.toHaveAttribute('title')
+  expect(form.getByText(messages.geometry.chooseTemplate)).toBeVisible()
+})
+
+test('pending geometry stays separate from the saved file until cancellation', async () => {
+  await renderLocation(true, false, { kind: 'area', polygon_filename: 'saved.geojson' })
+  const { form } = await openSection('Location and geography')
+  const labels = messages.geometry
+  const optimize = form.getByRole('checkbox', { name: labels.optimize })
+  expect(optimize).not.toBeChecked()
+  fireEvent.click(optimize)
+  fireEvent.change(form.getByLabelText(labels.replace), {
+    target: { files: [new File(['{}'], 'pending.geojson')] },
+  })
+  expect(form.getByText(labels.saved)).toBeVisible()
+  expect(form.getByText(labels.active)).toBeVisible()
+  expect(form.getByRole('separator')).toBeVisible()
+  expect(form.getByText(labels.replacement)).toBeVisible()
+  expect(form.getByText('pending.geojson')).toBeVisible()
+  expect(form.getByRole('checkbox', { name: labels.optimize })).toBeChecked()
+  fireEvent.click(form.getByRole('button', { name: messages.cancel }))
+  expect(form.queryByRole('separator')).not.toBeInTheDocument()
+  expect(form.queryByText('pending.geojson')).not.toBeInTheDocument()
+  expect(form.getByText('saved.geojson')).toBeVisible()
+  expect(form.getByRole('checkbox', { name: labels.optimize })).not.toBeChecked()
+})
+
+test('a stale draft replacement keeps its file and optimization until explicit resolution', async () => {
+  await renderLocation(false, false, {
+    kind: 'area',
+    polygon_filename: 'old.geojson',
+    polygon_revision: 'old',
+  })
+  const { form } = await openSection('Location and geography')
+  const labels = messages.geometry
+  const mock = jest.mocked(api)
+  const writes = () => mock.mock.calls.filter(([route]) => route.startsWith(PATH + '/polygon?'))
+  const file = new File(['{}'], 'ours.geojson')
+  jest.useFakeTimers()
+  try {
+    mock.mockRejectedValueOnce(
+      new ApiError('Changed', 412, [], {
+        code: 'polygon_changed',
+        polygon_filename: 'new.geojson',
+        polygon_revision: 'new',
+      }),
+    )
+    fireEvent.click(form.getByRole('checkbox', { name: labels.optimize }))
+    fireEvent.change(form.getByLabelText(labels.replace), { target: { files: [file] } })
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    expect(form.getByText('new.geojson')).toBeVisible()
+    expect(form.getByText('ours.geojson')).toBeVisible()
+    expect(form.getByText(labels.conflict)).toBeVisible()
+    const optimize = form.getByRole('checkbox', { name: labels.optimize })
+    expect(optimize).toBeChecked()
+    fireEvent.click(optimize)
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    fireEvent.click(optimize)
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    const retry = () =>
+      act(() =>
+        Promise.resolve(fireEvent.click(form.getByRole('button', { name: messages.retry }))),
+      )
+    await retry()
+    expect(writes()).toHaveLength(1)
+    expect(writes()[0][0]).toContain('expected=old')
+    window.addEventListener(
+      'admin-confirm',
+      (event) => {
+        event.preventDefault()
+        const { detail } = event as CustomEvent<Confirmation>
+        expect(detail.action).toBe('conflict')
+        detail.resolve(true)
+      },
+      { once: true },
+    )
+    await retry()
+    expect(writes()).toHaveLength(2)
+    expect(writes()[1]).toEqual([
+      PATH + '/polygon?expected=new&draft_only=true&filename=ours.geojson&optimize=true',
+      'PUT',
+      file,
+    ])
+    expect(form.queryByText(labels.conflict)).toBeNull()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('published polygon failures offer Retry and reuse the staged upload', async () => {
+  await renderLocation(true, false, { kind: 'area' })
+  const { form } = await openSection('Location and geography')
+  const file = new File(['{}'], 'area.geojson')
+  fireEvent.change(form.getByLabelText(messages.geometry.upload), { target: { files: [file] } })
+  jest.mocked(api).mockRejectedValueOnce(new ApiError('Unavailable', 503))
+  const save = 'Save location and geography'
+  await act(() => Promise.resolve(fireEvent.click(form.getByRole('button', { name: save }))))
+  expect(form.getByText(messages.geometry.failed)).toBeVisible()
+  expect(form.queryByRole('button', { name: save })).toBeNull()
+  await act(() =>
+    Promise.resolve(fireEvent.click(form.getByRole('button', { name: messages.retry }))),
+  )
+  expect(
+    jest.mocked(api).mock.calls.filter(([, method, body]) => method === 'PUT' && body === file),
+  ).toHaveLength(2)
+  expect(form.getByRole('button', { name: save })).toBeVisible()
+})
+
+test('concurrent publication keeps the staged polygon until an explicit published retry', async () => {
+  const update = await renderLocation(false, false, {
+    kind: 'area',
+    polygon_filename: 'saved.geojson',
+    polygon_revision: 'original',
+  })
+  const { form } = await openSection('Location and geography')
+  const file = new File(['{}'], 'replacement.geojson')
+  const mock = jest.mocked(api)
+  const writes = () => mock.mock.calls.filter(([route]) => route.startsWith(PATH + '/polygon?'))
+  const optimize = () => form.getByRole('checkbox', { name: messages.geometry.optimize })
+  jest.useFakeTimers()
+  try {
+    fireEvent.click(optimize())
+    fireEvent.change(form.getByLabelText(messages.geometry.replace), { target: { files: [file] } })
+    update({ published: true })
+    mock.mockRejectedValueOnce(
+      new ApiError(messages.persistence.changed, 412, [], { code: 'context_changed' }),
+    )
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    expect(form.getByText(messages.persistence.explicit)).toBeVisible()
+    expect(form.getByText('saved.geojson')).toBeVisible()
+    expect(form.getByText(file.name)).toBeVisible()
+    expect(optimize()).toBeChecked()
+    fireEvent.click(optimize())
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    fireEvent.click(optimize())
+    await act(() => jest.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS))
+    expect(writes()).toHaveLength(1)
+    expect(writes()[0][0]).toContain('draft_only=true')
+    mock.mockImplementationOnce(() => {
+      update({ polygon_filename: file.name, polygon_revision: 'updated' })
+
+      return Promise.resolve({})
+    })
+    await act(() =>
+      Promise.resolve(fireEvent.click(form.getByRole('button', { name: messages.retry }))),
+    )
+    expect(writes()).toHaveLength(2)
+    expect(writes()[1]).toEqual([
+      PATH +
+        '/polygon?expected=original&draft_only=false&filename=replacement.geojson&optimize=true',
+      'PUT',
+      file,
+    ])
+    expect(form.getByText(file.name)).toBeVisible()
+    expect(form.queryByText('saved.geojson')).toBeNull()
+    expect(form.queryByRole('button', { name: messages.retry })).toBeNull()
+    expect(form.getByText(messages.persistence.explicit)).toBeVisible()
+  } finally {
+    jest.useRealTimers()
+  }
+})

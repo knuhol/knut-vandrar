@@ -1,0 +1,16 @@
+.labels {
+  flex-wrap: wrap;
+  gap: calc(0.5 * var(--mui-spacing)) var(--admin-panel-gap);
+}
+
+.saved {
+  align-items: center;
+  gap: var(--mui-spacing);
+  width: min(100%, 20.375rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+
+  > svg {
+    color: var(--mui-palette-text-secondary);
+  }
+}

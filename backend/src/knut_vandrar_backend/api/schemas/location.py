@@ -24,6 +24,7 @@ from knut_vandrar_backend.validation import FieldProblem, IdentityText
 class LocationSource(BaseModel):
     model_config = ConfigDict(json_schema_extra=source_schema("location"))
     name: IdentityText = Field(min_length=1, max_length=200)
+    description_markdown: str | None = None
     season_note: str | None = None
     overnight_restrictions_note: str | None = None
 
@@ -73,26 +74,9 @@ class AchievementRead(AchievementSource, TranslatedSectionRead):
     translation: TranslationMetadata
 
 
-class DiscoveryBounds(BaseModel):
-    south: float = Field(ge=-90, le=90)
-    north: float = Field(ge=-90, le=90)
-    west: float = Field(ge=-180, le=180)
-    east: float = Field(ge=-180, le=180)
-
-    @model_validator(mode="after")
-    def validate_order(self) -> "DiscoveryBounds":
-        message = "Discovery bounds must enclose an area"
-        if self.south >= self.north:
-            raise FieldProblem("north", message)
-        if self.west == self.east:
-            raise FieldProblem("east", message)
-
-        return self
-
-
 class LocationWrite(BaseModel):
     kind: LocationKind = LocationKind.TRAIL
-    discovery_bounds: DiscoveryBounds | None = None
+    main_template_id: UUID | None = None
     source: LocationSource
     tag_ids: list[UUID] = Field(default_factory=list)
     official_url: HttpUrl | None = None
@@ -146,7 +130,9 @@ class LocationWrite(BaseModel):
 class LocationRead(LocationSource, TranslatedSectionRead):
     name: str
     tags: list[PublishedTag] = Field(default_factory=list)
-    discovery_bounds: DiscoveryBounds | None = None
+    main_template_id: UUID | None = None
+    polygon_filename: str | None = None
+    polygon_revision: UUID | None = None
     published: bool = True
     id: UUID
     kind: LocationKind
@@ -164,6 +150,10 @@ class LocationRead(LocationSource, TranslatedSectionRead):
     overnight_restrictions: list[RestrictionType]
     ratings: RatingWrite | None
     translation: TranslationMetadata
+
+
+class LocationDetailRead(LocationRead):
+    publication_gaps: list[str] = Field(default_factory=list)
 
 
 class AchievementCreate(AchievementWrite, SectionTranslations):

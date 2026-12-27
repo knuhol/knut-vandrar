@@ -22,11 +22,13 @@ from knut_vandrar_backend.api.authored import (
     achievements_router,
     geographic_labels_router,
 )
+from knut_vandrar_backend.api.destinations import router as destinations_router
 from knut_vandrar_backend.api.discovery import router as discovery_router
 from knut_vandrar_backend.api.field import router as field_router
 from knut_vandrar_backend.api.health import router as health_router
 from knut_vandrar_backend.api.hike_imports import router as hike_imports_router
 from knut_vandrar_backend.api.hikes import router as hikes_router
+from knut_vandrar_backend.api.location_photos import router as location_photos_router
 from knut_vandrar_backend.api.locations import router as locations_router
 from knut_vandrar_backend.api.mapshare import router as mapshare_router
 from knut_vandrar_backend.api.overnights import router as overnight_router
@@ -284,7 +286,7 @@ async def indexing_headers(
         correlation = await asyncio.to_thread(record_scope_denial, request, authorization[7:])
         if correlation:
             response.headers["X-Request-ID"] = str(correlation)
-    if request.url.path.startswith(("/api/hikes", "/api/photos")):
+    if request.url.path.startswith(("/api/hikes", "/api/photos", "/api/locations")):
         response.headers.add_vary_header("Authorization")
         if "cache-control" not in response.headers:
             response.headers["Cache-Control"] = "private, no-store"
@@ -314,6 +316,8 @@ app.include_router(hike_imports_router)
 app.include_router(replay_router)
 app.include_router(hikes_router)
 app.include_router(tracks_router)
+app.include_router(destinations_router)
+app.include_router(location_photos_router)
 app.include_router(locations_router)
 app.include_router(health_router)
 

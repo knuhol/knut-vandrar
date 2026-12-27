@@ -4,7 +4,7 @@ import hashlib
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
@@ -25,12 +25,16 @@ from knut_vandrar_backend.api.image_uploads import (
 from knut_vandrar_backend.api.location_reads import COLLECTIONS, read_location, read_locations
 from knut_vandrar_backend.api.schemas.location import (
     LocationCreate,
+    LocationDetailRead,
     LocationRead,
     LocationWrite,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
 from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
 from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.locations.geometry import read_polygon
+from knut_vandrar_backend.locations.photos import retire_photos
+from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.media.encoding import MAX_LOGO_PIXELS, ImageEncodingError, optimize_images
 from knut_vandrar_backend.media.svg_logo import InvalidSVG, sanitize_svg_logo
 from knut_vandrar_backend.models.hike import Hike
@@ -40,6 +44,8 @@ from knut_vandrar_backend.models.location import (
     LocationLogo,
     LocationRating,
 )
+from knut_vandrar_backend.models.reference import Language
+from knut_vandrar_backend.models.track import TrackCollection
 from knut_vandrar_backend.tags.service import (
     assignments,
     write_assignments,
@@ -62,7 +68,7 @@ def require_location(db: Session, location_id: UUID, *, for_update: bool = False
     return entity
 
 
-def lock_logo_owner(db: Session, location_id: UUID, draft_only: bool) -> HikingLocation:
+def lock_location_media(db: Session, location_id: UUID, draft_only: bool) -> HikingLocation:
     entity = require_location(db, location_id, for_update=True)
     if draft_only and entity.published:
         raise HTTPException(412, {"code": "context_changed"})
@@ -82,10 +88,24 @@ def save_location(
     fields = payload.model_dump(
         exclude={"source", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
     )
-    if "discovery_bounds" not in payload.model_fields_set and payload.kind == "area":
-        fields.pop("discovery_bounds", None)
-    if payload.kind != "area":
-        fields["discovery_bounds"] = None
+    if payload.kind != "area" and entity.polygon is not None:
+        raise HTTPException(
+            409, "Remove the saved polygon before changing this hiking area to a trail."
+        )
+    if "main_template_id" not in payload.model_fields_set and payload.kind == "trail":
+        fields.pop("main_template_id")
+    elif payload.main_template_id:
+        template = db.get(TrackCollection, payload.main_template_id, with_for_update=True)
+        if payload.kind != "trail" or not template or template.location_id != entity.id:
+            raise HTTPException(
+                422,
+                [
+                    {
+                        "loc": ["main_template_id"],
+                        "msg": "Select a template belonging to this trail.",
+                    }
+                ],
+            )
 
     if payload.official_url:
         fields["official_url"] = str(payload.official_url)
@@ -132,7 +152,8 @@ def list_locations(
 ) -> Page[LocationRead]:
     visible: ColumnElement[bool] = true()
     if not admin:
-        visible = ~location_missing(db, HikingLocation.id, locale)
+        enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+        visible = enabled & ~location_missing(db, HikingLocation.id, locale)
 
     entities = db.scalars(
         select(HikingLocation)
@@ -151,8 +172,10 @@ def list_locations(
     )
 
 
-@router.post("", response_model=LocationRead, status_code=201)
-def create_location(payload: LocationCreate, request: Request, db: DatabaseSession) -> LocationRead:
+@router.post("", response_model=LocationDetailRead, status_code=201)
+def create_location(
+    payload: LocationCreate, request: Request, db: DatabaseSession
+) -> LocationDetailRead:
     entity = HikingLocation(id=uuid4())
     finish_translations = payload.prepare_translations(db, entity.id, "location")
     save_location(db, entity, payload)
@@ -164,11 +187,12 @@ def create_location(payload: LocationCreate, request: Request, db: DatabaseSessi
     return result
 
 
-@router.get("/{location_id}", response_model=LocationRead)
+@router.get("/{location_id}", response_model=LocationDetailRead)
 def get_location(
     location_id: UUID, request: Request, db: DatabaseSession, admin: AdminViewer, locale: str = "en"
-) -> LocationRead:
-    if not admin and db.scalar(select(location_missing(db, location_id, locale))):
+) -> LocationDetailRead:
+    enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+    if not admin and db.scalar(select(~enabled | location_missing(db, location_id, locale))):
         raise HTTPException(404, "Location translation not found")
 
     return read_location(
@@ -180,10 +204,10 @@ def get_location(
     )
 
 
-@router.patch("/{location_id}", response_model=LocationRead)
+@router.patch("/{location_id}", response_model=LocationDetailRead)
 def patch_location(
     location_id: UUID, patch: TranslatedSectionPatch, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -217,10 +241,10 @@ def patch_location(
     return result
 
 
-@router.put("/{location_id}", response_model=LocationRead)
+@router.put("/{location_id}", response_model=LocationDetailRead)
 def update_location(
     location_id: UUID, payload: LocationWrite, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -237,10 +261,10 @@ class LocationPublication(BaseModel):
     published: bool
 
 
-@router.post("/{location_id}/publication", response_model=LocationRead)
+@router.post("/{location_id}/publication", response_model=LocationDetailRead)
 def set_location_publication(
     location_id: UUID, payload: LocationPublication, request: Request, db: DatabaseSession
-) -> LocationRead:
+) -> LocationDetailRead:
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
@@ -258,6 +282,11 @@ def set_location_publication(
             422, [{"loc": ["country_codes"], "msg": "Select at least one country."}]
         )
 
+    if payload.published and not entity.published:
+        gaps = publication_gaps(db, entity, verify=True)
+        if gaps:
+            raise HTTPException(422, [{"loc": [key], "msg": msg} for key, msg in gaps.items()])
+
     entity.published = payload.published
     db.flush()
     if entity.published:
@@ -272,7 +301,6 @@ def set_location_publication(
 
 @router.delete("/{location_id}", status_code=204)
 def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
-    from knut_vandrar_backend.models.track import TrackCollection
 
     lock_tracking(db)
     entity = db.get(HikingLocation, location_id, with_for_update=True)
@@ -289,6 +317,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
             409, "Delete or replace linked route templates before deleting this location."
         )
 
+    retire_photos(db, location_id=location_id)
     retire_units(db, "location", [location_id])
     db.delete(entity)
     db.commit()
@@ -298,7 +327,7 @@ def delete_location(location_id: UUID, db: DatabaseSession) -> Response:
 
 @router.put(
     "/{location_id}/logo",
-    response_model=LocationRead,
+    response_model=LocationDetailRead,
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -315,8 +344,8 @@ def upload_location_logo(
     db: DatabaseSession,
     expected: str | None = None,
     draft_only: bool = False,
-) -> LocationRead:
-    entity = lock_logo_owner(db, location_id, draft_only)
+) -> LocationDetailRead:
+    entity = lock_location_media(db, location_id, draft_only)
     current = db.get(LocationLogo, location_id)
     revision = None
     if current:
@@ -371,7 +400,7 @@ def get_location_logo(location_id: UUID, request: Request, db: DatabaseSession) 
 def delete_location_logo(
     location_id: UUID, db: DatabaseSession, expected: str | None = None, draft_only: bool = False
 ) -> Response:
-    lock_logo_owner(db, location_id, draft_only)
+    lock_location_media(db, location_id, draft_only)
     logo = db.get(LocationLogo, location_id)
     revision = None
     if logo:
@@ -382,6 +411,78 @@ def delete_location_logo(
     if logo:
         db.delete(logo)
 
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def clear_polygon(location: HikingLocation) -> None:
+    location.polygon = None
+    location.area_m2 = None
+    location.polygon_revision = None
+    location.polygon_filename = None
+
+
+def polygon_owner(
+    db: Session, location_id: UUID, expected: str, draft_only: bool
+) -> HikingLocation:
+    lock_tracking(db)
+    location = lock_location_media(db, location_id, draft_only)
+    if location.kind != "area":
+        raise HTTPException(422, "Only hiking areas support a boundary polygon.")
+    if expected != str(location.polygon_revision or "none"):
+        raise HTTPException(
+            412,
+            {
+                "code": "polygon_changed",
+                "polygon_filename": location.polygon_filename,
+                "polygon_revision": str(location.polygon_revision or "none"),
+            },
+        )
+
+    return location
+
+
+@router.put(
+    "/{location_id}/polygon",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
+)
+def upload_polygon(
+    location_id: UUID,
+    content: ImageBody,
+    db: DatabaseSession,
+    request: Request,
+    filename: Annotated[str, Query(min_length=1, max_length=255, pattern=r"^[^/\\\x00-\x1f]+$")],
+    expected: str,
+    optimize: bool = False,
+    draft_only: bool = False,
+) -> LocationDetailRead:
+    try:
+        polygon, area = read_polygon(content, optimize)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    location = polygon_owner(db, location_id, expected, draft_only)
+    location.polygon = polygon
+    location.polygon_filename = filename
+    location.polygon_revision = uuid4()
+    location.area_m2 = area
+    db.commit()
+
+    return read_location(db, location, request, SOURCE, include_unnamed_tags=True)
+
+
+@router.delete("/{location_id}/polygon", status_code=204)
+def remove_polygon(
+    location_id: UUID, db: DatabaseSession, expected: str, draft_only: bool = False
+) -> Response:
+    clear_polygon(polygon_owner(db, location_id, expected, draft_only))
     db.commit()
 
     return Response(status_code=204)

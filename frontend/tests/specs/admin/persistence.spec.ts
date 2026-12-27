@@ -53,15 +53,15 @@ test('ignores object key order when comparing equivalent server responses', () =
 
 test('a section save sends its dependent clears and preserves pending edits in other sections', () => {
   const base = {
-    kind: 'area',
-    discovery_bounds: { south: 60, north: 61, east: 17, west: 16 },
+    kind: 'trail',
+    main_template_id: 'route',
     source: { name: 'First area' },
   }
-  const working = { ...base, kind: 'trail', source: { name: 'Still editing' } }
+  const working = { ...base, kind: 'area', source: { name: 'Still editing' } }
   const result = sectionSubmission(schemaFor('LocationWrite'), ['kind'], base, working)
   expect(result.scoped).toEqual([
-    { path: ['kind'], before: 'area', value: 'trail' },
-    { path: ['discovery_bounds'], before: base.discovery_bounds, value: null },
+    { path: ['kind'], before: 'trail', value: 'area' },
+    { path: ['main_template_id'], before: base.main_template_id, value: null },
   ])
   expect(working.source.name).toBe('Still editing')
 })

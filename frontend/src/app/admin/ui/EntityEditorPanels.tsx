@@ -5,7 +5,8 @@ import {
   IconBook,
   IconCamera,
   IconCalendarMonth,
-  IconCompass,
+  IconFileCode,
+  IconMap,
   IconDroplets,
   IconFileText,
   IconFingerprint,
@@ -143,6 +144,14 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
       ],
       [
         {
+          title: labels.description,
+          width: 'full',
+          icon: IconFileText,
+          fields: ['description_markdown'],
+        },
+      ],
+      [
+        {
           title: labels.visitorNotes,
           width: 'full',
           icon: IconBook,
@@ -158,11 +167,19 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
           icon: IconMapPin,
           fields: ['kind', 'country_codes'],
         },
+      ],
+      [
         {
-          title: labels.mapCoverage,
-          width: 'standard',
-          icon: IconCompass,
-          fields: ['discovery_bounds'],
+          title: labels.geometry,
+          width: 'wide',
+          icon: IconMap,
+          fields: ['main_template_id'],
+        },
+        {
+          title: labels.geometry,
+          width: 'full',
+          icon: IconFileCode,
+          fields: ['polygon'],
         },
       ],
     ],

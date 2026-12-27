@@ -79,6 +79,7 @@ def missing_for_owner(db: Session, kind: str, owner_id: Any, locale: str) -> Col
         *(
             missing_owners(db, field, locale, lambda key: key == owner_id).exists()
             for field in FIELDS_BY_OWNER[kind]
+            if field.publication_required
         ),
     )
 
@@ -111,6 +112,7 @@ def has_missing_translations(db: Session, kind: str, owner: Callable[[Any], Any]
     checks = (
         missing_owners(db, field, locale, owner).exists()
         for field in FIELDS_BY_OWNER[kind]
+        if field.publication_required
         for locale in (SOURCE, *TARGETS)
     )
 
