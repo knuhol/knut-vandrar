@@ -18,9 +18,14 @@ export async function GET(request: NextRequest) {
   const locale = hasLocale(routing.locales, preferred) ? preferred : routing.defaultLocale
   if (request.nextUrl.searchParams.has('locations')) {
     const response = await client['/api/locations'].get({ query: { locale, limit: 1 } })
-    if (!response.ok) return new NextResponse(null, { status: 502, headers })
+    if (!response.ok) {
+      return new NextResponse(null, { status: 502, headers })
+    }
     const { items } = await response.json()
-    if (items.at(0)?.published !== false) return new NextResponse(null, { status: 204, headers })
+    if (items.at(0)?.published !== false) {
+      return new NextResponse(null, { status: 204, headers })
+    }
+
     return new NextResponse(`${getPathname({ locale, href: '/locations' })}#draft-locations`, {
       headers,
     })

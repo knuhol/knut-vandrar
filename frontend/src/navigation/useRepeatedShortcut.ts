@@ -8,7 +8,7 @@ const REPEAT_WINDOW_MS = 400
 
 export function useRepeatedShortcut(
   key: string,
-  run: (newTab: boolean, prefixed: boolean) => void,
+  run: (newTab: boolean, prefixed?: boolean) => void,
   runOnce?: () => void,
 ) {
   const repeat = useEffectEvent(run)
@@ -38,6 +38,7 @@ export function useRepeatedShortcut(
         page = window.location.href
         timeout = window.setTimeout(reset, REPEAT_WINDOW_MS)
         shifted = event.shiftKey
+
         return
       }
       if (event.key.toLowerCase() !== key || !allowsPageShortcut(event, { allowShift: true })) {
@@ -54,7 +55,11 @@ export function useRepeatedShortcut(
       ) {
         const locations = prefixed
         reset()
-        repeat(shifted, locations)
+        if (locations) {
+          repeat(shifted, true)
+        } else {
+          repeat(shifted)
+        }
 
         return
       }

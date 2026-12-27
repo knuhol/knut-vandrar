@@ -1,19 +1,21 @@
 import type { MetadataRoute } from 'next'
 
-import { locationDirectory } from '@/api/locations'
-import { locationsPath, locationsLanguages, locationPath } from './urls'
-import { getPageDiscovery } from '@/api/pages'
-import { staticPages } from '@/content/staticPages'
-import { getPathname } from '@/i18n/navigation'
-import { getHikeDiscovery } from '@/api/hikes'
 import {
+  locationsPath,
+  locationsLanguages,
+  locationPath,
   absoluteUrl,
   homePath,
   homeLanguages,
   hikeLanguages,
   hikesLanguages,
   hikesPath,
-} from '@/seo/urls'
+} from './urls'
+import { locationDirectory } from '@/api/locations'
+import { getPageDiscovery } from '@/api/pages'
+import { staticPages } from '@/content/staticPages'
+import { getPathname } from '@/i18n/navigation'
+import { getHikeDiscovery } from '@/api/hikes'
 import { routing } from '@/i18n/routing'
 
 const HIKES_PER_SITEMAP = 1000
@@ -60,7 +62,9 @@ const sources: Record<string, SitemapSource> = {
   locations: {
     count: () => Promise.resolve(1),
     entries: async () => {
-      const directories = await Promise.all(routing.locales.map(locationDirectory))
+      const directories = await Promise.all(
+        routing.locales.map((locale) => locationDirectory(locale)),
+      )
       const languages = new Map<string, Record<string, string>>()
       for (const [index, entries] of directories.entries()) {
         const locale = routing.locales[index]
@@ -70,6 +74,7 @@ const sources: Record<string, SitemapSource> = {
           languages.set(entry.id, links)
         }
       }
+
       return [
         ...routing.locales.map((locale) => ({
           url: absoluteUrl(locationsPath(locale)),

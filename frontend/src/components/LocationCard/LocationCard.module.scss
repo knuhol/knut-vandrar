@@ -49,6 +49,10 @@
     opacity: 0.45;
   }
 }
+.cover > picture {
+  position: absolute;
+  inset: 0;
+}
 .cover {
   position: relative;
   isolation: isolate;
@@ -238,6 +242,10 @@
   @include viewport.below(tablet) {
     display: grid;
     grid-template-columns: 32% minmax(0, 1fr);
+    .cover > picture {
+      position: absolute;
+      inset: 0;
+    }
     .cover {
       aspect-ratio: auto;
       min-height: 136px;
@@ -257,4 +265,8 @@
       grid-column: 1/-1;
     }
   }
+}
+.flag {
+  width: 24px;
+  height: 24px;
 }

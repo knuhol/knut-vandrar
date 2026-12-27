@@ -51,14 +51,17 @@ export function hikeLanguages(translations: readonly { locale: string; slug: str
 export function locationsPath(locale: Locale) {
   return getPathname({ locale, href: '/locations' })
 }
+
 export function locationsLanguages() {
   return Object.fromEntries(
     routing.locales.map((locale) => [locale, absoluteUrl(locationsPath(locale))]),
   )
 }
+
 export function locationPath(locale: Locale, location: NamedLocation) {
   return getPathname({ locale, href: locationHref(location) })
 }
+
 export function locationLanguages(entries: { locale: Locale; location: NamedLocation }[]) {
   return Object.fromEntries(
     entries.map(({ locale, location }) => [locale, absoluteUrl(locationPath(locale, location))]),

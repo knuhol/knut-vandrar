@@ -14,6 +14,7 @@ const seasons = [
 export function Seasons({ months, dots = true }: { months: number[] | null; dots?: boolean }) {
   const locale = useLocale()
   const t = useTranslations('Site.locations')
+
   return (
     <span className={styles.seasons}>
       <span className="visually-hidden">
@@ -21,8 +22,8 @@ export function Seasons({ months, dots = true }: { months: number[] | null; dots
       </span>
       {seasons.map(([Icon, group]) => {
         const bands = group.map(
-          (month, i) =>
-            `${months?.includes(month) ? 'black' : '#0005'} ${String((i * 100) / 3)}% ${String(((i + 1) * 100) / 3)}%`,
+          (month, index) =>
+            `${months?.includes(month) ? 'black' : '#0005'} ${String((index * 100) / 3)}% ${String(((index + 1) * 100) / 3)}%`,
         )
         return (
           <span

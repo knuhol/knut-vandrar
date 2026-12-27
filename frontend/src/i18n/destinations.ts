@@ -53,6 +53,7 @@ const destinations = {
   '/locations/[slug]': async (_locale, target, params) => {
     const id = typeof params.slug === 'string' && locationId(params.slug)
     const entry = id && (await getDestination(target, id))
+
     return entry ? locationHref(entry.location) : '/locations'
   },
   '/hikes': () => Promise.resolve('/hikes' as const),

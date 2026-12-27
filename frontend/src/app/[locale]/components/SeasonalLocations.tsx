@@ -8,17 +8,20 @@ import { ButtonLink } from '@/components/Button/Button'
 import { HikeCardBrowse } from '@/components/HikeCard/HikeCardBrowse'
 import grid from '@/components/HikeCard/HikeCard.module.scss'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
-import { cardData } from '@/locations/presentation'
+import { cardData } from '@/locations/cardData'
 
 export async function SeasonalLocations({ locale }: { locale: Locale }) {
   const result = await getRecommendations(locale).catch(() => null)
-  if (!result?.locations.length) return null
+  if (!result?.locations.length) {
+    return null
+  }
   const { locations, season } = result
   const t = await getTranslations({ locale, namespace: 'Site.locations' })
   const month = new Intl.DateTimeFormat(locale, {
     month: 'long',
     timeZone: 'Europe/Stockholm',
   }).format(new Date())
+
   return (
     <section
       aria-labelledby="seasonal-heading"
