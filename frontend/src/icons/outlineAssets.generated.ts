@@ -17,3 +17,4 @@ export const outlineAssets = [
   { last: 'variable-plus', file: 'outline-fb44a893875dc042fbfa.json' },
   { last: 'zzz-off', file: 'outline-e653885a28af6dfa7315.json' },
 ]
+export const accommodationShapes = {"bed":[["path",{"d":"M5 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}],["path",{"d":"M22 17v-3h-20"}],["path",{"d":"M2 8v9"}],["path",{"d":"M12 14h10v-2a3 3 0 0 0 -3 -3h-7v5"}]],"help":[["path",{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"}],["path",{"d":"M12 17l0 .01"}],["path",{"d":"M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"}]],"tent":[["path",{"d":"M11 14l4 6h6l-9 -16l-9 16h6l4 -6"}]]} as const

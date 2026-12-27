@@ -1,10 +1,6 @@
 import { IconBed, IconHelp, IconTent } from '@tabler/icons-react'
 import type { TablerIcon } from '@tabler/icons-react'
-import {
-  __iconNode as bedShapes,
-  __iconNode as helpShapes,
-  __iconNode as tentShapes,
-} from '@tabler/icons-react/dist/esm/icons/IconBed.mjs'
+import { accommodationShapes } from './outlineAssets.generated'
 
 import {
   mountainHut,
@@ -20,19 +16,14 @@ export type AccommodationIcon = {
   shapes: readonly OutlineShape[]
 }
 
-// The icon registry generator verifies that Tabler outlines contain paths only.
-function paths(nodes: typeof bedShapes): OutlineShape[] {
-  return nodes.map(([, { d }]) => ['path', { d }])
-}
-
 export const accommodationIcons = {
-  tent: { Icon: IconTent, shapes: paths(tentShapes) },
+  tent: { Icon: IconTent, shapes: accommodationShapes.tent },
   shelter: windshelter,
   wildernessHut,
   rentalWildernessHut: wildernessHutPaid,
   mountainHut,
-  paidAccommodation: { Icon: IconBed, shapes: paths(bedShapes) },
-  unknown: { Icon: IconHelp, shapes: paths(helpShapes) },
+  paidAccommodation: { Icon: IconBed, shapes: accommodationShapes.bed },
+  unknown: { Icon: IconHelp, shapes: accommodationShapes.help },
 } satisfies Record<AccommodationType, AccommodationIcon>
 
 export function accommodationAppearance(type: string) {

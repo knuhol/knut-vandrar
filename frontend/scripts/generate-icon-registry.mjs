@@ -62,6 +62,13 @@ const loaders = shards.map((shard) => {
   targets.set(new URL(file, outlineDirectory), content)
   return `  { last: '${shard.at(-1)[0]}', file: '${file}' },`
 })
+// Map sprites use these outlines synchronously. All Tabler icon modules resolve
+// to the same declaration file, so a lint autofix can merge distinct imports.
+const accommodationShapes = Object.fromEntries(
+  sorted
+    .filter(([id]) => ['bed', 'help', 'tent'].includes(id))
+    .map(([id, , paths]) => [id, paths.map((d) => ['path', { d }])]),
+)
 targets.set(
   new URL('../src/icons/outlineAssets.generated.ts', import.meta.url),
   [
@@ -70,6 +77,7 @@ targets.set(
     'export const outlineAssets = [',
     ...loaders,
     ']',
+    `export const accommodationShapes = ${JSON.stringify(accommodationShapes)} as const`,
     '',
   ].join('\n'),
 )
