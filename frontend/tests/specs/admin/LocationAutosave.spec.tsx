@@ -350,6 +350,20 @@ test.each([
   },
 )
 
+test('water sources show natural first without changing the saved row indexes', async () => {
+  await renderLocation(false, false, { water_sources: ['tap', 'natural'] })
+  const { form } = await openSection('Water sources')
+  const sources = form.getAllByRole('combobox', { name: /Water source/i })
+  expect(sources[0]).toHaveTextContent('Natural water')
+  expect(sources[1]).toHaveTextContent('Tap water')
+  expect(locationPatches()).toHaveLength(0)
+  fireEvent.mouseDown(sources[0])
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Natural water')
+  fireEvent.click(screen.getByRole('option', { name: 'Bottled water' }))
+  expect(sources[0]).toHaveTextContent('Bottled water')
+  expect(sources[1]).toHaveTextContent('Tap water')
+})
+
 test('trail geometry uses a searchable reference without a redundant popup title', async () => {
   await renderLocation(false)
   const { form } = await openSection('Location and geography')

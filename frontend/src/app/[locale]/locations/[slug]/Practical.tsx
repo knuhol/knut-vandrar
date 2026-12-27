@@ -7,7 +7,7 @@ import { Heading } from '@/components/Heading/Heading'
 import { Seasons } from '@/components/LocationCard/Seasons'
 import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
-import { monthName, monthRange, water, nights } from '@/locations/presentation'
+import { monthName, monthRange, nights } from '@/locations/presentation'
 
 export function Practical({ item }: { item: Destination }) {
   const { location, terrain } = item
@@ -23,7 +23,7 @@ export function Practical({ item }: { item: Destination }) {
   const checked = location.information_checked_at
   const assessed = location.ratings?.assessed_at
   const sameDate = checked && assessed && checked.slice(0, 10) === assessed.slice(0, 10)
-  const sources = water.filter((key) => details.waterSources.includes(key))
+  const sources = details.waterSources
   const overnight = nights.filter((key) => location.overnight_options.includes(key))
 
   return (

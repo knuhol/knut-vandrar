@@ -56,6 +56,20 @@ test('applies changes with the popover open and keeps chips through collapse', (
   expect(applied).toHaveBeenLastCalledWith({})
 })
 
+test('lists natural water first even when it is selected last', () => {
+  const applied = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }))
+  const options = screen.getAllByRole('checkbox')
+  expect(options[0]).toHaveAccessibleName('Natural water')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Bottled water' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tap water' }))
+  fireEvent.click(options[0])
+  expect(applied).toHaveBeenLastCalledWith({ water_sources: ['natural', 'tap', 'shop'] })
+  expect(screen.getAllByRole('button', { name: /^Remove / })[0]).toHaveAccessibleName(
+    'Remove Natural water',
+  )
+})
+
 test('zero is an active maximum and Any removes it', () => {
   const applied = setup()
   const ratings = screen.getByRole('button', { name: 'Ratings' })

@@ -28,7 +28,9 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
         Promise.resolve([
           {
             id: 'A',
-            failures: [{ criterion: 'water_sources', reason: 'unavailable', missing: ['shop'] }],
+            failures: [
+              { criterion: 'water_sources', reason: 'unavailable', missing: ['shop', 'natural'] },
+            ],
           },
         ]),
     } as Response)
@@ -90,7 +92,7 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
   expect(card.querySelector('img')).toBe(photo)
   expect(card).toHaveAttribute('aria-disabled', 'true')
   expect(card).toHaveAttribute('tabindex', '-1')
-  expect(card).toHaveAccessibleDescription(/Bottled water/)
+  expect(card).toHaveAccessibleDescription(/Natural water.*Bottled water/)
   click('Tap water')
   await flush()
   expect(screen.getByRole('alert')).toBeVisible()

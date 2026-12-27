@@ -3,7 +3,6 @@ import type { useFormatter } from 'next-intl'
 import type { Destination } from '@/api/locations'
 import { fallbackCoverFor, imageUrl } from '@/api/images'
 
-export const water = ['tap', 'natural', 'shop'] as const
 export const nights = [
   'tent',
   'shelter',

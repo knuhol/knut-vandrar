@@ -5,12 +5,12 @@ import { useLocale, useTranslations } from 'next-intl'
 import { IconPhotoQuestion } from '@tabler/icons-react'
 import { Seasons } from './Seasons'
 import styles from './LocationCard.module.scss'
-import { locationCover, markings, nights, water, type CardData } from '@/locations/presentation'
+import { locationCover, markings, nights, type CardData } from '@/locations/presentation'
 import { locationHref } from '@/locations/routes'
 import { fallbackCoverFor } from '@/api/images'
 import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
-import { accommodationType } from '@/hiking/presentation'
+import { accommodationType, waterSources } from '@/hiking/presentation'
 import { Flag } from '@/components/Flag/Flag'
 
 import { Heading } from '@/components/Heading/Heading'
@@ -139,7 +139,7 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
             <div className={styles.options} data-kind={kind}>
               {missing
                 ? t(status === 'unknown' ? 'locations.unknown' : 'locations.none')
-                : (drinking ? water : nights).map((option) => {
+                : (drinking ? waterSources : nights).map((option) => {
                     const type = accommodationAppearance(accommodationType(option))
                     const isWater = option === 'tap' || option === 'natural' || option === 'shop'
                     const Icon = isWater ? waterIcons[option] : type.Icon

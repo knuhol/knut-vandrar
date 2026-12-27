@@ -41,7 +41,7 @@ Support the public Locations interface from 375 CSS pixels. Keep the standard au
 
 Selections and chips change immediately, including while a popover remains open. Collapse only hides the categories. After 150 ms without another edit, request matches from the backend. Cancel superseded work and apply a single result to the map, cards and reasons. On failure restore the last successful selection. Clearing all criteria needs no request. Keep locale-alphabetical order within matches and exclusions. Use disclosure timing for the filter section and card movement, and skip motion when requested.
 
-Public and Admin water sources share [Tabler artwork](src/icons/hiking.ts). Tap water uses `IconFaucet`, bottled water uses `IconBottle`, and natural water uses `IconRipple`. The stored value `shop` means bottled water (Balená voda, Bottled water, Flaskvatten). General resupply ratings remain separate.
+Show natural water first, followed by tap water and bottled water, including in filters and exclusion reasons. Public and Admin water sources share [Tabler artwork](src/icons/hiking.ts). Tap water uses `IconFaucet`, bottled water uses `IconBottle`, and natural water uses `IconRipple`. The stored value `shop` means bottled water (Balená voda, Bottled water, Flaskvatten). General resupply ratings remain separate.
 
 ### Hiking location logos
 

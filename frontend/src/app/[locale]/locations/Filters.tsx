@@ -9,11 +9,11 @@ import {
 } from '@tabler/icons-react'
 import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
-import { water, nights, monthName, markings, type CardData } from '@/locations/presentation'
+import { nights, monthName, markings, type CardData } from '@/locations/presentation'
 import { starIcon, StarRating } from '@/components/StarRating/StarRating'
 import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
-import { accommodationType } from '@/hiking/presentation'
+import { accommodationType, compareWaterSources, waterSources } from '@/hiking/presentation'
 
 export type Criteria = Partial<Record<string, string[]>>
 type Category = 'navigation' | 'water' | 'accommodation' | 'season' | 'ratings'
@@ -40,7 +40,7 @@ export function useFilterLabels() {
       Array.from({ length: 12 }, (_, index) => [index + 1, monthName(format, index + 1)]),
     ),
     water_sources: Object.fromEntries(
-      water.map((key) => [
+      waterSources.map((key) => [
         key,
         key === 'natural' ? t('locations.naturalWater') : t(`practicalities.waterSources.${key}`),
       ]),
@@ -103,7 +103,9 @@ export function Exclusion({
         const score = criteria[key]?.at(0)
         const actual = item.location.ratings?.[criterion as (typeof scores)[number]]
         if (missing?.length) {
-          return missing.map((value) => (
+          const values =
+            criterion === 'water_sources' ? missing.toSorted(compareWaterSources) : missing
+          return values.map((value) => (
             <div key={criterion + String(value)}>
               <span>
                 <OptionIcon group={criterion} value={String(value)} />
@@ -288,7 +290,7 @@ export function Filters({
     beforeEdit.current = panel.current?.getBoundingClientRect().top
     const next = { ...criteria }
     if (values.length > 0) {
-      next[key] = values
+      next[key] = key === 'water_sources' ? values.toSorted(compareWaterSources) : values
     } else {
       delete next[key]
     }

@@ -26,6 +26,7 @@ import { NumberField } from '../NumberField'
 import { DateTimeField } from '../DateTimeField'
 import { ReferenceField } from '../ReferenceField/ReferenceField'
 import styles from './Fields.module.scss'
+import { compareWaterSources } from '@/hiking/presentation'
 import { waterIcons } from '@/icons/hiking'
 import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { editorFieldSections } from '@/admin/editorStructure'
@@ -555,6 +556,10 @@ export function Fields({
         ]
       })
 
+      if (itemSchema.title === 'WaterSourceType') {
+        entries.sort((a, b) => compareWaterSources(current[a.index], current[b.index]))
+      }
+
       return (
         <Stack data-field={path} className={styles.fieldset}>
           {!bare && !complex && (
@@ -712,7 +717,10 @@ function ScalarFieldControl({
       />
     )
   }
-  const enumValues = field.enum || (field.type === 'boolean' ? [true, false] : undefined)
+  const enumValues =
+    field.title === 'WaterSourceType'
+      ? field.enum?.toSorted(compareWaterSources)
+      : field.enum || (field.type === 'boolean' ? [true, false] : undefined)
   if (enumValues) {
     const Option = field.title ? enumOptionRenderers[field.title] : undefined
 
