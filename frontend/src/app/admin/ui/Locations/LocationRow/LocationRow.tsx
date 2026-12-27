@@ -7,7 +7,7 @@ import {
   DirectoryRelationship,
   DirectoryRow,
 } from '../../EntityList/DirectoryParts/DirectoryParts'
-import type { Location, NamedLink } from '../../EntityList/DirectoryRead'
+import type { NamedLink } from '../../EntityList/DirectoryRead'
 import {
   RelationshipCollection,
   type RelationshipPageRequest,
@@ -16,7 +16,7 @@ import { formatCountries, RelationshipDisclosure } from '../../EntityList/Relati
 import { RelationLink, type NamedRelation } from '../../EntityList/RelationshipLink'
 import styles from './LocationRow.module.scss'
 import { api } from '@/admin/client'
-import { adminHref } from '@/admin/routes'
+import type { AdminLocationRow } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 
 type Relation = 'hikes' | 'track-collections'
@@ -53,7 +53,7 @@ export function LocationDisclosures({
   location,
   padded,
 }: {
-  location: Location
+  location: AdminLocationRow
   padded?: boolean
 }) {
   const owner = location.name || messages.entityList.untitled
@@ -103,7 +103,7 @@ export function LocationDisclosures({
   )
 }
 
-export function LocationRow({ location }: { location: Location }) {
+export function LocationRow({ location, href }: { location: AdminLocationRow; href: string }) {
   const countries = formatCountries(location.country_codes ?? [])
   const owner = location.name || messages.entityList.untitled
 
@@ -112,7 +112,7 @@ export function LocationRow({ location }: { location: Location }) {
       <Box>
         <Stack direction="row" className={styles.identity}>
           {!location.published && <DraftBadge />}
-          <DirectoryLink primary href={adminHref('locations', location.id)}>
+          <DirectoryLink primary href={href}>
             {owner}
           </DirectoryLink>
         </Stack>

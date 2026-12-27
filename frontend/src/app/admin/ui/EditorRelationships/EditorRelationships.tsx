@@ -4,13 +4,12 @@ import { useEditorRead } from '../useEditorRead'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
 import { ReadError } from '../ReadError'
 
-import { type Location } from '../EntityList/DirectoryRead'
 import { CollectionRelationships } from '../EntityList/CollectionDirectory/CollectionDirectory'
 import { RelationshipPanel } from '../EntityList/Relations/Relations'
 import { LocationDisclosures } from '../Locations/LocationRow/LocationRow'
 import styles from './EditorRelationships.module.scss'
 import { api } from '@/admin/client'
-import type { AdminListItem } from '@/admin/listings'
+import type { AdminListItem, AdminLocationRow } from '@/admin/listings'
 import messages from '@/admin/messages/en.json'
 import { text, type Json } from '@/admin/resources'
 
@@ -40,7 +39,7 @@ export function EditorRelationships({
         undefined,
         signal,
       )
-      return (result as unknown as { items?: (AdminListItem | Location)[] }).items?.[0]
+      return (result as unknown as { items?: (AdminListItem | AdminLocationRow)[] }).items?.[0]
     },
     [path, entityId],
   )
