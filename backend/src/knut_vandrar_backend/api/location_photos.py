@@ -444,11 +444,14 @@ def save_selection(
     selected = {
         p.id: p
         for p in db.scalars(
-            select(LocationPhoto).where(
+            select(LocationPhoto)
+            .where(
                 LocationPhoto.location_id == location_id,
                 LocationPhoto.id.in_(requested),
                 usable_photo(),
             )
+            .order_by(LocationPhoto.id)
+            .with_for_update()
         )
     }
     if selected.keys() != requested:

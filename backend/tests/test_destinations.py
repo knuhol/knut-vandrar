@@ -10,10 +10,9 @@ from knut_vandrar_backend.models.enums import LocationKind
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.location_photo import LocationCover
-from tests.helpers import _db_session, _save_translation
+from tests.helpers import _db_session, _save_translation, prepare_location
 from tests.test_kv55_domain import location, publishable_plan
 from tests.test_location_geometry import BOUNDARY
-from tests.test_location_publication import prepare_location
 
 
 def test_filters_and_publication(

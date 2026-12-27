@@ -285,7 +285,9 @@ export function referencesFor(
           return selected ? [[parameter, selected]] : []
         }),
       )
-      if (key === 'main_template_id' && id) filters.location_id = id
+      if (key === 'main_template_id' && id) {
+        filters.location_id = id
+      }
       if (key === 'track_collection_id' && id) {
         filters.hike_id = id
       }

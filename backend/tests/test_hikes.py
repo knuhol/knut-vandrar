@@ -107,6 +107,9 @@ def test_mountain_cover_classification_uses_the_linked_location_assignment(
     assert reader_client.get(route).json()["location_is_mountain"] is False
 
     with _db_session(editor_client) as db:
+        from knut_vandrar_backend.locations.classification import LOWLAND_LOCATION_TAG_ID
+
+        db.delete(db.get_one(LocationTag, (location_id, LOWLAND_LOCATION_TAG_ID)))
         # The selection works even when no translated tag is available to the reader.
         db.add(Tag(id=mountain_tag, name_key="hory", icon="mountain", position=100))
         db.flush()

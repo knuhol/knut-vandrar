@@ -253,12 +253,15 @@ export function GalleryEditor({
   const selectedCoverState = selectedPhoto ? coverState(selectedPhoto) : undefined
   const featured = featuredEdit?.ids ?? savedFeatured
   const featuredDirty = featuredEdit !== undefined && !sameSelection(featured, savedFeatured)
-  const [visibility, setVisibility] = useState<Record<string, boolean>>({})
-  const visibilityChanges = items.flatMap((photo) =>
-    visibility[photo.id] !== undefined && visibility[photo.id] !== photo.visible
-      ? [{ id: photo.id, source_id: photo.source_id ?? null, visible: visibility[photo.id] }]
-      : [],
-  )
+  const [visibility, setVisibility] = useState<Partial<Record<string, boolean>>>({})
+  const visibilityChanges = items.flatMap((photo) => {
+    const visible = visibility[photo.id]
+    if (visible === undefined || visible === photo.visible) {
+      return []
+    }
+
+    return [{ id: photo.id, source_id: photo.source_id ?? null, visible }]
+  })
   function shown(photo: Photo) {
     return visibility[photo.id] ?? photo.visible ?? true
   }
@@ -266,8 +269,12 @@ export function GalleryEditor({
     const visible = !shown(photo)
     setVisibility((current) => ({ ...current, [photo.id]: visible }))
     if (!visible) {
-      if (coverEdit?.photoId === photo.id) cancelCoverEdit()
-      if (featured.includes(photo.id)) toggleFeatured(photo.id)
+      if (coverEdit?.photoId === photo.id) {
+        cancelCoverEdit()
+      }
+      if (featured.includes(photo.id)) {
+        toggleFeatured(photo.id)
+      }
     }
     setFailures((current) => ({ ...current, collection: '' }))
   }
@@ -306,12 +313,23 @@ export function GalleryEditor({
     const controller = new AbortController()
     async function load() {
       try {
-        const page = await fetchPage(basePath, 0, 24, controller.signal)
+        const page = await fetchPage(basePath, 0, location ? 100 : 24, controller.signal)
+        // Direct uploads follow inherited candidates and must remain accessible in their own group.
+        while (location && page.items.length < page.total && !controller.signal.aborted) {
+          const next = await fetchPage(basePath, page.items.length, 100, controller.signal)
+          if (next.items.length === 0) {
+            break
+          }
+          page.items.push(...next.items)
+          page.total = next.total
+        }
         if (!controller.signal.aborted) {
           setItems(page.items)
           setTotal(page.total)
           setSavedFeatured(page.featured_ids ?? [])
-          if (page.cover_id !== undefined) setCoverId(page.cover_id)
+          if (page.cover_id !== undefined) {
+            setCoverId(page.cover_id)
+          }
           setCountKnown(true)
         }
       } catch (error) {
@@ -325,7 +343,7 @@ export function GalleryEditor({
     return () => {
       controller.abort()
     }
-  }, [basePath, readRevision, setInitialError])
+  }, [basePath, location, readRevision, setInitialError])
 
   function savePhoto(photo: Photo, explicit: boolean) {
     return run(photo.id, async () => {
@@ -433,14 +451,16 @@ export function GalleryEditor({
     let featuredIds: string[]
     do {
       const page = await fetchPage(basePath, loaded.length, 100)
-      if (page.cover_id !== undefined) setCoverId(page.cover_id)
+      if (page.cover_id !== undefined) {
+        setCoverId(page.cover_id)
+      }
       loaded.push(...page.items)
       count = page.total
       featuredIds = page.featured_ids ?? []
       if (page.items.length === 0) {
         break
       }
-    } while (loaded.length < Math.min(count, Math.max(items.length, 24)))
+    } while (loaded.length < (location ? count : Math.min(count, Math.max(items.length, 24))))
     setItems([
       ...loaded,
       ...items.filter(
@@ -633,7 +653,9 @@ export function GalleryEditor({
         await uploadPhotos()
       }
       if (location) {
-        if (visibilityChanges.length || coverDirty || featuredDirty) await saveSelection()
+        if (visibilityChanges.length > 0 || coverDirty || featuredDirty) {
+          await saveSelection()
+        }
         return
       }
       if (coverDirty) {
@@ -724,6 +746,10 @@ export function GalleryEditor({
   }
 
   function thumbnails(group: Photo[]) {
+    if (location && group.length === 0) {
+      return null
+    }
+
     return (
       <Box className={styles.gallery}>
         {group.map((photo, index) => {
@@ -797,7 +823,7 @@ export function GalleryEditor({
   return (
     <EditorSection
       sectionId={gallerySection.title}
-      title={messages[gallerySection.title]}
+      title={location ? messages.contentResources.photos : messages[gallerySection.title]}
       progress={galleryProgress}
       translationsMissing={total > 0 && translationsMissing === true}
       summary={countKnown ? countState.summary : undefined}
@@ -810,6 +836,7 @@ export function GalleryEditor({
       <PanelStack>
         <MasterDetail>
           <Panel
+            entity="hike"
             dirty={collectionDirty}
             title={messages.hikeEditor.gallery}
             icon={IconLibraryPhoto}
@@ -863,6 +890,7 @@ export function GalleryEditor({
             {thumbnails(direct)}
           </Panel>
           <Panel
+            entity="hike"
             formWidth="full"
             title={messages.hikeEditor.photoDetail}
             headingBadge={selectedCoverState && <CoverBadge state={selectedCoverState} />}
@@ -1080,7 +1108,9 @@ export function GalleryEditor({
                               variant="outlined"
                               color="warning"
                               disabled={busy || photo.available === false}
-                              onClick={() => toggleVisibility(photo)}
+                              onClick={() => {
+                                toggleVisibility(photo)
+                              }}
                             >
                               {shown(photo)
                                 ? messages.locationGallery.hide

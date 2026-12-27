@@ -110,8 +110,6 @@ def read_locations(
                 id=key,
                 kind=entity.kind,
                 main_template_id=entity.main_template_id,
-                polygon_filename=entity.polygon_filename,
-                polygon_revision=entity.polygon_revision,
                 published=entity.published,
                 official_url=entity.official_url,
                 image_revision=logos.get(key),
@@ -144,6 +142,10 @@ def read_location(
     location = read_locations(
         db, [entity], request, [locale], include_unnamed_tags=include_unnamed_tags
     )[entity.id, locale]
+    # Keep the original upload name and write revision in the source editor.
+    if include_unnamed_tags:
+        location.polygon_filename = entity.polygon_filename
+        location.polygon_revision = entity.polygon_revision
     gaps = []
     if not entity.published and include_unnamed_tags:
         gaps = list(publication_gaps(db, entity).values())

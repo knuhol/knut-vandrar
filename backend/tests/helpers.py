@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any, cast
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -10,7 +11,10 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from knut_vandrar_backend.database import dependencies
+from knut_vandrar_backend.locations.classification import LOWLAND_LOCATION_TAG_ID
 from knut_vandrar_backend.main import app
+from knut_vandrar_backend.models.tag import LocationTag, Tag, TagTranslation
 from knut_vandrar_backend.models.translation import TranslationJob
 
 TEST_WRITE_TOKEN = "test-write-token-" + "a" * 32
@@ -138,3 +142,22 @@ def _complete_location(
 
             result = _save_translation(client, "location", field, owner, locale, text)
             assert result.is_success, result.text
+    prepare_location(client, UUID(owner))
+
+
+def prepare_location(client: TestClient, place: UUID) -> None:
+    with dependencies.SessionLocal.begin() as db:
+        tag = LOWLAND_LOCATION_TAG_ID
+        if not db.get(Tag, tag):
+            db.add(Tag(id=tag, name_key="lowlands", icon="tag", position=0))
+            db.flush()
+            for locale in ("cs", "en", "sv"):
+                db.add(TagTranslation(tag_id=tag, locale_code=locale, name="Lowlands"))
+        db.add(LocationTag(location_id=place, tag_id=tag))
+    path = f"/api/locations/{place}/photos"
+    uploaded = client.post(path, content=_png_image((32, 24)))
+    assert uploaded.is_success, uploaded.text
+    result = client.put(
+        path + "/selection", json={"cover": {"photo_id": uploaded.json()["id"], "expected": None}}
+    )
+    assert result.is_success, result.text

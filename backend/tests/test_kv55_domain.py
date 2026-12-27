@@ -192,7 +192,7 @@ def publishable_plan(client: TestClient, *, publish: bool = True) -> tuple[str, 
             client, "location", "name", place, language, "Test area"
         ).is_success
 
-    from tests.test_location_publication import prepare_location
+    from tests.helpers import prepare_location
 
     prepare_location(client, UUID(place))
     published_location = client.post(

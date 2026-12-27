@@ -30,6 +30,10 @@ def test_upload_replace_and_remove(editor_client: TestClient, reader_client: Tes
     assert reader_client.put(path, params=params, content=data).status_code == 401
     first = editor_client.put(path, params=params, content=data)
     assert first.is_success, first.text
+    assert first.json()["polygon_filename"] == "boundary.geojson"
+    preview = editor_client.get(f"/api/locations/{place}/preview?locale=cs").json()
+    assert preview["location"]["polygon_filename"] is None
+    assert preview["geometry"] == BOUNDARY
     assert editor_client.put(path, params=params, content=data).status_code == 412
     params["expected"] = first.json()["polygon_revision"]
     for bad in [
@@ -125,3 +129,25 @@ def test_bounds_migration(empty_postgres: Engine) -> None:
         for row in rows:
             assert covers(row.polygon, -175, 61) and covers(row.polygon, 170, 60)
             assert not covers(row.polygon, 10, 61)
+
+
+@pytest.mark.parametrize("latitude", [56.0, 68.0])
+def test_dense_boundary_simplification(latitude: float) -> None:
+    import math
+
+    from knut_vandrar_backend.locations.geometry import shape
+
+    ring = []
+    for step in range(2000):
+        angle = math.tau * step / 2000
+        radius = 0.05 + 0.006 * math.cos(7 * angle)
+        ring.append([18 + radius * math.cos(angle), latitude + radius * math.sin(angle)])
+    ring.append(ring[0])
+    data = json.dumps({"type": "Polygon", "coordinates": [ring]}).encode()
+    original, area = read_polygon(data, False)
+    optimized, smaller_area = read_polygon(data, True)
+    assert original["coordinates"] == [ring]
+    assert len(shape(optimized).exterior.coords) < len(ring) // 2
+    assert abs(smaller_area - area) / area < 0.01
+    assert covers(optimized, 18, latitude)
+    assert not covers(optimized, 19, latitude)

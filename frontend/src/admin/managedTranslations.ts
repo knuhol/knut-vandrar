@@ -146,9 +146,13 @@ export async function writeTranslation(
   sourceId?: string | null,
 ) {
   const params = new URLSearchParams()
-  if (owner) params.set('draft_owner', owner)
-  if (sourceId) params.set('source_id', sourceId)
-  const query = params.size ? '?' + params.toString() : ''
+  if (owner) {
+    params.set('draft_owner', owner)
+  }
+  if (sourceId) {
+    params.set('source_id', sourceId)
+  }
+  const query = params.size > 0 ? '?' + params.toString() : ''
   const result = (await api(
     `translations/fields/${translationFieldPath(item.field_type)}/${item.owner_id}/${item.locale}${query}`,
     'PATCH',

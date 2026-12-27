@@ -22,12 +22,16 @@ export function usePolygonUpload(source: Record<string, Json>) {
     setFailure('')
   }
   async function stage(file: File | null) {
-    if (!file && !(await confirmAdmin('image', labels.removePrompt))) return
+    if (!file && !(await confirmAdmin('image', labels.removePrompt))) {
+      return
+    }
     setEdit({ file, key: crypto.randomUUID(), expected: text(source.polygon_revision) || 'none' })
     setFailure('')
   }
   async function save(id: string, draft: boolean) {
-    if (!edit) return false
+    if (!edit) {
+      return false
+    }
     const query = new URLSearchParams({ expected: edit.expected, draft_only: String(draft) })
     if (edit.file) {
       query.set('filename', edit.file.name)
@@ -41,12 +45,14 @@ export function usePolygonUpload(source: Record<string, Json>) {
         edit.file ?? undefined,
       )
       cancel()
+
       return true
     } catch (error) {
       setFailure(error instanceof ApiError ? error.message : labels.failed)
       return false
     }
   }
+
   return {
     edit,
     signature: edit ? edit.key + String(optimize) : '',
@@ -71,6 +77,7 @@ export function PolygonUpload({
 }) {
   const { edit, saved, stage, cancel, optimize, setOptimize } = polygon
   const replacing = Boolean(saved && edit?.file)
+
   return (
     <Stack spacing={1}>
       {replacing && (
@@ -119,7 +126,9 @@ export function PolygonUpload({
             label={labels.optimize}
             checked={optimize}
             disabled={disabled}
-            onChange={(_, checked) => setOptimize(checked)}
+            onChange={(_, checked) => {
+              setOptimize(checked)
+            }}
           />
         )
       )}

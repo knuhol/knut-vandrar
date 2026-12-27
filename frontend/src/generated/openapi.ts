@@ -8113,6 +8113,11 @@ export const openapi = {
         ],
         "summary": "Preview Destination",
         "operationId": "preview_destination_api_locations__location_id__preview_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "location_id",
@@ -8160,8 +8165,15 @@ export const openapi = {
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
     "/api/locations/{location_id}/availability": {
@@ -8171,6 +8183,11 @@ export const openapi = {
         ],
         "summary": "Availability",
         "operationId": "availability_api_locations__location_id__availability_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "location_id",
@@ -8203,8 +8220,15 @@ export const openapi = {
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
           }
-        }
+        },
+        "x-admin-only": true
       }
     },
     "/api/locations/{location_id}/photos": {

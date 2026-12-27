@@ -21,9 +21,9 @@ from PIL import Image
 from sqlalchemy import Connection, Engine, make_url, text
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api import photos
+from knut_vandrar_backend.api import location_photos, photos
 from knut_vandrar_backend.api.photos import set_cover, upload_photo
-from knut_vandrar_backend.api.schemas.photo import PhotoCoverWrite
+from knut_vandrar_backend.api.schemas.photo import LocationSelection, PhotoCoverWrite
 from knut_vandrar_backend.api.tracks import CreateTemplate, create_collection
 from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media.inventory import media_references
@@ -118,6 +118,10 @@ def files(root: Path) -> dict[str, bytes]:
         ("photo", "after"),
         ("cover", "commit"),
         ("cover", "rollback"),
+        ("location_photo", "commit"),
+        ("location_photo", "rollback"),
+        ("location_cover", "commit"),
+        ("location_cover", "rollback"),
         ("gpx", "commit"),
         ("gpx", "rollback"),
     ],
@@ -126,7 +130,13 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
     engine, env, root = native_media
     run_python(env, *WORKER, "seed", kind)
     deferred = phase in {"commit", "rollback"}
-    table = {"photo": "hike_photos", "cover": "hike_covers", "gpx": "track_routes"}[kind]
+    table = {
+        "photo": "hike_photos",
+        "cover": "hike_covers",
+        "gpx": "track_routes",
+        "location_photo": "location_photos",
+        "location_cover": "location_covers",
+    }[kind]
     with engine.begin() as db:
         _, old_keys = media_references(db)
         if deferred:
@@ -213,6 +223,11 @@ def test_cleanup_waits_for_killed_publication(native_media: Native, kind: str, p
             assert keys == old_keys
             expected_cover = PHOTO
 
+        if kind == "location_cover":
+            assert (
+                db.exec_driver_sql("SELECT photo_id FROM location_covers").scalar_one()
+                == expected_cover
+            )
         if kind == "cover":
             assert (
                 db.exec_driver_sql("SELECT photo_id FROM hike_covers").scalar_one()
@@ -275,13 +290,21 @@ def worker(phase: str, kind: str) -> None:
                 ),
                 {"id": HIKE},
             )
-            if kind == "gpx":
+            if kind in {"gpx", "location_photo", "location_cover"}:
                 db.execute(
                     text("INSERT INTO hiking_locations(id, kind) VALUES (:id, 'trail')"),
                     {"id": LOCATION},
                 )
 
             db.commit()
+            if kind == "location_cover":
+                location_photos.upload(LOCATION, raster("red"), db, request_id=PHOTO)
+                location_photos.upload(LOCATION, raster("blue"), db, request_id=OTHER)
+                location_photos.save_selection(
+                    LOCATION,
+                    LocationSelection(cover=PhotoCoverWrite(photo_id=PHOTO, expected=None)),
+                    db,
+                )
             if kind == "cover":
                 upload_photo(HIKE, raster("red"), db, request_id=PHOTO)
                 upload_photo(HIKE, raster("blue"), db, request_id=OTHER)
@@ -292,6 +315,14 @@ def worker(phase: str, kind: str) -> None:
             db.execute(text("SET LOCAL kv54.test_rollback = 'on'"))
         if kind == "photo":
             upload_photo(HIKE, raster("gold"), db, request_id=REQUEST)
+        elif kind == "location_photo":
+            location_photos.upload(LOCATION, raster("gold"), db, request_id=REQUEST)
+        elif kind == "location_cover":
+            location_photos.save_selection(
+                LOCATION,
+                LocationSelection(cover=PhotoCoverWrite(photo_id=OTHER, expected=PHOTO)),
+                db,
+            )
         elif kind == "cover":
             set_cover(HIKE, PhotoCoverWrite(photo_id=OTHER, expected=PHOTO), db)
         else:

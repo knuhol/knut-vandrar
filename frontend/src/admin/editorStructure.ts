@@ -305,7 +305,7 @@ export function editorStructure(resource: Resource, groups: SectionInfo[]): Sect
     add('stage-completion', messages.stageCompletions.title)
   }
   if (resource.gallery) {
-    add('gallery', messages.gallery)
+    add('gallery', hike ? messages.gallery : messages.contentResources.photos)
   }
   if (resource.achievements) {
     add('achievements', messages.achievements)

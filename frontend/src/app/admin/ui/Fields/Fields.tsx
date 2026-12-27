@@ -65,6 +65,7 @@ interface FieldProps {
     children: React.ReactNode,
   ) => React.ReactNode
 
+  pendingSection?: string
   sections?: ReturnType<typeof editorFieldSections>
   sectionLayout?: (sectionId: string) => FieldLayout | undefined
   layout?: FieldLayout
@@ -115,6 +116,7 @@ export function Fields({
   sectionForm,
   sections,
   sectionLayout,
+  pendingSection,
   layout,
   captions,
   readinessHint = messages.persistence.missing,
@@ -363,7 +365,7 @@ export function Fields({
                 summary={summary}
                 title={title}
                 dirty={!layout && dirty}
-                nestedDirty={Boolean(layout) && dirty}
+                nestedDirty={(Boolean(layout) && dirty) || pendingSection === section.id}
               >
                 {sectionForm ? sectionForm(section, inputs) : inputs}
               </EditorSection>

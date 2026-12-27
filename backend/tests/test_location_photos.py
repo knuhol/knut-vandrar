@@ -239,3 +239,78 @@ def test_replacement_and_reassignment_start_hidden(
     candidate = editor.get(f"/api/locations/{next_place}/photos").json()["items"][0]
     assert candidate["candidate"] and not candidate["visible"] and not candidate["alt"]
     assert editor.patch(path + "/" + new, json={"changes": []}).status_code == 412
+
+
+def test_delete_source_during_location_selection(postgres_editor_client: TestClient) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    editor = postgres_editor_client
+    hike, _, _ = publishable_plan(editor)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    original = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((81, 43))).json()["id"]
+    gallery = editor.get(path).json()
+    key = gallery["items"][0]["id"]
+    assert editor.put(
+        path + "/selection",
+        json={"visibility": [{"id": key, "source_id": original, "visible": True}]},
+    ).is_success
+    gate = Barrier(2, timeout=10)
+
+    def choose() -> int:
+        gate.wait()
+        return editor.put(
+            path + "/selection",
+            json={
+                "cover": {"photo_id": key, "expected": gallery["cover_id"]},
+                "featured": {"ids": [key], "expected": []},
+            },
+        ).status_code
+
+    def remove() -> int:
+        gate.wait()
+        return editor.delete("/api/photos/" + original).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        selected = pool.submit(choose)
+        deleted = pool.submit(remove)
+        assert deleted.result() == 204
+        assert selected.result() in (204, 412, 422)
+    result = editor.get(path).json()
+    assert result["cover_id"] != key and key not in result["featured_ids"]
+    assert editor.get(f"/api/locations/{place}").json()["published"]
+
+
+def test_first_location_edit_can_be_translation_only(editor_client: TestClient) -> None:
+    editor = editor_client
+    place = location(editor)
+    hike = editor.post(
+        "/api/hike-imports", json={"location_id": place, "request_id": str(uuid4())}
+    ).json()["id"]
+    path = f"/api/locations/{place}/photos"
+    source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((51, 35))).json()["id"]
+    original = f"/api/photos/{source}"
+    assert editor.put(original, json={"source": {"alt": "Les"}}).is_success
+    assert _save_translation(editor, "photo", "alt", source, "sv", "Skog").is_success
+    key = editor.get(path).json()["items"][0]["id"]
+    field = f"/api/translations/fields/location_photo/alt/{key}?source_id={source}"
+    unit = next(item for item in editor.get(field).json() if item["locale"] == "sv")
+    change = {
+        name: unit[name]
+        for name in (
+            "field_type",
+            "locale",
+            "source_revision",
+            "source_fingerprint",
+            "target_revision",
+        )
+    }
+    patch = {"changes": [], "translation_changes": [{**change, "text": "Bokskog"}]}
+    url = f"{path}/{key}?source_id={source}&draft_owner={place}"
+    response = editor.patch(url, json=patch)
+    assert response.is_success, response.text
+    assert response.json()["section_translations"][0]["target"] == "Bokskog"
+    saved = editor.get(path + "?locale=sv").json()["items"][0]
+    assert not saved["candidate"] and not saved["visible"] and saved["alt"] == "Bokskog"
+    assert editor.get(original + "?locale=sv").json()["alt"] == "Skog"

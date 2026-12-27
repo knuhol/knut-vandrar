@@ -4,6 +4,7 @@ import math
 from uuid import uuid4
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "beta_010_polygon"
@@ -37,8 +38,9 @@ def upgrade():
         xs = []
         for x in longitudes:
             if x > 180:
-                x -= 360
-            xs.append(x)
+                xs.append(x - 360)
+            else:
+                xs.append(x)
         ring = [[x, south] for x in xs] + [[x, north] for x in reversed(xs)] + [[west, south]]
         area = (
             6371008.8**2

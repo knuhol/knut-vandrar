@@ -227,14 +227,22 @@ def destination(
     return destinations(db, request, LocationFilters(locale=locale), location_id)[0]
 
 
-@router.get("/{location_id}/preview", dependencies=[Depends(require_admin_auth)])
+@router.get(
+    "/{location_id}/preview",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
 def preview_destination(
     location_id: UUID, request: Request, db: DatabaseSession, locale: Locale = "en"
 ) -> Destination:
     return destinations(db, request, LocationFilters(locale=locale), location_id, preview=True)[0]
 
 
-@router.get("/{location_id}/availability", dependencies=[Depends(require_admin_auth)])
+@router.get(
+    "/{location_id}/availability",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
 def availability(location_id: UUID, db: DatabaseSession) -> LocationAvailability:
     location = require_location(db, location_id)
     locales: tuple[Locale, ...] = ("cs", "en", "sv")

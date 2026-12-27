@@ -1223,7 +1223,9 @@ function Editor({
             setLocked(true)
             setWritingScope(scope)
             try {
-              if (await polygon.save(id, Boolean(draftMode))) refresh?.()
+              if (await polygon.save(id, Boolean(draftMode))) {
+                refresh?.()
+              }
             } finally {
               setWritingScope('')
               setLocked(false)
@@ -1262,6 +1264,41 @@ function Editor({
       fieldCaptions = messages.entityEditor.locationCaptions
     }
 
+    function locationFields(sectionId: string) {
+      if (!isLocation) {
+        return
+      }
+      if (sectionId === 'geography' && id && record(value).kind === 'area') {
+        return {
+          polygon: (
+            <PolygonUpload
+              polygon={polygon}
+              disabled={busy || Boolean(savingScope)}
+              pending={savingScope === 'geography'}
+            />
+          ),
+        }
+      }
+      if (sectionId === 'sourceContent') {
+        return {
+          tag_ids: (
+            <Fields
+              schema={schema.properties?.tag_ids ?? {}}
+              path="tag_ids"
+              label="tag_ids"
+              issues={fieldIssues}
+              context={context}
+              value={record(value).tag_ids}
+              baseline={id ? record(savedValue).tag_ids : undefined}
+              onChange={(next) => {
+                changeValue(withField(value, ['tag_ids'], next))
+              }}
+            />
+          ),
+        }
+      }
+    }
+
     const formFields = (
       <Fields
         schema={schema}
@@ -1274,35 +1311,7 @@ function Editor({
             entity,
             value,
             baseline: id ? savedValue : undefined,
-            additionalFields:
-              isLocation && sectionId === 'geography' && id && record(value).kind === 'area'
-                ? {
-                    polygon: (
-                      <PolygonUpload
-                        polygon={polygon}
-                        disabled={busy || Boolean(savingScope)}
-                        pending={savingScope === 'geography'}
-                      />
-                    ),
-                  }
-                : isLocation && sectionId === 'sourceContent'
-                  ? {
-                      tag_ids: (
-                        <Fields
-                          schema={schema.properties?.tag_ids ?? {}}
-                          path="tag_ids"
-                          label="tag_ids"
-                          issues={fieldIssues}
-                          context={context}
-                          value={record(value).tag_ids}
-                          baseline={id ? record(savedValue).tag_ids : undefined}
-                          onChange={(next) => {
-                            changeValue(withField(value, ['tag_ids'], next))
-                          }}
-                        />
-                      ),
-                    }
-                  : undefined,
+            additionalFields: locationFields(sectionId),
           })
         }
         captions={fieldCaptions}
@@ -1314,6 +1323,7 @@ function Editor({
               }
             : undefined
         }
+        pendingSection={polygon.edit ? 'geography' : undefined}
         sections={sections}
         references={referencesFor(resource, value, id)}
         value={value}
@@ -1321,7 +1331,9 @@ function Editor({
         baseline={savedValue}
         label={resource.label}
         onChange={(next) => {
-          if (isLocation && record(next).kind !== record(value).kind) polygon.cancel()
+          if (isLocation && record(next).kind !== record(value).kind) {
+            polygon.cancel()
+          }
           changeValue(next)
         }}
       />
@@ -1776,8 +1788,8 @@ function Editor({
         ...(isLocation &&
         !published &&
         Array.isArray(source.publication_gaps) &&
-        !actionErrors.length
-          ? source.publication_gaps.map(text)
+        actionErrors.length === 0
+          ? source.publication_gaps.map((gap) => text(gap))
           : []),
         ...(hikeEditor && issues.publish.length > 0 ? [messages.hikeWorkflow.notPublishable] : []),
         ...actionErrors,

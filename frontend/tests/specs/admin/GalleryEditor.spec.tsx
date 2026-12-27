@@ -460,13 +460,14 @@ test('location groups share selections while hidden hike photos retain their sou
     .mocked(api)
     .mockReset()
     .mockImplementation((path) => {
-      if (path.startsWith('locations/l/photos?'))
+      if (path.startsWith('locations/l/photos?')) {
         return Promise.resolve({
           items: [photo, direct],
           total: 2,
           featured_ids: ['d'],
           cover_id: null,
         })
+      }
       return Promise.resolve([])
     })
   render(
@@ -483,13 +484,13 @@ test('location groups share selections while hidden hike photos retain their sou
   fireEvent.click(screen.getByText(messages.locationGallery.show))
   fireEvent.click(feature)
   fireEvent.click(screen.getByText(messages.persistence.savePhotos))
-  await waitFor(() =>
+  await waitFor(() => {
     expect(mock).toHaveBeenCalledWith('locations/l/photos/selection', 'PUT', {
       visibility: [{ id: 'p', source_id: 'original', visible: true }],
       featured: { ids: ['d', 'p'], expected: ['d'] },
       cover: null,
-    }),
-  )
+    })
+  })
   fireEvent.click(screen.getByRole('button', { name: /1\. Forest/ }))
   expect(screen.getByText(messages.hikeEditor.deletePhoto)).toBeVisible()
   expect(mock.mock.calls.some(([path]) => path.startsWith('hikes/'))).toBe(false)

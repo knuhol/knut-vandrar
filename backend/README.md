@@ -31,6 +31,36 @@ the repository root to regenerate and check the frontend’s typed client schema
   published language alternatives. Missing or unpublished content returns 404. Page authoring and
   discovery are described in [search and sharing](../docs/search-and-sharing.md#authored-pages).
 
+## Location contracts
+
+`GET /api/locations/collection?locale=cs` returns the complete published collection sorted by
+localized name and UUID. Use `/api/locations/{id}/destination` for one entry. The UUID is stable
+across locales. `/preview` and `/availability` under the same ID require Admin authentication.
+Public responses include only public associated hikes. Count entries with `status=completed` and
+use their latest non-null `actual_end_at` with the hike time zone. Leave the date unknown if
+none is recorded. Optional localized Markdown has no language fallback.
+
+Repeat list parameters for `country`, `kind`, `terrain`, `waymarking`, `hiking_months`,
+`water_sources` and `overnight_options`. The first four select alternatives. The last three
+require every requested value. All criteria apply together. Omit a parameter to leave it
+unrestricted. Selecting all waymarking values also accepts missing waymarking. Minimums
+`min_facilities`, `min_maintenance`, `min_resupplies`, `min_public_transport` and
+`max_difficulty` are inclusive half-star integers. Zero is assessed, -1 means N/A and null is
+unrated. Inspect `matches` and `failures` on each result. A mismatch never removes a location.
+
+`GET /api/locations/recommendations` returns a season and up to three entries, without map
+coordinates or ranking internals. The Stockholm calendar month takes priority over the rest
+of the season. Within each pool the selection favors one trail and one area per terrain,
+then fills vacancies by mean numeric service rating. Ties use the Czech name and UUID.
+An empty list means the homepage can omit the section.
+
+`GET /api/locations/{id}/photos` pages through the gallery. Use the returned cover URL, including
+the terrain artwork URL when there is no selection. A location without a terrain assignment uses
+the lowland artwork. Admin can save visibility, expected cover and up to three featured IDs
+together at `PUT /api/locations/{id}/photos/selection`. Upload requests accept the same raster
+formats as hikes. Keep a request UUID across retries. A stale selection or candidate requires
+a fresh read. Only direct uploads can be reordered or deleted here.
+
 ## Backend write authentication
 
 Published content and health checks support anonymous reads. Private reads and all write methods
