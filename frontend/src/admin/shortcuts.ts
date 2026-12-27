@@ -11,7 +11,7 @@ export const commandShiftEnterShortcut = {
   other: { label: messages.keyboardShortcuts.controlShiftEnter, key: 'Control+Shift+Enter' },
 } as const
 
-export function allowsHikeArrowShortcut(event: globalThis.KeyboardEvent) {
+export function allowsEditorArrowShortcut(event: globalThis.KeyboardEvent) {
   const target = event.target
   if (
     target instanceof Element &&

@@ -5,7 +5,6 @@ import type { FromSchema, NormalizeOAS } from 'fets'
 import type { openapi } from '@/generated/openapi'
 
 type Schemas = NormalizeOAS<typeof openapi>['components']['schemas']
-export type Location = FromSchema<Schemas['AdminLocationRow']>
 export type NamedLink = FromSchema<Schemas['NamedLocationLink']>
 
 // Directory workspaces can load all rows or append bounded pages on request.

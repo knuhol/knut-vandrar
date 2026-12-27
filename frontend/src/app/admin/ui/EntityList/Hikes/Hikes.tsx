@@ -14,7 +14,7 @@ import {
 import { HikeTracks, RelationshipPanel } from '../Relations/Relations'
 import styles from './Hikes.module.scss'
 import { groupHikes, type AdminListItem, type ListingOptions } from '@/admin/listings'
-import { hikeEditorHref } from '@/admin/hikeNavigation'
+import { editorDirectoryHref } from '@/admin/editorNavigation'
 import messages from '@/admin/messages/en.json'
 import { imageUrl } from '@/api/images'
 
@@ -105,7 +105,11 @@ export function Hikes({ items, options }: { items: AdminListItem[]; options: Lis
       {groupHikes(items).map(({ title, rows }) => (
         <DirectoryGroup key={title} title={title}>
           {rows.map((item) => (
-            <HikeRow key={item.id} item={item} href={hikeEditorHref(item.id, options)} />
+            <HikeRow
+              key={item.id}
+              item={item}
+              href={editorDirectoryHref('hikes', item.id, options)}
+            />
           ))}
         </DirectoryGroup>
       ))}

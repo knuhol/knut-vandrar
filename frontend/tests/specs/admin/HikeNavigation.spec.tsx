@@ -7,7 +7,7 @@ import { useDirectoryItems } from '@/app/admin/ui/EntityList/DirectoryRead'
 import { HikeNavigation } from '@/app/admin/ui/HikeWorkspace/HikeNavigation'
 import { useAdminNavigation } from '@/app/admin/ui/useAdminNavigation'
 import { AdminNavigate, type AdminNavigation } from '@/app/admin/ui/useAdminNavigate'
-import { hikeEditorContext } from '@/admin/hikeNavigation'
+import { editorDirectoryContext } from '@/admin/editorNavigation'
 import type { AdminListItem } from '@/admin/listings'
 
 jest.mock('@/app/admin/ui/EntityList/DirectoryRead', () => ({ useDirectoryItems: jest.fn() }))
@@ -17,7 +17,8 @@ const items: AdminListItem[] = [
   { id: 'first', title: 'Pine trail', start_at: '2025-08-03T10:00:00Z', relations: [] },
   { id: 'second', title: 'Alder trail', start_at: '2025-02-01T10:00:00Z', relations: [] },
 ]
-const { options } = hikeEditorContext(
+const { options } = editorDirectoryContext(
+  'hikes',
   new URLSearchParams('sort=title-desc&q=trail&status=completed'),
 )
 

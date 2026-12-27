@@ -52,9 +52,36 @@ export function listingSorts(resource: EntityListingResource): Record<string, st
   return resource === 'hikes' ? { recent: labels.recent, ...names } : names
 }
 
-export const DEFAULT_HIKE_SORT = 'recent'
+export function defaultListingSort(resource: EntityListingResource) {
+  return resource === 'hikes' ? 'recent' : 'title-asc'
+}
 
 export type ListingOptions = { sort: string; search: string; status: string }
+
+export type AdminLocationRow = FromSchema<Schemas['AdminLocationRow']>
+export const LOCATIONS_DIRECTORY = 'admin-listings/locations/directory'
+
+const locationGroups = [
+  { kind: 'trail', label: messages.locationDirectory.trails, entity: 'trail' },
+  { kind: 'area', label: messages.locationDirectory.areas, entity: 'hikingArea' },
+] as const
+
+export function groupLocations(items: AdminLocationRow[], options: ListingOptions) {
+  const terms = options.search.toLocaleLowerCase('en').trim().split(/\s+/)
+  const visible = items.filter(
+    (item) =>
+      (!options.status || options.status === item.kind) &&
+      terms.every((term) => (item.name ?? '').toLocaleLowerCase('en').includes(term)),
+  )
+  if (options.sort === 'title-desc') {
+    visible.reverse()
+  }
+
+  return locationGroups.map((group) => ({
+    ...group,
+    rows: visible.filter((location) => location.kind === group.kind),
+  }))
+}
 
 export function listingQueryFilters({ sort, search, status }: ListingOptions): CrudFilters {
   return [
