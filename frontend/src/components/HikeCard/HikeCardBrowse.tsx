@@ -106,6 +106,19 @@ export function HikeCardBrowse({
   const currentPage =
     range.last === range.total ? totalPages : Math.ceil(range.first / range.cardsPerPage)
 
+  const previous = (
+    <>
+      <IconArrowLeft className={styles.browseIcon} aria-hidden="true" />
+      {site('previous')}
+    </>
+  )
+  const next = (
+    <>
+      {site('next')}
+      <IconArrowRight className={styles.browseIcon} aria-hidden="true" />
+    </>
+  )
+
   return (
     <div className={styles.browse}>
       <div className={styles.viewport} ref={viewport}>
@@ -122,8 +135,9 @@ export function HikeCardBrowse({
               step(-1)
             }}
           >
-            <IconArrowLeft className={styles.browseIcon} aria-hidden="true" />
-            {site('previous')}
+            {/* Overlap both labels so the wider translation sizes each control. */}
+            <span>{previous}</span>
+            <span aria-hidden="true">{next}</span>
           </Button>
           <span>{t('pagePosition', { current: currentPage, total: totalPages })}</span>
           <Button
@@ -135,8 +149,8 @@ export function HikeCardBrowse({
               step(1)
             }}
           >
-            {site('next')}
-            <IconArrowRight className={styles.browseIcon} aria-hidden="true" />
+            <span>{next}</span>
+            <span aria-hidden="true">{previous}</span>
           </Button>
         </div>
       )}

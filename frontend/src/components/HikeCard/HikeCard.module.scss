@@ -355,16 +355,38 @@
 }
 .browseControls {
   display: grid;
-  grid-template-columns: minmax(0, 120px) minmax(max-content, 1fr) minmax(0, 120px);
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   margin-top: 8px;
   > button {
-    min-inline-size: 0;
-    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: start;
+    &:last-child {
+      justify-self: end;
+    }
+    width: max-content;
+    min-width: min(120px, 100%);
+    max-width: 100%;
+    min-height: 41px;
     white-space: normal;
     overflow-wrap: anywhere;
-    padding-inline: 8px;
-    gap: 6px;
-    min-height: 41px;
+    > span {
+      grid-area: 1/1;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      &[aria-hidden] {
+        visibility: hidden;
+      }
+    }
+    @container (width < 330px) {
+      padding-inline: 8px;
+      > span {
+        gap: 6px;
+      }
+    }
   }
   > span {
     white-space: nowrap;
