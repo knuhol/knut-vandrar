@@ -38,11 +38,13 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
   const labels = useFilterLabels()
   const [criteria, setCriteria] = useState<Criteria>({})
   const [result, setResult] = useState<Matches>({ criteria: {}, excluded: new Map() })
-  const [leaving, setLeaving] = useState<Matches>()
+  const [leaving, setLeaving] = useState(new Map<string, Matches>())
   const [error, setError] = useState(false)
   const pending = !sameCriteria(criteria, result.criteria)
   const cards = useRef<HTMLDivElement>(null)
-  const previous = useRef(new Map<string, { bounds: DOMRect; progress: string }>())
+  const previous = useRef(
+    new Map<string, { bounds: DOMRect; progress: string; excluded: boolean }>(),
+  )
   const { id: selected, select } = useHikeSelection()
   useEffect(() => {
     if (selected && result.excluded.has(selected)) {
@@ -84,11 +86,23 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
           for (const card of grid.querySelectorAll<HTMLElement>(':scope > [data-location-id]')) {
             previous.current.set(card.dataset.locationId ?? '', {
               bounds: card.getBoundingClientRect(),
+              excluded: card.ariaDisabled === 'true',
               progress: getComputedStyle(card).getPropertyValue('--location-exclusion') || '0',
             })
           }
         }
-        setLeaving(previous.current.size > 0 ? result : undefined)
+        // A second response can arrive while a different card is still fading.
+        const returning = [...result.excluded.keys()].filter((id) => !excluded.has(id))
+        if (previous.current.size > 0 && returning.length > 0) {
+          setLeaving((current) => {
+            const next = new Map(current)
+            for (const id of returning) {
+              next.set(id, result)
+            }
+
+            return next
+          })
+        }
         setResult({ criteria, excluded })
       } catch {
         if (!controller.signal.aborted) {
@@ -126,29 +140,46 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
       const last = card.getBoundingClientRect()
       const x = first.bounds.left - last.left
       const y = first.bounds.top - last.top
-      const progress = card.ariaDisabled === 'true' ? '1' : '0'
-      if (x || y || first.progress !== progress) {
+      const timing = { duration, easing: 'ease-out' }
+      if (x || y) {
+        card.animate([{ translate: String(x) + 'px ' + String(y) + 'px' }, { translate: '0 0' }], {
+          ...timing,
+          id: 'reorder',
+        })
+      }
+      const disabled = card.ariaDisabled === 'true'
+      if (first.excluded !== disabled) {
+        card
+          .getAnimations()
+          .find((animation) => animation.id === 'exclusion')
+          ?.cancel()
         card.animate(
           [
-            {
-              translate: String(x) + 'px ' + String(y) + 'px',
-              '--location-exclusion': first.progress,
-            },
-            { translate: '0 0', '--location-exclusion': progress },
+            { '--location-exclusion': first.progress },
+            { '--location-exclusion': disabled ? '1' : '0' },
           ],
-          { id: 'reorder', duration, easing: 'ease-out' },
+          { ...timing, id: 'exclusion' },
         )
       }
     }
     previous.current.clear()
-    const finish = window.setTimeout(() => {
-      setLeaving(undefined)
-    }, duration)
+    if (leaving.size === 0) {
+      return
+    }
+    let active = true
+    const fades = grid
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.id === 'exclusion')
+    void Promise.allSettled(fades.map((animation) => animation.finished)).finally(() => {
+      if (active) {
+        setLeaving(new Map())
+      }
+    })
 
     return () => {
-      window.clearTimeout(finish)
+      active = false
     }
-  }, [result])
+  }, [result, leaving])
   const excluded = useMemo(() => new Set(result.excluded.keys()), [result])
   const ordered = items.toSorted(
     (a, b) => Number(excluded.has(a.location.id)) - Number(excluded.has(b.location.id)),
@@ -185,7 +216,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
             {ordered.map((item) => {
               const { id } = item.location
               // Keep the last explanation only while its card fades back in.
-              const reasons = excluded.has(id) ? result : leaving
+              const reasons = excluded.has(id) ? result : leaving.get(id)
               const failures = reasons?.excluded.get(id)
 
               return (
