@@ -66,13 +66,16 @@ private. Use the local preview sanitizer before any application accesses the dat
 5. Verify the restored application and media. Keep the predecessor, archives, and rollback
    protection until verification is complete.
 
-For a VPS cutover, use a maintenance window. After staging media and checking the dry run, stop
-the destination backend and translation worker and close other clients connected to that database.
-Keep PostgreSQL running. The restore checks that both services are stopped before creating the
-staging database. The restore and reconciliation commands send their maintenance launcher over SSH
-and run the backend checks in one-off containers from the deployed image and configuration.
-Start the application services after establishing the cutover outcome, then verify the restored
-application before resuming editorial writes.
+For a DEV restore, close other clients connected to the DEV database. After confirmation and
+staging, the command stops the running DEV backend and translation worker for the database switch.
+It restarts only the services it stopped once the switch is verified or confirmed to have failed
+before committing. An unresolved switch leaves them stopped for investigation. Dry runs leave
+services running. PostgreSQL stays running throughout.
+
+For a PROD restore, stop the backend and translation worker in a maintenance window and close
+other database clients before running the live restore. Start the services after establishing the
+cutover outcome. VPS restore and reconciliation use temporary containers from the deployed image
+and configuration. Verify the restored application before resuming editorial writes.
 
 A restore into a different environment applies the [preview cleanup policy](../scripts/preview-sanitize.sql)
 to the staging database before the switch. It removes Garmin credentials and polling state, editorial

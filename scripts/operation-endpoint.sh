@@ -31,6 +31,34 @@ case "$service" in
         *) printf 'Standalone backend restores require a VPS destination.\n' >&2; exit 2 ;;
       esac
       case "$action" in
+        maintenance-lock|active-services|stop-services|start-services)
+          if [[ "$environment" != dev ]]; then
+            printf 'Automatic restore maintenance is limited to DEV.\n' >&2
+            exit 2
+          fi
+          case "$action" in
+            maintenance-lock)
+              # Keep this session open until the caller closes stdin.
+              exec "${compose[@]}" exec -T postgres sh -c '
+                export PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD"
+                exec psql -X -qAt -v ON_ERROR_STOP=1 --dbname=postgres \
+                  --command="SELECT pg_try_advisory_lock(hashtextextended('\''knut-vandrar dev restore maintenance'\'', 0));" \
+                  --file=-
+              '
+              ;;
+            active-services)
+              exec "${compose[@]}" ps --format '{{.Service}}' backend translation-worker
+              ;;
+          esac
+          if [[ $# == 0 ]]; then exit 2; fi
+          for name in "$@"; do
+            case "$name" in backend|translation-worker) ;; *) exit 2 ;; esac
+          done
+          if [[ "$action" == stop-services ]]; then
+            exec "${compose[@]}" stop "$@"
+          fi
+          exec "${compose[@]}" start --wait --wait-timeout 60 "$@"
+          ;;
         check-maintenance)
           active="$("${compose[@]}" ps --quiet backend translation-worker)"
           if [[ -n "$active" ]]; then

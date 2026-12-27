@@ -11,7 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -61,6 +61,11 @@ class Result:
     details: dict[str, str]
     code: int = 0
     title: str | None = None
+
+
+@dataclass
+class CutoverResult(Result):
+    settled: bool = False
 
 
 def signal_process_group(process: subprocess.Popen[bytes], signum: int) -> None:
@@ -832,7 +837,9 @@ def recovery_command(target: Endpoint, operation: RestoreOperation) -> str:
     return shlex.join(command)
 
 
-def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOperation) -> Result:
+def reconcile_restore(
+    target: Endpoint, report: Reporter, operation: RestoreOperation
+) -> CutoverResult:
     details = restore_identity(operation)
     check = report.start("Reconciling the recorded database cutover")
     try:
@@ -874,7 +881,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "warning",
                 )
 
-            return Result(
+            return CutoverResult(
                 {
                     **details,
                     "Database verification": "Passed (reconciled)",
@@ -884,6 +891,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "Rollback": "Previous database retained",
                 },
                 _integrity_exit_code(warnings),
+                settled=not result["cutover_in_progress"],
             )
         case "switched":
             details["Active database"] = "Incoming database"
@@ -892,7 +900,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                 "and retain the predecessor for rollback. Reconcile again if the cutover session is still running."
             )
 
-            return Result(
+            return CutoverResult(
                 details, 1, "Database restoration — cutover succeeded, verification incomplete"
             )
         case "before-cutover":
@@ -901,7 +909,9 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                 "Inspect the reported failure and retained staging database before a new restore."
             )
 
-            return Result(details, 1, "Database restoration — failed before cutover")
+            return CutoverResult(
+                details, 1, "Database restoration — failed before cutover", settled=True
+            )
         case _:
             details["Recovery"] = (
                 "The active database may already have changed. Reconcile before repeating the restore."
@@ -911,7 +921,7 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
 
             details["Next action"] = recovery_command(target, operation)
 
-            return Result(details, 1, "Database restoration — outcome unknown")
+            return CutoverResult(details, 1, "Database restoration — outcome unknown")
 
 
 def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> str:
@@ -929,6 +939,74 @@ def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> 
     return declared
 
 
+def dev_restore_maintenance(
+    target: Endpoint, report: Reporter, switch: Callable[[], CutoverResult]
+) -> CutoverResult:
+    with target.process("backend", "maintenance-lock") as lease:
+        assert lease.stdin is not None and lease.stdout is not None
+        with lease.stdin:
+            acquired = lease.stdout.readline().strip()
+            if acquired == b"f":
+                raise ValueError("Another DEV restore is already in its maintenance window")
+            if acquired != b"t":
+                raise ValueError("Could not acquire the DEV restore maintenance lock")
+
+            return cutover_with_dev_services(target, report, switch)
+
+
+def cutover_with_dev_services(
+    target: Endpoint, report: Reporter, switch: Callable[[], CutoverResult]
+) -> CutoverResult:
+    services = list(dict.fromkeys(target.backend("active-services").decode().splitlines()))
+    if not services:
+        target.backend("check-maintenance")
+
+        return switch()
+
+    names = ", ".join(services)
+    report.message(f"DEV services to restart after cutover: {names}")
+    stop = report.start("Stopping DEV application services")
+    try:
+        target.backend("stop-services", b"", *services)
+        target.backend("check-maintenance")
+        stop.finish()
+    except (OSError, ValueError, KeyboardInterrupt) as error:
+        code = 1
+        if isinstance(error, KeyboardInterrupt):
+            code = 130
+
+        result = CutoverResult(
+            {"Cause": str(error) or "Interrupted by the operator."},
+            code,
+            "DEV maintenance failed before cutover",
+            settled=True,
+        )
+    else:
+        result = switch()
+
+    if not result.settled:
+        result.details["DEV services"] = f"Left stopped pending reconciliation: {names}"
+        if result.code in (0, 3):
+            result.code = 1
+            result.title = "Database restoration — DEV services remain stopped"
+
+        return result
+
+    start = report.start("Restarting DEV application services")
+    try:
+        target.backend("start-services", b"", *services)
+        start.finish()
+    except (OSError, ValueError, KeyboardInterrupt) as error:
+        result.details["DEV restart"] = str(error) or "Interrupted by the operator."
+        result.details["Next action"] = "Check DEV service health before resuming editorial writes."
+        result.title = "DEV service restart could not be verified"
+        result.code = 1
+    else:
+        result.details["DEV services"] = f"Restarted: {names}"
+
+    return result
+
+
 def database_restore(
     target: Endpoint,
     ns: argparse.Namespace,
@@ -936,7 +1014,8 @@ def database_restore(
     database: str,
 ) -> Result:
     report.remaining = "Verify the backup and destination media before replacing the database"
-    if target.standalone_restore and not ns.dry_run:
+    automatic_maintenance = target.standalone_restore and target.environment == "dev"
+    if target.standalone_restore and not automatic_maintenance and not ns.dry_run:
         readiness = report.start("Checking the destination maintenance window")
         target.backend("check-maintenance")
         readiness.finish()
@@ -998,6 +1077,11 @@ def database_restore(
             "Dump SHA-256": backup.dump_sha256,
             "Media inventory": manifest.inventory_id,
         }
+        if automatic_maintenance:
+            preflight_details["DEV maintenance"] = (
+                "Stop the backend and translation worker for cutover and restart them after verification"
+            )
+
         report.details(
             {**identity, **preflight_details, "Reconcile with": recovery_command(target, operation)}
         )
@@ -1050,6 +1134,7 @@ def database_restore(
                 "Database restoration — failed before cutover",
             )
 
+    def switch() -> CutoverResult:
         report.remaining = "Verify the database cutover and its media"
         try:
             summary = json.loads(
@@ -1075,20 +1160,26 @@ def database_restore(
             report.message(str(error) or "Interrupted by the operator.", "warning")
 
             return reconcile_restore(target, report, operation)
-    if report.verbose:
-        report.diagnostic(f"Rollback media protection: {rollback}")
+        if report.verbose:
+            report.diagnostic(f"Rollback media protection: {rollback}")
 
-    warnings = integrity_warning(result, report)
+        warnings = integrity_warning(result, report)
 
-    return Result(
-        {
-            **identity,
-            **restore_details(result, manifest),
-            "Database verification": "Passed",
-            "Rollback": "Previous database retained",
-        },
-        _integrity_exit_code(warnings),
-    )
+        return CutoverResult(
+            {
+                **identity,
+                **restore_details(result, manifest),
+                "Database verification": "Passed",
+                "Rollback": "Previous database retained",
+            },
+            _integrity_exit_code(warnings),
+            settled=True,
+        )
+
+    if automatic_maintenance:
+        return dev_restore_maintenance(target, report, switch)
+
+    return switch()
 
 
 def restore_details(result: Mapping[str, Any], manifest: Manifest) -> dict[str, str]:
