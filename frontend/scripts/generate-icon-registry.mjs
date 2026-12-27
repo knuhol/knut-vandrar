@@ -26,6 +26,9 @@ const entries = await Promise.all(
       return [id, name.slice(0, -4), node.map(([, attributes]) => attributes.d)]
     }),
 )
+// Tabler renamed this outline in 3.58. Keep the existing stored tag ID usable.
+const justified = entries.find((entry) => entry?.[0] === 'align-left-justified')
+entries.push(['align-justified', 'IconAlignJustified', justified[2]])
 const sorted = entries.filter(Boolean).sort(([a], [b]) => a.localeCompare(b, 'en'))
 const registry = Object.fromEntries(sorted.map(([id, name]) => [id, name]))
 const outlineDirectory = new URL('../public/assets/tag-icons/', import.meta.url)

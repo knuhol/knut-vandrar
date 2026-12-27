@@ -39,6 +39,12 @@
         inset: 0;
         background: var(--color-cream);
         opacity: 0.55;
+        @media (prefers-reduced-motion: no-preference) {
+          transition: opacity var(--duration-motion) ease-out;
+          @starting-style {
+            opacity: 0;
+          }
+        }
       }
     }
     .cover {

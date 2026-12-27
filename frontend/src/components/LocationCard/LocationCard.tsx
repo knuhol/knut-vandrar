@@ -244,12 +244,17 @@ export function LocationCard({
     return card
   }
   if (exclusion) {
-    return <div className={hikeCard.selectionFrame}>{card}</div>
+    return (
+      <div data-location-id={location.id} className={hikeCard.selectionFrame}>
+        {card}
+      </div>
+    )
   }
 
   return (
     <Link
       href={href}
+      data-location-id={location.id}
       data-link-kind="card"
       data-map-selectable={selected !== undefined || undefined}
       data-map-selected={selected || undefined}

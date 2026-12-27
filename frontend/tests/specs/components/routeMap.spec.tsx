@@ -2,6 +2,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 
 import { progress, route } from '../../support/hikeMap'
+import {
+  HikeOverviewMap,
+  type MapHike,
+} from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
 import { RouteMap } from '@/app/[locale]/hikes/[slug]/components/DynamicHikeMap/RouteMap'
 import { messages } from '@/i18n/messages'
 
@@ -63,6 +67,11 @@ function mapDouble(container: HTMLElement) {
     getContainer: () => container,
     getCanvas: () => container,
     getZoom: () => 9,
+    getCenter: () => ({ lng: 15 }),
+    project: () => ({ x: 0, y: 0 }),
+    unproject: () => ({ toArray: () => [15, 60] }),
+    triggerRepaint: jest.fn(),
+    setFeatureState: jest.fn(),
     getBearing: () => 0,
     getLayer: () => undefined,
     isMoving: () => false,
@@ -220,4 +229,85 @@ test('a rejected frame recovers and the cursor waits for a source-ready render',
     map.emit('render')
   })
   expect(mockStage).toHaveBeenLastCalledWith({ line: 0, atStart: false, atEnd: true })
+})
+
+test('a location data refresh retires the ready map before applying new feature state', async () => {
+  Object.defineProperty(document, 'fonts', {
+    configurable: true,
+    value: { ready: Promise.resolve() },
+  })
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValue({ ok: true, json: () => Promise.resolve({ style: {}, tokens: {} }) })
+  const trail: MapHike = {
+    id: 'trail',
+    title: 'Trail',
+    label: 'Trail',
+    category: null,
+    chooserOrder: 0,
+    start: [15, 60],
+    preview: null,
+    feature: {
+      bounds: [
+        [15, 60],
+        [16, 61],
+      ],
+      geometry: {
+        type: 'MultiLineString',
+        coordinates: [
+          [
+            [15, 60],
+            [16, 61],
+          ],
+        ],
+      },
+      area: 0,
+      color: 'orange',
+      surface: 'green',
+    },
+  }
+  function location(excluded: string[]) {
+    return (
+      <NextIntlClientProvider locale="en" messages={messages.en}>
+        <HikeOverviewMap
+          hikes={[trail]}
+          introduction={null}
+          browseTarget="locations"
+          locations
+          detail
+          excluded={new Set(excluded)}
+        />
+      </NextIntlClientProvider>
+    )
+  }
+  function reveal(map: ReturnType<typeof mapDouble>) {
+    act(() => {
+      map.emit('sourcedata', { sourceId: 'openmaptiles', tile: {} })
+      map.emit('render')
+    })
+  }
+  const view = render(location([]))
+  await act(() => Promise.resolve())
+  const first = mockCreateMap.mock.results[0].value as ReturnType<typeof mapDouble>
+  reveal(first)
+  expect(first.setFeatureState).toHaveBeenCalledWith(
+    { source: 'locations', id: 0 },
+    { visible: true, excluded: false },
+  )
+  first.setFeatureState.mockClear()
+  await act(() => {
+    view.rerender(location(['trail']))
+    return Promise.resolve()
+  })
+  expect(first.remove).toHaveBeenCalledTimes(1)
+  expect(first.setFeatureState).not.toHaveBeenCalled()
+  const second = mockCreateMap.mock.results[1].value as ReturnType<typeof mapDouble>
+  expect(second.setFeatureState).not.toHaveBeenCalled()
+  reveal(second)
+  expect(second.setFeatureState).toHaveBeenCalledWith(
+    { source: 'locations', id: 0 },
+    { visible: true, excluded: true },
+  )
+  view.unmount()
+  expect(second.remove).toHaveBeenCalledTimes(1)
 })

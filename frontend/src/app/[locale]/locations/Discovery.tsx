@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { LocationMap, type MappedLocation } from './LocationMap'
 import { Filters, Exclusion, useFilterLabels, type Criteria } from './Filters'
@@ -10,9 +10,22 @@ import { LocationCard } from '@/components/LocationCard/LocationCard'
 import { Container } from '@/components/Container/Container'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
 import grid from '@/components/HikeCard/HikeCard.module.scss'
+import { motionDuration } from '@/navigation/motion'
 import type { Destination } from '@/api/locations'
 
 type Result = { id: string; failures: Destination['failures'] }
+
+function sameCriteria(a: Criteria, b: Criteria) {
+  return (
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every((key) => {
+      const left = a[key] ?? []
+      const right = b[key] ?? []
+
+      return left.length === right.length && left.every((value) => right.includes(value))
+    })
+  )
+}
 
 export function Discovery({ items, children }: { items: MappedLocation[]; children: ReactNode }) {
   const locale = useLocale()
@@ -24,57 +37,104 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
     excluded: Map<string, Result['failures']>
   }>({ criteria: {}, excluded: new Map() })
   const [error, setError] = useState(false)
-  const [pending, setPending] = useState(false)
-  const request = useRef<AbortController | null>(null)
+  const pending = !sameCriteria(criteria, result.criteria)
+  const cards = useRef<HTMLDivElement>(null)
+  const previous = useRef(new Map<string, { bounds: DOMRect; excluded: boolean }>())
   const { id: selected, select } = useHikeSelection()
   useEffect(() => {
     if (selected && result.excluded.has(selected)) {
       select(null)
     }
   }, [selected, select, result])
-  useEffect(() => () => request.current?.abort(), [])
-  async function apply(next: Criteria) {
-    request.current?.abort()
+  useLayoutEffect(() => {
+    if (!pending) {
+      return
+    }
     const controller = new AbortController()
-    request.current = controller
-    setCriteria(next)
-    setError(false)
-    setPending(true)
-    try {
-      const query = new URLSearchParams({ locale })
-      for (const [key, values] of Object.entries(next)) {
-        for (const value of values ?? []) {
-          query.append(key, value)
+    async function match() {
+      try {
+        const query = new URLSearchParams({ locale })
+        for (const [key, values] of Object.entries(criteria)) {
+          for (const value of values ?? []) {
+            query.append(key, value)
+          }
         }
-      }
-      const excluded = new Map<string, Result['failures']>()
-      if (Object.keys(next).length > 0) {
-        const response = await fetch(`/locationMatches.json?${query}`, {
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          throw new Error('Filter request failed')
+        const excluded = new Map<string, Result['failures']>()
+        if (Object.keys(criteria).length > 0) {
+          const response = await fetch(`/locationMatches.json?${query}`, {
+            signal: controller.signal,
+          })
+          if (!response.ok) {
+            throw new Error('Filter request failed')
+          }
+          const failures = (await response.json()) as Result[]
+          for (const entry of failures) {
+            excluded.set(entry.id, entry.failures)
+          }
         }
-        const failures = (await response.json()) as Result[]
-        for (const entry of failures) {
-          excluded.set(entry.id, entry.failures)
+        if (controller.signal.aborted) {
+          return
         }
-      }
-      if (controller.signal.aborted) {
-        return
-      }
-      setResult({ criteria: next, excluded })
-    } catch {
-      if (!controller.signal.aborted) {
-        setCriteria(result.criteria)
-        setError(true)
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setPending(false)
+        // Capture the current positions, including any interrupted movement.
+        const grid = cards.current
+        if (grid && motionDuration(grid)) {
+          for (const card of grid.querySelectorAll<HTMLElement>(':scope > [data-location-id]')) {
+            previous.current.set(card.dataset.locationId ?? '', {
+              bounds: card.getBoundingClientRect(),
+              excluded: card.tagName !== 'A',
+            })
+          }
+        }
+        setResult({ criteria, excluded })
+      } catch {
+        if (!controller.signal.aborted) {
+          setCriteria(result.criteria)
+          setError(true)
+        }
       }
     }
-  }
+    const timer = window.setTimeout(() => void match(), Object.keys(criteria).length > 0 ? 150 : 0)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [criteria, locale, pending, result.criteria])
+
+  useLayoutEffect(() => {
+    const grid = cards.current
+    if (!grid || previous.current.size === 0) {
+      return
+    }
+    const duration = motionDuration(grid)
+    const elements = grid.querySelectorAll<HTMLElement>(':scope > [data-location-id]')
+    for (const card of elements) {
+      card
+        .getAnimations()
+        .find((animation) => animation.id === 'reorder')
+        ?.cancel()
+    }
+    for (const card of elements) {
+      const first = previous.current.get(card.dataset.locationId ?? '')
+      if (!first || !duration) {
+        continue
+      }
+      const last = card.getBoundingClientRect()
+      const x = first.bounds.left - last.left
+      const y = first.bounds.top - last.top
+      if (first.excluded && card.tagName === 'A') {
+        card.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration, easing: 'ease-out' })
+      }
+      if (x || y) {
+        card.animate([{ translate: String(x) + 'px ' + String(y) + 'px' }, { translate: '0 0' }], {
+          id: 'reorder',
+          duration,
+          easing: 'ease-out',
+        })
+      }
+    }
+    previous.current.clear()
+  }, [result])
   const excluded = useMemo(() => new Set(result.excluded.keys()), [result])
   const ordered = items.toSorted(
     (a, b) => Number(excluded.has(a.location.id)) - Number(excluded.has(b.location.id)),
@@ -95,12 +155,19 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
             {t('heading')}
           </Heading>
           {items.length > 0 ? (
-            <Filters labels={labels} criteria={criteria} apply={(next) => void apply(next)} />
+            <Filters
+              labels={labels}
+              criteria={criteria}
+              apply={(next) => {
+                setError(false)
+                setCriteria(next)
+              }}
+            />
           ) : (
             <p>{t('none')}</p>
           )}
           {error && <p role="alert">{t('filterError')}</p>}
-          <div className={grid.grid} aria-busy={pending}>
+          <div ref={cards} className={grid.grid} aria-busy={pending}>
             {ordered.map((item) => {
               const { id } = item.location
               const failures = result.excluded.get(id)

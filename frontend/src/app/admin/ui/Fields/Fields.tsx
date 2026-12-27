@@ -26,6 +26,7 @@ import { NumberField } from '../NumberField'
 import { DateTimeField } from '../DateTimeField'
 import { ReferenceField } from '../ReferenceField/ReferenceField'
 import styles from './Fields.module.scss'
+import { waterIcons } from '@/icons/hiking'
 import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
@@ -54,6 +55,17 @@ import {
 
 const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string }>>> = {
   AccommodationType: AccommodationOption,
+  WaterSourceType({ value }) {
+    const source = value as keyof typeof waterIcons
+    const Icon = waterIcons[source]
+
+    return (
+      <Stack component="span" direction="row" alignItems="center" spacing={1}>
+        <Icon aria-hidden="true" size="1em" />
+        <span>{messages.collection.values.WaterSourceType[source]}</span>
+      </Stack>
+    )
+  },
 }
 
 interface FieldProps {

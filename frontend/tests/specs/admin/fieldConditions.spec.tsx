@@ -160,6 +160,8 @@ test('unknown practical information hides options and submission clears invalid 
   expect(screen.queryByRole('button', { name: /Add.*water sources/i })).not.toBeInTheDocument()
   select('Water sources status', 'known')
   expect(screen.getByRole('combobox', { name: 'Water source' })).toHaveTextContent('Natural water')
+  select('Water source', 'Bottled water')
+  expect(screen.getByRole('combobox', { name: 'Water source' })).toHaveTextContent('Bottled water')
   const submitted = record(prepareWrite(schema, value))
   expect(submitted).toMatchObject({
     water_sources: [],

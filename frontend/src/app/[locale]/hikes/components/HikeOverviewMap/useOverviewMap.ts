@@ -16,7 +16,7 @@ import { createPublicMap, loadMapLibre, moveMapSurface } from '@/maps/publicMap'
 import { initialMapLoad } from '@/maps/initialMapLoad'
 import { motionDuration } from '@/navigation/motion'
 
-type RunningMap = { map: MapInstance }
+type RunningMap = { map: MapInstance; signal: AbortSignal }
 
 type OverviewStyle = {
   style: StyleSpecification
@@ -73,6 +73,10 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
     function releaseMap() {
       layoutObserver?.disconnect()
       cancelAnimationFrame(fitFrame)
+      setRunning(undefined)
+      setLoadedMap(undefined)
+      setClusters([])
+      setZoomed(false)
       map?.remove()
       map?.getContainer().remove()
       map = undefined
@@ -215,7 +219,8 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
       instance.on('resize', refreshVisibleMarkers)
 
       reconcile()
-      setRunning({ map: instance })
+      setFailed(false)
+      setRunning({ map: instance, signal: loading.signal })
       loading.watch(instance, hikes[0].feature ? ['locations'] : [], () => {
         if (
           fitFrame ||
@@ -246,7 +251,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
   }, [hikes, t, labels, detail])
 
   useLayoutEffect(() => {
-    const map = running?.map
+    const map = running?.signal.aborted ? undefined : running?.map
     const target = fullscreen ? fullHost.current : initialHost.current
     if (target && map) {
       return moveMapSurface(map, target, fullscreen)
@@ -254,7 +259,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
   }, [fullscreen, running])
 
   useLayoutEffect(() => {
-    const map = running?.map
+    const map = running?.signal.aborted ? undefined : running?.map
     if (!map) {
       return
     }

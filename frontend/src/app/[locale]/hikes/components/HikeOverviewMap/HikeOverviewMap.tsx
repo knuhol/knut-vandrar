@@ -182,7 +182,9 @@ export function HikeOverviewMap({
     selectHike(item)
   })
   useEffect(() => {
-    if (!locations || !running || !baseReady) {
+    // On a data refresh React cleans up the previous map before running this
+    // effect, while the render can still hold its last ready state.
+    if (!locations || !running || running.signal.aborted || !baseReady) {
       return
     }
     const visible = new Set(

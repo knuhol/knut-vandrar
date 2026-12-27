@@ -447,7 +447,7 @@
     "values": {
       "WaterSourceType": {
         "tap": "Tap water",
-        "shop": "Shop",
+        "shop": "Bottled water",
         "natural": "Natural water"
       },
       "TrailType": {

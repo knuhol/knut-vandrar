@@ -36,11 +36,13 @@ function setup(rejectFirst = false) {
   return applied
 }
 
-test('switches popovers while retaining uncommitted choices through collapse', () => {
+test('applies changes with the popover open and keeps chips through collapse', () => {
   const applied = setup()
   fireEvent.click(screen.getByRole('button', { name: 'Water' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Tap water' }))
-  expect(applied).not.toHaveBeenCalled()
+  expect(applied).toHaveBeenLastCalledWith({ water_sources: ['tap'] })
+  expect(screen.getByRole('checkbox', { name: 'Bottled water' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Remove Tap water' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Accommodation' }))
   expect(applied).toHaveBeenLastCalledWith({ water_sources: ['tap'] })
   fireEvent.click(screen.getByRole('checkbox', { name: 'Shelter' }))
@@ -49,6 +51,7 @@ test('switches popovers while retaining uncommitted choices through collapse', (
     water_sources: ['tap'],
     overnight_options: ['shelter'],
   })
+  expect(screen.getByRole('button', { name: 'Remove Shelter' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
   expect(applied).toHaveBeenLastCalledWith({})
 })
@@ -113,7 +116,7 @@ test('does not reapply a failed choice when switching to another panel', () => {
   expect(applied).toHaveBeenLastCalledWith({ overnight_options: ['shelter'] })
 })
 
-test('reverting edits and pressing an already active Any skip unchanged requests', () => {
+test('reverting updates the open controls and pressing an already active Any skips changes', () => {
   const applied = setup()
   const water = screen.getByRole('button', { name: 'Water' })
   fireEvent.click(water)
@@ -126,5 +129,5 @@ test('reverting edits and pressing an already active Any skip unchanged requests
   fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Clear Difficulty rating' }))
   fireEvent.keyDown(document, { key: 'Escape' })
-  expect(applied).toHaveBeenCalledTimes(1)
+  expect(applied).toHaveBeenCalledTimes(3)
 })

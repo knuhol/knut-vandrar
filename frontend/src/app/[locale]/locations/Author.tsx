@@ -80,14 +80,16 @@ export function OverviewAuthor() {
             {t('authorHeading')}
           </Heading>
           <p ref={text}>{t('authorText')}</p>
-          <div className={styles.signature}>
-            <Signature variant="firstName" />
-          </div>
-          <div className={styles.action}>
-            <ButtonLink href="/about">
-              {t('moreAbout')}
-              <IconArrowRight size={18} aria-hidden="true" />
-            </ButtonLink>
+          <div className={styles.signOff}>
+            <div className={styles.action}>
+              <ButtonLink href="/about">
+                {t('moreAbout')}
+                <IconArrowRight size={18} aria-hidden="true" />
+              </ButtonLink>
+            </div>
+            <div className={styles.signature}>
+              <Signature variant="firstName" />
+            </div>
           </div>
         </section>
       </Container>

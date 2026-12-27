@@ -240,7 +240,7 @@ export const messages = {
         inSeason: '{month}: rekommenderad vandringsmånad',
         outsideSeason: '{month}: utanför den rekommenderade vandringssäsongen',
         water: 'Vattenkällor',
-        waterSources: { tap: 'Kranvatten', shop: 'Butiker', natural: 'Naturliga vattenkällor' },
+        waterSources: { tap: 'Kranvatten', shop: 'Flaskvatten', natural: 'Naturliga vattenkällor' },
         overnights: 'Övernattningsmöjligheter',
         restrictionsLabel: 'Att tänka på vid övernattning',
         restrictions: {
@@ -620,7 +620,7 @@ export const messages = {
         inSeason: '{month}: recommended hiking month',
         outsideSeason: '{month}: outside the recommended hiking season',
         water: 'Water sources',
-        waterSources: { tap: 'Tap water', shop: 'Shops', natural: 'Natural water sources' },
+        waterSources: { tap: 'Tap water', shop: 'Bottled water', natural: 'Natural water sources' },
         overnights: 'Overnight options',
         restrictionsLabel: 'What to know about overnight stays',
         restrictions: {
@@ -1013,7 +1013,11 @@ export const messages = {
         inSeason: '{month}: doporučený měsíc na hike',
         outsideSeason: '{month}: mimo doporučenou sezónu',
         water: 'Zdroje vody',
-        waterSources: { tap: 'Voda z kohoutku', shop: 'Obchody', natural: 'Přírodní zdroje vody' },
+        waterSources: {
+          tap: 'Voda z kohoutku',
+          shop: 'Balená voda',
+          natural: 'Přírodní zdroje vody',
+        },
         overnights: 'Možnosti noclehu',
         restrictionsLabel: 'Co vědět o noclehu',
         restrictions: {

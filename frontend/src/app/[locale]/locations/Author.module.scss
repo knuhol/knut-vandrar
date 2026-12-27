@@ -37,21 +37,24 @@
     grid-column: 1/-1;
     margin-bottom: 13px;
   }
-  .signature {
+  .signOff {
     grid-area: 3/1/4/-1;
-    align-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  &[data-room] .signOff {
+    width: var(--text-end);
+  }
+  .signature {
     width: 88px;
-    justify-self: start;
-    margin-left: max(0px, var(--text-end, 100%) - 88px);
+    min-width: 0;
+    align-self: end;
   }
   .action {
-    grid-area: 3/1/4/-1;
-    width: max-content;
+    flex-shrink: 0;
     max-width: 100%;
-    justify-self: start;
-  }
-  &:not([data-room]) .action {
-    grid-area: 4/1/5/-1;
   }
   @include viewport.from(desktop) {
     grid-template-columns: 136px minmax(0, 1fr) fit-content(32%);
@@ -72,15 +75,17 @@
       margin-bottom: 4px;
       grid-area: 2/2;
     }
+    .signOff {
+      display: contents;
+    }
     .signature {
       grid-area: 3/2;
+      justify-self: start;
       width: 80px;
       margin-left: max(0px, var(--text-end, 100%) - 80px);
     }
-    .action,
-    &:not([data-room]) .action {
-      grid-area: 1/3/4/4;
-      margin-bottom: 26px;
+    .action {
+      grid-area: 3/3;
     }
   }
 }

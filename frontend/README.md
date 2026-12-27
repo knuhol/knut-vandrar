@@ -35,6 +35,14 @@ backend/.venv/bin/python backend/scripts/generate_hero_collage.py \
   --api-url http://localhost:8000 --output /tmp/knut-vandrar-preview.webp
 ```
 
+### Locations overview
+
+Support the public Locations interface from 375 CSS pixels. Keep the standard author button and the proportional signature side by side in Czech, English and Swedish.
+
+Selections and chips change immediately, including while a popover remains open. Collapse only hides the categories. After 150 ms without another edit, request matches from the backend. Cancel superseded work and apply a single result to the map, cards and reasons. On failure restore the last successful selection. Clearing all criteria needs no request. Keep locale-alphabetical order within matches and exclusions. Use disclosure timing for the filter section and card movement, and skip motion when requested.
+
+Public and Admin water sources share [Tabler artwork](src/icons/hiking.ts). Tap water uses `IconFaucet`, bottled water uses `IconBottle`, and natural water uses `IconRipple`. The stored value `shop` means bottled water (Balená voda, Bottled water, Flaskvatten). General resupply ratings remain separate.
+
 ### Hiking location logos
 
 TrailFacts serves the original artwork. On a public cache miss, [logoSize](src/hiking/logoSize.ts) checks the API ETag against the location’s image revision. Next.js caches the canvas ratio and preferred width factor by location, revision and algorithm version. Bump the version when changing measurement rules. Draft reads use the viewer’s access and bypass this cache.

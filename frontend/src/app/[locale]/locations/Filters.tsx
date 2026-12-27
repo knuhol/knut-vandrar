@@ -11,6 +11,7 @@ import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
 import { water, nights, monthName, markings, type CardData } from '@/locations/presentation'
 import { starIcon, StarRating } from '@/components/StarRating/StarRating'
+import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType } from '@/hiking/presentation'
 
@@ -68,6 +69,10 @@ export function useFilterLabels() {
 }
 
 function OptionIcon({ group, value }: { group: string; value: string }) {
+  if (group === 'water_sources') {
+    const Icon = waterIcons[value as keyof typeof waterIcons]
+    return <Icon size={18} aria-hidden="true" />
+  }
   if (group !== 'overnight_options') {
     return null
   }
@@ -155,7 +160,7 @@ function RatingInput({
   const operator = t(name.startsWith('max_') ? 'locations.atMost' : 'locations.atLeast')
 
   return (
-    <fieldset className={styles.rating}>
+    <fieldset className={styles.rating} data-difficulty={name === 'max_difficulty' || undefined}>
       <legend className="visually-hidden">
         {label} {operator}
       </legend>
@@ -234,9 +239,6 @@ export function Filters({
   const format = useFormatter()
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState<Category>()
-  // Keep only this panel's edits. A previous request may roll back while it is open.
-  const [edits, setEdits] = useState<Criteria>({})
-  const draft = { ...criteria, ...edits }
   const { groups, rating } = labels
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
@@ -270,28 +272,30 @@ export function Filters({
       observer.disconnect()
     }
   }, [open])
-  function submit(next: Criteria) {
-    setOpen(undefined)
-    setEdits({})
-    const active = Object.fromEntries(Object.entries(next).filter(([, values]) => values?.length))
-    const keys = Object.keys(active)
-    const unchanged =
-      keys.length === Object.keys(criteria).length &&
-      keys.every((key) => {
-        const current = criteria[key] ?? []
-        const values = active[key] ?? []
-
-        return current.length === values.length && current.every((value) => values.includes(value))
-      })
-    if (!unchanged) {
-      apply(active)
+  // Wrapped chips can add a row above the open popover mid-drag on narrow screens.
+  const beforeEdit = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (open && panel.current && beforeEdit.current !== undefined) {
+      const shift = panel.current.getBoundingClientRect().top - beforeEdit.current
+      if (shift) {
+        window.scrollBy({ top: shift, behavior: 'instant' })
+      }
     }
+    beforeEdit.current = undefined
+  }, [criteria, open])
+
+  function change(key: string, values: string[]) {
+    beforeEdit.current = panel.current?.getBoundingClientRect().top
+    const next = { ...criteria }
+    if (values.length > 0) {
+      next[key] = values
+    } else {
+      delete next[key]
+    }
+    apply(next)
   }
   function close(restore = false) {
-    if (!open) {
-      return
-    }
-    submit(draft)
+    setOpen(undefined)
     if (restore) {
       trigger.current?.focus({ preventScroll: true })
     }
@@ -323,7 +327,7 @@ export function Filters({
     }
   })
   function choices(key: string, title: string, single = false) {
-    const selected = draft[key] ?? []
+    const selected = criteria[key] ?? []
     const active = key === 'waymarking' && selected.length === 0 ? waymarks : selected
 
     return (
@@ -346,7 +350,7 @@ export function Filters({
                         values = checked ? active.filter((v) => v !== value) : [...active, value]
                       }
                       const all = key === 'waymarking' && values.length === waymarks.length
-                      setEdits({ ...edits, [key]: !value || all ? [] : values })
+                      change(key, !value || all ? [] : values)
                     }}
                   />
                   <OptionIcon group={key} value={value} />
@@ -382,9 +386,11 @@ export function Filters({
               key={key}
               name={key}
               label={rating(name)}
-              value={draft[key]?.[0]}
+              value={criteria[key]?.[0]}
               change={(value) => {
-                setEdits({ ...edits, [key]: value ? [value] : [] })
+                if (value !== (criteria[key]?.[0] ?? '')) {
+                  change(key, value ? [value] : [])
+                }
               }}
             />
           )
@@ -425,7 +431,11 @@ export function Filters({
                     data-rating={!groups[key] || undefined}
                     aria-label={t('remove', { label })}
                     onClick={() => {
-                      submit({ ...draft, [key]: draft[key]?.filter((v) => v !== value) })
+                      close()
+                      change(
+                        key,
+                        (values ?? []).filter((v) => v !== value),
+                      )
                     }}
                   >
                     {label}
@@ -441,69 +451,77 @@ export function Filters({
             type="button"
             className={styles.clear}
             onClick={() => {
-              submit({})
+              close()
+              apply({})
             }}
           >
             {t('clear')}
           </button>
         )}
       </div>
-      {expanded && (
-        <div className={styles.row} role="group" aria-label={t('categories')}>
-          {categories.map((category) => (
-            <div
-              key={category}
-              data-filter={category}
-              className={styles.anchor}
-              onBlur={(event) => {
-                if (
-                  open === category &&
-                  event.relatedTarget &&
-                  !event.currentTarget.contains(event.relatedTarget) &&
-                  (!root.current?.contains(event.relatedTarget) ||
-                    event.relatedTarget.matches(':focus-visible'))
-                ) {
-                  close()
-                }
-              }}
-            >
-              <button
-                type="button"
-                aria-expanded={open === category}
-                onClick={(event) => {
-                  if (open === category) {
-                    close(true)
-                    return
+      <div
+        className={styles.disclosure}
+        data-expanded={expanded || undefined}
+        inert={!expanded}
+        aria-hidden={!expanded}
+      >
+        <div>
+          <div className={styles.row} role="group" aria-label={t('categories')}>
+            {categories.map((category) => (
+              <div
+                key={category}
+                data-filter={category}
+                className={styles.anchor}
+                onBlur={(event) => {
+                  if (
+                    open === category &&
+                    event.relatedTarget &&
+                    !event.currentTarget.contains(event.relatedTarget) &&
+                    (!root.current?.contains(event.relatedTarget) ||
+                      event.relatedTarget.matches(':focus-visible'))
+                  ) {
+                    close()
                   }
-                  close()
-                  trigger.current = event.currentTarget
-                  setOpen(category)
                 }}
               >
-                {t(category)}
-                {open === category ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
-              </button>
-              {/* Keep focus inside the panel while a pointer click moves from a label to its input. */}
-              {open === category && (
-                <div
-                  className={styles.panel}
-                  ref={panel}
-                  tabIndex={-1}
-                  data-category={category}
-                  role="group"
-                  aria-label={t(category)}
+                <button
+                  type="button"
+                  aria-expanded={open === category}
+                  onClick={(event) => {
+                    if (open === category) {
+                      close(true)
+                      return
+                    }
+                    close()
+                    trigger.current = event.currentTarget
+                    setOpen(category)
+                  }}
                 >
-                  <div className={styles.content}>
-                    <header>{t(category)}</header>
-                    {options(category)}
-                    {category === 'ratings' && <p>{t('ratingHint')}</p>}
+                  {t(category)}
+                  {open === category ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                </button>
+                {/* Keep focus inside the panel while a pointer click moves from a label to its input. */}
+                {open === category && (
+                  <div
+                    className={styles.panel}
+                    ref={panel}
+                    tabIndex={-1}
+                    data-category={category}
+                    role="group"
+                    aria-label={t(category)}
+                  >
+                    <div className={styles.content}>
+                      <header>{t(category)}</header>
+                      {options(category)}
+                      {category === 'ratings' && <p>{t('ratingHint')}</p>}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }

@@ -3,10 +3,28 @@
   position: relative;
   z-index: 2;
   margin-block: 12px 20px;
-  display: grid;
-  gap: 12px;
   font-size: 0.9375rem;
   color: var(--color-forest);
+}
+.disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  &[data-expanded] {
+    grid-template-rows: 1fr;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: grid-template-rows var(--duration-motion) ease-out;
+  }
+  > div {
+    min-height: 0;
+    &:not(:has(.panel)) {
+      overflow: clip;
+      overflow-clip-margin: 5px;
+    }
+  }
+  .row {
+    padding-top: 12px;
+  }
 }
 .row,
 .chips,
@@ -289,6 +307,11 @@
   }
 }
 .content .rating {
+  color: var(--color-forest);
+  &[data-difficulty] {
+    --star-color: var(--color-orange-dark);
+    color: var(--star-color);
+  }
   min-height: 48px;
   display: flex;
   justify-content: space-between;
@@ -335,8 +358,11 @@
   position: relative;
   height: 42px;
   overflow: hidden;
-  &:hover {
-    color: var(--color-orange-dark);
+  color: var(--star-color, var(--color-forest));
+  @media (hover: hover) {
+    &:hover {
+      color: color-mix(in srgb, var(--star-color, var(--color-forest)) 75%, transparent);
+    }
   }
   &:has(:focus-visible) {
     outline: 2px solid var(--color-orange);
@@ -366,6 +392,12 @@
 }
 
 .exclusion {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--duration-motion) ease-out;
+    @starting-style {
+      opacity: 0;
+    }
+  }
   pointer-events: none;
   position: relative;
   z-index: 1;

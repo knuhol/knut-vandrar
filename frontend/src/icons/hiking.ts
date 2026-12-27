@@ -1,6 +1,6 @@
 import {
-  IconFountain,
-  IconBuildingStore,
+  IconFaucet,
+  IconBottle,
   IconRipple,
   IconSnowflake,
   IconSeedling,
@@ -15,4 +15,4 @@ export const seasonIcons = {
   autumn: IconLeafMaple,
 }
 
-export const waterIcons = { tap: IconFountain, shop: IconBuildingStore, natural: IconRipple }
+export const waterIcons = { tap: IconFaucet, shop: IconBottle, natural: IconRipple }
