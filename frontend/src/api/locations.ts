@@ -32,7 +32,7 @@ export async function getRecommendations(locale: Locale) {
   return response.json()
 }
 
-// Use the light directory for language links, neighbours and discovery. It omits geometry and media.
+// Use the light directory for neighbours and sitemaps. It omits geometry and media.
 export const locationDirectory = cache(async (locale: Locale) => {
   const entries: NamedLocation[] = []
   let offset = 0
@@ -55,13 +55,33 @@ export const locationDirectory = cache(async (locale: Locale) => {
   return entries.sort((a, b) => a.name.localeCompare(b.name, locale) || a.id.localeCompare(b.id))
 })
 
-export const locationTranslations = cache(async (id: string) => {
-  const directories = await Promise.all(routing.locales.map((locale) => locationDirectory(locale)))
-  return directories.flatMap((entries, index) => {
-    const location = entries.find((entry) => entry.id === id)
-    return location ? [{ locale: routing.locales[index], location }] : []
+export async function getPublicLocation(locale: Locale, id: string) {
+  const response = await reader['/api/locations/{location_id}'].get({
+    params: { location_id: id },
+    query: { locale },
   })
-})
+  if (Number(response.status) === 404) {
+    return undefined
+  }
+  if (!response.ok) {
+    throw new Error('Could not read location')
+  }
+  const location = await response.json()
+
+  return location.published ? { id: location.id, name: location.name } : undefined
+}
+
+export async function locationTranslations(currentLocale: Locale, current: NamedLocation) {
+  const entries = await Promise.all(
+    routing.locales.map(async (locale) => {
+      const location =
+        locale === currentLocale ? current : await getPublicLocation(locale, current.id)
+      return location ? [{ locale, location }] : []
+    }),
+  )
+
+  return entries.flat()
+}
 
 export const getDestination = cache(async (locale: Locale, id: string) => {
   const options = { params: { location_id: id }, query: { locale } }

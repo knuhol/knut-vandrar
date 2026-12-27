@@ -10,7 +10,7 @@ import { TrailPracticalities } from '../TrailPracticalities/TrailPracticalities'
 
 import { HikeSection } from '../HikeSection/HikeSection'
 import styles from './TrailFacts.module.scss'
-import { locationDirectory } from '@/api/locations'
+import { getPublicLocation } from '@/api/locations'
 import { ButtonLink } from '@/components/Button/Button'
 import { locationHref } from '@/locations/routes'
 import { Heading } from '@/components/Heading/Heading'
@@ -43,8 +43,7 @@ export async function TrailFacts({
 }) {
   const t = await getTranslations('Site')
   const destination =
-    location.published &&
-    (await locationDirectory(locale).catch(() => [])).find((item) => item.id === location.id)
+    location.published && (await getPublicLocation(locale, location.id).catch(() => undefined))
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
   const tags = location.tags ?? []
 

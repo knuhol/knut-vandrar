@@ -83,7 +83,7 @@ export async function generateMetadata(props: Props) {
     return { robots: { index: false, follow: false } }
   }
   const t = await getTranslations({ locale, namespace: 'Site' })
-  const languages = locationLanguages(await locationTranslations(location.id))
+  const languages = locationLanguages(await locationTranslations(locale, location))
 
   return pageMetadata({
     locale,
