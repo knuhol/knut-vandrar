@@ -1,8 +1,10 @@
+import { locationMessages } from './locationMessages'
 import { englishHikingStatistics } from '@/hiking/statisticsMessages'
 
 export const messages = {
   sv: {
     Site: {
+      locations: locationMessages.sv,
       hikeCollection: {
         overviewMap: 'Översiktskarta',
         introduction:
@@ -394,6 +396,7 @@ export const messages = {
 
   en: {
     Site: {
+      locations: locationMessages.en,
       hikeCollection: {
         overviewMap: 'Overview map',
         introduction: 'Explore my hikes on the map or scroll down to browse them year by year.',
@@ -773,6 +776,7 @@ export const messages = {
 
   cs: {
     Site: {
+      locations: locationMessages.cs,
       hikeCollection: {
         overviewMap: 'Přehledová mapa',
         introduction:

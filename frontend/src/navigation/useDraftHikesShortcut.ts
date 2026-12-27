@@ -20,7 +20,7 @@ export function useDraftHikesShortcut(locale?: Locale, navigate?: (href: string)
     }
   }, [pathname])
 
-  useRepeatedShortcut('d', (newTab) => {
+  useRepeatedShortcut('d', (newTab, locations) => {
     if (pending.current) {
       return
     }
@@ -34,7 +34,10 @@ export function useDraftHikesShortcut(locale?: Locale, navigate?: (href: string)
 
     async function openDrafts() {
       try {
-        const response = await fetch(endpoint, { signal: request.signal })
+        const response = await fetch(
+          locations ? `${endpoint}${locale ? '&' : '?'}locations=1` : endpoint,
+          { signal: request.signal },
+        )
         if (response.status !== 200) {
           return
         }

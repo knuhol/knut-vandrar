@@ -7,6 +7,8 @@ import { LANGUAGE_NOTICE_PARAMETER, MISSING_HIKE_TRANSLATION } from './languageN
 import { PageKey, staticPages } from '@/content/staticPages'
 import { getPage } from '@/api/pages'
 
+import { getDestination } from '@/api/locations'
+import { locationHref, locationId } from '@/locations/routes'
 import { getHike } from '@/api/hikes'
 
 type Destination = Parameters<typeof getPathname>[0]['href']
@@ -47,6 +49,12 @@ const destinations = {
     (await getPage(PageKey.PrivacyPolicy, target)) ? staticPages[PageKey.PrivacyPolicy].href : '/',
   '/about': async (_locale, target) =>
     (await getPage(PageKey.About, target)) ? staticPages[PageKey.About].href : '/',
+  '/locations': () => Promise.resolve('/locations' as const),
+  '/locations/[slug]': async (_locale, target, params) => {
+    const id = typeof params.slug === 'string' && locationId(params.slug)
+    const entry = id && (await getDestination(target, id))
+    return entry ? locationHref(entry.location) : '/locations'
+  },
   '/hikes': () => Promise.resolve('/hikes' as const),
   '/hikes/[slug]': hikeDestination('/hikes/[slug]'),
 } satisfies Record<Route, ResolveDestination>

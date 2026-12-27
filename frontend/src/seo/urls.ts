@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { locationHref, type NamedLocation } from '@/locations/routes'
 import { serverConfig } from '@/config/server'
 import { getPathname } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
@@ -44,5 +45,22 @@ export function hikeLanguages(translations: readonly { locale: string; slug: str
     translations
       .filter((item) => routing.locales.some((locale) => locale === item.locale))
       .map((item) => [item.locale, absoluteUrl(hikePath(item.locale as Locale, item.slug))]),
+  )
+}
+
+export function locationsPath(locale: Locale) {
+  return getPathname({ locale, href: '/locations' })
+}
+export function locationsLanguages() {
+  return Object.fromEntries(
+    routing.locales.map((locale) => [locale, absoluteUrl(locationsPath(locale))]),
+  )
+}
+export function locationPath(locale: Locale, location: NamedLocation) {
+  return getPathname({ locale, href: locationHref(location) })
+}
+export function locationLanguages(entries: { locale: Locale; location: NamedLocation }[]) {
+  return Object.fromEntries(
+    entries.map(({ locale, location }) => [locale, absoluteUrl(locationPath(locale, location))]),
   )
 }

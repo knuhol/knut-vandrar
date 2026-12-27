@@ -3,6 +3,10 @@ import { getTranslations } from 'next-intl/server'
 import Image from 'next/image'
 import { IconArrowUpRight as ArrowUpRight } from '@tabler/icons-react'
 
+import { IconArrowRight } from '@tabler/icons-react'
+import { ButtonLink } from '@/components/Button/Button'
+import { locationHref } from '@/locations/routes'
+import { locationDirectory } from '@/api/locations'
 import { FactTag } from '../FactTag/FactTag'
 import { TrailTags } from '../TrailTags/TrailTags'
 import { TrailRatings } from '../TrailRatings/TrailRatings'
@@ -39,6 +43,9 @@ export async function TrailFacts({
   details?: TrailDetails
 }) {
   const t = await getTranslations('Site')
+  const destination =
+    location.published &&
+    (await locationDirectory(locale).catch(() => [])).find((item) => item.id === location.id)
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
   const tags = location.tags ?? []
   const size = location.logo_url
@@ -80,6 +87,14 @@ export async function TrailFacts({
                     location.name
                   )}
                 </Heading>
+                {destination && (
+                  <div className={styles.destination}>
+                    <ButtonLink size="small" href={locationHref(destination)}>
+                      {t(`locations.more.${location.kind}`)}
+                      <IconArrowRight size={18} aria-hidden="true" />
+                    </ButtonLink>
+                  </div>
+                )}
               </dd>
             </div>
             {location.country_codes.length > 0 && (

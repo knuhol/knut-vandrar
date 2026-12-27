@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next'
 
+import { locationDirectory } from '@/api/locations'
+import { locationsPath, locationsLanguages, locationPath } from './urls'
 import { getPageDiscovery } from '@/api/pages'
 import { staticPages } from '@/content/staticPages'
 import { getPathname } from '@/i18n/navigation'
@@ -52,6 +54,30 @@ const sources: Record<string, SitemapSource> = {
           ),
           alternates: { languages: languages.get(page.page_key) },
         })),
+      ]
+    },
+  },
+  locations: {
+    count: () => Promise.resolve(1),
+    entries: async () => {
+      const directories = await Promise.all(routing.locales.map(locationDirectory))
+      const languages = new Map<string, Record<string, string>>()
+      for (const [index, entries] of directories.entries()) {
+        const locale = routing.locales[index]
+        for (const entry of entries) {
+          const links = languages.get(entry.id) ?? {}
+          links[locale] = absoluteUrl(locationPath(locale, entry))
+          languages.set(entry.id, links)
+        }
+      }
+      return [
+        ...routing.locales.map((locale) => ({
+          url: absoluteUrl(locationsPath(locale)),
+          alternates: { languages: locationsLanguages() },
+        })),
+        ...[...languages.values()].flatMap((links) =>
+          Object.values(links).map((url) => ({ url, alternates: { languages: links } })),
+        ),
       ]
     },
   },
