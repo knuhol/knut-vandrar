@@ -136,7 +136,7 @@ function RatingInput({
 }) {
   const t = useTranslations('Site')
   const locale = useLocale()
-  const operator = t(name === 'difficulty' ? 'locations.maximum' : 'locations.minimum')
+  const operator = t(name.startsWith('max_') ? 'locations.maximum' : 'locations.minimum')
 
   return (
     <fieldset className={styles.rating}>
