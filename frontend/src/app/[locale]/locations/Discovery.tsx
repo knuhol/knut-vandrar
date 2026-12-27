@@ -9,7 +9,6 @@ import { Heading } from '@/components/Heading/Heading'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
 import { Container } from '@/components/Container/Container'
 import { useHikeSelection } from '@/components/HikeCard/HikeSelection'
-import { HikeSelectionFrame } from '@/components/HikeCard/HikeSelectionFrame'
 import grid from '@/components/HikeCard/HikeCard.module.scss'
 import type { Destination } from '@/api/locations'
 
@@ -107,22 +106,21 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
               const failures = result.excluded.get(id)
 
               return (
-                <HikeSelectionFrame id={id} key={id} labelId={`selected-${id}`}>
-                  <LocationCard
-                    item={item}
-                    describedBy={selected === id ? `selected-${id}` : undefined}
-                    exclusion={
-                      failures && (
-                        <Exclusion
-                          labels={labels}
-                          item={item}
-                          failures={failures}
-                          criteria={result.criteria}
-                        />
-                      )
-                    }
-                  />
-                </HikeSelectionFrame>
+                <LocationCard
+                  key={id}
+                  item={item}
+                  selected={selected === id}
+                  exclusion={
+                    failures && (
+                      <Exclusion
+                        labels={labels}
+                        item={item}
+                        failures={failures}
+                        criteria={result.criteria}
+                      />
+                    )
+                  }
+                />
               )
             })}
           </div>

@@ -13,6 +13,9 @@ import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType } from '@/hiking/presentation'
 import { Flag } from '@/components/Flag/Flag'
 
+import { Heading } from '@/components/Heading/Heading'
+import { HikeSelectionLabel } from '@/components/HikeCard/HikeSelectionLabel'
+import hikeCard from '@/components/HikeCard/HikeCard.module.scss'
 import { ButtonLink } from '@/components/Button/Button'
 import { PublicBadge, PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
@@ -35,7 +38,7 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
   }
 
   return (
-    <picture>
+    <picture className={hero ? undefined : hikeCard.photo}>
       {hero && !failed && (
         <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile') ?? undefined} />
       )}
@@ -188,11 +191,11 @@ function Footer({ item }: { item: CardData }) {
 export function LocationCard({
   item,
   exclusion,
-  describedBy,
+  selected,
   preview = false,
 }: {
   item: CardData
-  describedBy?: string
+  selected?: boolean
   exclusion?: ReactNode
   preview?: boolean
 }) {
@@ -216,14 +219,16 @@ export function LocationCard({
         <Badges item={item} />
         {exclusion && <div id={`${titleId}-reason`}>{exclusion}</div>}
         {!preview && (
-          <strong id={titleId} className={styles.name}>
+          <h3 id={titleId} className={styles.name}>
             {location.name || t('untitled')}
-          </strong>
+          </h3>
         )}
       </div>
       {preview ? (
         <div className={styles.previewCopy}>
-          <strong>{location.name || t('untitled')}</strong>
+          <Heading as="h2" variant="subsection" tone="inverse">
+            {location.name || t('untitled')}
+          </Heading>
           <ButtonLink size="small" href={href}>
             {t(`view.${location.kind}`)}
           </ButtonLink>
@@ -235,16 +240,25 @@ export function LocationCard({
     </div>
   )
 
-  return exclusion || preview ? (
-    card
-  ) : (
+  if (preview) {
+    return card
+  }
+  if (exclusion) {
+    return <div className={hikeCard.selectionFrame}>{card}</div>
+  }
+
+  return (
     <Link
       href={href}
+      data-link-kind="card"
+      data-map-selectable={selected !== undefined || undefined}
+      data-map-selected={selected || undefined}
       aria-labelledby={titleId}
-      aria-describedby={describedBy}
+      aria-describedby={selected ? `${titleId}-selection` : undefined}
       prefetch={false}
-      className={styles.link}
+      className={hikeCard.card}
     >
+      {selected && <HikeSelectionLabel id={`${titleId}-selection`} />}
       {card}
     </Link>
   )

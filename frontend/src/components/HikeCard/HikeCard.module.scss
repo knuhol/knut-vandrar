@@ -338,6 +338,10 @@
   }
 }
 
+.grid > .selectionFrame {
+  grid-row: span 3;
+}
+
 .browse .card {
   scroll-snap-align: start;
 }
