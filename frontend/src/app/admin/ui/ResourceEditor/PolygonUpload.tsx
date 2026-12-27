@@ -17,6 +17,7 @@ const labels = messages.geometry
 export function usePolygonUpload(
   source: Record<string, Json>,
   updateBoundary: (filename: Json, revision: Json) => void,
+  refresh?: () => void,
 ) {
   const [edit, setEdit] = useState<{ file: File | null; key: string; expected: string }>()
   const [optimize, setOptimize] = useState(false)
@@ -36,11 +37,11 @@ export function usePolygonUpload(
     setFailure(conflict ? labels.conflict : '')
   }
   async function save(id: string, draft: boolean, explicit: boolean) {
-    if (!edit) {
-      return false
+    if (!edit || (!draft && !explicit)) {
+      return
     }
     if (conflict && (!explicit || !(await confirmAdmin('conflict', labels.confirmConflict)))) {
-      return false
+      return
     }
     const expected = conflict ? text(source.polygon_revision) || 'none' : edit.expected
     const query = new URLSearchParams({ expected, draft_only: String(draft) })
@@ -56,11 +57,17 @@ export function usePolygonUpload(
         edit.file ?? undefined,
       )
       cancel()
-
-      return true
+      refresh?.()
     } catch (error) {
       const detail = error instanceof ApiError ? record(error.detail) : {}
-      if (error instanceof ApiError && error.status === 412 && detail.code === 'polygon_changed') {
+      if (error instanceof ApiError && error.status === 412 && detail.code === 'context_changed') {
+        setFailure(error.message)
+        refresh?.()
+      } else if (
+        error instanceof ApiError &&
+        error.status === 412 &&
+        detail.code === 'polygon_changed'
+      ) {
         updateBoundary(detail.polygon_filename, detail.polygon_revision)
         setConflict(true)
         setFailure(labels.conflict)
@@ -79,8 +86,6 @@ export function usePolygonUpload(
       } else {
         setFailure(source.polygon_filename ? labels.replaceFailed : labels.failed)
       }
-
-      return false
     }
   }
 

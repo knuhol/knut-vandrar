@@ -28,6 +28,7 @@ from knut_vandrar_backend.locations.classification import TERRAIN, WAYMARKING, T
 from knut_vandrar_backend.locations.discovery import failures, recommendations
 from knut_vandrar_backend.locations.publication import available_covers, usable_photo
 from knut_vandrar_backend.maps.geometry import TrackSegment, segments, track_bytes
+from knut_vandrar_backend.media.photos import REQUIRED_VARIANTS
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.location_photo import (
@@ -73,9 +74,16 @@ def attach_photos(db: Session, items: dict[UUID, Destination], locale: str) -> N
         .order_by(LocationPhoto.featured_slot)
     )
     for photo, translation in db.execute(featured):
-        item = items[photo.location_id]
-        item.featured.append(
-            photo_read(photo.location_id, photo, photo.source or photo, translation, locale)
+        media = photo.source or photo
+        if not REQUIRED_VARIANTS.issubset(media.derivatives):
+            logging.getLogger(__name__).warning(
+                "Location %s featured photo %s lacks required derivative metadata. Restore from a verified backup.",
+                photo.location_id,
+                photo.id,
+            )
+            continue
+        items[photo.location_id].featured.append(
+            photo_read(photo.location_id, photo, media, translation, locale)
         )
 
 

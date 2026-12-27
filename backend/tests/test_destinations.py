@@ -1,6 +1,7 @@
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from knut_vandrar_backend.api.schemas.destination import Destination
@@ -208,3 +209,52 @@ def test_missing_or_corrupt_stage_omits_only_its_whole_trail(
         assert reader.get(url).json()["geometry"] is None
     stage.write_bytes(middle)
     assert len(reader.get(url).json()["geometry"]["coordinates"]) == 3
+
+
+def test_missing_featured_thumbnail_is_local_to_one_photo(
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from knut_vandrar_backend.media.inventory import media_references
+    from knut_vandrar_backend.models.location_photo import LocationPhoto
+    from tests.helpers import _png_image
+
+    editor, reader = postgres_editor_client, postgres_reader_client
+
+    def published_area() -> str:
+        key = location(editor)
+        for locale in ("en", "sv"):
+            assert _save_translation(editor, "location", "name", key, locale, "Area").is_success
+        prepare_location(editor, UUID(key))
+        assert editor.post(f"/api/locations/{key}/publication", json={"published": True}).is_success
+
+        return key
+
+    affected, other = published_area(), published_area()
+    path = f"/api/locations/{affected}"
+    gallery = path + "/photos"
+    healthy = editor.get(gallery).json()["cover_id"]
+    damaged = editor.post(gallery, content=_png_image((72, 48))).json()["id"]
+    assert editor.put(
+        gallery + "/selection", json={"featured": {"ids": [damaged, healthy], "expected": []}}
+    ).is_success
+    other_before = reader.get(f"/api/locations/{other}/destination").json()
+    with _db_session(editor) as db:
+        photo = db.get_one(LocationPhoto, UUID(damaged))
+        del photo.derivatives["thumbnail"]
+        db.commit()
+
+    collection = reader.get("/api/locations/collection")
+    assert collection.status_code == 200
+    places = {item["location"]["id"]: item for item in collection.json()}
+    assert places[other] == other_before
+    assert [item["id"] for item in places[affected]["featured"]] == [healthy]
+    assert reader.get(path + "/destination").json() == places[affected]
+    assert damaged in caplog.text
+    assert editor.get(gallery).status_code == 503
+    with (
+        _db_session(editor) as db,
+        pytest.raises(ValueError, match="Incomplete standard photo derivative metadata"),
+    ):
+        media_references(db.connection())

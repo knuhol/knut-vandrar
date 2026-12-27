@@ -400,9 +400,13 @@ function Editor({
   const [achievementsDirty, setAchievementsDirty] = useState(false)
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
-  const polygon = usePolygonUpload(source, (polygon_filename, polygon_revision) => {
-    setSource((previous) => ({ ...previous, polygon_filename, polygon_revision }))
-  })
+  const polygon = usePolygonUpload(
+    source,
+    (polygon_filename, polygon_revision) => {
+      setSource((previous) => ({ ...previous, polygon_filename, polygon_revision }))
+    },
+    refresh,
+  )
   const image = useResourceImage({
     source,
     resource,
@@ -1228,9 +1232,7 @@ function Editor({
             setLocked(true)
             setWritingScope(scope)
             try {
-              if (await polygon.save(id, Boolean(draftMode), explicit)) {
-                refresh?.()
-              }
+              await polygon.save(id, Boolean(draftMode), explicit)
             } finally {
               setWritingScope('')
               setLocked(false)
