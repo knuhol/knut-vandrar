@@ -1,5 +1,4 @@
 import { getTranslations } from 'next-intl/server'
-import { IconArrowRight } from '@tabler/icons-react'
 import styles from './SeasonalLocations.module.scss'
 import { getRecommendations } from '@/api/locations'
 import type { Locale } from '@/i18n/routing'
@@ -46,7 +45,6 @@ export async function SeasonalLocations({ locale }: { locale: Locale }) {
       <div className={styles.action}>
         <ButtonLink variant="tertial" href="/locations">
           {t('exploreAll')}
-          <IconArrowRight size={20} aria-hidden="true" />
         </ButtonLink>
       </div>
     </section>

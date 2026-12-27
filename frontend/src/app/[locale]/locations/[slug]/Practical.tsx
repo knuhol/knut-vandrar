@@ -17,6 +17,7 @@ export function Practical({ item }: { item: Destination }) {
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
   const checked = location.information_checked_at
   const assessed = location.ratings?.assessed_at
+  const sameDate = checked && assessed && checked.slice(0, 10) === assessed.slice(0, 10)
   const sources = water.filter((key) => details.waterSources.includes(key))
   const overnight = nights.filter((key) => location.overnight_options.includes(key))
 
@@ -122,11 +123,11 @@ export function Practical({ item }: { item: Destination }) {
           <div className={styles.dates}>
             {checked && (
               <p>
-                {t('locations.checked')}{' '}
+                {t(sameDate ? 'locations.verified' : 'locations.checked')}{' '}
                 <time dateTime={checked}>{formatter.format(new Date(checked))}</time>
               </p>
             )}
-            {assessed && (
+            {assessed && !sameDate && (
               <p>
                 {t('locations.assessed')}{' '}
                 <time dateTime={assessed}>{formatter.format(new Date(assessed))}</time>

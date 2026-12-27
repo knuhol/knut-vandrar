@@ -137,9 +137,7 @@ export async function LocationLogo({
   if (!location.logo_url) {
     return null
   }
-  const size = location.logo_url
-    ? await logoSize(location.id, location.image_revision, draft)
-    : null
+  const size = await logoSize(location.id, location.image_revision, draft)
   const logoStyle = size
     ? ({
         '--logo-ratio': size.ratio,

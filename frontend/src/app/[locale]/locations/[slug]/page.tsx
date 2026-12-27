@@ -25,7 +25,7 @@ import { cardData } from '@/locations/cardData'
 import { locationCover } from '@/locations/presentation'
 import { Heading } from '@/components/Heading/Heading'
 import { Container } from '@/components/Container/Container'
-import { LocationPhoto } from '@/components/LocationCard/LocationCard'
+import { LocationPhoto, WaymarkingBadge } from '@/components/LocationCard/LocationCard'
 import { ExternalButtonLink } from '@/components/Button/Button'
 import { HikeCardGrid } from '@/components/HikeCard/HikeCard'
 import { Markdown } from '@/components/Markdown/Markdown'
@@ -34,6 +34,41 @@ import { StructuredData } from '@/components/StructuredData'
 import { pageMetadata } from '@/seo/metadata'
 import { metadataDescription } from '@/seo/text'
 import { locationLanguages, locationPath, absoluteUrl } from '@/seo/urls'
+
+// The badge already presents these assigned KV-90 tags. Keep all other editorial tags.
+const waymarkingTags = new Set([
+  '716d6426-9aa3-5b60-a948-b8d7236cace1',
+  '3c9d9c33-fd2a-5591-a0ef-fc9a70067c95',
+  '276c1edb-dd31-5fe6-b41e-fcfb77b23316',
+])
+const czechMonths = [
+  'v lednu',
+  'v únoru',
+  'v březnu',
+  'v dubnu',
+  'v květnu',
+  'v červnu',
+  'v červenci',
+  'v srpnu',
+  'v září',
+  'v říjnu',
+  'v listopadu',
+  'v prosinci',
+]
+function completionMonth(locale: string, date: Date, timeZone: string) {
+  const format = new Intl.DateTimeFormat(locale, {
+    month: locale === 'cs' ? 'numeric' : 'long',
+    year: 'numeric',
+    timeZone,
+  })
+  if (locale !== 'cs') {
+    return format.format(date)
+  }
+  const parts = format.formatToParts(date)
+  const month = Number(parts.find((part) => part.type === 'month')?.value)
+
+  return czechMonths[month - 1] + ' ' + (parts.find((part) => part.type === 'year')?.value ?? '')
+}
 
 type Props = { params: Promise<{ locale: string; slug: string }> }
 async function resolveLocation({ params }: Props) {
@@ -105,12 +140,15 @@ export default async function LocationPage(props: Props) {
     .sort((a, b) => Date.parse(b.actual_end_at ?? '') - Date.parse(a.actual_end_at ?? ''))
     .at(0)
   const date = latest?.actual_end_at
-    ? new Intl.DateTimeFormat(locale, {
-        month: 'long',
-        year: 'numeric',
-        timeZone: latest.time_zone ?? 'Europe/Stockholm',
-      }).format(new Date(latest.actual_end_at))
+    ? completionMonth(
+        locale,
+        new Date(latest.actual_end_at),
+        latest.time_zone ?? 'Europe/Stockholm',
+      )
     : 'none'
+  const name = location.name || t('locations.untitled')
+  const eyebrow = [t(`locationKind.${location.kind}`), countries].filter(Boolean).join(' · ')
+  const tags = location.tags?.filter((tag) => !item.waymarking || !waymarkingTags.has(tag.id))
   const about = location.description_markdown || location.logo_url || location.official_url
   const card = cardData(item)
 
@@ -128,12 +166,12 @@ export default async function LocationPage(props: Props) {
           }}
         />
       )}
-      <header className={masthead.landscape} data-header-backdrop="">
+      <header className={`${masthead.landscape} ${styles.hero}`} data-header-backdrop="">
         <div className={masthead.cover}>
           <LocationPhoto hero item={card} />
         </div>
         <div className={masthead.shade} />
-        <div className={masthead.breadcrumbBar}>
+        <div className={`${masthead.breadcrumbBar} ${styles.crumbs}`}>
           <Container>
             <nav aria-label={t('breadcrumbs')} className={masthead.breadcrumb}>
               <ol className={masthead.breadcrumbItems}>
@@ -143,7 +181,7 @@ export default async function LocationPage(props: Props) {
                   </Link>
                 </li>
                 <li aria-hidden="true">/</li>
-                <li aria-current="page">{location.name}</li>
+                <li aria-current="page">{name}</li>
               </ol>
             </nav>
           </Container>
@@ -151,12 +189,13 @@ export default async function LocationPage(props: Props) {
         <Container>
           <div className={`${masthead.content} ${styles.identity} content-enter`}>
             {draft && <PublicHikeStatus status="draft" appearance="inverted" />}
-            <Heading tone="inverse" eyebrow={countries || undefined}>
-              {location.name}
+            <WaymarkingBadge value={item.waymarking} />
+            <Heading tone="inverse" eyebrow={eyebrow}>
+              {name}
             </Heading>
-            {location.tags?.length ? (
+            {tags?.length ? (
               <div className={styles.tags}>
-                <TrailTags tags={location.tags} />
+                <TrailTags tags={tags} hero />
               </div>
             ) : null}
           </div>
@@ -166,34 +205,37 @@ export default async function LocationPage(props: Props) {
         <Container>
           <div className={styles.about}>
             {about && (
-              <section>
-                <Heading as="h2" variant="minor">
-                  {t('locations.about', { name: location.name })}
-                </Heading>
-                <div className={styles.description}>
-                  {(location.description_markdown || location.official_url) && (
-                    <div>
-                      {location.description_markdown && (
-                        <Markdown>{location.description_markdown}</Markdown>
-                      )}
-                      {location.official_url && (
-                        <div className={styles.official}>
-                          <ExternalButtonLink
-                            href={location.official_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            size="small"
-                          >
-                            {t('locations.website')}
-                            <IconExternalLink size={17} aria-hidden="true" />
-                          </ExternalButtonLink>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <LocationLogo location={location} draft={draft} />
-                </div>
-              </section>
+              <div
+                className={styles.description}
+                data-prose={Boolean(location.description_markdown) || undefined}
+              >
+                {location.description_markdown && (
+                  <>
+                    <Heading as="h2" variant="minor">
+                      {t('locations.about', { name })}
+                    </Heading>
+                    <Markdown>{location.description_markdown}</Markdown>
+                  </>
+                )}
+                {location.logo_url && (
+                  <div className={styles.logo}>
+                    <LocationLogo location={location} draft={draft} />
+                  </div>
+                )}
+                {location.official_url && (
+                  <div className={styles.official}>
+                    <ExternalButtonLink
+                      href={location.official_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      size="small"
+                    >
+                      {t('locations.website')}
+                      <IconExternalLink size={17} aria-hidden="true" />
+                    </ExternalButtonLink>
+                  </div>
+                )}
+              </div>
             )}
             {completed.length > 0 && (
               <Experience
@@ -226,9 +268,9 @@ export default async function LocationPage(props: Props) {
         </Container>
       </section>
       {gallery?.items.length ? (
-        <div className={styles.gallery}>
+        <section className={styles.gallery} id="photos" aria-labelledby="photos-title">
           <Container>
-            <Heading as="h2" eyebrow={t('locations.inspire')}>
+            <Heading id="photos-title" as="h2" eyebrow={t('locations.inspire')}>
               {t('locations.gallery')}
             </Heading>
           </Container>
@@ -236,7 +278,7 @@ export default async function LocationPage(props: Props) {
             location
             draft={draft}
             hikeId={location.id}
-            hikeTitle={location.name}
+            hikeTitle={name}
             locale={locale}
             initialPage={{
               total: gallery.total,
@@ -259,13 +301,13 @@ export default async function LocationPage(props: Props) {
                   thumbnail_url,
                   image_url,
                   sources,
-                  alt: alt || t('locations.photo', { name: location.name }),
+                  alt: alt || t('locations.photo', { name }),
                   caption,
                 }),
               ),
             }}
           />
-        </div>
+        </section>
       ) : null}
       {index >= 0 && (
         <Container>

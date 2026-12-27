@@ -13,3 +13,17 @@
   height: calc(var(--spacing) * 4);
   flex-shrink: 0;
 }
+
+.tags[data-hero] {
+  gap: 12px 24px;
+  .tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.25rem;
+  }
+  .icon {
+    width: 18px;
+    height: 18px;
+  }
+}

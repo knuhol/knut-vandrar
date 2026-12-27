@@ -1,9 +1,9 @@
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
+import styles from './AuthorSignOff.module.scss'
 import { Signature } from '@/components/Signature/Signature'
 import { authorPortrait } from '@/config/authorPortrait'
 import { Link } from '@/i18n/navigation'
-import styles from '@/app/[locale]/hikes/[slug]/components/HikeArticle/HikeArticle.module.scss'
 
 export function AuthorSignOff() {
   const t = useTranslations('Site')

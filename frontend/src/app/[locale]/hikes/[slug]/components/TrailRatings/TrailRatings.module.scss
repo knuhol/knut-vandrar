@@ -62,14 +62,19 @@
   .ratings {
     gap: 4px;
   }
+
   li {
+    position: relative;
     display: grid;
-    align-items: start;
-    gap: 8px;
-    grid-template-columns: 1fr auto;
-    > :last-child {
-      align-self: start;
-      margin-top: 10px;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    &:has(details[open]) {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: 12px;
+    }
+    &:not(:has(details[open])) > :last-child {
+      margin-right: 28px;
     }
     &[data-category='difficulty'],
     &[data-category='difficulty'] .summary {
@@ -78,17 +83,33 @@
     }
   }
   .summary {
-    justify-content: start;
     gap: 6px;
     overflow-wrap: anywhere;
   }
-  @container (width < 340px) {
+  .icon {
+    position: absolute;
+    right: 0;
+  }
+  details[open] .summary {
+    padding-right: 28px;
+  }
+  @container (width < 380px) {
+    --rating-size: 15px;
+    .summary {
+      font-size: 0.9375rem;
+    }
+    .introduction {
+      font-size: 1rem;
+    }
+  }
+  @container (width < 290px) {
     li {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0;
-      > :last-child {
-        margin-top: 0;
-      }
+      padding-bottom: 8px;
+    }
+    .summary {
+      padding-right: 28px;
     }
   }
 }

@@ -45,6 +45,10 @@ function useTextBounds() {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    const button = parent.querySelector('a[data-link-kind="button"]')
+    if (button) {
+      observer.observe(button)
+    }
     void document.fonts.ready.then(measure)
 
     return () => {

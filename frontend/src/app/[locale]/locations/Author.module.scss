@@ -38,14 +38,16 @@
     margin-left: max(0px, var(--text-end, 100%) - 88px);
   }
   .action {
-    grid-area: 3/1;
+    grid-area: 3/1/4/-1;
+    width: max-content;
+    max-width: 100%;
     justify-self: start;
   }
   &:not([data-room]) .action {
     grid-area: 4/1/5/-1;
   }
   @include viewport.from(desktop) {
-    grid-template-columns: 136px minmax(0, 1fr) auto;
+    grid-template-columns: 136px minmax(0, 1fr) fit-content(32%);
     gap: 12px 24px;
     padding-bottom: 14px;
     .portrait {
@@ -150,6 +152,7 @@
 }
 .intro {
   max-width: 540px;
+  font-size: 1rem;
   margin-block: 16px 24px;
   > div {
     display: flex;

@@ -36,6 +36,7 @@ function photoFrameStyle(photo: GalleryPhoto) {
 }
 
 function PhotoViewer({
+  title,
   photos,
   initialIndex,
   onClose,
@@ -44,6 +45,7 @@ function PhotoViewer({
   total,
   error,
 }: {
+  title: string
   photos: readonly GalleryPhoto[]
   initialIndex: number
   error: boolean
@@ -61,6 +63,7 @@ function PhotoViewer({
     direction: number
     captionBelow: boolean
   } | null>(null)
+  const [failedSource, setFailedSource] = useState<string>()
   const [loadedSource, setLoadedSource] = useState<string | null>(null)
   const sliding = slide !== null && loadedSource === photo.src
   const displayedPhotos = slide ? [photos[slide.from], photo] : [photo]
@@ -77,7 +80,7 @@ function PhotoViewer({
   const captionFitsBelow = captionLayout?.id === photo.id && captionLayout.below && !error
   const [previousFitsOutside, setPreviousFitsOutside] = useState(false)
   const [nextFitsOutside, setNextFitsOutside] = useState(false)
-  const showCaption = Boolean(error || photo.caption)
+  const showCaption = Boolean(error || failedSource === photo.src || photo.caption)
 
   const [loading, setLoading] = useState(false)
   const moving = useRef(false)
@@ -184,7 +187,7 @@ function PhotoViewer({
 
   return (
     <MediaModal
-      title={t('title')}
+      title={title}
       closeLabel={t('close')}
       fullscreenLabels={{ enter: t('enterFullscreen'), exit: t('exitFullscreen') }}
       onClose={onClose}
@@ -222,7 +225,7 @@ function PhotoViewer({
         {displayedPhotos.map((image) => {
           const outgoing = image !== photo
           const animation = sliding && (outgoing ? styles.slideOut : styles.slideIn)
-          const showError = !outgoing && error
+          const showError = !outgoing && (error || failedSource === image.src)
           const captionText = showError ? t('loadError') : image.caption
           const captionBelow = outgoing ? slide?.captionBelow : captionFitsBelow
 
@@ -255,16 +258,17 @@ function PhotoViewer({
                     outgoing
                       ? undefined
                       : () => {
+                          setFailedSource(undefined)
                           setLoadedSource(image.src)
                         }
                   }
-                  onError={
-                    outgoing
-                      ? undefined
-                      : () => {
-                          setSlide(null)
-                        }
-                  }
+                  onError={(event) => {
+                    event.currentTarget.hidden = true
+                    if (!outgoing) {
+                      setFailedSource(image.src)
+                      setSlide(null)
+                    }
+                  }}
                 />
                 {captionText && (
                   <div
@@ -377,7 +381,13 @@ export function HikeGallery({
           throw new Error('Gallery request failed')
         }
         latest = (await response.json()) as HikeGalleryPage
-        additional.push(...latest.items)
+        for (const photo of latest.items) {
+          additional.push(
+            location && !photo.alt
+              ? { ...photo, alt: copy('photo', { name: hikeTitle ?? copy('untitled') }) }
+              : photo,
+          )
+        }
         count += latest.items.length
       } while (throughEnd && latest.items.length > 0 && count < latest.total)
 
@@ -407,8 +417,8 @@ export function HikeGallery({
     return null
   }
 
-  return (
-    <HikeSection id="photos" title={location ? copy('gallery') : t('title')} heading="hidden">
+  const content = (
+    <>
       <GalleryMosaic
         items={page.items}
         batchSizes={batchSizes}
@@ -444,6 +454,7 @@ export function HikeGallery({
       )}
       {selectedIndex !== null && (
         <PhotoViewer
+          title={location ? copy('gallery') : t('title')}
           photos={photos}
           hasMore={hasMore}
           total={page.total}
@@ -456,6 +467,14 @@ export function HikeGallery({
           }}
         />
       )}
+    </>
+  )
+
+  return location ? (
+    content
+  ) : (
+    <HikeSection id="photos" title={t('title')} heading="hidden">
+      {content}
     </HikeSection>
   )
 }

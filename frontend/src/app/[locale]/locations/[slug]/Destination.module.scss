@@ -1,3 +1,16 @@
+.hero[data-header-backdrop] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  .crumbs {
+    position: static;
+    overflow-wrap: anywhere;
+  }
+  .identity {
+    padding-top: 32px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .identity,
 .about,
 .practical,
@@ -10,10 +23,7 @@
   justify-items: start;
 }
 .tags {
-  color: var(--color-cream);
-  text-shadow: none;
-  --color-forest-outline: #faf4e5ac;
-  --color-forest: #faf4e5;
+  margin-top: -8px;
 }
 .about,
 .plan,
@@ -27,18 +37,30 @@
 .description {
   display: grid;
   align-items: start;
-  gap: 24px;
-  margin-top: 16px;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
   @include viewport.from(tablet) {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    gap: 6%;
-  }
-  > :only-child {
-    grid-column: 1/-1;
+    &[data-prose]:has(.logo) {
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      column-gap: 6%;
+      .logo {
+        grid-column: 2;
+        grid-row: 2/4;
+      }
+    }
+    &:not([data-prose]) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 32px;
+    }
   }
 }
-.official:not(:first-child) {
-  margin-top: 20px;
+.logo {
+  max-width: 100%;
+}
+.official {
+  justify-self: start;
 }
 .plan {
   background: var(--color-cream);
@@ -132,8 +154,9 @@
 .supplies {
   display: grid;
   gap: 20px;
-  @container (width >= 520px) {
-    grid-template-columns: 42% 1fr;
+  @container (width >= 300px) {
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    gap: 12px;
   }
   ul {
     margin-top: 12px;
@@ -182,6 +205,7 @@
   .facts,
   .ratings {
     padding: 16px;
+    font-size: 1rem;
   }
   .map > div {
     margin-inline: calc(-1 * var(--spacing-content-gutter));
