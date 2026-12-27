@@ -1,12 +1,58 @@
 export type Pixel = { x: number; y: number }
 export type MarkerSize = { width: number; height: number; cluster: number; gap: number }
 export type Bounds = { left: number; right: number; top: number; bottom: number }
-type Point<T> = Pixel & { item: T }
-export type Cluster<T> = Pixel & { items: T[] }
+export type LabelSide = 'left' | 'right' | 'above' | 'center'
+type Point<T> = Pixel & { item: T; side?: LabelSide }
+export type Cluster<T> = Pixel & { items: T[]; side?: LabelSide }
+
+export const connector = 32
+
+// Offset the name when it would obscure a small polygon or the route.
+export function labelSide(
+  shape: 'MultiLineString' | 'Polygon' | undefined,
+  x: number,
+  width: number,
+  labelWidth: number,
+  smallArea = false,
+): LabelSide | undefined {
+  if (!shape) {
+    return undefined
+  }
+  if (shape === 'Polygon' && !smallArea) {
+    return 'center'
+  }
+  const space = labelWidth + connector + 10
+  if (width - x >= space) {
+    return 'right'
+  }
+
+  return x >= space ? 'left' : 'above'
+}
 
 export function markerFootprint<T>(cluster: Cluster<T>, size: MarkerSize): Bounds {
   const single = cluster.items.length === 1
   const halfWidth = (single ? size.width : size.cluster) / 2 + size.gap / 2
+  if (single && cluster.side) {
+    const { x, y, side } = cluster
+    const vertical = side === 'above'
+    const halfHeight = size.height / 2
+    let left = x - halfWidth
+    let right = x + halfWidth
+    if (side === 'right') {
+      left = x - size.gap / 2
+      right = x + connector + size.width + size.gap / 2
+    } else if (side === 'left') {
+      left = x - connector - size.width - size.gap / 2
+      right = x + size.gap / 2
+    }
+
+    return {
+      left,
+      right,
+      top: y - (vertical ? size.height + connector : halfHeight) - size.gap / 2,
+      bottom: y + (vertical ? 0 : halfHeight) + size.gap / 2,
+    }
+  }
   const top = single ? size.height : size.cluster / 2
   const bottom = single ? size.gap : size.cluster / 2
 
@@ -53,7 +99,7 @@ function groupOverlaps<T>(clusters: Cluster<T>[], size: MarkerSize) {
 }
 
 export function markerClusters<T>(points: Point<T>[], size: MarkerSize): Cluster<T>[] {
-  let clusters = points.map(({ x, y, item }) => ({ x, y, items: [item] }))
+  let clusters: Cluster<T>[] = points.map(({ x, y, item, side }) => ({ x, y, items: [item], side }))
   // A newly formed count button can overlap another button or thumbnail.
   // Repeat on the displayed footprints until every resulting group fits.
   while (clusters.length > 1) {
@@ -62,7 +108,11 @@ export function markerClusters<T>(points: Point<T>[], size: MarkerSize): Cluster
       break
     }
     clusters = groups.map((group) => {
+      if (group.length === 1) {
+        return group[0]
+      }
       const items = group.flatMap((cluster) => cluster.items)
+
       return {
         items,
         x: group.reduce((sum, cluster) => sum + cluster.x * cluster.items.length, 0) / items.length,

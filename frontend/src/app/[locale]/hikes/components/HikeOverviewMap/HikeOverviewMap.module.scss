@@ -594,6 +594,7 @@
 }
 .frame[data-detail] {
   --marker-label-size: 16px;
+  --marker-width: 162px;
 }
 .frame[data-detail] .fitViewport {
   inset: 0;
@@ -640,12 +641,12 @@
       var(--shadow-lg);
   }
 
-  &[data-trail] {
-    transform: translate(18px, -50%);
+  &:is([data-side='left'], [data-side='right'], [data-side='above']) {
+    transform: translate(var(--leader), -50%);
     &::before {
       content: '';
       position: absolute;
-      width: 18px;
+      width: var(--leader);
       height: 2px;
       right: 100%;
       background: var(--feature);
@@ -660,19 +661,19 @@
   border-radius: 50%;
   background: var(--color-cream);
 }
-[data-side='left'] .locationLabel[data-trail] {
-  transform: translate(calc(-100% - 18px), -50%);
+.locationLabel[data-side='left'] {
+  transform: translate(calc(-100% - var(--leader)), -50%);
   &::before {
     left: 100%;
   }
 }
-[data-side='above'] .locationLabel[data-trail] {
-  transform: translate(-50%, calc(-100% - 18px));
+.locationLabel[data-side='above'] {
+  transform: translate(-50%, calc(-100% - var(--leader)));
   &::before {
     top: 100%;
     right: 50%;
     width: 2px;
-    height: 18px;
+    height: var(--leader);
   }
 }
 .frame[data-detail] .locationLabel {
@@ -689,6 +690,18 @@
     width: 13px;
     height: 16px;
   }
+}
+
+.markers .locationLabel:disabled:not([data-excluded]) {
+  // MapLibre holds its hint for a second, then fades it over the next second.
+  transition: visibility 0s 1.6s;
+}
+// Keep map text out of MapLibre's two-finger and scroll-zoom instructions.
+.host:has(:global(.maplibregl-cooperative-gesture-screen.maplibregl-show))
+  ~ .markers
+  .locationLabel:disabled:not([data-excluded]) {
+  visibility: hidden;
+  transition: none;
 }
 .frame[data-locations] .unavailable {
   top: 32px;
@@ -714,4 +727,5 @@
 }
 .frame[data-locations] .panelContent h1 {
   text-wrap: balance;
+  letter-spacing: normal;
 }

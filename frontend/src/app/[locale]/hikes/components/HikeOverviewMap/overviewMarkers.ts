@@ -1,6 +1,6 @@
 import type { Map as MapInstance } from 'maplibre-gl'
 
-import { projectStart } from './camera'
+import { projectStart, projectedLabelSide } from './camera'
 import { markerClusters, type Cluster } from './clusters'
 import type { MapHike } from './HikeOverviewMap'
 import type { MarkerGroup } from './markerTransitions'
@@ -31,15 +31,21 @@ export function visibleClusters(map: MapInstance, container: HTMLElement, hikes:
     const nearHeight = y >= -gutter && y <= view.height + gutter
     // A route can cross the viewport even with its own label off screen.
     if (item.feature || (nearWidth && nearHeight)) {
-      markers.push({ x, y, item })
+      markers.push({
+        x,
+        y,
+        item,
+        side: projectedLabelSide(map, item, x, view.width, size),
+      })
     }
   }
 
   return markerClusters(markers, size).map((cluster) => mapCluster(map, cluster))
 }
 
-function mapCluster(map: MapInstance, { x, y, items }: Cluster<MapHike>): MapCluster {
+function mapCluster(map: MapInstance, { x, y, items, side }: Cluster<MapHike>): MapCluster {
   return {
+    side,
     center: map.unproject([x, y]).toArray(),
     items,
     key: items
@@ -63,20 +69,6 @@ export function positionMarkers(
     if (marker) {
       const { x, y } = projectStart(map, cluster.center)
       marker.style.translate = `${String(x)}px ${String(y)}px`
-      if (
-        cluster.items.length === 1 &&
-        cluster.items[0].feature?.geometry.type === 'MultiLineString'
-      ) {
-        // Keep the label beside the line unless neither side has room on a narrow map.
-        const space = layer.closest('[data-detail]') ? 180 : 240
-        let side = 'right'
-        if (clientWidth - x < space) {
-          side = x >= space ? 'left' : 'above'
-        }
-        if (marker.dataset.side !== side) {
-          marker.dataset.side = side
-        }
-      }
       marker.style.visibility =
         x < 0 || x > clientWidth || y < 0 || y > clientHeight ? 'hidden' : ''
     }

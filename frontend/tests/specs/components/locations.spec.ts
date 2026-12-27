@@ -1,3 +1,4 @@
+import { labelSide, markerClusters } from '@/app/[locale]/hikes/components/HikeOverviewMap/clusters'
 import { geometryBounds, labelPoint, type Geometry } from '@/locations/geometry'
 import { locationId, locationSlug } from '@/locations/routes'
 import type { MapHike } from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
@@ -47,6 +48,7 @@ function marker(id: string, geometry: Geometry, size = 0): MapHike {
     preview: null,
     feature: {
       geometry,
+      bounds: geometryBounds(geometry),
       surface: 'green',
       area: size,
       color: geometry.type === 'Polygon' ? 'green' : 'orange',
@@ -82,4 +84,19 @@ test('localized names can change without losing the destination identity', () =>
   expect(locationSlug({ name: 'Český les / Åsen', id })).toBe('cesky-les-asen-' + id)
   expect(locationId('old-name-' + id)).toBe(id)
   expect(locationId(id + '-invalid')).toBeUndefined()
+})
+
+test('clusters a trail and area whose labels overlap on one side of the route', () => {
+  const size = { width: 222, height: 56, cluster: 44, gap: 6 }
+  const points = [
+    { x: 480, y: 360, item: 'trail', side: labelSide('MultiLineString', 480, 1280, size.width) },
+    { x: 718, y: 360, item: 'area', side: labelSide('Polygon', 718, 1280, size.width) },
+  ]
+  expect(markerClusters(points, size)).toHaveLength(1)
+  expect(markerClusters([{ ...points[0], x: 330 }, points[1]], size)).toHaveLength(2)
+  const separate = { ...points[0], x: 80 }
+  expect(markerClusters([...points, separate], size).at(-1)?.side).toBe('right')
+  expect(labelSide('Polygon', 480, 1280, size.width, true)).toBe('right')
+  expect(labelSide('MultiLineString', 1160, 1280, size.width)).toBe('left')
+  expect(labelSide('MultiLineString', 190, 375, size.width)).toBe('above')
 })

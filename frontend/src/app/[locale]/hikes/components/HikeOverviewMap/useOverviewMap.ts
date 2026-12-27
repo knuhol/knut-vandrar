@@ -10,7 +10,6 @@ import { markerSize, positionMarkers, visibleClusters } from './overviewMarkers'
 import { transitionMarkers, type MarkerMotion, type VisibleMarker } from './markerTransitions'
 import styles from './HikeOverviewMap.module.scss'
 import type { MapHike } from './HikeOverviewMap'
-import { geometryBounds } from '@/locations/geometry'
 
 import { publicConfig } from '@/config/public'
 import { createPublicMap, loadMapLibre, moveMapSurface } from '@/maps/publicMap'
@@ -96,7 +95,6 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         return
       }
 
-      const points = hikes.map(({ start }) => start)
       const container = document.createElement('div')
       container.className = styles.canvas
       target.append(container)
@@ -106,7 +104,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         {
           container,
           cooperativeGestures: true,
-          center: points[0],
+          center: hikes[0].start,
           locale: {
             'Map.Title': labels('overviewMap'),
             'AttributionControl.ToggleAttribution': t('attribution'),
@@ -167,7 +165,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
 
         fittedLayout = key
         if (detail && hikes[0].feature) {
-          instance.fitBounds(geometryBounds(hikes[0].feature.geometry), {
+          instance.fitBounds(hikes[0].feature.bounds, {
             duration: 0,
             padding: { top: 48, bottom: 48, right: 64, left: 40 },
             maxZoom: 14,
@@ -178,7 +176,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         }
         const fitted = fitCollection(
           instance,
-          points,
+          hikes,
           usable,
           info,
           actions,

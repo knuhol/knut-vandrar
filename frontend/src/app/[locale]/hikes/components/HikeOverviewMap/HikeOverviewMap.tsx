@@ -22,6 +22,7 @@ import { MapZoomHint } from './MapZoomHint'
 import { useOverviewMap } from './useOverviewMap'
 import { clusterPaint, type MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
+import { connector } from './clusters'
 import type { Geometry } from '@/locations/geometry'
 
 import { fallbackCoverFor } from '@/api/images'
@@ -54,7 +55,13 @@ export type MapHike = {
   chooserOrder: number
   start: Start
   preview: ReactNode
-  feature?: { geometry: Geometry; color: string; surface: string; area: number }
+  feature?: {
+    bounds: [Start, Start]
+    geometry: Geometry
+    color: string
+    surface: string
+    area: number
+  }
 }
 
 type Chooser = {
@@ -271,8 +278,14 @@ export function HikeOverviewMap({
                     <button
                       type="button"
                       className={styles.locationLabel}
+                      data-side={cluster.side}
                       data-trail={hike.feature.geometry.type === 'MultiLineString' || undefined}
-                      style={{ '--feature': hike.feature.surface } as CSSProperties}
+                      style={
+                        {
+                          '--feature': hike.feature.surface,
+                          '--leader': `${String(connector)}px`,
+                        } as CSSProperties
+                      }
                       aria-pressed={detail ? undefined : id === hike.id}
                       disabled={detail || excluded.has(hike.id)}
                       data-excluded={excluded.has(hike.id) || undefined}
@@ -408,7 +421,9 @@ export function HikeOverviewMap({
           />
         )}
         {(failed || hikes.length === 0) && (
-          <p className={styles.unavailable}>{t('mapUnavailable')}</p>
+          <p role="status" className={styles.unavailable}>
+            {t('mapUnavailable')}
+          </p>
         )}
       </>
     )

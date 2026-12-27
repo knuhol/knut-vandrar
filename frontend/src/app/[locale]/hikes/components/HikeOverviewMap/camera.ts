@@ -1,6 +1,14 @@
 import type { JumpToOptions, LngLatBoundsLike, Map as MapInstance } from 'maplibre-gl'
 
-import { markerClusters, markerFootprint, type Bounds, type MarkerSize } from './clusters'
+import {
+  labelSide,
+  markerClusters,
+  markerFootprint,
+  type Bounds,
+  type MarkerSize,
+} from './clusters'
+
+import type { MapHike } from './HikeOverviewMap'
 
 export type Start = [number, number]
 
@@ -71,10 +79,30 @@ function freeRegions(viewport: Bounds, obstacles: Bounds[]) {
   return regions
 }
 
+export function projectedLabelSide(
+  map: MapInstance,
+  { feature }: MapHike,
+  x: number,
+  width: number,
+  size: MarkerSize,
+  scale = 1,
+) {
+  let smallArea = false
+  if (feature?.geometry.type === 'Polygon') {
+    const [southWest, northEast] = feature.bounds
+    const a = map.project(southWest)
+    const b = map.project(northEast)
+    smallArea =
+      Math.abs(b.x - a.x) * scale < size.width && Math.abs(b.y - a.y) * scale < size.height
+  }
+
+  return labelSide(feature?.geometry.type, x, width, size.width, smallArea)
+}
+
 function visibleAt(
   map: MapInstance,
   camera: JumpToOptions,
-  points: Start[],
+  items: MapHike[],
   width: number,
   height: number,
   viewport: Bounds,
@@ -99,12 +127,16 @@ function visibleAt(
   const scale = 2 ** (camera.zoom - map.getZoom())
   // The initial collection camera is flat and north-up. Project the candidate without
   // moving the real map, starting a tile load or triggering a cluster update.
-  const projected = points.map(([lng, lat], index) => {
+  const projected = items.map((item) => {
+    const [lng, lat] = item.start
     const pixel = map.project([lng + 360 * Math.round((longitude - lng) / 360), lat])
+    const x = (pixel.x - anchor.x) * scale + width / 2
+
     return {
-      x: (pixel.x - anchor.x) * scale + width / 2,
+      x,
+      side: projectedLabelSide(map, item, x, width, size, scale),
       y: (pixel.y - anchor.y) * scale + height / 2,
-      item: index,
+      item,
     }
   })
 
@@ -116,7 +148,7 @@ function visibleAt(
 
 export function fitCollection(
   map: MapInstance,
-  points: Start[],
+  items: MapHike[],
   viewportRect: DOMRect,
   panel: DOMRect | undefined,
   controls: DOMRect | undefined,
@@ -141,14 +173,17 @@ export function fitCollection(
     element && element.width && element.height ? [inset(element, clearance)] : [],
   )
   const regions = freeRegions(viewport, obstacles)
-  const bounds = collectionBounds(points)
-  const single = markerFootprint({ x: 0, y: 0, items: [0] }, size)
+  const bounds = collectionBounds(items.map((item) => item.start))
+  const locations = items.some((item) => item.feature)
+  const anchor = { x: 0, y: 0, items: [0] }
+  const single = markerFootprint({ ...anchor, side: locations ? 'above' : undefined }, size)
+  const centered = locations ? markerFootprint({ ...anchor, side: 'center' }, size) : single
   const group = markerFootprint({ x: 0, y: 0, items: [0, 1] }, size)
   const maximum = {
     left: Math.min(single.left, group.left),
     right: Math.max(single.right, group.right),
     top: Math.min(single.top, group.top),
-    bottom: Math.max(single.bottom, group.bottom),
+    bottom: Math.max(centered.bottom, group.bottom),
   }
   let best: JumpToOptions | undefined
 
@@ -159,12 +194,20 @@ export function fitCollection(
       const right = area.right - room('right')
       const top = area.top - room('top')
       const bottom = area.bottom - room('bottom')
-      if (right <= left || bottom <= top) {
+      if (right - left <= 1 || bottom - top <= 1) {
         return
       }
 
+      // Projecting a padded edge back into screen pixels can round it outside the fit.
+      const padding = {
+        left: left + 0.5,
+        right: canvas.width - right + 0.5,
+        top: top + 0.5,
+        bottom: canvas.height - bottom + 0.5,
+      }
+
       return map.cameraForBounds(bounds, {
-        padding: { left, right: canvas.width - right, top, bottom: canvas.height - bottom },
+        padding,
         maxZoom: 12,
       })
     }
@@ -175,7 +218,7 @@ export function fitCollection(
     if (!loose || (loose.zoom ?? 0) <= (best?.zoom ?? -Infinity)) {
       continue
     }
-    if (visibleAt(map, loose, points, canvas.width, canvas.height, viewport, obstacles, size)) {
+    if (visibleAt(map, loose, items, canvas.width, canvas.height, viewport, obstacles, size)) {
       best = loose
       continue
     }
@@ -183,7 +226,7 @@ export function fitCollection(
     if (
       safe &&
       (safe.zoom ?? 0) > (best?.zoom ?? -Infinity) &&
-      visibleAt(map, safe, points, canvas.width, canvas.height, viewport, obstacles, size)
+      visibleAt(map, safe, items, canvas.width, canvas.height, viewport, obstacles, size)
     ) {
       best = safe
     }
@@ -197,7 +240,7 @@ export function fitCollection(
         continue
       }
       if (
-        visibleAt(map, candidate, points, canvas.width, canvas.height, viewport, obstacles, size)
+        visibleAt(map, candidate, items, canvas.width, canvas.height, viewport, obstacles, size)
       ) {
         best = candidate
         farthest = fraction

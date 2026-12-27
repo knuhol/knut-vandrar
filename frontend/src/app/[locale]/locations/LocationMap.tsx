@@ -6,7 +6,7 @@ import styles from './Locations.module.scss'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
 import { Heading } from '@/components/Heading/Heading'
 import { locationCover, type CardData } from '@/locations/presentation'
-import { labelPoint } from '@/locations/geometry'
+import { geometryBounds, labelPoint } from '@/locations/geometry'
 import type { Destination } from '@/api/locations'
 
 export type MappedLocation = CardData & Pick<Destination, 'geometry' | 'area_m2'>
@@ -44,6 +44,7 @@ export function LocationMap({
             preview: detail ? null : <LocationCard item={item} preview />,
             feature: {
               geometry: shape,
+              bounds: geometryBounds(shape),
               surface: item.terrain === 'mountain' ? '#344850' : '#36504A',
               color: location.kind === 'trail' ? '#F39200' : areaColor,
               area: item.area_m2 ?? 0,
@@ -66,7 +67,7 @@ export function LocationMap({
     <HikeOverviewMap
       hikes={markers}
       introduction={intro}
-      browseTarget="explore"
+      browseTarget="locations"
       locations
       excluded={excluded}
       detail={detail}

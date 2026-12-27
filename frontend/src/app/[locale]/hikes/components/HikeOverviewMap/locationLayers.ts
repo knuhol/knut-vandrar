@@ -47,7 +47,7 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
       source: 'locations',
       paint: {
         'line-color': '#FAF4E5',
-        'line-width': ['case', trail, 6, 4],
+        'line-width': ['case', trail, 7, 4],
         'line-opacity': opacity,
       },
     },
@@ -58,7 +58,7 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
       source: 'locations',
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': ['case', trail, 3, 2],
+        'line-width': ['case', trail, 4, 2],
         'line-opacity': opacity,
       },
     },
