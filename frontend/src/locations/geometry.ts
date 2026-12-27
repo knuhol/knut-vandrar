@@ -23,9 +23,9 @@ export function geometryBounds({ coordinates }: Geometry): [Point, Point] {
   ]
 }
 
-export function labelPoint(geometry: Geometry): Point {
+export function labelPoint(geometry: Geometry, bounds: [Point, Point]): Point {
   const { coordinates } = geometry
-  const [[west, south], [east, north]] = geometryBounds(geometry)
+  const [[west, south], [east, north]] = bounds
   const latitude = (north + south) / 2
   if (geometry.type === 'MultiLineString') {
     // Anchor on the actual trail, including disconnected multi-stage routes.

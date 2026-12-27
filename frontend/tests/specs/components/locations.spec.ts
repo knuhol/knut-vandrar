@@ -38,17 +38,18 @@ const trail: Geometry = {
   ],
 }
 function marker(id: string, geometry: Geometry, size = 0): MapHike {
+  const bounds = geometryBounds(geometry)
   return {
     id,
     title: id,
     label: id,
-    start: labelPoint(geometry),
+    start: labelPoint(geometry, bounds),
     category: null,
     chooserOrder: 0,
     preview: null,
     feature: {
       geometry,
-      bounds: geometryBounds(geometry),
+      bounds,
       surface: 'green',
       area: size,
       color: geometry.type === 'Polygon' ? 'green' : 'orange',
@@ -60,8 +61,8 @@ test('uses the entire trail and places an area label outside its interior hole',
     [0, 0],
     [5, 7],
   ])
-  expect(labelPoint(area)).toEqual([1, 5])
-  expect(labelPoint(trail)).toEqual([2, 2])
+  expect(labelPoint(area, geometryBounds(area))).toEqual([1, 5])
+  expect(labelPoint(trail, geometryBounds(trail))).toEqual([2, 2])
 })
 test('overlap selection prioritizes eligible trails, then the greatest geographic area', () => {
   const large = marker('large', area, 10),

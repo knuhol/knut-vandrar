@@ -103,6 +103,11 @@
   gap: calc(var(--spacing) * 3);
   font-size: var(--text-lg);
 }
+// Include the outline inside the medium button's padding.
+.tertial.medium {
+  min-height: calc(var(--spacing) * 13.5);
+  padding: calc(var(--spacing) * 3.25 - 2px) calc(var(--spacing) * 5.75 - 2px);
+}
 .feature {
   min-height: calc(var(--spacing) * 13.5);
   padding: calc(var(--spacing) * 2);

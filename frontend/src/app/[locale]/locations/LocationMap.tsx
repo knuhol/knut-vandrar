@@ -31,6 +31,8 @@ export function LocationMap({
         const areaColor = item.terrain === 'mountain' ? '#344850' : '#94B1A2'
         const shape = { type: geometry.type, coordinates: geometry.coordinates }
 
+        const bounds = geometryBounds(shape)
+
         return [
           {
             id: location.id,
@@ -40,11 +42,11 @@ export function LocationMap({
             mountainLocation: item.terrain === 'mountain',
             category: null,
             chooserOrder: index,
-            start: labelPoint(shape),
+            start: labelPoint(shape, bounds),
             preview: detail ? null : <LocationCard item={item} preview />,
             feature: {
               geometry: shape,
-              bounds: geometryBounds(shape),
+              bounds,
               surface: item.terrain === 'mountain' ? '#344850' : '#36504A',
               color: location.kind === 'trail' ? '#F39200' : areaColor,
               area: item.area_m2 ?? 0,
