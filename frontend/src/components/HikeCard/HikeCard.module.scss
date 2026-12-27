@@ -355,15 +355,10 @@
 }
 .browseControls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
+  grid-template-columns: minmax(0, 120px) minmax(max-content, 1fr) minmax(0, 120px);
+  margin-top: 8px;
   > button {
-    min-inline-size: 120px;
-    @container (width < 310px) {
-      min-inline-size: 0;
-    }
+    min-inline-size: 0;
     width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

@@ -13,5 +13,5 @@
   }
 }
 .location {
-  height: clamp(360px, 60vw, 600px);
+  height: min(100vw, 600px);
 }

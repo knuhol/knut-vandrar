@@ -271,6 +271,7 @@ export function HikeOverviewMap({
                     <button
                       type="button"
                       className={styles.locationLabel}
+                      data-trail={hike.feature.geometry.type === 'MultiLineString' || undefined}
                       style={{ '--feature': hike.feature.surface } as CSSProperties}
                       aria-pressed={detail ? undefined : id === hike.id}
                       disabled={detail || excluded.has(hike.id)}
@@ -281,7 +282,9 @@ export function HikeOverviewMap({
                     >
                       <LocationSymbol trail={hike.feature.geometry.type === 'MultiLineString'} />
                       {hike.label}
-                      {id === hike.id && <IconCheck size={17} aria-hidden="true" />}
+                      {id === hike.id && (
+                        <IconCheck className={styles.locationTick} size={15} aria-hidden="true" />
+                      )}
                     </button>
                   ) : (
                     <button
@@ -430,7 +433,12 @@ export function HikeOverviewMap({
           hidden={failed}
         />
         {!failed && hikes.length > 0 && (
-          <MapLoading ready={baseReady} beneathHeader={!detail} onRevealed={mapRevealed} />
+          <MapLoading
+            icon={locations}
+            ready={baseReady}
+            beneathHeader={!detail}
+            onRevealed={mapRevealed}
+          />
         )}
         {!fullscreen && renderOverlay()}
         {fullscreen && (
@@ -455,6 +463,7 @@ export function HikeOverviewMap({
         )}
         {chooser && running && (
           <ClusterChooser
+            locations={locations}
             anchor={chooser.anchor}
             map={running.map}
             title={copy('chooseHike')}

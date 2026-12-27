@@ -63,6 +63,20 @@ export function positionMarkers(
     if (marker) {
       const { x, y } = projectStart(map, cluster.center)
       marker.style.translate = `${String(x)}px ${String(y)}px`
+      if (
+        cluster.items.length === 1 &&
+        cluster.items[0].feature?.geometry.type === 'MultiLineString'
+      ) {
+        // Keep the label beside the line unless neither side has room on a narrow map.
+        const space = layer.closest('[data-detail]') ? 180 : 240
+        let side = 'right'
+        if (clientWidth - x < space) {
+          side = x >= space ? 'left' : 'above'
+        }
+        if (marker.dataset.side !== side) {
+          marker.dataset.side = side
+        }
+      }
       marker.style.visibility =
         x < 0 || x > clientWidth || y < 0 || y > clientHeight ? 'hidden' : ''
     }
