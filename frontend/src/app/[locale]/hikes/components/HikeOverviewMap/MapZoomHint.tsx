@@ -70,18 +70,25 @@ export function MapZoomHint({
       const obstacles = [information, ...markers.current.querySelectorAll('button')]
         .map((element) => element.getBoundingClientRect())
         .filter((rect) => rect.left < box.right && rect.right > box.left)
-      const offsets = [
-        0,
-        ...obstacles.flatMap((rect) => [rect.top - box.bottom - 8, rect.bottom - box.top + 8]),
-      ]
-      const offset = offsets
-        .sort((a, b) => Math.abs(a) - Math.abs(b))
-        .find(
-          (dy) =>
-            box.top + dy >= viewport.top &&
-            box.bottom + dy <= viewport.bottom &&
-            obstacles.every((rect) => box.bottom + dy <= rect.top || box.top + dy >= rect.bottom),
-        )
+      function clearance(top: number) {
+        const offsets = [
+          0,
+          ...obstacles.flatMap((rect) => [rect.top - box.bottom - 8, rect.bottom - top + 8]),
+        ]
+
+        return offsets
+          .sort((a, b) => Math.abs(a) - Math.abs(b))
+          .find(
+            (dy) =>
+              box.top + dy >= viewport.top &&
+              box.bottom + dy <= viewport.bottom &&
+              obstacles.every((rect) => box.bottom + dy <= rect.top || top + dy >= rect.bottom),
+          )
+      }
+      // The shortest phones may only have room to keep the writing clear of a marker.
+      const offset =
+        clearance(box.top) ??
+        clearance(prompt.querySelector('p')?.getBoundingClientRect().top ?? box.top)
       if (offset) {
         prompt.style.translate = `0 ${String(offset)}px`
       }
@@ -100,6 +107,7 @@ export function MapZoomHint({
     <div
       ref={overlay}
       className={styles.hint}
+      data-locations={markers ? true : undefined}
       data-visible={visible || undefined}
       aria-hidden={!visible}
     >

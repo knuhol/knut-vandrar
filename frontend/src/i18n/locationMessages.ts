@@ -111,7 +111,7 @@ export const locationMessages = {
   sv: {
     untitled: 'Namnlös plats',
     title: 'Platser',
-    mapTitle: 'Leder och vandringsområden',
+    mapTitle: 'Leder och vandrings\u{AD}områden',
     heading: 'Leder och vandringsområden',
     browseAll: 'Visa alla platser',
     introduction:

@@ -26,12 +26,11 @@ export function Seasons({ months, dots = true }: { months: number[] | null; dots
   const locale = useLocale()
   const t = useTranslations('Site.locations')
 
-  const season =
-    months?.length === 12
-      ? t('yearRound')
-      : months?.length
-        ? monthRange(locale, months)
-        : t('unknown')
+  let season = t('unknown')
+  if (months?.length) {
+    season = months.length === 12 ? t('yearRound') : monthRange(locale, months)
+  }
+
   return (
     <span className={styles.seasons}>
       <span className="visually-hidden">
