@@ -15,20 +15,28 @@ const categories = [
   'difficulty',
 ] as const satisfies readonly (keyof Ratings)[]
 
-export function TrailRatings({ ratings }: { ratings: Ratings }) {
+export function TrailRatings({
+  ratings,
+  destination = false,
+}: {
+  ratings?: Ratings
+  destination?: boolean
+}) {
   const t = useTranslations('Site.trailRatings')
 
+  const copy = useTranslations('Site.locations')
+
   return (
-    <section>
-      <Heading as="h3" tone="brand">
+    <section className={destination ? styles.destination : undefined}>
+      <Heading as="h3" tone={destination ? 'inverse' : 'brand'}>
         {t('title')}
       </Heading>
       <p className={styles.introduction}>{t('intro')}</p>
       <ul className={styles.ratings}>
         {categories
-          .filter((category) => ratings[category] !== null)
+          .filter((category) => destination || ratings?.[category] != null)
           .map((category) => (
-            <li key={category}>
+            <li key={category} data-category={category}>
               <Disclosure>
                 <summary className={styles.summary} data-category={category}>
                   <span className={styles.label}>{t(`${category}.label`)}</span>
@@ -37,10 +45,14 @@ export function TrailRatings({ ratings }: { ratings: Ratings }) {
                 </summary>
                 <p className={styles.description}>{t(`${category}.description`)}</p>
               </Disclosure>
-              <StarRating
-                value={ratings[category] ?? 0}
-                tone={category === 'difficulty' ? 'caution' : 'default'}
-              />
+              {ratings?.[category] == null ? (
+                <span>{copy('unrated')}</span>
+              ) : (
+                <StarRating
+                  value={ratings[category]}
+                  tone={category === 'difficulty' ? 'caution' : 'default'}
+                />
+              )}
             </li>
           ))}
       </ul>

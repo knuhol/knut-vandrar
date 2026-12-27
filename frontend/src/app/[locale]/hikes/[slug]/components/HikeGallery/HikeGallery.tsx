@@ -324,18 +324,21 @@ function PhotoViewer({
 
 export function HikeGallery({
   draft = false,
+  location = false,
   initialPage,
   hikeId,
   hikeTitle,
   locale,
 }: {
   draft?: boolean
+  location?: boolean
   initialPage: HikeGalleryPage
   hikeId: string
   hikeTitle: string | null
   locale: Locale
 }) {
   const t = useTranslations('Site.gallery')
+  const copy = useTranslations('Site.locations')
   const [gallery, setGallery] = useState({
     page: initialPage,
     batchSizes: [initialPage.items.length],
@@ -367,7 +370,7 @@ export function HikeGallery({
       let count = page.items.length
       do {
         const response = await fetch(
-          imageUrl(`/api/hikes/${hikeId}/photos`, draft) +
+          imageUrl(`/api/${location ? 'locations' : 'hikes'}/${hikeId}/photos`, draft) +
             `?locale=${locale}&limit=${throughEnd ? '100' : '24'}&offset=${String(count)}`,
         )
         if (!response.ok) {
@@ -405,7 +408,7 @@ export function HikeGallery({
   }
 
   return (
-    <HikeSection id="photos" title={t('title')} heading="hidden">
+    <HikeSection id="photos" title={location ? copy('gallery') : t('title')} heading="hidden">
       <GalleryMosaic
         items={page.items}
         batchSizes={batchSizes}
@@ -413,7 +416,9 @@ export function HikeGallery({
         firstPhotoButton={firstPhotoButton}
         shortcutEnabled={characterShortcutsEnabled}
         onOpen={(index, trigger) => {
-          trackHikeInteraction({ name: 'gallery_open', hikeId, hikeTitle, locale })
+          if (!location) {
+            trackHikeInteraction({ name: 'gallery_open', hikeId, hikeTitle, locale })
+          }
           photoTrigger.current = trigger
           setSelectedIndex(index)
         }}

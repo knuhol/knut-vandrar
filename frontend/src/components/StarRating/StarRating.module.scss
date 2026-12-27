@@ -1,7 +1,7 @@
 .unavailable,
 .score {
   font-size: var(--text-sm);
-  color: var(--color-muted);
+  color: var(--rating-copy, var(--color-muted));
 }
 .score {
   font-family: var(--font-statistic);
@@ -14,9 +14,9 @@
 .stars {
   display: flex;
   gap: calc(var(--spacing) * 0.5);
-  color: var(--color-forest);
+  color: var(--rating-stars, var(--color-forest));
   &[data-tone='caution'] {
-    color: var(--color-orange-dark);
+    color: var(--rating-difficulty, var(--color-orange-dark));
   }
 }
 .star {

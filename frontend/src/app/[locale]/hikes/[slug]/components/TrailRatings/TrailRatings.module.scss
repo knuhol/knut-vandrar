@@ -46,3 +46,49 @@
 .summary[data-category='difficulty'] {
   color: var(--color-orange-dark);
 }
+.destination {
+  --rating-copy: var(--color-cream);
+  --rating-stars: var(--color-cream);
+  --rating-difficulty: #dfc98d;
+  .introduction,
+  .description,
+  .summary {
+    color: inherit;
+  }
+  .introduction {
+    font-size: var(--text-base);
+    line-height: 1.45;
+  }
+  .ratings {
+    gap: 4px;
+  }
+  li {
+    display: grid;
+    align-items: start;
+    gap: 8px;
+    grid-template-columns: 1fr auto;
+    > :last-child {
+      align-self: start;
+      margin-top: 10px;
+    }
+    &[data-category='difficulty'],
+    &[data-category='difficulty'] .summary {
+      color: var(--rating-difficulty);
+      --rating-copy: var(--rating-difficulty);
+    }
+  }
+  .summary {
+    justify-content: start;
+    gap: 6px;
+    overflow-wrap: anywhere;
+  }
+  @container (width < 340px) {
+    li {
+      grid-template-columns: 1fr;
+      gap: 0;
+      > :last-child {
+        margin-top: 0;
+      }
+    }
+  }
+}

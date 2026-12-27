@@ -70,3 +70,6 @@
   block-size: calc(var(--spacing) * 0.5);
   background-color: var(--color-orange);
 }
+.minor {
+  font-size: max(1.8rem, var(--text-xl));
+}
