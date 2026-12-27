@@ -350,6 +350,9 @@
     --hike-grid-columns: 2;
   }
 }
+.browse {
+  container-type: inline-size;
+}
 .browseControls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -357,7 +360,10 @@
   max-width: 100%;
   margin-inline: auto;
   > button {
-    min-inline-size: min(120px, 100%);
+    min-inline-size: 120px;
+    @container (width < 310px) {
+      min-inline-size: 0;
+    }
     width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
