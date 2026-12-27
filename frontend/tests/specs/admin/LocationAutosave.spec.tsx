@@ -16,7 +16,11 @@ const resource = resources.find(({ name }) => name === 'locations')
 const PATH = 'locations/test-location'
 const WEBSITE = 'https://example.com/trail'
 
-async function renderLocation(published: boolean, fail = false) {
+async function renderLocation(
+  published: boolean,
+  fail = false,
+  overrides: Record<string, Json> = {},
+) {
   if (!resource) {
     throw new Error('Missing location resource')
   }
@@ -31,6 +35,7 @@ async function renderLocation(published: boolean, fail = false) {
     water_sources_status: 'known',
     overnight_options_status: 'known',
     overnight_restrictions_status: 'known',
+    ...overrides,
   }
   jest
     .mocked(api)
@@ -240,3 +245,35 @@ test.each([
     }
   },
 )
+
+test('trail geometry uses a searchable reference without a redundant popup title', async () => {
+  await renderLocation(false)
+  const { form } = await openSection('Location and geography')
+  const field = form.getByRole('combobox', { name: 'Route template' })
+  expect(field).toHaveAttribute('placeholder', messages.geometry.searchTemplates)
+  expect(form.getByRole('button', { name: 'Open' })).not.toHaveAttribute('title')
+  expect(form.getByText(messages.geometry.chooseTemplate)).toBeVisible()
+})
+
+test('pending geometry stays separate from the saved file until cancellation', async () => {
+  await renderLocation(true, false, { kind: 'area', polygon_filename: 'saved.geojson' })
+  const { form } = await openSection('Location and geography')
+  const labels = messages.geometry
+  const optimize = form.getByRole('checkbox', { name: labels.optimize })
+  expect(optimize).not.toBeChecked()
+  fireEvent.click(optimize)
+  fireEvent.change(form.getByLabelText(labels.replace), {
+    target: { files: [new File(['{}'], 'pending.geojson')] },
+  })
+  expect(form.getByText(labels.saved)).toBeVisible()
+  expect(form.getByText(labels.active)).toBeVisible()
+  expect(form.getByRole('separator')).toBeVisible()
+  expect(form.getByText(labels.replacement)).toBeVisible()
+  expect(form.getByText('pending.geojson')).toBeVisible()
+  expect(form.getByRole('checkbox', { name: labels.optimize })).toBeChecked()
+  fireEvent.click(form.getByRole('button', { name: messages.cancel }))
+  expect(form.queryByRole('separator')).not.toBeInTheDocument()
+  expect(form.queryByText('pending.geojson')).not.toBeInTheDocument()
+  expect(form.getByText('saved.geojson')).toBeVisible()
+  expect(form.getByRole('checkbox', { name: labels.optimize })).not.toBeChecked()
+})

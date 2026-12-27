@@ -1210,6 +1210,8 @@ function Editor({
         }
         autosave={automatic}
         pending={savingScope === scope}
+        operation={boundary && polygon.edit?.file ? messages.geometry.uploading : undefined}
+        validationMessage={boundary && polygon.invalid ? messages.geometry.fixInvalid : undefined}
         busy={busy || Boolean(savingScope)}
         blocked={overlap.length > 0 || routeBlocked}
         failure={(boundary && polygon.failure) || saveFailure}

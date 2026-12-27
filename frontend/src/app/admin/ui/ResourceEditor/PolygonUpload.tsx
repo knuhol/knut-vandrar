@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Button, Stack, Typography } from '@mui/material'
+import { Button, Divider, Stack, Typography } from '@mui/material'
+import { IconFileCode } from '@tabler/icons-react'
 import { EditorActionRow } from '../EditorActions/EditorActions'
 import { EditorCheckbox } from '../EditorCheckbox/EditorCheckbox'
-import { PendingUploadRow } from '../PendingUploadRow/PendingUploadRow'
+import { PendingUploadRow, UploadFilename } from '../PendingUploadRow/PendingUploadRow'
 import { PendingImageOperation } from '../PendingImageOperation/PendingImageOperation'
 import { UploadButton } from '../UploadButton/UploadButton'
+import styles from './PolygonUpload.module.scss'
 import { api, ApiError } from '@/admin/client'
 import { confirmAdmin } from '@/admin/confirm'
 import messages from '@/admin/messages/en.json'
@@ -22,7 +24,7 @@ export function usePolygonUpload(source: Record<string, Json>) {
     setFailure('')
   }
   async function stage(file: File | null) {
-    if (!file && !(await confirmAdmin('image', labels.removePrompt))) {
+    if (!file && !(await confirmAdmin('polygon', labels.removePrompt))) {
       return
     }
     setEdit({ file, key: crypto.randomUUID(), expected: text(source.polygon_revision) || 'none' })
@@ -48,7 +50,21 @@ export function usePolygonUpload(source: Record<string, Json>) {
 
       return true
     } catch (error) {
-      setFailure(error instanceof ApiError ? error.message : labels.failed)
+      if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        edit.file &&
+        !source.polygon_filename
+      ) {
+        setFailure(labels.invalid)
+      } else if (
+        error instanceof ApiError &&
+        ((error.status >= 400 && error.status < 500 && error.status !== 422) || !edit.file)
+      ) {
+        setFailure(error.message)
+      } else {
+        setFailure(source.polygon_filename ? labels.replaceFailed : labels.failed)
+      }
       return false
     }
   }
@@ -56,7 +72,8 @@ export function usePolygonUpload(source: Record<string, Json>) {
   return {
     edit,
     signature: edit ? edit.key + String(optimize) : '',
-    failure,
+    invalid: failure === labels.invalid,
+    failure: failure === labels.invalid ? '' : failure,
     saved: text(source.polygon_filename),
     save,
     stage,
@@ -76,66 +93,78 @@ export function PolygonUpload({
   pending: boolean
 }) {
   const { edit, saved, stage, cancel, optimize, setOptimize } = polygon
-  const replacing = Boolean(saved && edit?.file)
+  const file = edit?.file
+  const checkbox = (
+    <EditorCheckbox
+      label={labels.optimize}
+      checked={optimize}
+      disabled={disabled}
+      onChange={(_, checked) => {
+        setOptimize(checked)
+      }}
+    />
+  )
 
   return (
-    <Stack spacing={1}>
-      {replacing && (
-        <Typography variant="caption">
-          {labels.saved} · {labels.active}
-        </Typography>
-      )}
-      <EditorActionRow inline>
-        {saved && (
-          <Typography noWrap title={saved}>
-            {saved}
+    <Stack spacing={1.5}>
+      <Stack spacing={0.5}>
+        {saved && file && (
+          <Stack direction="row" useFlexGap className={styles.labels}>
+            <Typography variant="caption" color="text.secondary" fontWeight="medium">
+              {labels.saved}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {labels.active}
+            </Typography>
+          </Stack>
+        )}
+        <EditorActionRow inline>
+          {saved && (
+            <div className={styles.saved}>
+              <IconFileCode size={18} aria-hidden />
+              <UploadFilename name={saved} />
+            </div>
+          )}
+          <EditorActionRow inline>
+            <UploadButton
+              label={saved ? labels.replace : labels.upload}
+              accept=".geojson,.json,application/geo+json,application/json"
+              disabled={disabled}
+              onFiles={([file]) => void stage(file)}
+            />
+            {saved && (
+              <Button variant="outlined" disabled={disabled} onClick={() => void stage(null)}>
+                {labels.remove}
+              </Button>
+            )}
+          </EditorActionRow>
+        </EditorActionRow>
+        {!edit && checkbox}
+        {!saved && !edit && (
+          <Typography variant="caption" color="text.secondary">
+            {labels.help}
           </Typography>
         )}
-        <UploadButton
-          label={saved ? labels.replace : labels.upload}
-          accept=".geojson,.json,application/geo+json,application/json"
-          disabled={disabled}
-          onFiles={([file]) => void stage(file)}
-        />
-        {saved && (
-          <Button variant="outlined" disabled={disabled} onClick={() => void stage(null)}>
-            {labels.remove}
-          </Button>
-        )}
-      </EditorActionRow>
-      {edit?.file && (
-        <>
-          <Typography>{saved ? labels.replacement : labels.pending}</Typography>
+      </Stack>
+      {saved && file && <Divider />}
+      {file && (
+        <Stack spacing={0.5}>
+          <Typography variant="caption" color="text.secondary" fontWeight="medium">
+            {saved ? labels.replacement : labels.pending}
+          </Typography>
           <PendingUploadRow
-            name={edit.file.name}
+            compact
+            name={file.name}
+            error={polygon.invalid ? labels.invalid : undefined}
             pending={pending}
             removeLabel={messages.cancel}
             onRemove={cancel}
           />
-        </>
+          {checkbox}
+        </Stack>
       )}
-      {edit && !edit.file ? (
-        <PendingImageOperation
-          pending={pending}
-          onCancel={cancel}
-          label={messages.persistence.selectedRemoval}
-        />
-      ) : (
-        (!saved || edit) && (
-          <EditorCheckbox
-            label={labels.optimize}
-            checked={optimize}
-            disabled={disabled}
-            onChange={(_, checked) => {
-              setOptimize(checked)
-            }}
-          />
-        )
-      )}
-      {!saved && !edit && (
-        <Typography variant="caption" color="text.secondary">
-          {labels.help}
-        </Typography>
+      {edit && !file && (
+        <PendingImageOperation pending={pending} onCancel={cancel} label={labels.removing} />
       )}
     </Stack>
   )

@@ -310,8 +310,15 @@
     "replacement": "Pending replacement",
     "help": "Choose one GeoJSON file containing a polygon.",
     "active": "Remains active until the replacement succeeds.",
+    "removing": "Polygon removal pending.",
     "removePrompt": "Remove the saved polygon from this hiking area?",
     "failed": "Could not upload the boundary. Retry or select another GeoJSON file.",
+    "searchTemplates": "Search route templates",
+    "chooseTemplate": "Choose a route template for the public trail map.",
+    "invalid": "The file must contain one Polygon.",
+    "fixInvalid": "Fix the highlighted fields.",
+    "replaceFailed": "Could not replace the boundary. The current file is still saved.",
+    "uploading": "Uploading",
     "templateHelp": "Used on the public trail map. Clear the selection and save to unlink it."
   },
   "armDiscovery": "Arm discovery",
@@ -1260,6 +1267,11 @@
       "button": "Reject overnight stay",
       "destructive": true,
       "destructivePrimary": true
+    },
+    "polygon": {
+      "title": "Remove this polygon?",
+      "button": "Remove polygon",
+      "destructive": true
     },
     "image": {
       "title": "Remove this image?",

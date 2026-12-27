@@ -2,6 +2,7 @@
 
 import { useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { Autocomplete, Box, Button, Stack, TextField, createFilterOptions } from '@mui/material'
+import { IconChevronDown, IconX } from '@tabler/icons-react'
 import { useInitialAdminRead } from '../AdminPage/AdminPage'
 import { EditorSectionOpen } from '../EditorSection/EditorSection'
 import { ReadError } from '../ReadError'
@@ -38,6 +39,8 @@ export function ReferenceField({
   missing,
   optionLabel,
   resolveSelected = true,
+  plainIndicators = false,
+  placeholder,
   selectedName,
   value,
   onChange,
@@ -54,6 +57,8 @@ export function ReferenceField({
   optionLabel?: (value: Json) => string
   selectedName?: string
   resolveSelected?: boolean
+  plainIndicators?: boolean
+  placeholder?: string
   value: Json
   onChange: (value: Json, label?: string) => void
   mandatory?: boolean
@@ -190,6 +195,8 @@ export function ReferenceField({
         value={selected}
         getOptionLabel={getOptionLabel}
         filterOptions={filterOptions}
+        popupIcon={plainIndicators ? <IconChevronDown size={18} aria-hidden /> : undefined}
+        clearIcon={plainIndicators ? <IconX size={17} aria-hidden /> : undefined}
         loadingText={messages.loading}
         noOptionsText={shouldSearchNextPage && hasMore && !error ? messages.loading : undefined}
         renderOption={({ key, ...props }, option) => (
@@ -228,6 +235,8 @@ export function ReferenceField({
           }
         }}
         slotProps={{
+          popupIndicator: plainIndicators ? { disableRipple: true, title: undefined } : undefined,
+          clearIndicator: plainIndicators ? { disableRipple: true } : undefined,
           listbox: {
             className: styles.listbox,
             onScroll: (event) => {
@@ -247,6 +256,7 @@ export function ReferenceField({
         renderInput={(params) => (
           <TextField
             {...params}
+            placeholder={placeholder}
             data-admin-field-missing={(missing && !invalid) || undefined}
             slotProps={{
               inputLabel: { ...params.InputLabelProps, required: mandatory },

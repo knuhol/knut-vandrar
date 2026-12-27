@@ -5,7 +5,8 @@ import {
   IconBook,
   IconCamera,
   IconCalendarMonth,
-  IconCompass,
+  IconFileCode,
+  IconMap,
   IconDroplets,
   IconFileText,
   IconFingerprint,
@@ -170,9 +171,15 @@ const layouts: Partial<Record<string, Partial<Record<string, PanelRow[]>>>> = {
       [
         {
           title: labels.geometry,
-          width: 'standard',
-          icon: IconCompass,
-          fields: ['main_template_id', 'polygon'],
+          width: 'wide',
+          icon: IconMap,
+          fields: ['main_template_id'],
+        },
+        {
+          title: labels.geometry,
+          width: 'full',
+          icon: IconFileCode,
+          fields: ['polygon'],
         },
       ],
     ],

@@ -234,7 +234,6 @@ const referenceDefinitions: Partial<
       fields: {},
       label: messages.trackCollection,
       resolveSelected: true,
-      helperText: messages.geometry.templateHelp,
     },
   },
   HikeWrite: {
@@ -285,8 +284,12 @@ export function referencesFor(
           return selected ? [[parameter, selected]] : []
         }),
       )
+      let helperText = definition.helperText
       if (key === 'main_template_id' && id) {
         filters.location_id = id
+        helperText = current[key]
+          ? messages.geometry.templateHelp
+          : messages.geometry.chooseTemplate
       }
       if (key === 'track_collection_id' && id) {
         filters.hike_id = id
@@ -296,6 +299,7 @@ export function referencesFor(
         key,
         {
           ...definition,
+          helperText,
           filters,
           disabled:
             (key === 'track_collection_id' || key === 'main_template_id') && !filters.location_id,

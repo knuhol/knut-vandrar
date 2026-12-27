@@ -680,6 +680,8 @@ function ScalarFieldControl({
       <ReferenceField
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
         resource={relation}
+        plainIndicators={label === 'main_template_id'}
+        placeholder={label === 'main_template_id' ? messages.geometry.searchTemplates : undefined}
         filters={scopedReference?.filters}
         disabled={scopedReference?.disabled}
         error={Boolean(issue)}

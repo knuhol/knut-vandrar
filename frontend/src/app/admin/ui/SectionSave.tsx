@@ -173,6 +173,8 @@ export function SectionSave({
   signature,
   busy,
   pending,
+  operation,
+  validationMessage,
   blocked,
   isLocked,
   failure,
@@ -191,6 +193,8 @@ export function SectionSave({
   signature: string
   busy: boolean
   pending: boolean
+  operation?: string
+  validationMessage?: string
   isLocked: () => boolean
   blocked: boolean
   failure?: string
@@ -234,8 +238,10 @@ export function SectionSave({
       waiting={waiting}
       signature={signature}
       pending={pending}
+      operation={operation}
       blocked={busy || blocked}
       invalid={
+        validationMessage ||
         (reportedIssues ? reportedIssues.length > 0 : invalid === signature) ||
         failure === labels.invalid
       }
