@@ -34,6 +34,8 @@ ssh -T -o StrictHostKeyChecking=yes ALIAS true
 Database backups record their source environment. Older ZIPs need an explicit source, for example
 `source-env=prod` in `make data/db/restore` or `--source-env prod` in the script. Use the actual
 source environment, including for same-environment recovery. Use an updated client to read new ZIPs.
+`local` covers ordinary LOCAL and all managed previews. Direct restore between distinct LOCAL stores
+is outside this workflow. Seed a preview through the [preview sanitizer](local-previews.md#how-the-seed-works).
 
 ### Restricted Codex backups
 
@@ -62,20 +64,29 @@ private. Use the local preview sanitizer before any application accesses the dat
    missing or corrupt media before verifying recovery.
 4. Run the same command without `--dry-run` and enter the displayed confirmation phrase. The tool
    loads and verifies a staging database and switches database names in one PostgreSQL transaction.
-   Active connections close during the switch.
 5. Verify the restored application and media. Keep the predecessor, archives, and rollback
    protection until verification is complete.
 
-For a DEV restore, close other clients connected to the DEV database. After confirmation and
-staging, the command stops the running DEV backend and translation worker for the database switch.
-It restarts only the services it stopped once the switch is verified or confirmed to have failed
-before committing. An unresolved switch leaves them stopped for investigation. Dry runs leave
-services running. PostgreSQL stays running throughout.
+For all VPS restores, close external database clients and keep them disconnected until verification
+ends. The cutover holds the same host lock as deployment, checks for running writers at the switch,
+and refuses connected database clients. PostgreSQL stays running. Use the same deployment account
+and state directory as the deploy job. The launcher uses the host's deployment `flock`, Docker,
+and existing Compose configuration and image. DEV restarts use exact Docker container IDs and
+wait for health. These starts work without the newer `docker compose start --wait` options.
 
-For a PROD restore, stop the backend and translation worker in a maintenance window and close
-other database clients before running the live restore. Start the services after establishing the
-cutover outcome. VPS restore and reconciliation use temporary containers from the deployed image
-and configuration. Verify the restored application before resuming editorial writes.
+- **DEV.** After confirmation and staging, the destination stops the running backend and translation
+  worker. It restarts their exact containers after a verified cross-environment switch or when it
+  confirms the original database is active after a failed switch. A successful same-environment
+  restore keeps the services offline for credential and work reconciliation. A dry run leaves
+  services running.
+- **PROD.** Stop the backend and translation worker before the live restore. Keep them stopped
+  until the owner establishes the outcome and completes the recovery checks. Start them under
+  owner control. Dry runs can proceed with services running.
+
+Before enabling live restores from the updated client, deploy the supporting backend image to each
+destination. The client checks its restore protocol before staging. VPS cutover checks it again
+under the deployment lock and invokes the endpoint that verifies staged Garmin credentials and
+requires quiescence. Update ZIP readers separately before relying on new v2 archives.
 
 A restore into a different environment applies the [preview cleanup policy](../scripts/preview-sanitize.sql)
 to the staging database before the switch. It removes Garmin credentials and polling state, editorial
@@ -84,16 +95,34 @@ source automation state. Hike content, recorded positions, current translations,
 are retained. The source archive and original destination database stay intact. The policy does not
 edit application configuration, external logs, or the separate Admin and gate session volumes.
 Full same-environment recovery retains database-held credentials and history and requires matching keys.
+Eligible overnight stays can still trigger the destination's public map enrichment after startup.
+The sanitizer clears copied paid translation work and access credentials before any destination service starts.
+
+Cross-environment staging revokes public database connections before loading the dump. A failed or
+interrupted import or sanitizer can leave raw source data accessible to the database owner and
+administrators. Treat that staging database as private source material. After confirming that the
+original OID still owns the active name and the staging copy never switched, the owner can remove
+the exact reported staging database through PostgreSQL maintenance. Retain the archive, predecessor,
+and ambiguous staging copies until reconciliation is complete.
 
 Both restore modes check the archive hashes and confirm that the dump revision matches the manifest
 and the destination application’s Alembic head. Restore an incompatible archive under its matching
 application, or upgrade a separate restored copy through a supported path before making a new
 matched backup.
 
-If the connection drops, run the reconciliation command printed by the tool. Use the same
-destination and SSH alias. Exit status 0 means verified. Status 3 reports media warnings, and status
-1 requires investigation. If the outcome is uncertain, keep writes paused and retain the staging and
-predecessor databases while establishing which copy is active.
+If the connection drops, keep the application services and external writers offline. Run the
+printed reconciliation command with the same destination and SSH alias. If a deployment or cutover
+still holds its lock, wait for it to clear and retry the read-only check. Preserve both database
+copies until the OIDs and restore evidence establish which copy is active. After a successful
+same-environment switch, reconcile credential revocations, receipts, pending provider jobs and
+tracking state before bringing the application online. Use the recorded DEV container IDs or the
+original PROD service set, and verify backend health before opening writes. A restart failure can
+leave an unhealthy container running even when database verification passed.
+
+Exit status 0 records successful verification and any automatic restart that was attempted. Status
+3 reports media warnings, status 1 requires investigation, and status 130 reports interruption.
+Read the database and service results separately before resuming operations. Standalone
+reconciliation reports the database result and leaves service control to the owner.
 
 ## Database generations
 

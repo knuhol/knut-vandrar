@@ -11,7 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -35,6 +35,7 @@ from knut_vandrar_backend.media.manifest import Manifest, MediaFile
 from knut_vandrar_backend.media.presentation import Cancelled, Reporter
 from knut_vandrar_backend.media.progress import EVENT_PREFIX, Progress
 from knut_vandrar_backend.media.restore_identity import (
+    RESTORE_PROTOCOL,
     RestoreOperation,
     dump_schema,
     require_restore_schema,
@@ -63,9 +64,10 @@ class Result:
     title: str | None = None
 
 
-@dataclass
-class CutoverResult(Result):
-    settled: bool = False
+class EndpointFailure(ValueError):
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def signal_process_group(process: subprocess.Popen[bytes], signum: int) -> None:
@@ -147,7 +149,7 @@ class Endpoint:
             arguments[1] = "restore-backend"
 
         launcher = ["./scripts/operation-endpoint.sh", *arguments]
-        if arguments[1] in {"restore-backend", "sanitize-restore"}:
+        if arguments[1] in {"restore-backend", "restrict-staging", "sanitize-restore"}:
             # Use the caller's restore launcher with the deployed image and settings.
             script = (self.root / "scripts/operation-endpoint.sh").read_text(encoding="utf-8")
             launcher = ["bash", "-c", script, "operation-endpoint.sh", *arguments]
@@ -176,7 +178,7 @@ class Endpoint:
 
         return [*ssh_options, "--", self.host, command]
 
-    def _diagnostics(self, stream: IO[bytes]) -> None:
+    def _diagnostics(self, stream: IO[bytes], errors: list[str]) -> None:
         report = self.report
         if report is None:
             return
@@ -206,12 +208,23 @@ class Endpoint:
                     if "progress" in event:
                         report.update(Progress(**event["progress"]))
                     elif "error" in event:
-                        report.diagnostic(str(event["error"]), error=True)
+                        detail = str(event["error"])
+                        errors.append(detail)
+                        report.diagnostic(detail, error=True)
+                    elif "notice" in event:
+                        report.message(str(event["notice"]))
                     elif "detail" in event and report.verbose:
                         report.diagnostic(str(event["detail"]))
                 except (TypeError, ValueError):
                     report.diagnostic("Invalid progress message from the selected environment.")
+            elif re.fullmatch(
+                r"(?:Container|Network|Volume) \S+ (?:Creating|Created|Starting|Started|Stopping|Stopped|Removing|Removed|Waiting|Healthy|Running)",
+                value,
+            ):
+                if report.verbose:
+                    report.diagnostic(value)
             elif value:
+                errors.append(value)
                 report.diagnostic(value, error=True)
 
         if self.interactive_ssh:
@@ -224,6 +237,7 @@ class Endpoint:
         *args: str,
         source: IO[bytes] | int = subprocess.PIPE,
         output: IO[bytes] | int = subprocess.PIPE,
+        errors: list[str] | None = None,
     ) -> Iterator[subprocess.Popen[bytes]]:
         """Stop the child on early exit, then join the diagnostics reader."""
         with ExitStack() as resources:
@@ -262,7 +276,12 @@ class Endpoint:
             reader = None
             diagnostic_stream = pty_reader or process.stderr
             if diagnostic_stream is not None:
-                reader = Thread(target=self._diagnostics, args=(diagnostic_stream,), daemon=True)
+                if errors is None:
+                    errors = []
+
+                reader = Thread(
+                    target=self._diagnostics, args=(diagnostic_stream, errors), daemon=True
+                )
                 reader.start()
 
             stopped = True
@@ -292,10 +311,17 @@ class Endpoint:
         if source is not None:
             input_stream = source
 
-        with self.process(service, *args, source=input_stream, output=output) as child:
+        errors: list[str] = []
+        write_error = None
+        with self.process(
+            service, *args, source=input_stream, output=output, errors=errors
+        ) as child:
             if child.stdin is not None:
-                with child.stdin:
-                    child.stdin.write(data)
+                try:
+                    with child.stdin:
+                        child.stdin.write(data)
+                except BrokenPipeError as error:
+                    write_error = error
 
             if child.stdout is not None:
                 result = child.stdout.read()
@@ -304,12 +330,14 @@ class Endpoint:
 
             code = child.wait()
         if code:
-            if self.report:
-                detail = self.report.last_detail
-            else:
-                detail = None
+            detail = f"{self.label} reported an error (exit {code})."
+            if errors:
+                detail = errors[-1]
 
-            raise ValueError(detail or f"{self.label} reported an error (exit {code}).")
+            raise EndpointFailure(detail, code)
+
+        if write_error is not None:
+            raise write_error
 
         return result
 
@@ -761,15 +789,18 @@ def database_dump(
         local_temporary(output) as (temporary, local),
         tempfile.TemporaryFile(dir=output.parent) as dump,
     ):
-        with source.process("backend", "snapshot") as process:
+        errors: list[str] = []
+        with source.process("backend", "snapshot", errors=errors) as process:
             assert process.stdin is not None and process.stdout is not None
             try:
                 line = process.stdout.readline()
                 if not line:
                     process.wait()
-                    raise ValueError(
-                        report.last_detail or "Could not obtain a matched database snapshot."
-                    )
+                    detail = "Could not obtain a matched database snapshot."
+                    if errors:
+                        detail = errors[-1]
+
+                    raise ValueError(detail)
 
                 metadata = json.loads(line)
                 manifest = Manifest.decode(encode(metadata["manifest"]))
@@ -837,22 +868,21 @@ def recovery_command(target: Endpoint, operation: RestoreOperation) -> str:
     return shlex.join(command)
 
 
-def reconcile_restore(
-    target: Endpoint, report: Reporter, operation: RestoreOperation
-) -> CutoverResult:
+def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOperation) -> Result:
     details = restore_identity(operation)
     check = report.start("Reconciling the recorded database cutover")
     try:
         result = json.loads(
             target.backend("restore-reconcile", b"", operation.id, operation.target)
         )
-    except (OSError, ValueError, KeyboardInterrupt):
+    except KeyboardInterrupt:
+        details["Next action"] = "Keep writes paused and retry reconciliation."
+
+        return Result(details, 130, "Database restoration — reconciliation interrupted")
+    except (OSError, ValueError):
         result = {"status": "unknown"}
     else:
         check.finish()
-        if result["cutover_in_progress"]:
-            details["Cutover session"] = "Still running"
-
         for field, label in (
             ("active_oid", "Active database OID"),
             ("staging_oid", "Staging database OID"),
@@ -871,6 +901,17 @@ def reconcile_restore(
             if evidence["rollback_protection"]:
                 details["Rollback media protection"] = evidence["rollback_protection"]
 
+        if result["cutover_in_progress"]:
+            details["Cutover session"] = "Still running"
+            if result["status"] == "verified":
+                details["Prior verification"] = "Passed"
+
+            details["Next action"] = (
+                "Keep writes paused and retry reconciliation after the cutover exits."
+            )
+
+            return Result(details, 1, "Database restoration — destination cutover still running")
+
     match result["status"]:
         case "verified":
             media = result["evidence"]["media"]
@@ -881,7 +922,7 @@ def reconcile_restore(
                     "warning",
                 )
 
-            return CutoverResult(
+            return Result(
                 {
                     **details,
                     "Database verification": "Passed (reconciled)",
@@ -891,7 +932,6 @@ def reconcile_restore(
                     "Rollback": "Previous database retained",
                 },
                 _integrity_exit_code(warnings),
-                settled=not result["cutover_in_progress"],
             )
         case "switched":
             details["Active database"] = "Incoming database"
@@ -900,7 +940,7 @@ def reconcile_restore(
                 "and retain the predecessor for rollback. Reconcile again if the cutover session is still running."
             )
 
-            return CutoverResult(
+            return Result(
                 details, 1, "Database restoration — cutover succeeded, verification incomplete"
             )
         case "before-cutover":
@@ -909,9 +949,7 @@ def reconcile_restore(
                 "Inspect the reported failure and retained staging database before a new restore."
             )
 
-            return CutoverResult(
-                details, 1, "Database restoration — failed before cutover", settled=True
-            )
+            return Result(details, 1, "Database restoration — failed before cutover")
         case _:
             details["Recovery"] = (
                 "The active database may already have changed. Reconcile before repeating the restore."
@@ -921,7 +959,7 @@ def reconcile_restore(
 
             details["Next action"] = recovery_command(target, operation)
 
-            return CutoverResult(details, 1, "Database restoration — outcome unknown")
+            return Result(details, 1, "Database restoration — outcome unknown")
 
 
 def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> str:
@@ -937,74 +975,6 @@ def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> 
         )
 
     return declared
-
-
-def dev_restore_maintenance(
-    target: Endpoint, report: Reporter, switch: Callable[[], CutoverResult]
-) -> CutoverResult:
-    with target.process("backend", "maintenance-lock") as lease:
-        assert lease.stdin is not None and lease.stdout is not None
-        with lease.stdin:
-            acquired = lease.stdout.readline().strip()
-            if acquired == b"f":
-                raise ValueError("Another DEV restore is already in its maintenance window")
-            if acquired != b"t":
-                raise ValueError("Could not acquire the DEV restore maintenance lock")
-
-            return cutover_with_dev_services(target, report, switch)
-
-
-def cutover_with_dev_services(
-    target: Endpoint, report: Reporter, switch: Callable[[], CutoverResult]
-) -> CutoverResult:
-    services = list(dict.fromkeys(target.backend("active-services").decode().splitlines()))
-    if not services:
-        target.backend("check-maintenance")
-
-        return switch()
-
-    names = ", ".join(services)
-    report.message(f"DEV services to restart after cutover: {names}")
-    stop = report.start("Stopping DEV application services")
-    try:
-        target.backend("stop-services", b"", *services)
-        target.backend("check-maintenance")
-        stop.finish()
-    except (OSError, ValueError, KeyboardInterrupt) as error:
-        code = 1
-        if isinstance(error, KeyboardInterrupt):
-            code = 130
-
-        result = CutoverResult(
-            {"Cause": str(error) or "Interrupted by the operator."},
-            code,
-            "DEV maintenance failed before cutover",
-            settled=True,
-        )
-    else:
-        result = switch()
-
-    if not result.settled:
-        result.details["DEV services"] = f"Left stopped pending reconciliation: {names}"
-        if result.code in (0, 3):
-            result.code = 1
-            result.title = "Database restoration — DEV services remain stopped"
-
-        return result
-
-    start = report.start("Restarting DEV application services")
-    try:
-        target.backend("start-services", b"", *services)
-        start.finish()
-    except (OSError, ValueError, KeyboardInterrupt) as error:
-        result.details["DEV restart"] = str(error) or "Interrupted by the operator."
-        result.details["Next action"] = "Check DEV service health before resuming editorial writes."
-        result.title = "DEV service restart could not be verified"
-        result.code = 1
-    else:
-        result.details["DEV services"] = f"Restarted: {names}"
-
-    return result
 
 
 def database_restore(
@@ -1033,6 +1003,8 @@ def database_restore(
         supported = contract["schema"]
         if contract["database"] != database:
             raise ValueError("The selected database changed during preflight")
+        if not ns.dry_run and contract.get("restore_protocol") != RESTORE_PROTOCOL:
+            raise ValueError("Update the destination backend image before running a live restore")
 
         source.seek(0)
         target.pg(
@@ -1066,8 +1038,14 @@ def database_restore(
             preflight_details["Cross-environment cleanup"] = (
                 "Reset credentials, operation logs, pending work and source automation in staging"
             )
+            preflight_details["Destination map enrichment"] = (
+                "Eligible overnight stays can be checked against the destination's public map provider"
+            )
 
         if ns.dry_run:
+            if contract.get("restore_protocol") != RESTORE_PROTOCOL:
+                preflight_details["Live restore"] = "Requires an updated destination backend image"
+
             return Result(preflight_details, _integrity_exit_code(warnings))
 
         operation = RestoreOperation(uuid4().hex[:24], database)
@@ -1079,8 +1057,16 @@ def database_restore(
         }
         if automatic_maintenance:
             preflight_details["DEV maintenance"] = (
-                "Stop the backend and translation worker for cutover and restart them after verification"
+                "Stop the backend and translation worker for cutover"
             )
+            if sanitize:
+                preflight_details["DEV restart"] = (
+                    "Restart the prior services after verified cleanup and cutover"
+                )
+            else:
+                preflight_details["DEV restart"] = (
+                    "Keep services stopped after recovery until the owner reconciles archived state"
+                )
 
         report.details(
             {**identity, **preflight_details, "Reconcile with": recovery_command(target, operation)}
@@ -1100,6 +1086,9 @@ def database_restore(
                 operation.staged,
             )
             prepare.finish()
+            if sanitize:
+                target.run("restrict-staging", operation.staged)
+
             restore = report.start("Restoring the PostgreSQL dump")
             source.seek(0)
             target.pg(
@@ -1124,62 +1113,86 @@ def database_restore(
             if isinstance(error, KeyboardInterrupt):
                 code = 130
 
+            details = {
+                **identity,
+                "Cause": str(error) or "Interrupted by the operator.",
+                "Next action": "Check the staging database before starting another restoration.",
+            }
+            if sanitize:
+                details["Staging custody"] = (
+                    "May contain private source data. Keep it isolated until owner cleanup."
+                )
+
             return Result(
-                {
-                    **identity,
-                    "Cause": str(error) or "Interrupted by the operator.",
-                    "Next action": "Check the staging database before starting another restoration.",
-                },
+                details,
                 code,
                 "Database restoration — failed before cutover",
             )
 
-    def switch() -> CutoverResult:
-        report.remaining = "Verify the database cutover and its media"
-        try:
-            summary = json.loads(
-                target.backend(
-                    "cutover",
-                    encode(
-                        {
-                            "manifest": json.loads(manifest.encode()),
-                            "accepted": preflight,
-                            "database": database,
-                            "dump_sha256": backup.dump_sha256,
-                            "original_oid": contract["original_oid"],
-                        }
-                    ),
-                    operation.id,
-                )
+    args = [operation.id]
+    if target.standalone_restore:
+        reopen = "recovery"
+        if sanitize:
+            reopen = "sanitized"
+
+        args.extend((database, reopen, str(RESTORE_PROTOCOL)))
+
+    report.remaining = "Verify the database cutover and its media"
+    try:
+        summary = json.loads(
+            target.backend(
+                "cutover",
+                encode(
+                    {
+                        "manifest": json.loads(manifest.encode()),
+                        "accepted": preflight,
+                        "database": database,
+                        "dump_sha256": backup.dump_sha256,
+                        "original_oid": contract["original_oid"],
+                        "cross_environment": sanitize,
+                    }
+                ),
+                *args,
             )
-            result = summary["integrity"]
-            rollback = summary["rollback_protection"]
-            if not all(isinstance(result[key], list) for key in ("valid", "missing", "corrupt")):
-                raise ValueError("Invalid verification response from the destination")
-        except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
-            report.message(str(error) or "Interrupted by the operator.", "warning")
-
-            return reconcile_restore(target, report, operation)
-        if report.verbose:
-            report.diagnostic(f"Rollback media protection: {rollback}")
-
-        warnings = integrity_warning(result, report)
-
-        return CutoverResult(
-            {
-                **identity,
-                **restore_details(result, manifest),
-                "Database verification": "Passed",
-                "Rollback": "Previous database retained",
-            },
-            _integrity_exit_code(warnings),
-            settled=True,
         )
+        integrity = summary["integrity"]
+        rollback = summary["rollback_protection"]
+        if not all(isinstance(integrity[key], list) for key in ("valid", "missing", "corrupt")):
+            raise ValueError("Invalid verification response from the destination")
+    except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
+        report.message(str(error) or "Interrupted by the operator.", "warning")
+        result = reconcile_restore(target, report, operation)
+        if isinstance(error, KeyboardInterrupt) or (
+            isinstance(error, EndpointFailure) and error.code == 130
+        ):
+            result.code = 130
 
-    if automatic_maintenance:
-        return dev_restore_maintenance(target, report, switch)
+        return result
 
-    return switch()
+    if report.verbose:
+        report.diagnostic(f"Rollback media protection: {rollback}")
+
+    warnings = integrity_warning(integrity, report)
+    details = {
+        **identity,
+        **restore_details(integrity, manifest),
+        "Database verification": "Passed",
+        "Rollback": "Previous database retained",
+    }
+    match summary.get("services"):
+        case "restart-failed":
+            details["Next action"] = "Check DEV service health before resuming editorial writes."
+
+            return Result(details, 1, "DEV service restart could not be verified")
+        case "stopped":
+            details["DEV services"] = "Kept offline for recovery review"
+            details["Next action"] = (
+                "Reconcile restored credentials, receipts, pending work and tracking before restarting DEV."
+            )
+        case "restarted":
+            details["DEV services"] = "Previously running containers restarted and checked"
+
+    return Result(details, _integrity_exit_code(warnings))
 
 
 def restore_details(result: Mapping[str, Any], manifest: Manifest) -> dict[str, str]:
@@ -1296,10 +1309,7 @@ def main() -> int:
             if not shown:
                 report.header(name, fields)
 
-            if isinstance(error, BrokenPipeError):
-                reason = report.last_detail or str(error)
-            else:
-                reason = str(error)
+            reason = str(error)
 
             advice = (
                 "Correct the reported problem and retry. Existing verified files can be reused."

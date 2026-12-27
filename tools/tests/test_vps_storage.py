@@ -1,8 +1,11 @@
 """Verify deployment and operation arguments without a Docker daemon or credentials."""
 
+import fcntl
 import os
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -27,7 +30,10 @@ class DevelopmentStorage(unittest.TestCase):
         # Stop at the configuration boundary, before any lookup or external call.
         (scripts / "config.py").write_text(
             "import os, sys\n"
-            "if sys.argv[-4:] == ['ps', '--quiet', 'backend', 'translation-worker']:\n"
+            "from pathlib import Path\n"
+            "if os.environ.get('FIXTURE_AUTOMATION') == 'yes':\n"
+            "    exec(Path('automation.py').read_text())\n"
+            "elif sys.argv[-4:] == ['ps', '--quiet', 'backend', 'translation-worker']:\n"
             "    print(os.environ.get('FIXTURE_RUNNING_SERVICES', ''), end='')\n"
             "else:\n"
             "    print(*sys.argv[1:], sep='\\n')\n"
@@ -39,25 +45,40 @@ class DevelopmentStorage(unittest.TestCase):
         git.write_text('#!/bin/sh\nif [ "$1" = rev-parse ]; then echo fixture; fi\n')
         git.chmod(0o700)
 
-    def operation_args(self, environment, service, action, *options, running_services=""):
-        launcher = ["bash", "scripts/operation-endpoint.sh"]
-        if service in ("restore-backend", "sanitize-restore"):
-            script = (ROOT / "scripts/operation-endpoint.sh").read_text()
-            launcher = ["bash", "-c", script, "operation-endpoint.sh"]
+    def operation_args(
+        self, environment, service, action, *options, running_services="", automation=False
+    ):
+        command = self.operation_command(environment, service, action, *options)
         result = subprocess.run(
-            [*launcher, environment, service, action, *options],
+            command,
             cwd=self.root,
-            env={
-                "PATH": f"{self.root}:{os.environ['PATH']}",
-                "XDG_STATE_HOME": str(self.root),
-                "FIXTURE_RUNNING_SERVICES": running_services,
-            },
+            env=self.fixture_environment(automation, running_services),
             text=True,
             capture_output=True,
             check=True,
         )
 
         return result.stdout.splitlines()
+
+    def operation_command(self, environment, service, action, *options):
+        launcher = ["bash", "scripts/operation-endpoint.sh"]
+        if service in ("restore-backend", "restrict-staging", "sanitize-restore"):
+            script = (ROOT / "scripts/operation-endpoint.sh").read_text()
+            launcher = ["bash", "-c", script, "operation-endpoint.sh"]
+
+        return [*launcher, environment, service, action, *options]
+
+    def fixture_environment(self, automation, running_services=""):
+        enabled = "no"
+        if automation:
+            enabled = "yes"
+
+        return {
+            "PATH": f"{self.root}:{os.environ['PATH']}",
+            "XDG_STATE_HOME": str(self.root),
+            "FIXTURE_RUNNING_SERVICES": running_services,
+            "FIXTURE_AUTOMATION": enabled,
+        }
 
     def operation(self, environment="dev", service="postgres"):
         action = "pg_dump"
@@ -129,11 +150,11 @@ class DevelopmentStorage(unittest.TestCase):
             "python",
             "-m",
             "knut_vandrar_backend.media.endpoint",
-            "cutover",
+            "identity",
             "fixture",
         ]
-        self.assertEqual(self.operation_args("dev", "restore-backend", "cutover"), expected)
-        prod = self.operation_args("prod", "restore-backend", "cutover")
+        self.assertEqual(self.operation_args("dev", "restore-backend", "identity"), expected)
+        prod = self.operation_args("prod", "restore-backend", "identity")
         self.assertIn("knut-vandrar-prod", prod)
         self.assertEqual(prod[prod.index("run", 1) :], expected[expected.index("run", 1) :])
         with self.assertRaises(subprocess.CalledProcessError):
@@ -156,6 +177,174 @@ class DevelopmentStorage(unittest.TestCase):
         self.assertIn('psql -X -v ON_ERROR_STOP=1 --dbname="$1"', "\n".join(args))
         with self.assertRaises(subprocess.CalledProcessError):
             self.operation_args("dev", "sanitize-restore", "knut_vandrar_dev", schema)
+
+    def automation_fixture(self, *services):
+        (self.root / "running").write_text("\n".join(services))
+        (self.root / "automation.py").write_text(
+            """import json, time
+args = sys.argv[1:]
+if 'ps' in args:
+    ids = {'backend': 'a' * 64, 'translation-worker': 'b' * 64}
+    for service in Path('running').read_text().splitlines():
+        if service in args[args.index('ps') + 1:]:
+            print(ids[service])
+elif 'restore-schema' in args:
+    print(json.dumps({'database': 'fixture', 'restore_protocol': 2}))
+elif 'cutover-quiesced' in args:
+    with Path('events').open('a') as log:
+        log.write('cutover\\n')
+    while Path('hold-switch').exists():
+        time.sleep(0.05)
+    if Path('failed-switch').exists():
+        raise SystemExit(1)
+    print(json.dumps({'integrity': {}, 'rollback_protection': 'fixture'}))
+elif 'restore-reconcile' in args:
+    print(json.dumps({'status': 'before-cutover', 'cutover_in_progress': False}))
+else:
+    raise SystemExit(2)
+"""
+        )
+        docker = self.root / "docker"
+        docker.write_text(
+            """#!/usr/bin/env python3
+import sys
+from pathlib import Path
+action = sys.argv[1]
+ids = {'a' * 64: 'backend', 'b' * 64: 'translation-worker'}
+if action == 'inspect':
+    assert ids[sys.argv[-1]] in Path('running').read_text().splitlines()
+    print('running healthy')
+else:
+    assert action in ('start', 'stop')
+    if action == 'start' and Path('failed-restart').exists():
+        raise SystemExit(1)
+    running = set(Path('running').read_text().splitlines())
+    for cid in sys.argv[2:]:
+        if action == 'start':
+            running.add(ids[cid])
+        else:
+            running.discard(ids[cid])
+        with Path('events').open('a') as log:
+            log.write(action + ' ' + ids[cid] + '\\n')
+    Path('running').write_text('\\n'.join(sorted(running)))
+"""
+        )
+        docker.chmod(0o700)
+        lock = self.root / "flock"
+        lock.write_text(
+            """#!/usr/bin/env python3
+import fcntl, sys
+kind = fcntl.LOCK_SH if '-s' in sys.argv else fcntl.LOCK_EX
+try:
+    fcntl.flock(int(sys.argv[-1]), kind | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise SystemExit(1)
+"""
+        )
+        lock.chmod(0o700)
+
+    def cutover(self, environment, reopen):
+        return self.operation_args(
+            environment,
+            "restore-backend",
+            "cutover",
+            "a" * 24,
+            "fixture",
+            reopen,
+            "2",
+            automation=True,
+        )
+
+    def test_worker_only_restart_uses_exact_container_without_compose_start(self):
+        self.automation_fixture("translation-worker")
+        response = yaml.safe_load(self.cutover("dev", "sanitized")[0])
+        self.assertEqual(response["services"], "restarted")
+        self.assertEqual((self.root / "running").read_text(), "translation-worker")
+        self.assertEqual(
+            (self.root / "events").read_text().splitlines(),
+            ["stop translation-worker", "cutover", "start translation-worker"],
+        )
+
+    def test_same_environment_recovery_leaves_api_and_paid_worker_offline(self):
+        self.automation_fixture("backend", "translation-worker")
+        response = yaml.safe_load(self.cutover("dev", "recovery")[0])
+        self.assertEqual(response["services"], "stopped")
+        self.assertEqual((self.root / "running").read_text(), "")
+        self.assertEqual(
+            (self.root / "events").read_text().splitlines(),
+            ["stop backend", "stop translation-worker", "cutover"],
+        )
+
+    def test_known_rollback_restarts_prior_containers_even_for_same_environment(self):
+        self.automation_fixture("backend")
+        (self.root / "failed-switch").touch()
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.cutover("dev", "recovery")
+        self.assertIn("original database is active", error.exception.stderr)
+        self.assertEqual((self.root / "running").read_text(), "backend")
+        self.assertEqual(
+            (self.root / "events").read_text().splitlines(),
+            ["stop backend", "cutover", "start backend"],
+        )
+
+    def test_restart_failure_keeps_verified_database_result(self):
+        self.automation_fixture("backend")
+        (self.root / "failed-restart").touch()
+        response = yaml.safe_load(self.cutover("dev", "sanitized")[0])
+        self.assertEqual(response["services"], "restart-failed")
+        self.assertEqual(response["rollback_protection"], "fixture")
+
+    def test_prod_rechecks_services_before_dispatch_and_respects_deployment_lock(self):
+        self.automation_fixture()
+        self.operation_args("prod", "restore-backend", "check-maintenance", automation=True)
+        (self.root / "running").write_text("backend")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.cutover("prod", "recovery")
+        self.assertIn("Stop the destination backend", error.exception.stderr)
+        self.assertFalse((self.root / "events").exists())
+
+        for environment in ("dev", "prod"):
+            with (self.state / f"{environment}.lock").open("w") as lease:
+                fcntl.flock(lease, fcntl.LOCK_EX)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.cutover(environment, "sanitized")
+                self.assertIn("deployment or restore is already running", error.exception.stderr)
+                self.assertFalse((self.root / "events").exists())
+
+    def test_interrupted_destination_cannot_restart_without_its_lock(self):
+        self.automation_fixture("backend")
+        (self.root / "hold-switch").touch()
+        command = self.operation_command(
+            "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "2"
+        )
+        with subprocess.Popen(
+            command,
+            cwd=self.root,
+            env=self.fixture_environment(True),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        ) as process:
+            try:
+                events = self.root / "events"
+                deadline = time.monotonic() + 10
+                while not events.exists() or "cutover" not in events.read_text():
+                    self.assertIsNone(process.poll())
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.cutover("dev", "sanitized")
+                self.assertIn("deployment or restore is already running", error.exception.stderr)
+            finally:
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=10)
+
+        with (self.state / "dev.lock").open("w") as new_owner:
+            fcntl.flock(new_owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.cutover("dev", "sanitized")
+            self.assertEqual(events.read_text().splitlines(), ["stop backend", "cutover"])
 
     def test_no_development_override_leaks_into_other_targets(self):
         self.switch.touch()

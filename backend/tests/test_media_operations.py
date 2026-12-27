@@ -8,11 +8,10 @@ from pathlib import Path
 import pytest
 
 from knut_vandrar_backend.media.cli import (
-    CutoverResult,
     Endpoint,
+    EndpointFailure,
     arguments,
     comparison,
-    cutover_with_dev_services,
     perform_transfer,
 )
 from knut_vandrar_backend.media.manifest import Manifest, MediaFile
@@ -73,41 +72,6 @@ def test_dev_restore_sends_its_launcher_and_uses_existing_postgres() -> None:
     assert postgres[-1].endswith("./scripts/operation-endpoint.sh dev postgres pg_restore")
 
 
-@pytest.mark.parametrize("settled", [True, False])
-def test_dev_services_resume_only_after_settled_cutover(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settled: bool
-) -> None:
-    endpoint = Endpoint(tmp_path, "dev", "fixture")
-    calls: list[tuple[str, ...]] = []
-
-    def backend(action: str, _payload: bytes = b"", *services: str) -> bytes:
-        calls.append((action, *services))
-        if action == "active-services":
-            return b"backend\n"
-
-        return b""
-
-    def switch() -> CutoverResult:
-        calls.append(("cutover",))
-
-        return CutoverResult({}, settled=settled)
-
-    monkeypatch.setattr(endpoint, "backend", backend)
-    result = cutover_with_dev_services(endpoint, Reporter(stream=StringIO()), switch)
-    assert calls[:4] == [
-        ("active-services",),
-        ("stop-services", "backend"),
-        ("check-maintenance",),
-        ("cutover",),
-    ]
-    if settled:
-        assert calls[4:] == [("start-services", "backend")]
-        assert result.details["DEV services"] == "Restarted: backend"
-    else:
-        assert not calls[4:]
-        assert result.details["DEV services"] == "Left stopped pending reconciliation: backend"
-
-
 def test_interactive_ssh_exposes_presence_notices_on_terminal_stderr(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -131,7 +95,26 @@ def test_interactive_ssh_exposes_presence_notices_on_terminal_stderr(
     assert endpoint.run("backend", "probe", data=b"payload") == b"payload"
     assert "Confirm user presence for key ED25519-SK fixture" in messages.getvalue()
     assert "User presence confirmed" in messages.getvalue()
-    assert report.last_detail is None
+
+
+def test_endpoint_failure_reports_only_its_own_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    endpoint = Endpoint(tmp_path, "local", None, Reporter(stream=StringIO()))
+
+    def command(service: str, *args: str) -> list[str]:
+        return ["sh", "-c", service]
+
+    monkeypatch.setattr(endpoint, "command", command)
+    endpoint.run("printf 'Container fixture Created\\n' >&2")
+    assert endpoint.report is not None
+    assert isinstance(endpoint.report.stream, StringIO)
+    assert "Created" not in endpoint.report.stream.getvalue()
+    with pytest.raises(EndpointFailure, match="current failure"):
+        endpoint.run("printf 'current failure\\n' >&2; exit 1")
+
+    with pytest.raises(EndpointFailure, match=r"local reported an error \(exit 2\)"):
+        endpoint.run("exit 2")
 
 
 def test_comparison_reuses_good_files_individually(

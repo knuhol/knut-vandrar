@@ -10,10 +10,11 @@ from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Connection, create_engine, event, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.database.revision import supported_schema
 from knut_vandrar_backend.database.session import create_database_engine
@@ -23,8 +24,11 @@ from knut_vandrar_backend.media.database_backup import write_database_zip
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import maintenance
+from knut_vandrar_backend.media.restore import lock_cutover, maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
+from knut_vandrar_backend.models.hike import Hike
+from knut_vandrar_backend.models.overnight import OvernightStay
+from knut_vandrar_backend.overnights import osm
 from tests import test_media_transaction_recovery as media_recovery
 from tests.test_media_transaction_recovery import ENDPOINT, Native
 
@@ -41,6 +45,15 @@ class NativeEndpoint(Endpoint):
     def command(self, service: str, *args: str) -> list[str]:
         if service == "postgres":
             return list(args)
+        if service == "restrict-staging":
+            return [
+                "psql",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "--dbname=postgres",
+                f'--command=REVOKE CONNECT ON DATABASE "{args[0]}" FROM PUBLIC',
+            ]
         if service == "sanitize-restore":
             return [
                 "psql",
@@ -53,6 +66,10 @@ class NativeEndpoint(Endpoint):
             ]
         if args[0] == "restore-reconcile" and self.loss == "unreachable":
             return [sys.executable, "-c", "raise SystemExit(255)"]
+        if args[0] == "check-maintenance":
+            return [sys.executable, "-c", "pass"]
+        if args[0] == "cutover" and self.standalone_restore:
+            return [sys.executable, *ENDPOINT, "cutover-quiesced", "test", args[1]]
         if args[0] == "cutover" and self.loss != "none":
             return [
                 sys.executable,
@@ -209,8 +226,9 @@ def hike_ids(engine_url: str, database: str) -> set[UUID]:
         other.dispose()
 
 
+@pytest.mark.parametrize("cleanup_fails", [False, True])
 def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
-    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cleanup_fails: bool
 ) -> None:
     engine, _, _ = native_media
     destination = engine.url.database or ""
@@ -219,14 +237,38 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
         db.exec_driver_sql(
             "INSERT INTO public.garmin_settings (password_ciphertext) VALUES ('fixture')"
         )
+    hike_id = uuid4()
+    with Session(engine) as db, db.begin():
+        db.add(Hike(id=hike_id, status="planned", initial_status="planned"))
+        db.flush()
+        db.add(
+            OvernightStay(
+                hike_id=hike_id,
+                latitude=59,
+                longitude=15,
+                manual=True,
+                accommodation_type="shelter",
+                overnight_dates=["2026-06-01"],
+            )
+        )
 
     with Reporter(stream=StringIO()) as report:
         target = native_endpoint(native_media, monkeypatch, report)
+        command = target.command
+
+        def launch(service: str, *args: str) -> list[str]:
+            if service == "sanitize-restore" and cleanup_fails:
+                return command(service, args[0], "beta_invalid")
+
+            return command(service, *args)
+
+        monkeypatch.setattr(target, "command", launch)
         archive(native_media, target, output, HEAD, HEAD, source_environment="prod")
         preflight = database_restore(
             target, argparse.Namespace(source=output, dry_run=True), report, destination
         )
         assert "Cross-environment cleanup" in preflight.details
+        assert "Destination map enrichment" in preflight.details
         with engine.connect() as db:
             assert db.exec_driver_sql("SELECT count(*) FROM garmin_settings").scalar_one() == 1
 
@@ -236,10 +278,49 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
         )
         operation = RestoreOperation(result.details["Restore operation"], destination)
         try:
+            if cleanup_fails:
+                assert result.code == 1 and "Staging custody" in result.details
+                with maintenance(engine.url) as admin:
+                    public_connect = admin.execute(
+                        text("""
+                            SELECT EXISTS (
+                                SELECT FROM pg_database, LATERAL aclexplode(datacl) AS grant_item
+                                WHERE datname = :name AND grantee = 0 AND privilege_type = 'CONNECT'
+                            )
+                        """),
+                        {"name": operation.staged},
+                    ).scalar_one()
+                    assert not public_connect
+                with engine.connect() as db:
+                    assert (
+                        db.exec_driver_sql("SELECT count(*) FROM garmin_settings").scalar_one() == 1
+                    )
+
+                return
+
             assert result.code == 0, result
             engine.dispose()
             with engine.connect() as db:
                 assert db.exec_driver_sql("SELECT count(*) FROM garmin_settings").scalar_one() == 0
+
+            lookups: list[tuple[float, float]] = []
+
+            def public_map(latitude, longitude, _now):
+                lookups.append((latitude, longitude))
+
+                return "land"
+
+            monkeypatch.setattr(osm, "SessionLocal", sessionmaker(bind=engine))
+            monkeypatch.setattr(osm, "check_location", public_map)
+            osm.enrich_next()
+            assert lookups == [(59, 15)]
+
+            with maintenance(engine.url) as control:
+                lock_cutover(control, RestoreOperation(uuid4().hex[:24], destination))
+                busy = reconcile_restore(target, report, operation)
+                assert busy.code == 1
+                assert busy.details["Prior verification"] == "Passed"
+            assert reconcile_restore(target, report, operation).code == 0
 
             previous = create_database_engine(engine.url.set(database=operation.previous))
             try:
@@ -253,6 +334,83 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
                 admin.execution_options(isolation_level="AUTOCOMMIT")
                 for name in (operation.staged, operation.previous):
                     admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+
+
+def test_live_restore_rejects_an_older_destination_endpoint(
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    engine, _, _ = native_media
+    output = tmp_path / "restore.zip"
+    with Reporter(stream=StringIO()) as report:
+        target = native_endpoint(native_media, monkeypatch, report)
+        archive(native_media, target, output, HEAD, HEAD)
+        command = target.command
+
+        def launch(service: str, *args: str) -> list[str]:
+            if args[0] == "restore-schema":
+                return [
+                    sys.executable,
+                    "-c",
+                    "import json,sys; print(json.dumps({'database':sys.argv[1], 'schema':sys.argv[2]}))",
+                    engine.url.database or "",
+                    HEAD,
+                ]
+
+            return command(service, *args)
+
+        monkeypatch.setattr(target, "command", launch)
+        before = database_names(engine.connect())
+        with pytest.raises(ValueError, match="Update the destination backend"):
+            database_restore(
+                target,
+                argparse.Namespace(source=output, dry_run=False),
+                report,
+                engine.url.database or "",
+            )
+
+        assert database_names(engine.connect()) == before
+
+
+def test_vps_cutover_refuses_a_writer_returning_during_staging(
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    engine, _, _ = native_media
+    destination = engine.url.database or ""
+    output = tmp_path / "restore.zip"
+    with Reporter(stream=StringIO()) as report, engine.connect() as writer:
+        target = native_endpoint(native_media, monkeypatch, report)
+        target.environment = "prod"
+        target.standalone_restore = True
+        archive(native_media, target, output, HEAD, HEAD, source_environment="prod")
+        pg = target.pg
+
+        def run(*args, **kwargs):
+            pg(*args, **kwargs)
+            if args[0] == "pg_restore" and any(
+                arg.startswith("--dbname=kv_restore_") for arg in args
+            ):
+                writer.execute(
+                    text(
+                        "INSERT INTO hikes(id,status,initial_status) VALUES (:id,'planned','planned')"
+                    ),
+                    {"id": PREVIOUS},
+                )
+                writer.commit()
+
+        monkeypatch.setattr(target, "pg", run)
+        monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
+        result = database_restore(
+            target, argparse.Namespace(source=output, dry_run=False), report, destination
+        )
+        operation = RestoreOperation(result.details["Restore operation"], destination)
+        try:
+            assert result.code == 1
+            assert result.details["Active database"] == "Original database"
+            assert writer.exec_driver_sql("SELECT id FROM hikes").scalar_one() == PREVIOUS
+        finally:
+            with maintenance(engine.url) as admin:
+                admin.execution_options(isolation_level="AUTOCOMMIT")
+                admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {operation.staged} WITH (FORCE)")
 
 
 @pytest.mark.parametrize(

@@ -84,7 +84,6 @@ class Reporter:
         self.started = monotonic()
         self.active: Active | None = None
         self.stage: str | None = None
-        self.last_detail: str | None = None
         self.completed: list[str] = []
         self.remaining: str | None = None
         self.lock = Lock()
@@ -174,7 +173,6 @@ class Reporter:
 
     def diagnostic(self, value: str, *, error: bool = False) -> None:
         if error:
-            self.last_detail = value
             self.message(value, "error")
         else:
             self.message(value, "muted")

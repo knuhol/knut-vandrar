@@ -40,7 +40,11 @@ from knut_vandrar_backend.media.restore import (
     maintenance,
     reconcile,
 )
-from knut_vandrar_backend.media.restore_identity import RestoreOperation, require_restore_schema
+from knut_vandrar_backend.media.restore_identity import (
+    RESTORE_PROTOCOL,
+    RestoreOperation,
+    require_restore_schema,
+)
 from knut_vandrar_backend.media.storage import (
     DIGEST,
     media_path,
@@ -220,7 +224,9 @@ def do_cleanup(root: Path, apply: bool) -> None:
         reply(plan)
 
 
-def database_cutover(root: Path, application: str, operation: RestoreOperation) -> None:
+def database_cutover(
+    root: Path, application: str, operation: RestoreOperation, *, quiesced: bool = False
+) -> None:
     options = json.load(incoming())
     manifest = Manifest.decode(json.dumps(options["manifest"]).encode())
     if operation.target != options["database"]:
@@ -297,18 +303,33 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
         rollback = pin_inventory(
             root, "rollback", Manifest.create(valid, application, previous_schema)
         )
+        # Close our pooled destination connections before PostgreSQL checks for other clients.
+        engine.dispose()
         switch = Meter("Switching the active database", progress)
         quote = control.dialect.identifier_preparer.quote_identifier
         active_name = quote(operation.target)
         evidence = replace(evidence, state="switched", rollback_protection=rollback)
         with control.begin():
             control.exec_driver_sql("SET LOCAL synchronous_commit = on")
-            control.execute(
-                text(
-                    "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=:target"
-                ),
-                {"target": operation.target},
-            ).all()
+            if quiesced:
+                # The rename refuses an attached client. Never evict a writer from a VPS cutover.
+                busy = control.execute(
+                    text(
+                        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = :target AND backend_type = 'client backend')"
+                    ),
+                    {"target": operation.target},
+                ).scalar_one()
+                if busy:
+                    raise ValueError(
+                        "Destination still has connected database clients. Cutover refused."
+                    )
+            else:
+                control.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=:target"
+                    ),
+                    {"target": operation.target},
+                ).all()
             # Both names and the cutover evidence become visible in the same commit.
             control.exec_driver_sql(
                 f"ALTER DATABASE {active_name} RENAME TO {quote(operation.previous)}"
@@ -316,6 +337,9 @@ def database_cutover(root: Path, application: str, operation: RestoreOperation) 
             control.exec_driver_sql(
                 f"ALTER DATABASE {quote(operation.staged)} RENAME TO {active_name}"
             )
+            if options.get("cross_environment") is True:
+                control.exec_driver_sql(f"GRANT CONNECT ON DATABASE {active_name} TO PUBLIC")
+
             evidence.write(control, operation.target)
 
         switch.finish()
@@ -356,7 +380,15 @@ def _read_volume(root: Path) -> Iterator[None]:
 
 def serve(action: str, application: str, args: list[str]) -> None:
     root = settings.media_root
-    if action in {"receive", "retain", "cleanup", "cleanup-apply", "snapshot", "cutover"}:
+    if action in {
+        "receive",
+        "retain",
+        "cleanup",
+        "cleanup-apply",
+        "snapshot",
+        "cutover",
+        "cutover-quiesced",
+    }:
         root.mkdir(parents=True, exist_ok=True)
     if action == "receive":
         unpack(root, int(args[0]), int(args[1]))
@@ -379,9 +411,15 @@ def serve(action: str, application: str, args: list[str]) -> None:
                 diagnostic=lambda message: event(detail=message),
             )
         )
-    elif action == "cutover":
+    elif action in {"cutover", "cutover-quiesced"}:
+        if action == "cutover" and settings.deployment_environment in {"dev", "prod"}:
+            raise ValueError("Use the updated restore client and VPS maintenance launcher")
+
         database_cutover(
-            root, application, RestoreOperation(args[0], settings.database_url.database or "")
+            root,
+            application,
+            RestoreOperation(args[0], settings.database_url.database or ""),
+            quiesced=action == "cutover-quiesced",
         )
     elif action == "restore-reconcile":
         reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
@@ -397,6 +435,7 @@ def serve(action: str, application: str, args: list[str]) -> None:
                 "schema": schema,
                 "original_oid": active,
                 "database": settings.database_url.database,
+                "restore_protocol": RESTORE_PROTOCOL,
             }
         )
     elif action == "identity":
