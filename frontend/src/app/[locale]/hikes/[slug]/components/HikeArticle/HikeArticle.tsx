@@ -1,14 +1,9 @@
-import Image from 'next/image'
-import { useTranslations } from 'next-intl'
-
 import { TranslationNotice } from '../TranslationNotice/TranslationNotice'
 import styles from './HikeArticle.module.scss'
+import { AuthorSignOff } from '@/components/Signature/AuthorSignOff'
 
 import { ChapterControls } from '@/components/Chapter/ChapterControls'
 import { Markdown } from '@/components/Markdown/Markdown'
-import { Signature } from '@/components/Signature/Signature'
-import { authorPortrait } from '@/config/authorPortrait'
-import { Link } from '@/i18n/navigation'
 
 type ArticleBody = {
   summary?: string | null
@@ -20,7 +15,6 @@ export function hasHikeArticle({ summary, description }: ArticleBody) {
 }
 
 export function HikeArticle({ summary, description }: ArticleBody) {
-  const t = useTranslations('Site')
   const hasDescription = Boolean(description?.trim())
   const chapterControls = (
     <div className={styles.chapterControls}>
@@ -49,23 +43,7 @@ export function HikeArticle({ summary, description }: ArticleBody) {
       )}
       {hasHikeArticle({ summary, description }) && (
         <div className={styles.signOff}>
-          <Link
-            href="/about"
-            aria-label={t('aboutAuthor')}
-            data-link-kind="author-sign-off"
-            className={styles.link}
-          >
-            <Image
-              className={styles.portrait}
-              src={authorPortrait.src}
-              alt=""
-              width={30}
-              height={30}
-            />
-            <span className={styles.signature}>
-              <Signature variant="firstName" />
-            </span>
-          </Link>
+          <AuthorSignOff />
         </div>
       )}
     </div>

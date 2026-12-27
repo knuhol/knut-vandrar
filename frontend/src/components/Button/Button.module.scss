@@ -123,3 +123,14 @@
   inset: 0;
   z-index: 10;
 }
+.beigeOutline {
+  border: 1px solid var(--color-beige);
+  color: var(--color-beige);
+  min-height: 30px;
+  background: transparent;
+  &:hover,
+  &:focus-visible {
+    background: var(--color-beige);
+    color: var(--color-forest);
+  }
+}

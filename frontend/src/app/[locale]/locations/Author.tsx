@@ -1,0 +1,155 @@
+'use client'
+import { useLayoutEffect, useRef } from 'react'
+import { useTranslations } from 'next-intl'
+import Image from 'next/image'
+import { IconArrowRight, IconArrowDown, IconArrowUpRight } from '@tabler/icons-react'
+import styles from './Author.module.scss'
+import { AuthorSignOff } from '@/components/Signature/AuthorSignOff'
+import { ButtonLink } from '@/components/Button/Button'
+import { Signature } from '@/components/Signature/Signature'
+import { Heading } from '@/components/Heading/Heading'
+import { Container } from '@/components/Container/Container'
+import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
+import collage from '@/components/CollageHero/CollageHero.module.scss'
+import { authorPortrait } from '@/config/authorPortrait'
+import { Link } from '@/i18n/navigation'
+
+function useTextBounds() {
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const element = paragraph.current
+    const parent = element?.parentElement
+    if (!element || !parent) {
+      return
+    }
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    function measure() {
+      if (!element || !parent) {
+        return
+      }
+      const lines = [...range.getClientRects()]
+      const bounds = element.getBoundingClientRect()
+      const right = Math.max(...lines.map((rect) => rect.right)) - bounds.left
+      parent.style.setProperty('--text-end', `${String(Math.ceil(right))}px`)
+      parent.toggleAttribute(
+        'data-fit',
+        bounds.right - (lines.at(-1)?.right ?? bounds.right) >= 150,
+      )
+      const action = parent.querySelector('a[data-link-kind="button"]')
+      parent.toggleAttribute(
+        'data-room',
+        right >= (action?.getBoundingClientRect().width ?? 0) + 92,
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    void document.fonts.ready.then(measure)
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  return paragraph
+}
+
+export function OverviewAuthor() {
+  const t = useTranslations('Site.locations')
+  const text = useTextBounds()
+
+  return (
+    <div className={styles.paper}>
+      <Container>
+        <section className={`${collage.promotion} ${styles.light}`} data-tone="light">
+          <CollageArtwork tone="light" />
+          <Image
+            src={authorPortrait.src}
+            className={styles.portrait}
+            alt=""
+            width={136}
+            height={136}
+          />
+          <Heading as="h2" tone="brand">
+            {t('authorHeading')}
+          </Heading>
+          <p ref={text}>{t('authorText')}</p>
+          <div className={styles.signature}>
+            <Signature variant="firstName" />
+          </div>
+          <div className={styles.action}>
+            <ButtonLink href="/about">
+              {t('moreAbout')}
+              <IconArrowRight size={20} aria-hidden="true" />
+            </ButtonLink>
+          </div>
+        </section>
+      </Container>
+    </div>
+  )
+}
+
+export function Experience({
+  statement,
+  slug,
+  associated,
+}: {
+  statement: string
+  slug: string
+  associated: boolean
+}) {
+  const t = useTranslations('Site')
+  const text = useTextBounds()
+
+  return (
+    <div className={styles.experience}>
+      <CollageArtwork tone="green" />
+      <div className={styles.identity}>
+        <Link href="/about" className={styles.about} aria-label={t('aboutAuthor')}>
+          <Image
+            className={styles.portrait}
+            src={authorPortrait.src}
+            width={64}
+            height={64}
+            alt=""
+          />
+          <IconArrowUpRight size={21} aria-hidden="true" />
+        </Link>
+        <div className={styles.mobileSignature}>
+          <Signature variant="firstName" />
+        </div>
+      </div>
+      <p ref={text}>{statement}</p>
+      <div className={styles.signature}>
+        <Signature variant="firstName" />
+      </div>
+      {associated && (
+        <div className={styles.action}>
+          <ButtonLink
+            size="extraSmall"
+            variant="beigeOutline"
+            href={{ pathname: '/locations/[slug]', params: { slug }, hash: 'associated-hikes' }}
+          >
+            {t('locations.moreHikes')}
+            <IconArrowDown size={16} aria-hidden="true" />
+          </ButtonLink>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Introduction() {
+  const text = useTextBounds()
+  const t = useTranslations('Site.locations')
+
+  return (
+    <div className={styles.intro}>
+      <p ref={text}>{t('intro')}</p>
+      <div>
+        <AuthorSignOff />
+      </div>
+    </div>
+  )
+}

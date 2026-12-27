@@ -1,0 +1,166 @@
+.paper {
+  background: var(--color-paper);
+  padding-block: var(--spacing-content-gutter);
+  @include viewport.from(tablet) {
+    padding-block: var(--spacing-collection-section);
+  }
+}
+.portrait {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  outline: 1px solid #faf4e5c4;
+  outline-offset: -1px;
+}
+.light,
+.experience {
+  display: grid;
+  align-items: center;
+  overflow-wrap: anywhere;
+  position: relative;
+  isolation: isolate;
+}
+.light {
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 12px;
+  .portrait {
+    grid-area: 1/2;
+    width: 88px;
+    height: 88px;
+  }
+  p {
+    grid-column: 1/-1;
+  }
+  .signature {
+    grid-area: 3/1/4/-1;
+    width: 88px;
+    justify-self: start;
+    margin-left: max(0px, var(--text-end, 100%) - 88px);
+  }
+  .action {
+    grid-area: 3/1;
+    justify-self: start;
+  }
+  &:not([data-room]) .action {
+    grid-area: 4/1/5/-1;
+  }
+  @include viewport.from(desktop) {
+    grid-template-columns: 136px minmax(0, 1fr) auto;
+    gap: 12px 24px;
+    padding-bottom: 14px;
+    .portrait {
+      grid-area: 1/1/4/2;
+      width: 136px;
+      height: 136px;
+      margin-bottom: 26px;
+    }
+    p {
+      grid-area: 2/2;
+    }
+    .signature {
+      grid-area: 3/2;
+      width: 80px;
+      margin-left: max(0px, var(--text-end, 100%) - 80px);
+    }
+    .action,
+    &:not([data-room]) .action {
+      grid-area: 1/3/4/4;
+      margin-bottom: 26px;
+    }
+  }
+}
+.experience {
+  padding: 16px;
+  max-width: 640px;
+  border-radius: var(--radius-lg);
+  background: var(--color-forest);
+  color: var(--color-cream);
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px 16px;
+  min-height: 119px;
+  p {
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+  .identity {
+    position: relative;
+    align-self: center;
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .signature {
+    display: none;
+  }
+  .action {
+    grid-area: 2/2;
+    justify-self: start;
+    z-index: 1;
+  }
+  .portrait {
+    width: 100%;
+    height: auto;
+  }
+  @include viewport.from(tablet) {
+    grid-template-columns: 64px minmax(0, 1fr);
+    padding: 21px;
+    gap: 10px 19px;
+    min-height: 108px;
+    .identity {
+      grid-row: 1/3;
+    }
+    p {
+      font-size: 1.375rem;
+      line-height: 1.2;
+    }
+    &[data-room] .signature {
+      display: block;
+      width: 76px;
+      grid-area: 2/2;
+      margin-left: calc(var(--text-end) - 76px);
+      height: 30px;
+    }
+  }
+}
+.mobileSignature {
+  position: absolute;
+  width: 56px;
+  top: calc(100% + 10px);
+  @include viewport.from(tablet) {
+    display: none;
+  }
+}
+.about {
+  display: block;
+  position: relative;
+  border-radius: 50%;
+  line-height: 0;
+  svg {
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    padding: 2px;
+    color: var(--color-ink);
+    background: var(--color-orange);
+    border-radius: 50%;
+  }
+  &:hover .portrait,
+  &:focus-visible .portrait {
+    outline: 2px solid var(--color-orange);
+  }
+}
+.intro {
+  max-width: 540px;
+  margin-block: 16px 24px;
+  > div {
+    display: flex;
+    justify-content: end;
+    margin-top: 16px;
+  }
+  &[data-fit] > div {
+    margin-top: -8px;
+  }
+}
+.light p {
+  font-size: var(--text-base);
+  line-height: 1.55;
+}

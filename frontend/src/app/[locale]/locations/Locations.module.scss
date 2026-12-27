@@ -1,0 +1,16 @@
+.collection {
+  background: var(--color-cream);
+  padding-block: var(--spacing-collection-section);
+}
+.collection > div > div[aria-busy] {
+  align-items: start;
+}
+.drafts {
+  padding-block: var(--spacing-collection-section);
+  h2 {
+    margin-bottom: 24px;
+  }
+}
+.detailMap {
+  min-height: clamp(360px, 60vw, 600px);
+}
