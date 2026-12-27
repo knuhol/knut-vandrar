@@ -64,3 +64,42 @@ class PhotoCoverRead(BaseModel):
 class PhotoCoverWrite(PhotoCoverRead):
     model_config = ConfigDict(extra="forbid")
     expected: UUID | None
+
+
+class LocationPhotoRead(TranslatedSectionRead):
+    id: UUID
+    sort_order: int
+    featured: bool
+    visible: bool
+    width: int
+    height: int
+    thumbnail_url: str
+    image_url: str
+    sources: list[PhotoSource]
+    alt: str
+    caption: str | None
+    translation: dict[str, str]
+    source_id: UUID | None = None
+    hike_id: UUID | None = None
+    hike_title: str | None = None
+    candidate: bool = False
+    available: bool = True
+
+
+class LocationGallery(Page[LocationPhotoRead]):
+    featured_ids: list[UUID]
+    cover_id: UUID | None
+
+
+class VisibilityChange(BaseModel):
+    id: UUID
+    source_id: UUID | None = None
+    visible: bool
+    was_cover: bool = False
+    was_featured: bool = False
+
+
+class LocationSelection(BaseModel):
+    visibility: list[VisibilityChange] = Field(default_factory=list, max_length=10000)
+    cover: PhotoCoverWrite | None = None
+    featured: PhotoFeaturedWrite | None = None

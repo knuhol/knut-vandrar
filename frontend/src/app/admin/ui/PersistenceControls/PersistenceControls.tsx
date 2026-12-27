@@ -50,10 +50,10 @@ export function OperationStatus({ label, top = false }: { label: string; top?: b
   )
 }
 
-export function PersistenceValidation() {
+export function PersistenceValidation({ message = labels.invalid }: { message?: string }) {
   return (
     <Typography variant="body2" color="error.main" role="status">
-      {labels.invalid}
+      {message}
     </Typography>
   )
 }
@@ -92,7 +92,7 @@ export function PersistenceControls({
   onSave: (explicit: boolean) => void | Promise<void | false>
   submit?: boolean
   waiting?: string
-  invalid?: boolean
+  invalid?: boolean | string
   showMode?: boolean
   saveActions?: ReactNode
   secondaryActions?: ReactNode
@@ -190,7 +190,7 @@ export function PersistenceControls({
               </Typography>
             )}
             {invalid && !pending && !failure && !failed ? (
-              <PersistenceValidation />
+              <PersistenceValidation message={typeof invalid === 'string' ? invalid : undefined} />
             ) : (
               <Typography
                 variant="body2"

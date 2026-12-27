@@ -65,6 +65,7 @@ interface FieldProps {
     children: React.ReactNode,
   ) => React.ReactNode
 
+  pendingSection?: string
   sections?: ReturnType<typeof editorFieldSections>
   sectionLayout?: (sectionId: string) => FieldLayout | undefined
   layout?: FieldLayout
@@ -115,6 +116,7 @@ export function Fields({
   sectionForm,
   sections,
   sectionLayout,
+  pendingSection,
   layout,
   captions,
   readinessHint = messages.persistence.missing,
@@ -363,7 +365,7 @@ export function Fields({
                 summary={summary}
                 title={title}
                 dirty={!layout && dirty}
-                nestedDirty={Boolean(layout) && dirty}
+                nestedDirty={(Boolean(layout) && dirty) || pendingSection === section.id}
               >
                 {sectionForm ? sectionForm(section, inputs) : inputs}
               </EditorSection>
@@ -398,12 +400,7 @@ export function Fields({
             baseline={record(baseline)[key]}
             onChange={(next) => {
               const updated = { ...current, [key]: next }
-              onChange(
-                label === 'discovery_bounds' &&
-                  Object.values(updated).every((coordinate) => coordinate == null)
-                  ? null
-                  : updated,
-              )
+              onChange(updated)
             }}
             label={key}
             required={
@@ -412,10 +409,7 @@ export function Fields({
                 ((root.schema === 'PageWrite' &&
                   (path === 'content' || path.startsWith('content.'))) ||
                   (path === 'source' && key === 'title'))
-              ) &&
-              field.required?.includes(key) &&
-              (label !== 'discovery_bounds' ||
-                Object.values(current).some((coordinate) => coordinate != null))
+              ) && field.required?.includes(key)
             }
             bare={nested || (bare && orderedFields(field).length === 1)}
           />
@@ -686,6 +680,8 @@ function ScalarFieldControl({
       <ReferenceField
         key={`${relation}:${JSON.stringify(scopedReference?.filters || {})}`}
         resource={relation}
+        plainIndicators={label === 'main_template_id'}
+        placeholder={label === 'main_template_id' ? messages.geometry.searchTemplates : undefined}
         filters={scopedReference?.filters}
         disabled={scopedReference?.disabled}
         error={Boolean(issue)}

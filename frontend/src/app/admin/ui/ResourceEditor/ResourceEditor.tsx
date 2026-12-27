@@ -56,6 +56,7 @@ import {
   sectionContext,
   translationFields,
 } from './sectionWrite'
+import { PolygonUpload, usePolygonUpload } from './PolygonUpload'
 import { ResourceImage, useResourceImage } from './ResourceImage'
 import { useEditorWriteLock } from './useEditorWriteLock'
 import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
@@ -399,6 +400,13 @@ function Editor({
   const [achievementsDirty, setAchievementsDirty] = useState(false)
   const [overnightsDirty, setOvernightsDirty] = useState(false)
   const [stagesDirty, setStagesDirty] = useState(false)
+  const polygon = usePolygonUpload(
+    source,
+    (polygon_filename, polygon_revision) => {
+      setSource((previous) => ({ ...previous, polygon_filename, polygon_revision }))
+    },
+    refresh,
+  )
   const image = useResourceImage({
     source,
     resource,
@@ -413,6 +421,7 @@ function Editor({
     !valuesEqual(value, savedValue) ||
     sameManualDistance ||
     image.dirty ||
+    Boolean(polygon.edit) ||
     Object.keys(translationDirty).length > 0 ||
     galleryDirty ||
     achievementsDirty ||
@@ -1146,8 +1155,16 @@ function Editor({
     const wandSignature = Object.entries(automationEdits.forFields(writable)).map(
       ([name, preview]) => [name, preview.action],
     )
+    const boundary =
+      scope === 'geography' && polygon.edit && record(value).kind === 'area'
+        ? polygon.signature
+        : ''
     const hasChanges =
-      raw.length > 0 || targetSignature.length > 0 || datasetSignature || wandSignature.length > 0
+      boundary ||
+      raw.length > 0 ||
+      targetSignature.length > 0 ||
+      datasetSignature ||
+      wandSignature.length > 0
     const automatic = Boolean(
       scope !== 'supplementary' &&
       draftMode &&
@@ -1193,19 +1210,34 @@ function Editor({
         isLocked={isLocked}
         title={title}
         signature={
-          hasChanges ? JSON.stringify([raw, targetSignature, datasetSignature, wandSignature]) : ''
+          hasChanges
+            ? JSON.stringify([raw, targetSignature, datasetSignature, wandSignature, boundary])
+            : ''
         }
         autosave={automatic}
         pending={savingScope === scope}
+        operation={boundary && polygon.edit?.file ? messages.geometry.uploading : undefined}
+        validationMessage={boundary && polygon.invalid ? messages.geometry.fixInvalid : undefined}
         busy={busy || Boolean(savingScope)}
         blocked={overlap.length > 0 || routeBlocked}
-        failure={saveFailure}
+        retry={Boolean(boundary && polygon.failure)}
+        failure={(boundary && polygon.failure) || saveFailure}
         save={async (explicit) => {
           const targets = [...targetSaves.current].flatMap(([field, capture]) =>
             fieldMatches(field) ? [capture] : [],
           )
           const { scoped, snapshot } = sectionWrite(writable, latestInput.current)
-          await save(scope, scoped, explicit, snapshot, targets, writable)
+          const persisted = await save(scope, scoped, explicit, snapshot, targets, writable)
+          if (persisted && boundary) {
+            setLocked(true)
+            setWritingScope(scope)
+            try {
+              await polygon.save(id, Boolean(draftMode), explicit)
+            } finally {
+              setWritingScope('')
+              setLocked(false)
+            }
+          }
         }}
         report={(found) => {
           report(scope, found)
@@ -1239,6 +1271,41 @@ function Editor({
       fieldCaptions = messages.entityEditor.locationCaptions
     }
 
+    function locationFields(sectionId: string) {
+      if (!isLocation) {
+        return
+      }
+      if (sectionId === 'geography' && id && record(value).kind === 'area') {
+        return {
+          polygon: (
+            <PolygonUpload
+              polygon={polygon}
+              disabled={busy || Boolean(savingScope)}
+              pending={savingScope === 'geography'}
+            />
+          ),
+        }
+      }
+      if (sectionId === 'sourceContent') {
+        return {
+          tag_ids: (
+            <Fields
+              schema={schema.properties?.tag_ids ?? {}}
+              path="tag_ids"
+              label="tag_ids"
+              issues={fieldIssues}
+              context={context}
+              value={record(value).tag_ids}
+              baseline={id ? record(savedValue).tag_ids : undefined}
+              onChange={(next) => {
+                changeValue(withField(value, ['tag_ids'], next))
+              }}
+            />
+          ),
+        }
+      }
+    }
+
     const formFields = (
       <Fields
         schema={schema}
@@ -1251,25 +1318,7 @@ function Editor({
             entity,
             value,
             baseline: id ? savedValue : undefined,
-            additionalFields:
-              isLocation && sectionId === 'sourceContent'
-                ? {
-                    tag_ids: (
-                      <Fields
-                        schema={schema.properties?.tag_ids ?? {}}
-                        path="tag_ids"
-                        label="tag_ids"
-                        issues={fieldIssues}
-                        context={context}
-                        value={record(value).tag_ids}
-                        baseline={id ? record(savedValue).tag_ids : undefined}
-                        onChange={(next) => {
-                          changeValue(withField(value, ['tag_ids'], next))
-                        }}
-                      />
-                    ),
-                  }
-                : undefined,
+            additionalFields: locationFields(sectionId),
           })
         }
         captions={fieldCaptions}
@@ -1281,13 +1330,19 @@ function Editor({
               }
             : undefined
         }
+        pendingSection={polygon.edit ? 'geography' : undefined}
         sections={sections}
         references={referencesFor(resource, value, id)}
         value={value}
         context={context}
         baseline={savedValue}
         label={resource.label}
-        onChange={changeValue}
+        onChange={(next) => {
+          if (isLocation && record(next).kind !== record(value).kind) {
+            polygon.cancel()
+          }
+          changeValue(next)
+        }}
       />
     )
     if (id) {
@@ -1416,14 +1471,17 @@ function Editor({
         )
       case 'gallery':
         return (
-          <StableGallery
-            savedCover={text(source.cover_photo_id) || null}
-            onCoverSaved={refresh}
-            hikeId={id}
-            sourceMissing={sourceGapSections.has('gallery')}
-            onDirtyChange={setGalleryDirty}
-            onWriteChange={trackRelatedWrite}
-          />
+          <DraftOwner.Provider value={isLocation && draftMode ? id : owner}>
+            <StableGallery
+              location={isLocation}
+              savedCover={text(source.cover_photo_id) || null}
+              onCoverSaved={refresh}
+              hikeId={id}
+              sourceMissing={sourceGapSections.has('gallery')}
+              onDirtyChange={setGalleryDirty}
+              onWriteChange={trackRelatedWrite}
+            />
+          </DraftOwner.Provider>
         )
       case 'achievements':
         return (
@@ -1734,6 +1792,12 @@ function Editor({
       }
       actionProgress={entityProgress || undefined}
       actionErrors={[
+        ...(isLocation &&
+        !published &&
+        Array.isArray(source.publication_gaps) &&
+        actionErrors.length === 0
+          ? source.publication_gaps.map((gap) => text(gap))
+          : []),
         ...(hikeEditor && issues.publish.length > 0 ? [messages.hikeWorkflow.notPublishable] : []),
         ...actionErrors,
         ...(pendingReads?.command ? pendingReads.errors : []),

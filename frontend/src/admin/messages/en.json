@@ -286,6 +286,9 @@
       "hike.summary_markdown": "Summary",
       "hike.description_markdown": "Article",
       "hike_geographic_label.geographic_label": "Geographic label",
+      "location.description_markdown": "Description",
+      "location_photo.alt": "Location photo description",
+      "location_photo.caption": "Location photo caption",
       "location.name": "Name",
       "location.season_note": "Season note",
       "location.overnight_restrictions_note": "Overnight restrictions",
@@ -297,7 +300,29 @@
     }
   },
   "confirmCompletion": "Finish the hike at {time}? Tracking points retained: {points}.",
-  "discovery_bounds": "Discovery bounds",
+  "geometry": {
+    "upload": "Upload GeoJSON",
+    "replace": "Replace",
+    "remove": "Remove",
+    "optimize": "Optimize polygon",
+    "saved": "Saved polygon",
+    "pending": "Pending upload",
+    "replacement": "Pending replacement",
+    "help": "Choose one GeoJSON file containing a polygon.",
+    "active": "Remains active until the replacement succeeds.",
+    "removing": "Polygon removal pending.",
+    "removePrompt": "Remove the saved polygon from this hiking area?",
+    "conflict": "The saved polygon changed. Review the current boundary before retrying or cancel your change.",
+    "confirmConflict": "Apply your pending change to the newer saved boundary?",
+    "failed": "Could not upload the boundary. Retry or select another GeoJSON file.",
+    "searchTemplates": "Search route templates",
+    "chooseTemplate": "Choose a route template for the public trail map.",
+    "invalid": "The file must contain one Polygon.",
+    "fixInvalid": "Fix the highlighted fields.",
+    "replaceFailed": "Could not replace the boundary. The current file is still saved.",
+    "uploading": "Uploading",
+    "templateHelp": "Used on the public trail map. Clear the selection and save to unlink it."
+  },
   "armDiscovery": "Arm discovery",
   "disarmDiscovery": "Disarm discovery",
   "stageCompletions": {
@@ -598,6 +623,13 @@
   ],
   "gallery": "Photo gallery",
   "galleryHelp": "Upload JPEG, PNG, GIF, WebP, AVIF or HEIC/HEIF files up to 25 MB and 64 megapixels each, with up to 32,768 pixels on either side. Originals stay private.",
+  "locationGallery": {
+    "linked": "From linked hikes",
+    "uploaded": "Uploaded to this location",
+    "show": "Show in gallery",
+    "hide": "Hide from gallery",
+    "unavailable": "Only photos from a public linked hike can be shown."
+  },
   "galleryUpload": "Upload photos",
   "galleryFileTooLarge": "Photo exceeds 25 MB",
   "galleryUploaded": "Photos uploaded. No translations were queued.",
@@ -659,9 +691,10 @@
     "aside": "Aside",
     "callToAction": "Call to action",
     "locationName": "Location identity",
+    "description": "Description",
     "visitorNotes": "Visitor notes",
     "placeIdentity": "Type and membership",
-    "mapCoverage": "Map coverage",
+    "geometry": "Geometry",
     "access": "Access and official information",
     "season": "Available hiking months",
     "sourceReview": "Information review",
@@ -696,10 +729,11 @@
       "cta": "Button label"
     },
     "locationCaptions": {
+      "description_markdown": "Description",
       "name": "Name",
       "season_note": "Season note",
       "overnight_restrictions_note": "Overnight restrictions note",
-      "discovery_bounds": "Discovery bounds (°)",
+      "main_template_id": "Route template",
       "south": "South latitude (°)",
       "north": "North latitude (°)",
       "west": "West longitude (°)",
@@ -1235,6 +1269,11 @@
       "button": "Reject overnight stay",
       "destructive": true,
       "destructivePrimary": true
+    },
+    "polygon": {
+      "title": "Remove this polygon?",
+      "button": "Remove polygon",
+      "destructive": true
     },
     "image": {
       "title": "Remove this image?",

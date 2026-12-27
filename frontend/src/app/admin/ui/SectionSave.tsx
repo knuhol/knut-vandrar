@@ -173,9 +173,12 @@ export function SectionSave({
   signature,
   busy,
   pending,
+  operation,
+  validationMessage,
   blocked,
   isLocked,
   failure,
+  retry,
   save,
   report,
   conflicts,
@@ -191,9 +194,12 @@ export function SectionSave({
   signature: string
   busy: boolean
   pending: boolean
+  operation?: string
+  validationMessage?: string
   isLocked: () => boolean
   blocked: boolean
   failure?: string
+  retry?: boolean
   save: (explicit: boolean) => Promise<void>
   report: (issues: FieldIssue[]) => void
   conflicts?: ReactNode
@@ -234,14 +240,17 @@ export function SectionSave({
       waiting={waiting}
       signature={signature}
       pending={pending}
+      operation={operation}
       blocked={busy || blocked}
       invalid={
+        validationMessage ||
         (reportedIssues ? reportedIssues.length > 0 : invalid === signature) ||
         failure === labels.invalid
       }
       reason={blocked ? failure || labels.reviewFirst : undefined}
       failure={blocked || failure === labels.invalid ? undefined : failure}
-      action={labels.saveSection.replace('{section}', title.toLowerCase())}
+      action={retry ? messages.retry : labels.saveSection.replace('{section}', title.toLowerCase())}
+      mobileAction={retry ? messages.retry : undefined}
       submit={!embedded}
       onSave={attempt}
     />

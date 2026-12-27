@@ -50,12 +50,15 @@ def test_first_fix_publishes_once_and_completion_clips_tracking(
         area = HikingLocation(
             published=True,
             kind=LocationKind.AREA,
-            discovery_bounds={"south": 58.5, "north": 59.5, "west": 14.5, "east": 15.5},
+            polygon={
+                "type": "Polygon",
+                "coordinates": [[[14, 58], [16, 58], [16, 60], [14, 60], [14, 58]]],
+            },
         )
         db.add(area)
         db.flush()
         area_id = area.id
-        db.add(HikingLocation(kind=LocationKind.AREA, discovery_bounds=area.discovery_bounds))
+        db.add(HikingLocation(kind=LocationKind.AREA, polygon=area.polygon))
         for locale in ("cs", "en", "sv"):
             db.add(
                 LocationTranslation(

@@ -408,7 +408,10 @@ def test_discovery_ignores_draft_area_and_publishes_all_languages(
     with factory.begin() as db:
         area = HikingLocation(
             kind=LocationKind.AREA,
-            discovery_bounds={"west": 14, "east": 16, "south": 58, "north": 60},
+            polygon={
+                "type": "Polygon",
+                "coordinates": [[[14, 58], [16, 58], [16, 60], [14, 60], [14, 58]]],
+            },
         )
         db.add(area)
         db.flush()

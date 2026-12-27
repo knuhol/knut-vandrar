@@ -13,6 +13,10 @@
   Removing replay metadata must never expose the hike. Treat arming Garmin discovery as
   authorization to publish on the first eligible fix, even without a matching published area.
   [Tracking operations](docs/tracking-recovery.md)
+- **Protect location drafts and shared media.** Require Admin authentication for draft preview,
+  availability, hidden candidates and originals. Verify the current linked hike, publication,
+  privacy and photo visibility on public image reads. Selecting a trail template authorizes public
+  map coordinates on that published location. [Location boundaries](docs/threat-model.md#location-visibility-and-shared-files)
 - **Keep environments separate.** LOCAL, DEV, and PROD use separate credentials, session stores,
   databases, and media. Managed previews share the LOCAL admin password and use distinct session
   stores, cookie names, API write tokens, PostgreSQL credentials, and media. Preserve the DEV

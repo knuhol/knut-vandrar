@@ -151,17 +151,29 @@ def api_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(location, "_check", lambda latitude, longitude, window: "land")
     monkeypatch.setattr(poi, "match_accommodation", lambda latitude, longitude: poi.DEFAULT)
     poi.resolve_accommodation.cache_clear()
-    from knut_vandrar_backend.api import hike_imports, hikes, photos, tracking, tracks
+    from knut_vandrar_backend.api import (
+        destinations,
+        hike_imports,
+        hikes,
+        location_photos,
+        photos,
+        tracking,
+        tracks,
+    )
     from knut_vandrar_backend.hikes import reconcile, route_countries
+    from knut_vandrar_backend.locations import publication
     from knut_vandrar_backend.tracking import discovery, routes, store
 
     for module in (discovery, reconcile):
         monkeypatch.setattr(module, "nearby_place", lambda *_: None)
 
     for module in (
+        destinations,
         hike_imports,
         hikes,
+        location_photos,
         photos,
+        publication,
         reconcile,
         route_countries,
         routes,

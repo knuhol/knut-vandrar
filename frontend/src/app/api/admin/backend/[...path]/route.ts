@@ -54,7 +54,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
         limit = uploadLimits.hikePatch
       } else if (
         request.method === 'POST' &&
-        /^\/api\/hikes\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
+        /^\/api\/(?:hikes|locations)\/[a-zA-Z0-9_-]+\/photos$/.test(pathname)
       ) {
         limit = uploadLimits.photo
       } else {

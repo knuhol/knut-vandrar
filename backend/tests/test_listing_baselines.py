@@ -27,14 +27,14 @@ SQL_BUDGET = {"/api/hikes": 24, "/api/locations": 18, "/api/hikes/collection": 1
 # Captured response bytes for the ten-row audit fixture on both engines.
 TEN_ROW_DIGESTS = {
     "/api/hikes": {
-        "en": "3de8f312abebd9f9729d0fe882ae5a57f185a5b556b4171365380ca2f6a2b499",
-        "sv": "ad2abf9f0195a02dcca6f2af3affa2b6e05ca4c22c32b18de17c788e4345d0a8",
-        "cs": "a7a562756f3ebff76f53166d345edc2206398f3c45b5577f5e97fd5cecd4ecdb",
+        "en": "7ba963fb678db558ec198667b1812b578ed58c9d7feede2897710816939732a4",
+        "sv": "9820ca90299e428de6117a6c6b52cb868b5163c216a5e7a559331924ea9f8e06",
+        "cs": "b2225068daedf599e18cca43797409f36e74bd9f1597fc70632b71ef993cd811",
     },
     "/api/locations": {
-        "en": "a49626459efc150bdc20fef10e594d1a263136f6ee41d9821f6a8895c10afa7c",
-        "sv": "f2d84345d8838830ffb8eaa763f8272e903a0ca4a450314358215d3f84a2c7e6",
-        "cs": "77eff983a41869be79eb13b80c9027348834972ccb161a6d476949c27120aca1",
+        "en": "9bb1b1554b4f49357e814a053412ead15ec06bd9dd30aff91477adcb98c7f778",
+        "sv": "a13a3dea288075e804e6fa228012325a160cd7ef4bb25c267639f6fc02016534",
+        "cs": "62270bcda177fc9db70d9a5d41b2bfdf56e44eeee047a7ac207de2ca34e26fc6",
     },
     "/api/hikes/collection": dict.fromkeys(
         LOCALES, "bf602ef5b53be2b081bdf263b025c3e6b069427c67746f0414ffa459d0b43d7d"
@@ -46,12 +46,12 @@ MIXED_DIGESTS = {
         "reader",
         "en",
         "/api/hikes",
-    ): "c6628f871c00a6ecd39844c7083b669907aefb752cba8d9d8c4b8ae49513e3f1",
+    ): "f1e3c41f6271c561cfaf962d9aa8110dc05836ffffeb52c91b82d97636507066",
     (
         "reader",
         "en",
         "/api/locations",
-    ): "e90fe35ff90b44453e56af85cdad9fe447d8e487813bec16c09c504b47fef4d3",
+    ): "2d6275d3375447cb7dce64bd2f39652674f98abe08561457f222951fa6cbed01",
     (
         "reader",
         "en",
@@ -61,12 +61,12 @@ MIXED_DIGESTS = {
         "reader",
         "sv",
         "/api/hikes",
-    ): "11654f0113f28d1ee7e3b11ed6364d9b4128940a050ba9bf4d3f5fb43c976e30",
+    ): "2b3e4a77eb2bcb421e8c9163582a38516f4fd3acc6780656b65d74a804325677",
     (
         "reader",
         "sv",
         "/api/locations",
-    ): "b5852e28bccae8ebd05f28ddbb0a306f53ba8bfdff9bd10417a8ffbf403cbe32",
+    ): "dc494eaed6bfc4359fec4710e45ec5b581c8087429b44a2aaf531081df9c5a1a",
     (
         "reader",
         "sv",
@@ -76,12 +76,12 @@ MIXED_DIGESTS = {
         "reader",
         "cs",
         "/api/hikes",
-    ): "1413a7891974bd77eff0fc19b3acc672c6d826bec8f64f6b81abea9ce44fe942",
+    ): "9d45e33dbfef5447ac6dfefd50af45604eb244558ef6c9dd1991cc455cffe762",
     (
         "reader",
         "cs",
         "/api/locations",
-    ): "1f72ed7e89cfa1ef447ae374fda8ee27094ae576fb868a15aee2ab312dd8b2b0",
+    ): "d798e9fbbc2faa4dd5b025c49992ca892f06d6abf3cd17e0a775943bb913690b",
     (
         "reader",
         "cs",
@@ -91,12 +91,12 @@ MIXED_DIGESTS = {
         "editor",
         "en",
         "/api/hikes",
-    ): "b8fdc349ee22e61b201152d0da7eff0766e9da894c975177c100c3a9e01e8b0f",
+    ): "ec2604aa30a581a05450ddae055a2872d36c7f38cb9689ca52c1522cca7b5904",
     (
         "editor",
         "en",
         "/api/locations",
-    ): "fbd409a0f8b3eab63ae940513d6527004951c38db72d963f9027098315417dec",
+    ): "71d86a30eed55fe187e8620604dd150d1d7c7039513c77c09afe7c0db89938e7",
     (
         "editor",
         "en",
@@ -106,12 +106,12 @@ MIXED_DIGESTS = {
         "editor",
         "sv",
         "/api/hikes",
-    ): "8b900a2d35a9154de6754eb4b038f2a1ad3d6d1cabe8143da0c8500ef11a16f1",
+    ): "0ce69018221191eb83996c0c047cace78efc2ae2154cfb5bf4d63f9673d69605",
     (
         "editor",
         "sv",
         "/api/locations",
-    ): "127cfd1da109de0faf87607067533adf3916404d442d065c7b45f5a91d81928f",
+    ): "a5c3d8ecfc15c93c3df8d437fda50d92d6e67f3675dd6b2aef15bcde92f1d036",
     (
         "editor",
         "sv",
@@ -121,12 +121,12 @@ MIXED_DIGESTS = {
         "editor",
         "cs",
         "/api/hikes",
-    ): "26c6da955fb5c734d4419fd9acfab1ce720a562d7187d1c41ef64a50da9a48f5",
+    ): "2eb749167e18e94b4e209376be1123a7eacdcb57a2710b7fa1cb2e967390d5d2",
     (
         "editor",
         "cs",
         "/api/locations",
-    ): "c4ebfeeaeb080965e23a965b3c03d819996a4c6f075b8ddf0d29f2e8f493126b",
+    ): "420249510af9032077c08ff823f8f26d2a5fdb74edee6de3204810a1e65c8dc7",
     (
         "editor",
         "cs",

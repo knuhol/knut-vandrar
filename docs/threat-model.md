@@ -50,6 +50,19 @@ Traefik network. The VPS and its Docker operators are trusted across both enviro
 | Photo and logo uploads, GPX, KML, route archives, and authored content | Photo processing bounds bytes and decoded dimensions, strips metadata from public derivatives, and serves originals via authenticated `no-store` reads. SVG logos use a static allowlist and a restrictive Content Security Policy. GPX and KML parsers reject document types and entity declarations. Route ZIP handling checks paths, member types, and expansion limits. Review how Markdown and URLs become HTML. [Photo contract](../backend/README.md#hike-photo-galleries) · [SVG validator](../backend/src/knut_vandrar_backend/media/svg_logo.py) · [Route ZIP reader](../backend/src/knut_vandrar_backend/tracks/import_zip.py) |
 | Garmin observations, translation output, extension exports, and external browser resources | Garmin MapShare uses a fixed HTTPS origin, refuses redirects, and encrypts stored passwords with a separate Fernet key. Armed discovery publishes the hike immediately on the first eligible fix, including when no published area matches. Confirmed translation jobs send selected text and configuration to OpenAI, validate structured results, and bound retries. Garmin Connect and Plotaroute exports go through normal import validation. Browsers load external map data and, with PROD configuration, Umami. [Tracking recovery](tracking-recovery.md) · [Translation processing](../backend/README.md#translation-processing) · [Extensions](../tools/downloader-extensions.md) · [Analytics](analytics.md) |
 
+### Location visibility and shared files
+
+Selecting a trail template makes its stage coordinates public on a published location.
+The public contract excludes private hike evidence, original files and editorial candidate links.
+Area uploads are bounded JSON data. Validate coordinates, closed rings and topology before
+replacement and again after optional simplification. Treat supplied filenames as display text.
+
+Public image reads check visibility and the current source relationship, including hike privacy,
+before resolving a digest. A known digest alone grants no read access. Direct uploads and cover
+derivatives enter the matched media inventory. A linked photo shares its source references.
+Removing an association retires independent translation work and selections in the transaction.
+Previously cached or downloaded public images can outlive a withdrawal.
+
 ## Privileged operations and custody
 
 - **Editor and workers.** The editor can publish or withdraw content, delete or replace records and

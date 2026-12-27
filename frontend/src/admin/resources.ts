@@ -6,7 +6,7 @@ import { openapi } from '@/generated/openapi'
 
 export const fieldLabels: Partial<Record<string, string>> = {
   ...messages.editor.fieldNames,
-  discovery_bounds: messages.discovery_bounds,
+  main_template_id: messages.trackCollection,
   geographic_label: messages.geographicLabel,
   time_zone: messages.overnightTimeZone,
 }
@@ -32,6 +32,7 @@ export const resources = [
     name: 'locations',
     label: messages.contentResources.locations,
     kind: 'location',
+    gallery: true,
     write: 'LocationWrite',
     source: 'LocationSource',
     image: 'logo',
@@ -227,6 +228,14 @@ export interface ReferenceOptions {
 const referenceDefinitions: Partial<
   Record<string, Record<string, ReferenceOptions & { fields: Record<string, string> }>>
 > = {
+  LocationWrite: {
+    main_template_id: {
+      resource: 'track-collections',
+      fields: {},
+      label: messages.trackCollection,
+      resolveSelected: true,
+    },
+  },
   HikeWrite: {
     location_id: {
       resource: 'locations',
@@ -275,6 +284,13 @@ export function referencesFor(
           return selected ? [[parameter, selected]] : []
         }),
       )
+      let helperText = definition.helperText
+      if (key === 'main_template_id' && id) {
+        filters.location_id = id
+        helperText = current[key]
+          ? messages.geometry.templateHelp
+          : messages.geometry.chooseTemplate
+      }
       if (key === 'track_collection_id' && id) {
         filters.hike_id = id
       }
@@ -283,8 +299,10 @@ export function referencesFor(
         key,
         {
           ...definition,
+          helperText,
           filters,
-          disabled: key === 'track_collection_id' && !filters.location_id,
+          disabled:
+            (key === 'track_collection_id' || key === 'main_template_id') && !filters.location_id,
         },
       ]
     }),
@@ -341,7 +359,7 @@ const editorGroups: Partial<Record<string, EditorGroup[]>> = {
     { title: 'sourceContent', label: 'general', fields: ['source', 'tag_ids'] },
     {
       title: 'geography',
-      fields: ['kind', 'country_codes', 'discovery_bounds'],
+      fields: ['kind', 'country_codes', 'main_template_id'],
     },
     {
       title: 'trail',

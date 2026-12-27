@@ -183,6 +183,22 @@ displayed name.
   resetting. The reset can discard stage and stay corrections before rebuilding from the available
   observations.
 
+## Location editing
+
+Use General to edit the optional Czech Markdown description and manage its English and Swedish
+translations. Use Location and geography to link a trail template or upload an area polygon.
+Optimize polygon is off by default. A failed replacement leaves the saved polygon active and
+keeps the optimization choice for Retry. Cancel discards the pending file and resets the choice.
+Draft changes autosave. Published locations use explicit section saves.
+
+Photos separates linked hike candidates from direct uploads. Linked candidates start hidden.
+Showing a candidate or editing its text creates an independent localized copy of the text.
+The image files remain shared. Select a maximum of three featured photos across both groups.
+Hiding a selected photo clears its selections. Removing or replacing the original, withdrawing
+the hike or moving it to another location retires inherited usage. The hike editor keeps its
+usual deletion confirmation. A location that loses its cover uses terrain artwork until another
+visible photo is explicitly selected.
+
 ## Global search and keyboard shortcuts
 
 Command/Ctrl + K opens `/admin/search` and focuses its field. Keep the search header sticky and

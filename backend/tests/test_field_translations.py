@@ -286,6 +286,9 @@ def test_location_publication_and_reads_require_complete_locales(
         ):
             response = _save_translation(editor_client, "location", field, owner_id, locale, value)
             assert response.is_success, response.text
+    from tests.helpers import prepare_location
+
+    prepare_location(editor_client, UUID(owner.split("/")[-1]))
     assert editor_client.post(owner + "/publication", json={"published": True}).is_success
     assert edit_source(editor_client, owner, "season_note", "Summer", "Winter").is_success
     assert read(editor_client, endpoint)["freshness"] == "outdated"

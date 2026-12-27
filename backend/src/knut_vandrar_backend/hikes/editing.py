@@ -43,6 +43,7 @@ from knut_vandrar_backend.hikes.values import (
     HikeWrite,
     WandChange,
 )
+from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus
 from knut_vandrar_backend.models.hike import Hike, HikeInfoCard, HikeTranslation
@@ -208,6 +209,8 @@ def apply_hike_edits(
     if entering:
         prepare_start(db)
 
+    if hike.location_id != payload.location_id:
+        retire_photos(db, hike_id=hike.id)
     _set_hike_fields(hike, payload, changed)
 
     if "geographic_label" in payload.source.model_fields_set:

@@ -10,12 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.schemas.location import (
-    DiscoveryBounds,
+    LocationDetailRead,
     LocationRead,
     RatingWrite,
     TranslationMetadata,
 )
 from knut_vandrar_backend.api.tag_registry import tags_for_owners
+from knut_vandrar_backend.locations.publication import publication_gaps
 from knut_vandrar_backend.models.location import (
     HikingLocation,
     LocationCountry,
@@ -105,14 +106,10 @@ def read_locations(
         for locale in locales:
             target = translations.get((key, locale))
             text = project_row("location", target)
-            bounds = None
-            if entity.discovery_bounds is not None:
-                bounds = DiscoveryBounds.model_validate(entity.discovery_bounds)
-
             result[key, locale] = LocationRead(
                 id=key,
                 kind=entity.kind,
-                discovery_bounds=bounds,
+                main_template_id=entity.main_template_id,
                 published=entity.published,
                 official_url=entity.official_url,
                 image_revision=logos.get(key),
@@ -122,6 +119,7 @@ def read_locations(
                 overnight_options_status=entity.overnight_options_status,
                 overnight_restrictions_status=entity.overnight_restrictions_status,
                 name=text.name,
+                description_markdown=text.description_markdown,
                 season_note=text.season_note,
                 overnight_restrictions_note=text.overnight_restrictions_note,
                 translation=TranslationMetadata(locale=locale),
@@ -140,7 +138,16 @@ def read_location(
     locale: str,
     *,
     include_unnamed_tags: bool = False,
-) -> LocationRead:
-    return read_locations(
+) -> LocationDetailRead:
+    location = read_locations(
         db, [entity], request, [locale], include_unnamed_tags=include_unnamed_tags
     )[entity.id, locale]
+    # Keep the original upload name and write revision in the source editor.
+    if include_unnamed_tags:
+        location.polygon_filename = entity.polygon_filename
+        location.polygon_revision = entity.polygon_revision
+    gaps = []
+    if not entity.published and include_unnamed_tags:
+        gaps = list(publication_gaps(db, entity).values())
+
+    return LocationDetailRead(**location.model_dump(), publication_gaps=gaps)

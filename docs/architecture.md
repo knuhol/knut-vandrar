@@ -15,6 +15,30 @@ location or a hike. The selection identifies a traversal of the planned route. A
 a change in direction, and a completion belongs to the hike and stage pair. Official stage
 identifiers are display values and can repeat. [Route templates and scope](track-imports.md)
 
+## Locations
+
+A location needs a usable selected cover and a Lowlands or Mountains assignment to move from
+draft to published, in addition to the existing country and translation checks. A published
+location stays public after cover loss. Draft, missing geometry, missing description and missing
+ratings have distinct meanings. Only the publication state and existing locale access policy
+determine public access. Normal hike publication depends on the associated location being
+published. Automatic Garmin discovery retains its existing exception.
+
+An area has one WGS84 GeoJSON Polygon with optional holes, a filename, revision and geographic
+area. A replacement must match the current revision. Opt-in simplification uses a local metric
+projection and a topology-preserving 10 m tolerance. Only the validated final ring coordinates
+are stored. Garmin uses inclusive coverage and assigns only a unique published area. The area
+measurement is for map overlap priority and has no effect on assignment. A trail can instead
+select one of its own templates. Its ordered stage segments, including reversed geometry, become
+map coordinates without a separate template publication action. Locations offer no GPX download.
+
+Apply `beta_009_locations` and `beta_010_polygon` in order with the matching application build.
+The first migration adds optional data and copies the corresponding translation policy references.
+The second converts prior discovery rectangles to polygons before dropping the old column.
+Publication states are unchanged. Rebuild Python services for Shapely and NumPy, keep old
+writers stopped during the schema change and retain a verified, matched database and media
+backup for rollback. Neither editorial backfill nor new environment variables are required.
+
 ## Hike lifecycle
 
 Planned hikes can start as ongoing and finish as completed or aborted. Manual creation can also
