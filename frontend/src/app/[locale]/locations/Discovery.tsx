@@ -84,9 +84,14 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
     <>
       <LocationMap items={items} excluded={excluded} />
       {children}
-      <section id="locations" className={styles.collection}>
+      <section
+        id="locations"
+        tabIndex={-1}
+        aria-labelledby="locations-heading"
+        className={styles.collection}
+      >
         <Container>
-          <Heading as="h2" eyebrow={t('explore')}>
+          <Heading as="h2" id="locations-heading" eyebrow={t('explore')}>
             {t('heading')}
           </Heading>
           {items.length > 0 ? (
@@ -107,12 +112,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
                     describedBy={selected === id ? `selected-${id}` : undefined}
                     exclusion={
                       failures && (
-                        <Exclusion
-                          item={item}
-                          failures={failures}
-
-                          criteria={result.criteria}
-                        />
+                        <Exclusion item={item} failures={failures} criteria={result.criteria} />
                       )
                     }
                   />

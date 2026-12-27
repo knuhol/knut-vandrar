@@ -22,7 +22,7 @@ import { MapZoomHint } from './MapZoomHint'
 import { useOverviewMap } from './useOverviewMap'
 import { clusterPaint, type MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
-import { connector } from './clusters'
+import { LABEL_CONNECTOR } from './clusters'
 import type { Geometry } from '@/locations/geometry'
 
 import { fallbackCoverFor } from '@/api/images'
@@ -283,7 +283,7 @@ export function HikeOverviewMap({
                       style={
                         {
                           '--feature': hike.feature.surface,
-                          '--leader': `${String(connector)}px`,
+                          '--leader': `${String(LABEL_CONNECTOR)}px`,
                         } as CSSProperties
                       }
                       aria-pressed={detail ? undefined : id === hike.id}
@@ -416,6 +416,7 @@ export function HikeOverviewMap({
         {!detail && (
           <MapZoomHint
             text={copy('zoomHint')}
+            markers={locations ? markerLayer : undefined}
             visible={revealed && baseReady && !failed && !zoomed}
             panel={panel}
           />

@@ -5,7 +5,7 @@ export type LabelSide = 'left' | 'right' | 'above' | 'center'
 type Point<T> = Pixel & { item: T; side?: LabelSide }
 export type Cluster<T> = Pixel & { items: T[]; side?: LabelSide }
 
-export const connector = 32
+export const LABEL_CONNECTOR = 32
 
 // Offset the name when it would obscure a small polygon or the route.
 export function labelSide(
@@ -21,7 +21,7 @@ export function labelSide(
   if (shape === 'Polygon' && !smallArea) {
     return 'center'
   }
-  const space = labelWidth + connector + 10
+  const space = labelWidth + LABEL_CONNECTOR + 10
   if (width - x >= space) {
     return 'right'
   }
@@ -40,16 +40,16 @@ export function markerFootprint<T>(cluster: Cluster<T>, size: MarkerSize): Bound
     let right = x + halfWidth
     if (side === 'right') {
       left = x - size.gap / 2
-      right = x + connector + size.width + size.gap / 2
+      right = x + LABEL_CONNECTOR + size.width + size.gap / 2
     } else if (side === 'left') {
-      left = x - connector - size.width - size.gap / 2
+      left = x - LABEL_CONNECTOR - size.width - size.gap / 2
       right = x + size.gap / 2
     }
 
     return {
       left,
       right,
-      top: y - (vertical ? size.height + connector : halfHeight) - size.gap / 2,
+      top: y - (vertical ? size.height + LABEL_CONNECTOR : halfHeight) - size.gap / 2,
       bottom: y + (vertical ? 0 : halfHeight) + size.gap / 2,
     }
   }

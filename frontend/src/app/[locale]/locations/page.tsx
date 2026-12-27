@@ -79,9 +79,18 @@ export default async function Locations({ params }: Props) {
       />
       <Discovery items={items}>
         {drafts.length > 0 && (
-          <section id="draft-locations" className={styles.drafts}>
+          <section
+            id="draft-locations"
+            tabIndex={-1}
+            aria-labelledby="draft-locations-heading"
+            className={styles.drafts}
+          >
             <Container>
-              <Heading as="h2" eyebrow={t('hikeCollection.eyebrows.drafts')}>
+              <Heading
+                as="h2"
+                id="draft-locations-heading"
+                eyebrow={t('hikeCollection.eyebrows.drafts')}
+              >
                 {t('locations.drafts')}
               </Heading>
               <div className={grid.grid}>

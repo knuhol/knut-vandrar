@@ -8,10 +8,12 @@ import styles from './MapZoomHint.module.scss'
 
 export function MapZoomHint({
   text,
+  markers,
   visible,
   panel,
 }: {
   text?: string
+  markers?: RefObject<HTMLDivElement | null>
   visible: boolean
   panel: RefObject<HTMLDivElement | null>
 }) {
@@ -27,7 +29,7 @@ export function MapZoomHint({
       return
     }
 
-    const align = () => {
+    const clearPanel = () => {
       // Centre the prompt on the full map whenever the information panel leaves room.
       surface.style.removeProperty('--gesture-inline-clearance')
       surface.style.removeProperty('--gesture-bottom-clearance')
@@ -56,6 +58,34 @@ export function MapZoomHint({
       }
     }
 
+    const align = () => {
+      prompt.style.removeProperty('translate')
+      clearPanel()
+      if (!markers?.current) {
+        return
+      }
+      // Keep the production centre position unless a label or cluster would obscure the cue.
+      const box = prompt.getBoundingClientRect()
+      const viewport = surface.getBoundingClientRect()
+      const obstacles = [information, ...markers.current.querySelectorAll('button')]
+        .map((element) => element.getBoundingClientRect())
+        .filter((rect) => rect.left < box.right && rect.right > box.left)
+      const offsets = [
+        0,
+        ...obstacles.flatMap((rect) => [rect.top - box.bottom - 8, rect.bottom - box.top + 8]),
+      ]
+      const offset = offsets
+        .sort((a, b) => Math.abs(a) - Math.abs(b))
+        .find(
+          (dy) =>
+            box.top + dy >= viewport.top &&
+            box.bottom + dy <= viewport.bottom &&
+            obstacles.every((rect) => box.bottom + dy <= rect.top || box.top + dy >= rect.bottom),
+        )
+      if (offset) {
+        prompt.style.translate = `0 ${String(offset)}px`
+      }
+    }
     align()
     const observer = new ResizeObserver(align)
     observer.observe(surface, { box: 'border-box' })
@@ -64,7 +94,7 @@ export function MapZoomHint({
     return () => {
       observer.disconnect()
     }
-  }, [panel, visible])
+  }, [panel, visible, markers])
 
   return (
     <div

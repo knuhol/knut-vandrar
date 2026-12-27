@@ -314,9 +314,16 @@ export default async function LocationPage(props: Props) {
         </Container>
       )}
       {hikes.length > 0 && (
-        <section className={styles.associated} id="associated-hikes">
+        <section
+          className={styles.associated}
+          id="associated-hikes"
+          tabIndex={-1}
+          aria-labelledby="associated-hikes-heading"
+        >
           <Container>
-            <Heading as="h2">{t('locations.associated')}</Heading>
+            <Heading as="h2" id="associated-hikes-heading">
+              {t('locations.associated')}
+            </Heading>
             <Introduction />
             <HikeCardGrid hikes={hikes} id="associated-hikes" />
           </Container>
