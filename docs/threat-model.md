@@ -81,8 +81,8 @@ Previously cached or downloaded public images can outlive a withdrawal.
   reconciliation before reopening. Cross-environment staging restricts public access and removes
   source credentials, access logs and queued paid work before switching. Failed staging may contain
   private source data. Eligible public map enrichment can resume in the destination. Same-environment
-  recovery keeps history and credentials, verifies the staged Garmin credential with the deployment's
-  key and leaves recovered services offline until the owner reconciles archived work. Resolve media
+  recovery keeps history and credentials and verifies the staged Garmin credential with the deployment's
+  key. Same-environment VPS recovery leaves services offline until the owner reconciles archived work. Resolve media
   warnings and retain the predecessor until recovery is verified. Service health and database
   verification are reported separately. For Codex's restricted VPS access, see the
   [security policy](../SECURITY.md#security-invariants).

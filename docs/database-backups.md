@@ -141,8 +141,9 @@ When a maintenance hold remains, follow this order as the owner:
 Exit status 0 records successful verification and any automatic restart that was attempted. A
 deliberate owner-managed hold appears in the summary even on success. Status 3 reports media
 warnings, status 1 requires investigation, and status 130 reports interruption. Read the database
-and service results separately before resuming operations. Standalone reconciliation reports the
-database result and leaves service control to the owner.
+and service results separately before resuming operations. Standalone reconciliation reports prior
+verification but returns status 1 while any maintenance hold remains, including a hold from a later
+operation. The owner controls service reopening.
 
 ## Database generations
 

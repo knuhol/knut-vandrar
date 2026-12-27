@@ -925,17 +925,25 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "warning",
                 )
 
-            return Result(
+            details.update(
                 {
-                    **details,
                     "Database verification": "Passed (reconciled)",
                     "Media files verified": f"{media['valid']:,}",
                     "Media missing": f"{media['missing']:,}",
                     "Media corrupted": f"{media['corrupt']:,}",
                     "Rollback": "Previous database retained",
-                },
-                _integrity_exit_code(warnings),
+                }
             )
+            if result.get("maintenance_hold"):
+                details["Next action"] = (
+                    "Keep writes paused. Follow the runbook to reconcile and release the destination hold."
+                )
+
+                return Result(
+                    details, 1, "Database verified — destination maintenance hold remains"
+                )
+
+            return Result(details, _integrity_exit_code(warnings))
         case "switched":
             details["Active database"] = "Incoming database"
             details["Next action"] = (

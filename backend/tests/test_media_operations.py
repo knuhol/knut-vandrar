@@ -13,9 +13,11 @@ from knut_vandrar_backend.media.cli import (
     arguments,
     comparison,
     perform_transfer,
+    reconcile_restore,
 )
 from knut_vandrar_backend.media.manifest import Manifest, MediaFile
 from knut_vandrar_backend.media.presentation import Reporter
+from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from knut_vandrar_backend.media.storage import file_key
 
 
@@ -115,6 +117,39 @@ def test_endpoint_failure_reports_only_its_own_diagnostics(
 
     with pytest.raises(EndpointFailure, match=r"local reported an error \(exit 2\)"):
         endpoint.run("exit 2")
+
+
+@pytest.mark.parametrize("missing_media", [0, 1])
+def test_prior_verified_reconciliation_cannot_clear_a_destination_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing_media: int
+) -> None:
+    target = Endpoint(tmp_path, "dev", "fixture")
+
+    def backend(_action: str, _data: bytes, *_args: str) -> bytes:
+        return json.dumps(
+            {
+                "status": "verified",
+                "cutover_in_progress": False,
+                "maintenance_hold": True,
+                "active_oid": 2,
+                "staging_oid": None,
+                "predecessor_oid": 1,
+                "evidence": {
+                    "dump_sha256": "fixture",
+                    "inventory": "fixture",
+                    "schema": "fixture",
+                    "rollback_protection": "fixture",
+                    "media": {"valid": 1, "missing": missing_media, "corrupt": 0},
+                },
+            }
+        ).encode()
+
+    monkeypatch.setattr(target, "backend", backend)
+    operation = RestoreOperation("a" * 24, "fixture")
+    result = reconcile_restore(target, Reporter(stream=StringIO()), operation)
+    assert result.code == 1
+    assert result.details["Database verification"] == "Passed (reconciled)"
+    assert "Keep writes paused" in result.details["Next action"]
 
 
 def test_comparison_reuses_good_files_individually(
