@@ -1,0 +1,80 @@
+import { geometryBounds, labelPoint, type Geometry } from '@/locations/geometry'
+import { locationId, locationSlug } from '@/locations/routes'
+import type { MapHike } from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
+import { hitLocation } from '@/app/[locale]/hikes/components/HikeOverviewMap/locationLayers'
+import { clusterPaint } from '@/app/[locale]/hikes/components/HikeOverviewMap/overviewMarkers'
+
+const area: Geometry = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 0],
+    ],
+    [
+      [2, 2],
+      [8, 2],
+      [8, 8],
+      [2, 8],
+      [2, 2],
+    ],
+  ],
+}
+const trail: Geometry = {
+  type: 'MultiLineString',
+  coordinates: [
+    [
+      [0, 0],
+      [0, 1],
+    ],
+    [
+      [2, 2],
+      [5, 7],
+    ],
+  ],
+}
+function marker(id: string, geometry: Geometry, size = 0): MapHike {
+  return {
+    id,
+    title: id,
+    label: id,
+    start: labelPoint(geometry),
+    category: null,
+    chooserOrder: 0,
+    preview: null,
+    feature: { geometry, area: size, color: geometry.type === 'Polygon' ? 'green' : 'orange' },
+  }
+}
+test('uses the entire trail and places an area label outside its interior hole', () => {
+  expect(geometryBounds(trail)).toEqual([
+    [0, 0],
+    [5, 7],
+  ])
+  expect(labelPoint(area)).toEqual([1, 5])
+  expect(labelPoint(trail)).toEqual([2, 2])
+})
+test('overlap selection prioritizes eligible trails, then the greatest geographic area', () => {
+  const large = marker('large', area, 10),
+    small = marker('small', area, 5),
+    path = marker('path', trail)
+  const hits = [small, large, path]
+  expect(hitLocation(hits, new Set())).toBe(path)
+  expect(hitLocation(hits, new Set(['path']))).toBe(large)
+  expect(hitLocation(hits, new Set(['path', 'large']))).toBe(small)
+  expect(hitLocation(hits, new Set(['path', 'large', 'small']))).toBeUndefined()
+})
+test('cluster arcs include every filtered member in a single warm-stone segment', () => {
+  const members = [marker('a', trail), marker('b', area), marker('c', trail), marker('d', area)]
+  expect(clusterPaint(members, new Set(['b', 'd']))).toBe(
+    'conic-gradient(orange 0% 50%, #A69A88 50% 100%)',
+  )
+})
+test('localized names can change without losing the destination identity', () => {
+  const id = 'aa010000-0000-4000-8000-000000000001'
+  expect(locationSlug({ name: 'Český les / Åsen', id })).toBe('cesky-les-asen-' + id)
+  expect(locationId('old-name-' + id)).toBe(id)
+  expect(locationId(id + '-invalid')).toBeUndefined()
+})

@@ -579,3 +579,59 @@
   font-weight: normal;
   text-align: left;
 }
+
+.frame[data-locations] {
+  --marker-width: 148px;
+  --marker-height: 32px;
+  .cluster:disabled {
+    cursor: default;
+  }
+  .chooserRow:disabled {
+    opacity: 0.45;
+  }
+}
+.frame[data-detail] .fitViewport {
+  inset: 0;
+}
+.locationLabel {
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--feature);
+  color: var(--color-cream);
+  border: 2px solid var(--color-cream);
+  border-radius: 8px;
+  font-size: var(--marker-label-size);
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 6px 10px;
+  width: max-content;
+  max-width: var(--marker-width);
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-sm);
+  &[data-trail] {
+    background: var(--color-forest);
+    border-color: var(--color-orange);
+  }
+  &:not(:disabled) {
+    cursor: pointer;
+  }
+  &[data-excluded] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  &[aria-pressed='true'],
+  &:enabled:hover {
+    box-shadow:
+      0 0 0 2px var(--color-orange),
+      var(--shadow-lg);
+  }
+  svg {
+    flex-shrink: 0;
+  }
+}
+.locationLabel:not([data-trail]) {
+  background: color-mix(in srgb, var(--feature) 65%, var(--color-ink));
+}

@@ -7,9 +7,11 @@ import { useTranslations } from 'next-intl'
 import styles from './MapZoomHint.module.scss'
 
 export function MapZoomHint({
+  text,
   visible,
   panel,
 }: {
+  text?: string
   visible: boolean
   panel: RefObject<HTMLDivElement | null>
 }) {
@@ -75,7 +77,7 @@ export function MapZoomHint({
         <div className={styles.gesture} aria-hidden="true">
           <IconHandFinger className={styles.hand} />
         </div>
-        <p className={styles.message}>{t('zoomHint')}</p>
+        <p className={styles.message}>{text ?? t('zoomHint')}</p>
       </div>
     </div>
   )

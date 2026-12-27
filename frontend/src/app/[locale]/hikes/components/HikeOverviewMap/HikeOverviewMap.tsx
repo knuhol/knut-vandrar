@@ -2,6 +2,8 @@
 
 import {
   useCallback,
+  useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type CSSProperties,
@@ -12,13 +14,15 @@ import { useTranslations } from 'next-intl'
 import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
+import { bindLocations } from './locationLayers'
 import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
 import { MarkerPosition } from './MarkerPosition'
 import { MapZoomHint } from './MapZoomHint'
 import { useOverviewMap } from './useOverviewMap'
-import type { MapCluster } from './overviewMarkers'
+import { clusterPaint, type MapCluster } from './overviewMarkers'
 import type { Start } from './camera'
+import type { Geometry } from '@/locations/geometry'
 
 import { fallbackCoverFor } from '@/api/images'
 import { mapAttribution } from '@/maps/publicMap'
@@ -33,9 +37,10 @@ import { useMapPanelTransition } from '@/components/MapControls/useMapPanelTrans
 import { MediaControl } from '@/components/MediaModal/MediaControl/MediaControl'
 import { MediaModal } from '@/components/MediaModal/MediaModal'
 import type { CollectionHike } from '@/api/hikes'
-import { experienceCategories } from '@/hiking/collection'
 
 import 'maplibre-gl/dist/maplibre-gl.css'
+
+const NONE = new Set<string>()
 
 export type MapHike = {
   id: string
@@ -48,6 +53,7 @@ export type MapHike = {
   chooserOrder: number
   start: Start
   preview: ReactNode
+  feature?: { geometry: Geometry; color: string; area: number }
 }
 
 type Chooser = {
@@ -58,27 +64,6 @@ type Chooser = {
 
 function markerName(hike: MapHike) {
   return hike.year ? `${hike.title} · ${String(hike.year)}` : hike.title
-}
-
-const paints = {
-  long_distance: 'var(--color-hike-cluster-long-distance)',
-  multi_day: 'var(--color-hike-cluster-multi-day)',
-  day: 'var(--color-hike-cluster-day)',
-}
-
-function clusterPaint(hikes: MapHike[]) {
-  const present = experienceCategories.filter((category) =>
-    hikes.some((hike) => hike.category === category),
-  )
-  const colors =
-    present.length > 0 ? present.map((category) => paints[category]) : ['var(--color-ink)']
-
-  return `conic-gradient(${colors
-    .map(
-      (color, index) =>
-        `${color} ${String((index * 100) / colors.length)}% ${String(((index + 1) * 100) / colors.length)}%`,
-    )
-    .join(', ')})`
 }
 
 function MapPicture({ hike, chooser = false }: { hike: MapHike; chooser?: boolean }) {
@@ -126,12 +111,19 @@ export function HikeOverviewMap({
   hikes,
   introduction,
   browseTarget,
+  locations = false,
+  excluded = NONE,
+  detail = false,
 }: {
   hikes: MapHike[]
   introduction: ReactNode
   browseTarget: string
+  locations?: boolean
+  detail?: boolean
+  excluded?: ReadonlySet<string>
 }) {
   const t = useTranslations('Site.hikeCollection')
+  const copy = useTranslations(locations ? 'Site.locations' : 'Site.hikeCollection')
   const mapText = useTranslations('Site.map')
   const { id, select } = useHikeSelection()
   const [expanded, setExpanded] = useState(true)
@@ -156,7 +148,7 @@ export function HikeOverviewMap({
     failed,
     baseReady,
     zoomed,
-  } = useOverviewMap(hikes, fullscreen)
+  } = useOverviewMap(hikes, fullscreen, detail)
   const selected = hikes.find((hike) => hike.id === id)
   const interactive = baseReady && revealed
   const panelTransition = useMapPanelTransition(panel, panelControl, expanded, id, fullscreen)
@@ -171,6 +163,35 @@ export function HikeOverviewMap({
       panelControl.current?.focus({ preventScroll: true })
     }
   }
+
+  const selectFeature = useEffectEvent((item: MapHike) => {
+    selectHike(item)
+  })
+  useEffect(() => {
+    if (!locations || !running || !baseReady) {
+      return
+    }
+    const visible = new Set(
+      clusters
+        .filter((group) => group.items.length === 1 && group.motion?.phase !== 'leaving')
+        .map((group) => group.items[0].id),
+    )
+    for (const [index, item] of hikes.entries()) {
+      running.map.setFeatureState(
+        { source: 'locations', id: index },
+        {
+          visible: visible.has(item.id),
+          excluded: excluded.has(item.id),
+          selected: item.id === id,
+        },
+      )
+    }
+    if (!detail) {
+      return bindLocations(running.map, hikes, visible, excluded, (item) => {
+        selectFeature(item)
+      })
+    }
+  }, [locations, running, baseReady, clusters, hikes, id, excluded, detail])
 
   const dismissChooser = useCallback(
     (restoreFocus: boolean) => {
@@ -199,7 +220,7 @@ export function HikeOverviewMap({
       <>
         <div
           className={styles.markers}
-          data-beneath-header={!close || undefined}
+          data-beneath-header={(!detail && !close) || undefined}
           ref={markerLayer}
           inert={!interactive}
           onLoadCapture={() => {
@@ -227,17 +248,34 @@ export function HikeOverviewMap({
                     <button
                       className={styles.cluster}
                       type="button"
-                      aria-label={t('clusterLabel', { count: cluster.items.length })}
+                      aria-label={copy('clusterLabel', { count: cluster.items.length })}
+                      disabled={cluster.items.every((item) => excluded.has(item.id))}
                       aria-haspopup="dialog"
                       aria-expanded={chooser?.key === key}
                       style={{
-                        backgroundImage: clusterPaint(cluster.items),
+                        backgroundImage: clusterPaint(cluster.items, excluded),
                       }}
                       onClick={(event) => {
                         showChooser(cluster, event)
                       }}
                     >
                       <span>{cluster.items.length}</span>
+                    </button>
+                  ) : hike.feature ? (
+                    <button
+                      type="button"
+                      className={styles.locationLabel}
+                      data-trail={hike.feature.geometry.type === 'MultiLineString' || undefined}
+                      style={{ '--feature': hike.feature.color } as CSSProperties}
+                      aria-pressed={detail ? undefined : id === hike.id}
+                      disabled={detail || excluded.has(hike.id)}
+                      data-excluded={excluded.has(hike.id) || undefined}
+                      onClick={() => {
+                        selectHike(hike)
+                      }}
+                    >
+                      {hike.label}
+                      {id === hike.id && <IconCheck size={17} aria-hidden="true" />}
                     </button>
                   ) : (
                     <button
@@ -274,81 +312,92 @@ export function HikeOverviewMap({
           />
           <MapCameraControls map={interactive ? running?.map : undefined} />
         </div>
-        <div className={styles.panelRail}>
-          <div
-            ref={panel}
-            className={styles.panel}
-            data-minimised={!expanded || undefined}
-            data-preview={selected ? '' : undefined}
-            inert={!interactive && !failed && hikes.length > 0}
-          >
+        {!detail && (
+          <div className={styles.panelRail}>
             <div
-              ref={panelTransition.content}
-              className={styles.panelContent}
-              id={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
-              hidden={!expanded}
+              ref={panel}
+              className={styles.panel}
+              data-minimised={!expanded || undefined}
+              data-preview={selected ? '' : undefined}
+              inert={!interactive && !failed && hikes.length > 0}
             >
-              {selected ? (
-                selected.preview
-              ) : (
-                <div
-                  className={initialEntrance ? 'content-enter' : undefined}
-                  onAnimationEnd={() => {
-                    setInitialEntrance(false)
-                  }}
-                >
-                  <CollageHero placement="map">
-                    {introduction}
-                    <div className={styles.browseAction}>
-                      {fullscreen ? (
-                        <>
-                          <Button disabled size="small">
-                            {t('browseAll')}
-                          </Button>
-                          <p className={styles.browseHint}>{t('exitFullscreenFirst')}</p>
-                        </>
-                      ) : (
-                        <ButtonLink
-                          href={{ pathname: '/hikes', hash: browseTarget }}
-                          prefetch={false}
-                          size="small"
-                        >
-                          {t('browseAll')}
-                          <IconArrowDown className={styles.browseIcon} aria-hidden="true" />
-                        </ButtonLink>
-                      )}
-                    </div>
-                  </CollageHero>
-                </div>
-              )}
+              <div
+                ref={panelTransition.content}
+                className={styles.panelContent}
+                id={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
+                hidden={!expanded}
+              >
+                {selected ? (
+                  selected.preview
+                ) : (
+                  <div
+                    className={initialEntrance ? 'content-enter' : undefined}
+                    onAnimationEnd={() => {
+                      setInitialEntrance(false)
+                    }}
+                  >
+                    <CollageHero placement="map">
+                      {introduction}
+                      <div className={styles.browseAction}>
+                        {fullscreen ? (
+                          <>
+                            <Button disabled size="small">
+                              {copy('browseAll')}
+                            </Button>
+                            <p className={styles.browseHint}>{t('exitFullscreenFirst')}</p>
+                          </>
+                        ) : (
+                          <ButtonLink
+                            href={{
+                              pathname: locations ? '/locations' : '/hikes',
+                              hash: browseTarget,
+                            }}
+                            prefetch={false}
+                            size="small"
+                          >
+                            {copy('browseAll')}
+                            <IconArrowDown className={styles.browseIcon} aria-hidden="true" />
+                          </ButtonLink>
+                        )}
+                      </div>
+                    </CollageHero>
+                  </div>
+                )}
+              </div>
+              <button
+                className={`focus-inset ${styles.panelControl}`}
+                ref={panelControl}
+                type="button"
+                aria-label={t(expanded ? 'collapsePanel' : 'expandPanel')}
+                aria-expanded={expanded}
+                aria-controls={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
+                data-keyboard-focus-only=""
+                onClick={() => {
+                  panelTransition.capture()
+                  setInitialEntrance(false)
+                  setExpanded(!expanded)
+                }}
+              >
+                <IconInfoCircle aria-hidden="true" />
+              </button>
             </div>
-            <button
-              className={`focus-inset ${styles.panelControl}`}
-              ref={panelControl}
-              type="button"
-              aria-label={t(expanded ? 'collapsePanel' : 'expandPanel')}
-              aria-expanded={expanded}
-              aria-controls={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
-              data-keyboard-focus-only=""
-              onClick={() => {
-                panelTransition.capture()
-                setInitialEntrance(false)
-                setExpanded(!expanded)
+            <div
+              aria-hidden="true"
+              inert
+              className={`${mapStyles.creditReserve} ${styles.creditReserve}`}
+              dangerouslySetInnerHTML={{
+                __html: mapAttribution(mapText('terrainSources')),
               }}
-            >
-              <IconInfoCircle aria-hidden="true" />
-            </button>
+            />
           </div>
-          <div
-            aria-hidden="true"
-            inert
-            className={`${mapStyles.creditReserve} ${styles.creditReserve}`}
-            dangerouslySetInnerHTML={{
-              __html: mapAttribution(mapText('terrainSources')),
-            }}
+        )}
+        {!detail && (
+          <MapZoomHint
+            text={copy('zoomHint')}
+            visible={revealed && baseReady && !failed && !zoomed}
+            panel={panel}
           />
-        </div>
-        <MapZoomHint visible={revealed && baseReady && !failed && !zoomed} panel={panel} />
+        )}
         {(failed || hikes.length === 0) && (
           <p className={styles.unavailable}>{t('mapUnavailable')}</p>
         )}
@@ -357,18 +406,25 @@ export function HikeOverviewMap({
   }
 
   return (
-    <MapFrame id="overview-map" layout="viewport">
-      <div className={styles.frame}>
+    <MapFrame
+      id={detail ? 'location-map' : 'overview-map'}
+      layout={detail ? 'location' : 'viewport'}
+    >
+      <div
+        className={styles.frame}
+        data-locations={locations || undefined}
+        data-detail={detail || undefined}
+      >
         <div ref={fitViewport} className={styles.fitViewport} aria-hidden="true" />
         <div
           ref={host}
           className={styles.host}
-          data-beneath-header
+          data-beneath-header={!detail || undefined}
           inert={!interactive}
           hidden={failed}
         />
         {!failed && hikes.length > 0 && (
-          <MapLoading ready={baseReady} beneathHeader onRevealed={mapRevealed} />
+          <MapLoading ready={baseReady} beneathHeader={!detail} onRevealed={mapRevealed} />
         )}
         {!fullscreen && renderOverlay()}
         {fullscreen && (
@@ -395,8 +451,8 @@ export function HikeOverviewMap({
           <ClusterChooser
             anchor={chooser.anchor}
             map={running.map}
-            title={t('chooseHike')}
-            closeLabel={t('closeChooser')}
+            title={copy('chooseHike')}
+            closeLabel={copy('closeChooser')}
             onDismiss={dismissChooser}
           >
             {chooser.hikes.map((hike) => (
@@ -404,6 +460,7 @@ export function HikeOverviewMap({
                 <button
                   type="button"
                   className={`focus-inset ${styles.chooserRow}`}
+                  disabled={excluded.has(hike.id)}
                   data-hike-category={hike.category ?? 'unknown'}
                   aria-pressed={id === hike.id}
                   onClick={() => {

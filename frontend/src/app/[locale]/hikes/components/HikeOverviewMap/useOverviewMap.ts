@@ -4,11 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslations } from 'next-intl'
 import type { Map as MapInstance, StyleSpecification } from 'maplibre-gl'
 
+import { addLocationLayers } from './locationLayers'
 import { fitCollection } from './camera'
 import { markerSize, positionMarkers, visibleClusters } from './overviewMarkers'
 import { transitionMarkers, type MarkerMotion, type VisibleMarker } from './markerTransitions'
 import styles from './HikeOverviewMap.module.scss'
 import type { MapHike } from './HikeOverviewMap'
+import { geometryBounds } from '@/locations/geometry'
 
 import { publicConfig } from '@/config/public'
 import { createPublicMap, loadMapLibre, moveMapSurface } from '@/maps/publicMap'
@@ -37,7 +39,7 @@ async function loadOverviewResources(signal: AbortSignal) {
   return { maplibre, style, tokens }
 }
 
-export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
+export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = false) {
   const t = useTranslations('Site.map')
   const labels = useTranslations('Site.hikeCollection')
   const host = useRef<HTMLDivElement>(null)
@@ -117,6 +119,11 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
         tokens,
         t('terrainSources'),
         loading.unavailable,
+        hikes[0].feature
+          ? (style) => {
+              addLocationLayers(style, hikes)
+            }
+          : undefined,
       )
       map = instance
 
@@ -159,6 +166,16 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
         }
 
         fittedLayout = key
+        if (detail && hikes[0].feature) {
+          instance.fitBounds(geometryBounds(hikes[0].feature.geometry), {
+            duration: 0,
+            padding: { top: 48, bottom: 48, right: 64, left: 40 },
+            maxZoom: 14,
+          })
+          clusterMarkers()
+
+          return
+        }
         const fitted = fitCollection(
           instance,
           points,
@@ -201,7 +218,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
 
       reconcile()
       setRunning({ map: instance })
-      loading.watch(instance, [], () => {
+      loading.watch(instance, hikes[0].feature ? ['locations'] : [], () => {
         if (
           fitFrame ||
           !initialMarkers.current ||
@@ -228,7 +245,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean) {
       loading.dispose()
       releaseMap()
     }
-  }, [hikes, t, labels])
+  }, [hikes, t, labels, detail])
 
   useLayoutEffect(() => {
     const map = running?.map

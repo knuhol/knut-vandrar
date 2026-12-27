@@ -29,7 +29,8 @@ export function visibleClusters(map: MapInstance, container: HTMLElement, hikes:
     const { x, y } = projectStart(map, item.start)
     const nearWidth = x >= -gutter && x <= view.width + gutter
     const nearHeight = y >= -gutter && y <= view.height + gutter
-    if (nearWidth && nearHeight) {
+    // A route can cross the viewport even with its own label off screen.
+    if (item.feature || (nearWidth && nearHeight)) {
       markers.push({ x, y, item })
     }
   }
@@ -66,4 +67,30 @@ export function positionMarkers(
         x < 0 || x > clientWidth || y < 0 || y > clientHeight ? 'hidden' : ''
     }
   }
+}
+
+const paints = {
+  long_distance: 'var(--color-hike-cluster-long-distance)',
+  multi_day: 'var(--color-hike-cluster-multi-day)',
+  day: 'var(--color-hike-cluster-day)',
+}
+
+export function clusterPaint(hikes: MapHike[], excluded: ReadonlySet<string>) {
+  const counts = new Map<string, number>()
+  for (const hike of hikes) {
+    const color = excluded.has(hike.id)
+      ? '#A69A88'
+      : (hike.feature?.color ?? (hike.category ? paints[hike.category] : 'var(--color-ink)'))
+    counts.set(color, (counts.get(color) ?? 0) + 1)
+  }
+  let start = 0
+  const segments = [...counts].map(([color, count]) => {
+    const end = start + count
+    const segment = `${color} ${String((start * 100) / hikes.length)}% ${String((end * 100) / hikes.length)}%`
+    start = end
+
+    return segment
+  })
+
+  return `conic-gradient(${segments.join(', ')})`
 }

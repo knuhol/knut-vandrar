@@ -12,3 +12,6 @@
     aspect-ratio: 16 / 9;
   }
 }
+.location {
+  height: clamp(360px, 60vw, 600px);
+}
