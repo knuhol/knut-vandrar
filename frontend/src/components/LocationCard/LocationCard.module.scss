@@ -17,8 +17,8 @@
   }
 }
 .card {
-  --surface: #474c4b;
-  --base: #565e5b;
+  --surface: var(--color-ink);
+  --base: #363c39;
   --well: #5c6261;
   --muted: #909995;
   --water: #cfcec6;
@@ -91,7 +91,7 @@
   place-content: center;
   justify-items: center;
   gap: 10px;
-  background: #636a67;
+  background: var(--base);
   svg {
     background: var(--color-cream);
     color: var(--color-ink);
@@ -102,11 +102,12 @@
   }
 }
 .cover:has(.missing) {
-  background: #636a67;
+  background: var(--base);
   .missing {
     position: static;
     order: 1;
     margin-block: 8px;
+    line-height: 1.2;
     text-align: center;
     overflow-wrap: anywhere;
   }
@@ -114,6 +115,7 @@
     order: 2;
     min-height: 0;
     padding-top: 10px;
+    background: none;
   }
 }
 .blaze {
@@ -135,7 +137,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 15px 12px 0;
+  padding: 15px 8px 0 15px;
   align-items: start;
   flex-shrink: 0;
 }
@@ -153,11 +155,9 @@
   min-height: 28px;
   font-size: 1rem;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
   overflow-wrap: anywhere;
   svg {
-    width: 17px;
-    height: 17px;
     flex-shrink: 0;
   }
 }
@@ -167,13 +167,14 @@
   align-items: end;
   min-height: 99px;
   flex-shrink: 0;
-  background: linear-gradient(transparent, #101714e6);
+  background: linear-gradient(#151b1800, #151b1854 44%, #151b18f0);
   padding: 24px 16px 16px;
   overflow-wrap: anywhere;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 1.4375rem;
-  line-height: 1.15;
+  line-height: 1.12;
+  letter-spacing: -0.35px;
 }
 .body {
   display: grid;
@@ -183,13 +184,17 @@
   align-content: space-between;
   strong {
     font-size: 1.0625rem;
-    line-height: 1.18;
+    font-weight: 600;
+    line-height: 1.25rem;
     display: block;
   }
 }
 .options {
   display: flex;
   gap: 8px;
+  font-size: 1rem;
+  line-height: 1.16;
+  color: #faf4e5b8;
   min-height: 34px;
   margin-top: 2px;
   align-items: center;
@@ -198,7 +203,7 @@
     aspect-ratio: 1;
     display: grid;
     place-items: center;
-    border-radius: var(--radius-sm);
+    border-radius: 30%;
     color: var(--muted);
   }
   > [data-active] {
@@ -221,10 +226,10 @@
 }
 .footer {
   min-height: 52px;
-  padding: 5px 16px;
+  padding: 5px 14px 5px 16px;
   background: var(--base);
   justify-content: space-between;
-  gap: 6px;
+  gap: 2px;
 }
 .region {
   gap: 7px;
@@ -232,66 +237,79 @@
   font-family: var(--font-statistic);
   font-size: 1.125rem;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
   overflow-wrap: anywhere;
   > span {
-    gap: 4px;
+    gap: inherit;
   }
 }
 .seasons {
-  gap: 11px;
+  gap: 8px;
   flex-shrink: 0;
+  padding-inline: 5px 7px;
 }
 .season {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  svg {
-    mask-image: var(--months);
+  gap: 5px;
+  &[data-light='none'] svg {
+    opacity: 0.34;
+  }
+  &[data-light='left'] svg {
+    mask-image: linear-gradient(to right, black 50%, #0005 50%);
+  }
+  &[data-light='right'] svg {
+    mask-image: linear-gradient(to left, black 50%, #0005 50%);
+  }
+  &[data-light='middle'] svg {
+    mask-image: linear-gradient(to right, #0005 33%, black 33% 67%, #0005 67%);
+  }
+  &[data-light='edges'] svg {
+    mask-image: linear-gradient(to right, black 33%, #0005 33% 67%, black 67%);
   }
 }
 .dots {
-  gap: 3px;
+  gap: 2px;
   span {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
     border-radius: 50%;
     background: currentColor;
-    opacity: 0.3;
+    opacity: 0.28;
   }
   [data-active] {
     opacity: 1;
   }
 }
 @container (width < 310px) {
-  .badges {
-    padding: 10px 8px 0;
-    gap: 4px;
-    > span {
+  .badges[data-long] {
+    padding-left: 8px;
+  }
+  .body {
+    padding-inline: 14px;
+    strong {
       font-size: 1rem;
-      padding-inline: 6px;
-      gap: 3px;
     }
   }
-  .body,
-  .footer {
+  .name {
+    font-size: 1.3125rem;
     padding-inline: 14px;
   }
-  .name {
-    font-size: 1.25rem;
-    padding: 24px 14px 14px;
-  }
-  .options > span {
-    width: 32px;
+  .options {
+    margin-top: 3px;
+    min-height: 32px;
+    font-size: 0.9375rem;
+    > span {
+      width: 32px;
+    }
   }
   .footer {
     min-height: 65px;
+    padding-left: 12px;
   }
   .region {
     font-size: 1rem;
-  }
-  .seasons {
-    gap: 8px;
+    gap: 5px;
   }
 }
 .previewCopy {
@@ -301,15 +319,18 @@
   padding: 16px;
   gap: 12px;
   strong {
-    font: 700 var(--text-xl)/1.2 var(--font-heading);
+    font: 700 1.25rem/1.22 var(--font-heading);
     overflow-wrap: anywhere;
   }
 }
 .card[data-preview] {
   border-radius: 0;
+  .footer {
+    padding-inline: 14px;
+  }
   @include viewport.from(tablet) {
     .badges {
-      padding-right: 54px;
+      padding: 12px 54px 0 12px;
     }
   }
   @include viewport.below(tablet) {
@@ -326,15 +347,14 @@
       padding: 12px 4px 12px 8px;
       > span {
         font-size: 1rem;
-        padding-inline: 5px;
-        gap: 3px;
+        padding-inline: min(8px, 1.65cqi);
         max-width: 100%;
       }
     }
     .previewCopy {
       flex-direction: column-reverse;
       padding: 12px;
-      justify-content: center;
+      justify-content: flex-end;
       > a {
         max-width: calc(100% - 36px);
       }
@@ -345,6 +365,10 @@
   }
 }
 .flag {
+  img {
+    outline: 0.75px solid #faf4e59c;
+    outline-offset: -1px;
+  }
   width: 19px;
   height: 19px;
   @container (width < 310px) {

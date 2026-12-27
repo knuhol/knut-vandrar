@@ -50,19 +50,30 @@
   --rating-copy: var(--color-cream);
   --rating-stars: var(--color-cream);
   --rating-difficulty: #dfc98d;
+  --rating-font: var(--font-body);
+  --rating-size: 17px;
+  --rating-gap: 4px;
+  --rating-value-size: 1rem;
+  --rating-value-width: 3rem;
+  --info-size: 36px;
+
   .introduction,
   .description,
   .summary {
     color: inherit;
   }
+  .introduction,
+  .description {
+    font-size: var(--rating-value-size);
+    line-height: 1.48;
+    padding: 0;
+  }
   .introduction {
-    font-size: var(--text-base);
-    line-height: 1.45;
+    margin-top: 12px;
   }
   .ratings {
     gap: 4px;
   }
-
   li {
     position: relative;
     display: grid;
@@ -72,34 +83,47 @@
     &:has(details[open]) {
       grid-template-columns: minmax(0, 1fr);
       padding-bottom: 12px;
+      gap: 4px;
     }
     &:not(:has(details[open])) > :last-child {
-      margin-right: 28px;
+      margin-right: 46px;
     }
-    &[data-category='difficulty'],
-    &[data-category='difficulty'] .summary {
+    &[data-category='difficulty'] {
       color: var(--rating-difficulty);
       --rating-copy: var(--rating-difficulty);
     }
   }
   .summary {
-    gap: 6px;
+    min-height: 41px;
+    font-size: 1.0625rem;
     overflow-wrap: anywhere;
   }
   .icon {
     position: absolute;
     right: 0;
+    width: var(--info-size);
+    height: var(--info-size);
+    padding: calc((var(--info-size) - 18px) / 2);
+    border-radius: 50%;
+  }
+  details[open] .icon,
+  .summary:hover .icon {
+    background: #ffffff1a;
   }
   details[open] .summary {
-    padding-right: 28px;
+    padding-right: var(--info-size);
   }
   @container (width < 380px) {
     --rating-size: 15px;
+    --rating-gap: 3px;
+    --rating-value-size: 0.9375rem;
+    --rating-value-width: 2.5rem;
+    --info-size: 44px;
     .summary {
-      font-size: 0.9375rem;
-    }
-    .introduction {
       font-size: 1rem;
+    }
+    li:not(:has(details[open])) > :last-child {
+      margin-right: 34px;
     }
   }
   @container (width < 290px) {
@@ -109,7 +133,10 @@
       padding-bottom: 8px;
     }
     .summary {
-      padding-right: 28px;
+      padding-right: var(--info-size);
+    }
+    li:not(:has(details[open])) > :last-child {
+      margin-right: 0;
     }
   }
 }

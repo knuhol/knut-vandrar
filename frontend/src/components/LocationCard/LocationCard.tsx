@@ -2,7 +2,7 @@
 
 import { useState, useId, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { IconPolygon, IconPhotoQuestion, IconArrowRight } from '@tabler/icons-react'
+import { IconPhotoQuestion } from '@tabler/icons-react'
 import { Seasons } from './Seasons'
 import styles from './LocationCard.module.scss'
 import {
@@ -65,7 +65,19 @@ export function LocationSymbol({ trail }: { trail: boolean }) {
   return trail ? (
     <span aria-hidden="true" className={styles.blaze} />
   ) : (
-    <IconPolygon size={16} aria-hidden="true" />
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.3 7.5l4.8-4 5.3 2.1 4.6-.8 2.7 4.8-2.2 4.1 .9 4.4-5.8 2.1-3.4-2.2-5.9 .9-.5-5.2-1.7-2.3z" />
+    </svg>
   )
 }
 
@@ -79,6 +91,8 @@ export function WaymarkingBadge({ value }: { value: CardData['waymarking'] }) {
   return (
     <span className={styles.badge}>
       <Way
+        size={16}
+        stroke={1.75}
         aria-hidden="true"
         color={value === 'unmarked' ? 'currentColor' : 'var(--color-orange)'}
       />
@@ -92,12 +106,15 @@ function Badges({ item }: { item: CardData }) {
   const t = useTranslations('Site')
 
   return (
-    <div className={styles.badges}>
-      {!location.published && <PublicHikeStatus status="draft" appearance="inverted" />}
+    <div
+      className={styles.badges}
+      data-long={(location.kind === 'area' && waymarking === 'partly_waymarked') || undefined}
+    >
       <span className={styles.badge}>
         <LocationSymbol trail={location.kind === 'trail'} />
         {t(`locationKind.${location.kind}`)}
       </span>
+      {!location.published && <PublicHikeStatus status="draft" appearance="inverted" />}
       <WaymarkingBadge value={waymarking} />
     </div>
   )
@@ -133,7 +150,7 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
 
                     return (
                       <span key={option} title={name} data-active={active || undefined}>
-                        <Icon aria-hidden="true" size={23} />
+                        <Icon aria-hidden="true" stroke={1.75} size={drinking ? '75%' : '70%'} />
                         <span className="visually-hidden">{name}</span>
                       </span>
                     )
@@ -163,7 +180,7 @@ function Footer({ item }: { item: CardData }) {
             ),
           )}
         </span>
-        {item.terrain && t(`terrain.${item.terrain}`)}
+        {item.terrain ? t(`terrain.${item.terrain}`) : t('unsetTerrain')}
       </span>
       <Seasons months={item.location.hiking_months} />
     </div>
@@ -205,7 +222,6 @@ export function LocationCard({
           <strong>{location.name || t('untitled')}</strong>
           <ButtonLink size="small" href={href}>
             {t(`view.${location.kind}`)}
-            <IconArrowRight size={16} aria-hidden="true" />
           </ButtonLink>
         </div>
       ) : (

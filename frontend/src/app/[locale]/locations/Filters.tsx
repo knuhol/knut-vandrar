@@ -47,10 +47,19 @@ function useLabels(countries: string[]) {
       water.map((key) => [key, t(`practicalities.waterSources.${key}`)]),
     ),
     overnight_options: Object.fromEntries(
-      nights.map((key) => [key, t(`accommodation.${accommodationType(key)}`)]),
+      nights.map((key) => [
+        key,
+        key === 'other_paid_accommodation'
+          ? t('locations.lodging')
+          : t(`accommodation.${accommodationType(key)}`),
+      ]),
     ),
   }
   function rating(name: string) {
+    if (name === 'resupplies') {
+      return t('locations.resupplies')
+    }
+
     return t(`trailRatings.${name === 'public_transport' ? 'publicTransport' : name}.label`)
   }
   function threshold(name: string, value: string) {
@@ -135,8 +144,7 @@ function RatingInput({
   change: (value: string) => void
 }) {
   const t = useTranslations('Site')
-  const locale = useLocale()
-  const operator = t(name.startsWith('max_') ? 'locations.maximum' : 'locations.minimum')
+  const operator = t(name.startsWith('max_') ? 'locations.atMost' : 'locations.atLeast')
 
   return (
     <fieldset className={styles.rating}>
@@ -146,7 +154,7 @@ function RatingInput({
       <span>
         {label}
         <small>
-          {operator} {value === undefined ? '' : (Number(value) / 2).toLocaleString(locale)}
+          {operator} {value === undefined ? '' : t('locations.stars', { value: Number(value) / 2 })}
         </small>
       </span>
       <div className={styles.stars}>
@@ -160,7 +168,7 @@ function RatingInput({
 
           return (
             <span key={star}>
-              <Icon size={24} aria-hidden="true" />
+              <Icon size={22} stroke={1.15} aria-hidden="true" />
               {[star * 2 - 1, star * 2].map((half) => (
                 <input
                   type="radio"
@@ -209,7 +217,7 @@ export function Filters({
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState<Category>()
   const [draft, setDraft] = useState(criteria)
-  const { groups, rating, threshold } = useLabels(countries)
+  const { groups, rating } = useLabels(countries)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
@@ -226,7 +234,9 @@ export function Filters({
       }
       const x = anchor.getBoundingClientRect().left
       const right = document.documentElement.clientWidth - 12 - element.offsetWidth
-      element.style.left = String(Math.max(12, Math.min(x, right)) - x) + 'px'
+      const offset = Math.max(12, Math.min(x, right)) - x
+      element.style.left = String(offset) + 'px'
+      element.style.setProperty('--pointer', String(anchor.offsetWidth / 2 - offset) + 'px')
     }
     position()
     const observer = new ResizeObserver(position)
@@ -369,38 +379,56 @@ export function Filters({
             setExpanded(!expanded)
           }}
         >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M4 7h16m-16 5h16m-16 5h16m-11-12v4m6 1v4m-5 1v4" />
+          </svg>
           {t('filters')}
-          {expanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+          {expanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
         </button>
-        {Object.entries(criteria).flatMap(([key, values]) =>
-          (values ?? []).map((value) => {
-            const name = key.slice(4)
-            const label = groups[key]?.[value] ?? `${rating(name)} ${threshold(name, value)}`
+        {Object.keys(criteria).length > 0 && (
+          <div className={styles.chips}>
+            {Object.entries(criteria).flatMap(([key, values]) =>
+              (values ?? []).map((value) => {
+                const name = key.slice(4)
+                const label =
+                  groups[key]?.[value] ??
+                  `${rating(name)} ${name === 'difficulty' ? '≤' : '≥'} ${t('stars', { value: Number(value) / 2 })}`
 
-            return (
-              <button
-                key={key + value}
-                type="button"
-                className={styles.chip}
-                aria-label={t('remove', { label })}
-                onClick={() => {
-                  const current = open ? draft : criteria
-                  const next = {
-                    ...current,
-                    [key]: (current[key] ?? []).filter((v) => v !== value),
-                  }
-                  if (next[key]?.length === 0) {
-                    delete next[key]
-                  }
-                  setOpen(undefined)
-                  apply(next)
-                }}
-              >
-                {label}
-                <IconX size={15} />
-              </button>
-            )
-          }),
+                return (
+                  <button
+                    key={key + value}
+                    type="button"
+                    className={styles.chip}
+                    aria-label={t('remove', { label })}
+                    onClick={() => {
+                      const current = open ? draft : criteria
+                      const next = {
+                        ...current,
+                        [key]: (current[key] ?? []).filter((v) => v !== value),
+                      }
+                      if (next[key]?.length === 0) {
+                        delete next[key]
+                      }
+                      setOpen(undefined)
+                      apply(next)
+                    }}
+                  >
+                    {label}
+                    <IconX size={15} />
+                  </button>
+                )
+              }),
+            )}
+          </div>
         )}
         {Object.keys(criteria).length > 0 && (
           <button
@@ -420,6 +448,7 @@ export function Filters({
           {categories.map((category) => (
             <div
               key={category}
+              data-filter={category}
               className={styles.anchor}
               onBlur={(event) => {
                 if (
@@ -451,7 +480,7 @@ export function Filters({
                 }}
               >
                 {t(category)}
-                {open === category ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
+                {open === category ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
               </button>
               {open === category && (
                 <div
@@ -461,20 +490,11 @@ export function Filters({
                   role="group"
                   aria-label={t(category)}
                 >
-                  <header>
-                    {t(category)}
-                    <button
-                      type="button"
-                      aria-label={site('keyboardShortcuts.close')}
-                      onClick={() => {
-                        close(true)
-                      }}
-                    >
-                      <IconX size={18} />
-                    </button>
-                  </header>
-                  {options(category)}
-                  {category === 'ratings' && <p>{t('ratingHint')}</p>}
+                  <div className={styles.content}>
+                    <header>{t(category)}</header>
+                    {options(category)}
+                    {category === 'ratings' && <p>{t('ratingHint')}</p>}
+                  </div>
                 </div>
               )}
             </div>

@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
-import { IconArrowRight, IconArrowDown, IconArrowUpRight } from '@tabler/icons-react'
+import { IconArrowRight, IconArrowDown } from '@tabler/icons-react'
 import styles from './Author.module.scss'
 import { AuthorSignOff } from '@/components/Signature/AuthorSignOff'
 import { ButtonLink } from '@/components/Button/Button'
@@ -118,7 +118,7 @@ export function Experience({
             height={64}
             alt=""
           />
-          <IconArrowUpRight size={21} aria-hidden="true" />
+          <IconArrowRight size={21} stroke={1.9} aria-hidden="true" />
         </Link>
         <div className={styles.mobileSignature}>
           <Signature variant="firstName" />

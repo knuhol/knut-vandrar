@@ -14,7 +14,10 @@ export function Practical({ item }: { item: Destination }) {
   const locale = useLocale()
   const { details, ratings } = locationPresentation(location)
   const months = details.hikingMonths
-  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
+  const formatter = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  })
   const checked = location.information_checked_at
   const assessed = location.ratings?.assessed_at
   const sameDate = checked && assessed && checked.slice(0, 10) === assessed.slice(0, 10)
@@ -24,9 +27,7 @@ export function Practical({ item }: { item: Destination }) {
   return (
     <div className={styles.practical}>
       <div className={styles.facts}>
-        <Heading as="h3" tone="brand">
-          {t('locations.onFoot')}
-        </Heading>
+        <Heading as="h3">{t('locations.onFoot')}</Heading>
         <div className={styles.season}>
           <strong>{months.length > 0 ? monthRange(locale, months) : t('locations.unknown')}</strong>
           <Seasons months={months} dots={false} />
@@ -49,20 +50,18 @@ export function Practical({ item }: { item: Destination }) {
             ))}
           </ul>
         )}
-        <p>{t('practicalities.seasonNote')}</p>
+        <p className={styles.guidance}>{t('practicalities.seasonNote')}</p>
         {details.seasonNote && <p>{details.seasonNote}</p>}
         <div className={styles.supplies}>
           <div>
-            <Heading as="h3" tone="brand">
-              {t('practicalities.water')}
-            </Heading>
+            <Heading as="h3">{t('practicalities.water')}</Heading>
             {sources.length > 0 ? (
               <ul>
                 {sources.map((key) => {
                   const Icon = waterIcons[key]
                   return (
                     <li key={key}>
-                      <Icon aria-hidden="true" />
+                      <Icon stroke={1.75} aria-hidden="true" />
                       {t(`practicalities.waterSources.${key}`)}
                     </li>
                   )
@@ -79,16 +78,14 @@ export function Practical({ item }: { item: Destination }) {
             )}
           </div>
           <div>
-            <Heading as="h3" tone="brand">
-              {t('practicalities.overnights')}
-            </Heading>
+            <Heading as="h3">{t('practicalities.overnights')}</Heading>
             {overnight.length > 0 ? (
               <ul>
                 {overnight.map((key) => {
                   const { Icon, label } = accommodationAppearance(accommodationType(key))
                   return (
                     <li key={key}>
-                      <Icon aria-hidden="true" />
+                      <Icon stroke={1.75} aria-hidden="true" />
                       {t(`accommodation.${label}`)}
                     </li>
                   )
@@ -107,13 +104,17 @@ export function Practical({ item }: { item: Destination }) {
         </div>
         {(details.overnightRestrictions.length > 0 || details.overnightNote) && (
           <div className={styles.rules}>
-            <Heading as="h3" tone="brand">
-              {t('practicalities.restrictionsLabel')}
-            </Heading>
-            {details.overnightRestrictions.map((key) => (
-              <p key={key}>{t(`practicalities.restrictions.${key}`)}</p>
-            ))}
-            {details.overnightNote && <p>{details.overnightNote}</p>}
+            <Heading as="h3">{t('locations.rules')}</Heading>
+            <p>
+              {[
+                ...details.overnightRestrictions.map((key) =>
+                  t(`practicalities.restrictions.${key}`),
+                ),
+                details.overnightNote,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </p>
           </div>
         )}
       </div>

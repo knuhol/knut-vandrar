@@ -54,14 +54,15 @@ test('zero is an active maximum and Any removes it', () => {
   const ratings = screen.getByRole('button', { name: 'Ratings' })
   function choose(name: string) {
     fireEvent.click(ratings)
-    const difficulty = screen.getByRole('group', { name: 'Difficulty Max.' })
-    expect(screen.getByRole('group', { name: 'Facilities Min.' })).toBeInTheDocument()
+    const difficulty = screen.getByRole('group', { name: 'Difficulty At most' })
+    expect(screen.getByRole('group', { name: 'Facilities At least' })).toBeInTheDocument()
     fireEvent.click(within(difficulty).getByRole('radio', { name }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(ratings).toHaveFocus()
   }
   choose('0')
   expect(applied).toHaveBeenLastCalledWith({ max_difficulty: ['0'] })
+  expect(screen.getByRole('button', { name: 'Remove Difficulty ≤ 0 stars' })).toBeInTheDocument()
   choose('Any')
   expect(applied).toHaveBeenLastCalledWith({})
 })

@@ -4,7 +4,9 @@
   color: var(--rating-copy, var(--color-muted));
 }
 .score {
-  font-family: var(--font-statistic);
+  font-family: var(--rating-font, var(--font-statistic));
+  font-size: var(--rating-value-size, var(--text-sm));
+  min-width: var(--rating-value-width, auto);
 }
 .rating {
   display: flex;
@@ -13,7 +15,7 @@
 }
 .stars {
   display: flex;
-  gap: calc(var(--spacing) * 0.5);
+  gap: var(--rating-gap, calc(var(--spacing) * 0.5));
   color: var(--rating-stars, var(--color-forest));
   &[data-tone='caution'] {
     color: var(--rating-difficulty, var(--color-orange-dark));

@@ -58,7 +58,7 @@ export function LocationMap({
       <Heading as="h1" variant="section" tone="inverse">
         {t('mapTitle')}
       </Heading>
-      <p>{t('introduction')}</p>
+      <p className={styles.introduction}>{t('introduction')}</p>
     </>
   )
 

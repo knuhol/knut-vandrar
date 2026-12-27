@@ -1,7 +1,7 @@
 import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
-import { IconExternalLink } from '@tabler/icons-react'
+import { IconArrowUpRight } from '@tabler/icons-react'
 import { Experience, Introduction } from '../Author'
 import { DestinationMap } from '../LocationMap'
 import { HikeGallery } from '../../hikes/[slug]/components/HikeGallery/HikeGallery'
@@ -219,7 +219,7 @@ export default async function LocationPage(props: Props) {
                       size="small"
                     >
                       {t('locations.website')}
-                      <IconExternalLink size={17} aria-hidden="true" />
+                      <IconArrowUpRight stroke={1.9} size={20} aria-hidden="true" />
                     </ExternalButtonLink>
                   </div>
                 )}
