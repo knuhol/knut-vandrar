@@ -1,8 +1,10 @@
 """One-way media transfers and matched PostgreSQL backups from the operator's machine."""
 
 import argparse
+import errno
 import json
 import os
+import pty
 import re
 import shlex
 import signal
@@ -10,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +24,8 @@ from zipfile import BadZipFile, ZipFile
 
 from knut_vandrar_backend.media.archives import read_zip, write_tar
 from knut_vandrar_backend.media.database_backup import (
+    ENVIRONMENTS,
+    DatabaseBackup,
     read_database_zip,
     snapshot_manifest,
     verify_dump,
@@ -31,13 +35,13 @@ from knut_vandrar_backend.media.manifest import Manifest, MediaFile
 from knut_vandrar_backend.media.presentation import Cancelled, Reporter
 from knut_vandrar_backend.media.progress import EVENT_PREFIX, Progress
 from knut_vandrar_backend.media.restore_identity import (
+    RESTORE_PROTOCOL,
     RestoreOperation,
     dump_schema,
     require_restore_schema,
 )
 from knut_vandrar_backend.media.storage import sync_directory
 
-ENVIRONMENTS = ("local", "dev", "prod")
 OPERATIONS = {
     "media-sync": ("Media synchronization", "Synchronize individual verified media files", True),
     "media-export": ("Media export", "Export a verified media ZIP", False),
@@ -60,14 +64,62 @@ class Result:
     title: str | None = None
 
 
+class EndpointFailure(ValueError):
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 def signal_process_group(process: subprocess.Popen[bytes], signum: int) -> None:
     with suppress(ProcessLookupError):
         os.killpg(process.pid, signum)
 
 
+def has_foreground_terminal() -> bool:
+    if not any(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
+        return False
+
+    try:
+        with open("/dev/tty", "rb") as terminal:
+            return os.tcgetpgrp(terminal.fileno()) == os.getpgrp()
+    except OSError:
+        return False
+
+
+@contextmanager
+def operation_ssh_socket(host: str | None) -> Iterator[Path | None]:
+    if host is None or not has_foreground_terminal():
+        yield None
+        return
+
+    # Keep the socket path short enough for macOS and accessible only to this user.
+    with tempfile.TemporaryDirectory(prefix="kv-ssh-", dir="/tmp") as directory:
+        control_path = Path(directory) / "control"
+        try:
+            yield control_path
+        finally:
+            if control_path.exists():
+                with suppress(OSError, subprocess.TimeoutExpired):
+                    subprocess.run(
+                        ["ssh", "-S", str(control_path), "-O", "exit", "--", host],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                        check=False,
+                    )
+
+
 class Endpoint:
     def __init__(
-        self, root: Path, environment: str, host: str | None, report: Reporter | None = None
+        self,
+        root: Path,
+        environment: str,
+        host: str | None,
+        report: Reporter | None = None,
+        *,
+        control_path: Path | None = None,
+        standalone_restore: bool = False,
     ):
         self.root = root
         self.environment = environment
@@ -79,6 +131,9 @@ class Endpoint:
         if self.host:
             self.label = f"{environment}@{self.host}"
 
+        self.interactive_ssh = self.host is not None and has_foreground_terminal()
+        self.control_path = control_path
+        self.standalone_restore = standalone_restore
         self.report = report
 
     def command(self, service: str, *args: str) -> list[str]:
@@ -90,16 +145,21 @@ class Endpoint:
         if not checkout_root.is_absolute():
             raise ValueError("The remote checkouts directory must be absolute")
 
-        checkout = checkout_root / self.environment
-        command = f"cd {shlex.quote(str(checkout))} && exec " + shlex.join(
-            ["./scripts/operation-endpoint.sh", *arguments],
-        )
+        if self.standalone_restore and service == "backend":
+            arguments[1] = "restore-backend"
 
-        return [
+        launcher = ["./scripts/operation-endpoint.sh", *arguments]
+        if arguments[1] in {"restore-backend", "restrict-staging", "sanitize-restore"}:
+            # Use the caller's restore launcher with the deployed image and settings.
+            script = (self.root / "scripts/operation-endpoint.sh").read_text(encoding="utf-8")
+            launcher = ["bash", "-c", script, "operation-endpoint.sh", *arguments]
+
+        checkout = checkout_root / self.environment
+        command = f"cd {shlex.quote(str(checkout))} && exec " + shlex.join(launcher)
+
+        ssh_options = [
             "ssh",
             "-T",
-            "-o",
-            "BatchMode=yes",
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
@@ -108,31 +168,67 @@ class Endpoint:
             "ServerAliveInterval=15",
             "-o",
             "ServerAliveCountMax=3",
-            "--",
-            self.host,
-            command,
         ]
+        if not self.interactive_ssh:
+            ssh_options.extend(("-o", "BatchMode=yes"))
+        elif self.control_path is not None:
+            ssh_options.extend(
+                ("-S", str(self.control_path), "-oControlMaster=auto", "-oControlPersist=10m")
+            )
 
-    def _diagnostics(self, stream: IO[bytes]) -> None:
+        return [*ssh_options, "--", self.host, command]
+
+    def _diagnostics(self, stream: IO[bytes], errors: list[str]) -> None:
         report = self.report
         if report is None:
             return
 
-        for line in stream:
+        while True:
+            try:
+                line = stream.readline()
+            except OSError as error:
+                if self.interactive_ssh and error.errno == errno.EIO:
+                    break  # Some systems report PTY hangup as EIO instead of EOF.
+
+                raise
+            if not line:
+                break
+
             value = line.decode(errors="replace").strip()
+            if self.interactive_ssh and value.startswith("Confirm user presence for key "):
+                report.ssh_presence(stream, pending=True, message=value)
+                continue
+            if self.interactive_ssh and value == "User presence confirmed":
+                report.ssh_presence(stream, pending=False, message=value)
+                continue
+
             if value.startswith(EVENT_PREFIX):
                 try:
                     event = json.loads(value.removeprefix(EVENT_PREFIX))
                     if "progress" in event:
                         report.update(Progress(**event["progress"]))
                     elif "error" in event:
-                        report.diagnostic(str(event["error"]), error=True)
+                        detail = str(event["error"])
+                        errors.append(detail)
+                        report.diagnostic(detail, error=True)
+                    elif "notice" in event:
+                        report.message(str(event["notice"]))
                     elif "detail" in event and report.verbose:
                         report.diagnostic(str(event["detail"]))
                 except (TypeError, ValueError):
                     report.diagnostic("Invalid progress message from the selected environment.")
+            elif re.fullmatch(
+                r"(?:Container|Network|Volume) \S+ (?:Creating|Created|Starting|Started|Stopping|Stopped|Removing|Removed|Waiting|Healthy|Running)",
+                value,
+            ):
+                if report.verbose:
+                    report.diagnostic(value)
             elif value:
+                errors.append(value)
                 report.diagnostic(value, error=True)
+
+        if self.interactive_ssh:
+            report.ssh_presence(stream, pending=False)
 
     @contextmanager
     def process(
@@ -141,22 +237,51 @@ class Endpoint:
         *args: str,
         source: IO[bytes] | int = subprocess.PIPE,
         output: IO[bytes] | int = subprocess.PIPE,
+        errors: list[str] | None = None,
     ) -> Iterator[subprocess.Popen[bytes]]:
-        """Stop the child process group on early exit, then join the diagnostics reader."""
-        diagnostics = None
-        if self.report:
-            diagnostics = subprocess.PIPE
+        """Stop the child on early exit, then join the diagnostics reader."""
+        with ExitStack() as resources:
+            diagnostics = None
+            if self.report:
+                diagnostics = subprocess.PIPE
 
-        with subprocess.Popen(
-            self.command(service, *args),
-            stdin=source,
-            stdout=output,
-            stderr=diagnostics,
-            start_new_session=True,
-        ) as process:
+            pty_reader = None
+            pty_writer = None
+            if self.report and self.interactive_ssh:
+                # OpenSSH emits FIDO presence notices only when stderr is a terminal.
+                master, slave = pty.openpty()
+                pty_reader = resources.enter_context(os.fdopen(master, "rb"))
+                pty_writer = resources.enter_context(os.fdopen(slave, "wb"))
+                diagnostics = pty_writer.fileno()
+
+            process = resources.enter_context(
+                subprocess.Popen(
+                    self.command(service, *args),
+                    stdin=source,
+                    stdout=output,
+                    stderr=diagnostics,
+                    # SSH reads the PIN from the local controlling terminal.
+                    start_new_session=not self.interactive_ssh,
+                )
+            )
+            if pty_writer is not None:
+                pty_writer.close()
+
+            def stop(signum: int) -> None:
+                if self.interactive_ssh:
+                    process.send_signal(signum)
+                else:
+                    signal_process_group(process, signum)
+
             reader = None
-            if process.stderr:
-                reader = Thread(target=self._diagnostics, args=(process.stderr,), daemon=True)
+            diagnostic_stream = pty_reader or process.stderr
+            if diagnostic_stream is not None:
+                if errors is None:
+                    errors = []
+
+                reader = Thread(
+                    target=self._diagnostics, args=(diagnostic_stream, errors), daemon=True
+                )
                 reader.start()
 
             stopped = True
@@ -165,11 +290,11 @@ class Endpoint:
                 stopped = False
             finally:
                 if stopped or process.poll() is None:
-                    signal_process_group(process, signal.SIGTERM)
+                    stop(signal.SIGTERM)
                     try:
                         process.wait(timeout=3)
                     except subprocess.TimeoutExpired:
-                        signal_process_group(process, signal.SIGKILL)
+                        stop(signal.SIGKILL)
                         process.wait()
                 if reader is not None:
                     reader.join()
@@ -186,10 +311,17 @@ class Endpoint:
         if source is not None:
             input_stream = source
 
-        with self.process(service, *args, source=input_stream, output=output) as child:
+        errors: list[str] = []
+        write_error = None
+        with self.process(
+            service, *args, source=input_stream, output=output, errors=errors
+        ) as child:
             if child.stdin is not None:
-                with child.stdin:
-                    child.stdin.write(data)
+                try:
+                    with child.stdin:
+                        child.stdin.write(data)
+                except BrokenPipeError as error:
+                    write_error = error
 
             if child.stdout is not None:
                 result = child.stdout.read()
@@ -198,12 +330,14 @@ class Endpoint:
 
             code = child.wait()
         if code:
-            if self.report:
-                detail = self.report.last_detail
-            else:
-                detail = None
+            detail = f"{self.label} reported an error (exit {code})."
+            if errors:
+                detail = errors[-1]
 
-            raise ValueError(detail or f"{self.label} reported an error (exit {code}).")
+            raise EndpointFailure(detail, code)
+
+        if write_error is not None:
+            raise write_error
 
         return result
 
@@ -241,6 +375,9 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
         )
         parser.add_argument(
             "--database", metavar="NAME", help="original destination for --reconcile"
+        )
+        parser.add_argument(
+            "--source-env", choices=ENVIRONMENTS, help="source environment for an older backup"
         )
     elif operation == "media-import":
         parser.add_argument("--from", dest="source", required=True, metavar="ARCHIVE", type=Path)
@@ -298,9 +435,11 @@ def arguments(operation: str, argv: list[str]) -> argparse.Namespace:
     if ns.ssh and (ns.ssh.startswith("-") or not re.fullmatch(r"[a-zA-Z0-9_.@:\[\]-]+", ns.ssh)):
         parser.error("--ssh must be a host or configured alias")
     if operation == "db-restore" and (
-        (ns.reconcile and ns.dry_run) or (ns.database and not ns.reconcile)
+        (ns.reconcile and (ns.dry_run or ns.source_env)) or (ns.database and not ns.reconcile)
     ):
-        parser.error("--dry-run applies to --from and --database applies to --reconcile")
+        parser.error(
+            "--dry-run and --source-env apply to --from; --database applies to --reconcile"
+        )
     if operation == "media-sync" and ns.source == ns.target:
         parser.error("Choose different source and destination environments")
 
@@ -650,15 +789,18 @@ def database_dump(
         local_temporary(output) as (temporary, local),
         tempfile.TemporaryFile(dir=output.parent) as dump,
     ):
-        with source.process("backend", "snapshot") as process:
+        errors: list[str] = []
+        with source.process("backend", "snapshot", errors=errors) as process:
             assert process.stdin is not None and process.stdout is not None
             try:
                 line = process.stdout.readline()
                 if not line:
                     process.wait()
-                    raise ValueError(
-                        report.last_detail or "Could not obtain a matched database snapshot."
-                    )
+                    detail = "Could not obtain a matched database snapshot."
+                    if errors:
+                        detail = errors[-1]
+
+                    raise ValueError(detail)
 
                 metadata = json.loads(line)
                 manifest = Manifest.decode(encode(metadata["manifest"]))
@@ -684,7 +826,9 @@ def database_dump(
         source.pg("pg_restore", "--list", source=dump)
         check.finish()
         dump.seek(0)
-        write_database_zip(local, dump, manifest, dump_size, report.update)
+        write_database_zip(
+            local, dump, manifest, dump_size, report.update, source_environment=source.environment
+        )
         local.flush()
         with read_database_zip(temporary) as (backup, archive):
             verify_dump(archive, backup, report.update)
@@ -731,13 +875,14 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
         result = json.loads(
             target.backend("restore-reconcile", b"", operation.id, operation.target)
         )
-    except (OSError, ValueError, KeyboardInterrupt):
+    except KeyboardInterrupt:
+        details["Next action"] = "Keep writes paused and retry reconciliation."
+
+        return Result(details, 130, "Database restoration — reconciliation interrupted")
+    except (OSError, ValueError):
         result = {"status": "unknown"}
     else:
         check.finish()
-        if result["cutover_in_progress"]:
-            details["Cutover session"] = "Still running"
-
         for field, label in (
             ("active_oid", "Active database OID"),
             ("staging_oid", "Staging database OID"),
@@ -756,6 +901,20 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
             if evidence["rollback_protection"]:
                 details["Rollback media protection"] = evidence["rollback_protection"]
 
+        if result["cutover_in_progress"]:
+            details["Cutover session"] = "Still running"
+            if result["status"] == "verified":
+                details["Prior verification"] = "Passed"
+
+            details["Next action"] = (
+                "Keep writes paused and retry reconciliation after the cutover exits."
+            )
+
+            return Result(details, 1, "Database restoration — destination cutover still running")
+
+        if result.get("maintenance_hold"):
+            details["Maintenance hold"] = "Owner release required before reopening services"
+
     match result["status"]:
         case "verified":
             media = result["evidence"]["media"]
@@ -766,17 +925,25 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
                     "warning",
                 )
 
-            return Result(
+            details.update(
                 {
-                    **details,
                     "Database verification": "Passed (reconciled)",
                     "Media files verified": f"{media['valid']:,}",
                     "Media missing": f"{media['missing']:,}",
                     "Media corrupted": f"{media['corrupt']:,}",
                     "Rollback": "Previous database retained",
-                },
-                _integrity_exit_code(warnings),
+                }
             )
+            if result.get("maintenance_hold"):
+                details["Next action"] = (
+                    "Keep writes paused. Follow the runbook to reconcile and release the destination hold."
+                )
+
+                return Result(
+                    details, 1, "Database verified — destination maintenance hold remains"
+                )
+
+            return Result(details, _integrity_exit_code(warnings))
         case "switched":
             details["Active database"] = "Incoming database"
             details["Next action"] = (
@@ -806,6 +973,21 @@ def reconcile_restore(target: Endpoint, report: Reporter, operation: RestoreOper
             return Result(details, 1, "Database restoration — outcome unknown")
 
 
+def restore_source_environment(backup: DatabaseBackup, declared: str | None) -> str:
+    if backup.source_environment is not None:
+        if declared is not None and declared != backup.source_environment:
+            raise ValueError("The supplied source environment differs from the backup metadata")
+
+        return backup.source_environment
+
+    if declared is None:
+        raise ValueError(
+            "This backup has no source environment. Supply --source-env local, dev or prod."
+        )
+
+    return declared
+
+
 def database_restore(
     target: Endpoint,
     ns: argparse.Namespace,
@@ -813,9 +995,16 @@ def database_restore(
     database: str,
 ) -> Result:
     report.remaining = "Verify the backup and destination media before replacing the database"
+    automatic_maintenance = target.standalone_restore and target.environment == "dev"
+    if target.standalone_restore and not automatic_maintenance and not ns.dry_run:
+        readiness = report.start("Checking the destination maintenance window")
+        target.backend("check-maintenance")
+        readiness.finish()
+
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as revision:
         opening = report.start("Reading the database ZIP metadata")
         with read_database_zip(ns.source) as (backup, archive):
+            source_environment = restore_source_environment(backup, getattr(ns, "source_env", None))
             opening.finish()
             verify_dump(archive, backup, report.update, output=source)
             manifest = backup.manifest
@@ -825,6 +1014,10 @@ def database_restore(
         supported = contract["schema"]
         if contract["database"] != database:
             raise ValueError("The selected database changed during preflight")
+        if not ns.dry_run and contract.get("restore_protocol") != RESTORE_PROTOCOL:
+            raise ValueError("Update the destination backend image before running a live restore")
+        if not ns.dry_run and target.standalone_restore:
+            target.backend("check-restore-hold")
 
         source.seek(0)
         target.pg(
@@ -852,7 +1045,20 @@ def database_restore(
         preflight = json.loads(target.backend("probe", manifest.encode()))
         warnings = integrity_warning(preflight, report)
         preflight_details = {"Backup schema": actual, **restore_details(preflight, manifest)}
+        preflight_details["Backup environment"] = source_environment
+        sanitize = source_environment != target.environment
+        if sanitize:
+            preflight_details["Cross-environment cleanup"] = (
+                "Reset credentials, operation logs, pending work and source automation in staging"
+            )
+            preflight_details["Destination map enrichment"] = (
+                "Eligible overnight stays can be checked against the destination's public map provider"
+            )
+
         if ns.dry_run:
+            if contract.get("restore_protocol") != RESTORE_PROTOCOL:
+                preflight_details["Live restore"] = "Requires an updated destination backend image"
+
             return Result(preflight_details, _integrity_exit_code(warnings))
 
         operation = RestoreOperation(uuid4().hex[:24], database)
@@ -862,6 +1068,19 @@ def database_restore(
             "Dump SHA-256": backup.dump_sha256,
             "Media inventory": manifest.inventory_id,
         }
+        if automatic_maintenance:
+            preflight_details["DEV maintenance"] = (
+                "Stop the backend and translation worker for cutover"
+            )
+            if sanitize:
+                preflight_details["DEV restart"] = (
+                    "Restart the prior services after verified cleanup and cutover"
+                )
+            else:
+                preflight_details["DEV restart"] = (
+                    "Keep services stopped after recovery until the owner reconciles archived state"
+                )
+
         report.details(
             {**identity, **preflight_details, "Reconcile with": recovery_command(target, operation)}
         )
@@ -880,6 +1099,9 @@ def database_restore(
                 operation.staged,
             )
             prepare.finish()
+            if sanitize:
+                target.run("restrict-staging", operation.staged)
+
             restore = report.start("Restoring the PostgreSQL dump")
             source.seek(0)
             target.pg(
@@ -891,60 +1113,113 @@ def database_restore(
                 source=source,
             )
             restore.finish()
+            if sanitize:
+                cleanup = report.start(
+                    "Removing source-environment credentials and operational state"
+                )
+                with (target.root / "scripts/preview-sanitize.sql").open("rb") as policy:
+                    target.run("sanitize-restore", operation.staged, actual, source=policy)
+
+                cleanup.finish()
         except (ValueError, OSError, KeyboardInterrupt) as error:
             code = 1
             if isinstance(error, KeyboardInterrupt):
                 code = 130
 
+            details = {
+                **identity,
+                "Cause": str(error) or "Interrupted by the operator.",
+                "Next action": "Check the staging database before starting another restoration.",
+            }
+            if sanitize:
+                details["Staging custody"] = (
+                    "May contain private source data. Keep it isolated until owner cleanup."
+                )
+
             return Result(
-                {
-                    **identity,
-                    "Cause": str(error) or "Interrupted by the operator.",
-                    "Next action": "Check the staging database before starting another restoration.",
-                },
+                details,
                 code,
                 "Database restoration — failed before cutover",
             )
 
-        report.remaining = "Verify the database cutover and its media"
-        try:
-            summary = json.loads(
-                target.backend(
-                    "cutover",
-                    encode(
-                        {
-                            "manifest": json.loads(manifest.encode()),
-                            "accepted": preflight,
-                            "database": database,
-                            "dump_sha256": backup.dump_sha256,
-                            "original_oid": contract["original_oid"],
-                        }
-                    ),
-                    operation.id,
-                )
-            )
-            result = summary["integrity"]
-            rollback = summary["rollback_protection"]
-            if not all(isinstance(result[key], list) for key in ("valid", "missing", "corrupt")):
-                raise ValueError("Invalid verification response from the destination")
-        except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
-            report.message(str(error) or "Interrupted by the operator.", "warning")
+    args = [operation.id]
+    if target.standalone_restore:
+        reopen = "recovery"
+        if sanitize:
+            reopen = "sanitized"
 
-            return reconcile_restore(target, report, operation)
+        args.extend((database, reopen, str(RESTORE_PROTOCOL)))
+
+    report.remaining = "Verify the database cutover and its media"
+    try:
+        summary = json.loads(
+            target.backend(
+                "cutover",
+                encode(
+                    {
+                        "manifest": json.loads(manifest.encode()),
+                        "accepted": preflight,
+                        "database": database,
+                        "dump_sha256": backup.dump_sha256,
+                        "original_oid": contract["original_oid"],
+                        "cross_environment": sanitize,
+                    }
+                ),
+                *args,
+            )
+        )
+        integrity = summary["integrity"]
+        rollback = summary["rollback_protection"]
+        if not all(isinstance(integrity[key], list) for key in ("valid", "missing", "corrupt")):
+            raise ValueError("Invalid verification response from the destination")
+    except (ValueError, OSError, TypeError, KeyError, KeyboardInterrupt) as error:
+        report.message(str(error) or "Interrupted by the operator.", "warning")
+        result = reconcile_restore(target, report, operation)
+        if automatic_maintenance:
+            result.details["DEV service readiness"] = (
+                "Unverified after loss of the cutover response"
+            )
+            if result.code in (0, 3):
+                result.details["Next action"] = (
+                    "Check the recorded DEV containers and maintenance hold before resuming writes."
+                )
+                result.title = "Database verified — DEV service readiness could not be verified"
+                result.code = 1
+
+        if isinstance(error, KeyboardInterrupt) or (
+            isinstance(error, EndpointFailure) and error.code == 130
+        ):
+            result.code = 130
+
+        return result
+
     if report.verbose:
         report.diagnostic(f"Rollback media protection: {rollback}")
 
-    warnings = integrity_warning(result, report)
+    warnings = integrity_warning(integrity, report)
+    details = {
+        **identity,
+        **restore_details(integrity, manifest),
+        "Database verification": "Passed",
+        "Rollback": "Previous database retained",
+    }
+    if summary.get("maintenance_hold"):
+        details["Maintenance hold"] = "Owner release required before reopening services"
 
-    return Result(
-        {
-            **identity,
-            **restore_details(result, manifest),
-            "Database verification": "Passed",
-            "Rollback": "Previous database retained",
-        },
-        _integrity_exit_code(warnings),
-    )
+    match summary.get("services"):
+        case "restart-failed":
+            details["Next action"] = "Check DEV service health before resuming editorial writes."
+
+            return Result(details, 1, "DEV service restart could not be verified")
+        case "stopped":
+            details["DEV services"] = "Kept offline for recovery review"
+            details["Next action"] = (
+                "Reconcile restored credentials, receipts, pending work and tracking before restarting DEV."
+            )
+        case "restarted":
+            details["DEV services"] = "Previously running containers restarted and checked"
+
+    return Result(details, _integrity_exit_code(warnings))
 
 
 def restore_details(result: Mapping[str, Any], manifest: Manifest) -> dict[str, str]:
@@ -983,14 +1258,25 @@ def main() -> int:
     for signal_ in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signal_, interrupt)
 
-    with Reporter(verbose=ns.verbose) as report:
+    # OpenSSH can write prompts directly to the terminal between progress updates.
+    with (
+        Reporter(verbose=ns.verbose, ssh_prompts=bool(ns.ssh)) as report,
+        operation_ssh_socket(ns.ssh) as control_path,
+    ):
         if isinstance(source_value, str):
-            source = Endpoint(root, source_value, ns.ssh, report)
+            source = Endpoint(root, source_value, ns.ssh, report, control_path=control_path)
         else:
             source = None
 
         if isinstance(ns.target, str):
-            target = Endpoint(root, ns.target, ns.ssh, report)
+            target = Endpoint(
+                root,
+                ns.target,
+                ns.ssh,
+                report,
+                control_path=control_path,
+                standalone_restore=operation == "db-restore" and ns.ssh is not None,
+            )
         else:
             target = None
 
@@ -1022,6 +1308,13 @@ def main() -> int:
 
             report.header(name, fields)
             shown = True
+            if (
+                operation == "db-restore"
+                and isinstance(source_value, Path)
+                and not source_value.is_file()
+            ):
+                raise ValueError(f"Database backup file not found: {source_value.absolute()}")
+
             database = ""
             if operation in {"db-dump", "db-restore"} and (endpoint := source or target):
                 connection = report.start("Checking the selected database")
@@ -1043,10 +1336,7 @@ def main() -> int:
             if not shown:
                 report.header(name, fields)
 
-            if isinstance(error, BrokenPipeError):
-                reason = report.last_detail or str(error)
-            else:
-                reason = str(error)
+            reason = str(error)
 
             advice = (
                 "Correct the reported problem and retry. Existing verified files can be reused."

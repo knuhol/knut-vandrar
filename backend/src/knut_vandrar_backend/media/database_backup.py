@@ -22,7 +22,9 @@ from knut_vandrar_backend.media.storage import DIGEST, hash_stream
 DUMP_NAME = "database.dump"
 BACKUP_NAME = "backup.json"
 BACKUP_FORMAT = "knut-vandrar-database"
-BACKUP_VERSION = 1
+BACKUP_VERSION = 2
+ENVIRONMENTS = ("local", "dev", "prod")
+BACKUP_FIELDS = {"format", "version", "dump_size", "dump_sha256", "manifest_sha256"}
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class DatabaseBackup:
     manifest: Manifest
     dump_size: int
     dump_sha256: str
+    source_environment: str | None
 
 
 def write_database_zip(
@@ -38,7 +41,12 @@ def write_database_zip(
     manifest: Manifest,
     dump_size: int,
     send: ProgressSink = None,
+    *,
+    source_environment: str,
 ) -> None:
+    if source_environment not in ENVIRONMENTS:
+        raise ValueError("Invalid database backup source environment")
+
     meter = Meter("Writing database ZIP", send, files=1, data=dump_size)
     raw = manifest.encode()
     # PostgreSQL's custom dump already compresses the database payload.
@@ -58,6 +66,7 @@ def write_database_zip(
                     "dump_size": size,
                     "dump_sha256": checksum,
                     "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+                    "source_environment": source_environment,
                 },
                 sort_keys=True,
             ),
@@ -81,14 +90,17 @@ def read_database_zip(path: Path) -> Iterator[tuple[DatabaseBackup, ZipFile]]:
             raise ValueError("Database media manifest exceeds its size limit")
 
         metadata = json.loads(archive.read(BACKUP_NAME), object_pairs_hook=unique_object)
-        if (
-            not isinstance(metadata, dict)
-            or metadata.keys()
-            != {"format", "version", "dump_size", "dump_sha256", "manifest_sha256"}
-            or metadata["format"] != BACKUP_FORMAT
-            or type(metadata["version"]) is not int
-            or metadata["version"] != BACKUP_VERSION
-        ):
+        if not isinstance(metadata, dict) or type(metadata.get("version")) is not int:
+            raise ValueError("Unsupported database backup format")
+        source_environment = None
+        version = metadata["version"]
+        if version == BACKUP_VERSION and metadata.keys() == BACKUP_FIELDS | {"source_environment"}:
+            source_environment = metadata["source_environment"]
+            if source_environment not in ENVIRONMENTS:
+                raise ValueError("Invalid database backup source environment")
+        elif version != 1 or metadata.keys() != BACKUP_FIELDS:
+            raise ValueError("Unsupported database backup format")
+        if metadata["format"] != BACKUP_FORMAT:
             raise ValueError("Unsupported database backup format")
 
         size = metadata["dump_size"]
@@ -102,7 +114,7 @@ def read_database_zip(path: Path) -> Iterator[tuple[DatabaseBackup, ZipFile]]:
         if hashlib.sha256(raw).hexdigest() != metadata["manifest_sha256"]:
             raise ValueError("Media manifest checksum mismatch")
 
-        yield DatabaseBackup(Manifest.decode(raw), size, checksum), archive
+        yield DatabaseBackup(Manifest.decode(raw), size, checksum, source_environment), archive
 
 
 def verify_dump(

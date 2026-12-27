@@ -59,6 +59,16 @@
 
 The versioned editorial API authenticates dedicated deployment-bound credentials. The owner issues or revokes them in the admin UI. Either write grant requires explicit Read hikes. Each mutation rechecks the credential and the target's current publication state under locks held through commit. Editorial writes preserve public visibility and exclude hike administration. The human management proxy adds a separate server-only proof after its session and origin checks. Keep each bearer in its environment’s private curl configuration. Codex can read that file. Deployment keys remain server-side. [Editorial API and client](tools/editorial/README.md)
 
+## Database restore custody
+
+Keep database archives and failed cross-environment staging copies under source-level custody.
+The restore restricts public access before loading staging and sanitizes source credentials,
+access records and pending provider transactions before activating a cross-environment copy.
+Same-environment recovery keeps those records and requires owner reconciliation of revocations,
+receipts, queued work and tracking before reopening. A durable VPS restore hold blocks automatic
+deployment and further cutover while owner recovery is pending. Keep writers offline when the
+active database identity or service health is uncertain. [Restore and cutover](docs/database-backups.md#restore-and-cutover)
+
 ## Reviewing changes
 
 Check which identity, environment, and entry point can reach the changed behavior. Follow the data

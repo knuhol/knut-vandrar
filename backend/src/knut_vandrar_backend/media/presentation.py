@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+import termios
 from collections.abc import Mapping
 from dataclasses import dataclass
 from textwrap import wrap
@@ -63,7 +64,9 @@ class Cancelled(Exception):
 
 
 class Reporter:
-    def __init__(self, *, verbose: bool = False, stream: IO[str] | None = None):
+    def __init__(
+        self, *, verbose: bool = False, stream: IO[str] | None = None, ssh_prompts: bool = False
+    ):
         if stream is None:
             self.stream = sys.stderr
         else:
@@ -75,14 +78,16 @@ class Reporter:
             "unknown",
         }
         self.color = self.tty and not os.getenv("NO_COLOR")
+        self.redraw = self.tty and not ssh_prompts
+        self.ssh_prompts = ssh_prompts and self.stream.isatty()
         self.verbose = verbose
         self.started = monotonic()
         self.active: Active | None = None
         self.stage: str | None = None
-        self.last_detail: str | None = None
         self.completed: list[str] = []
         self.remaining: str | None = None
         self.lock = Lock()
+        self.pending_ssh_presence: set[IO[bytes]] = set()
         self.stop = Event()
         self.drawn = False
         self.thread = Thread(target=self._refresh, daemon=True)
@@ -168,10 +173,20 @@ class Reporter:
 
     def diagnostic(self, value: str, *, error: bool = False) -> None:
         if error:
-            self.last_detail = value
             self.message(value, "error")
         else:
             self.message(value, "muted")
+
+    def ssh_presence(self, stream: IO[bytes], *, pending: bool, message: str | None = None) -> None:
+        with self.lock:
+            if pending:
+                self.pending_ssh_presence.add(stream)
+            else:
+                self.pending_ssh_presence.discard(stream)
+
+            if message:
+                self._clear()
+                self._line(f"  {message}")
 
     def bytes(self, value: int) -> str:
         return size(value, exact=self.verbose)
@@ -252,8 +267,20 @@ class Reporter:
 
         return "  |  ".join(parts)
 
+    def _reading_ssh_secret(self) -> bool:
+        if not self.ssh_prompts:
+            return False
+
+        try:
+            attributes = termios.tcgetattr(self.stream.fileno())
+        except (termios.error, OSError, ValueError):
+            return False
+
+        # OpenSSH disables terminal echo while reading a PIN or key passphrase.
+        return not (attributes[3] & termios.ECHO)
+
     def _refresh(self) -> None:
-        if self.tty:
+        if self.redraw:
             pause = 0.2
         else:
             pause = 2
@@ -264,12 +291,15 @@ class Reporter:
                 if stage is None:
                     continue
 
+                if self.pending_ssh_presence or self._reading_ssh_secret():
+                    continue
+
                 now = monotonic()
-                if not self.tty and now - stage.last_log < pause:
+                if not self.redraw and now - stage.last_log < pause:
                     continue
 
                 detail = "  " + self._metrics(stage, now)
-                if self.tty:
+                if self.redraw:
                     safe = max(self._terminal_width() - 1, 0)
                     self._clear()
                     # Keep totals and speed visible on narrow screens by rotating the metrics.

@@ -29,6 +29,10 @@ lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
 mkdir -p "$lock_dir"
 exec 9>"$lock_dir/$environment.lock"
 flock -n 9 || { echo "A $environment deployment is already running" >&2; exit 1; }
+if [[ -e "$lock_dir/$environment.restore" ]]; then
+  echo "A $environment database restore maintenance hold requires owner reconciliation before deployment." >&2
+  exit 1
+fi
 
 git -C "$repo_root" fetch --prune origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 if [[ "$(git -C "$repo_root" rev-parse "refs/remotes/origin/$branch")" != "$commit_sha" ]]; then

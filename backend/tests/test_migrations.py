@@ -672,7 +672,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             db.execute(
                 text("SELECT set_config('kv.preview_schema', :schema, false)"), {"schema": rejected}
             )
-            with pytest.raises(DBAPIError, match="Unsupported or mismatched production schema"):
+            with pytest.raises(DBAPIError, match="Unsupported or mismatched backup schema"):
                 db.exec_driver_sql(sanitizer)
 
             db.exec_driver_sql("ROLLBACK")

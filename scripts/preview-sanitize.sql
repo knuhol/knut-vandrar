@@ -1,4 +1,4 @@
--- Only run in the disposable, networkless preview seed PostgreSQL server.
+-- Run only against an isolated preview seed or a cross-environment restore staging database.
 BEGIN;
 
 DO $$
@@ -10,7 +10,7 @@ BEGIN
         OR (SELECT array_agg(version_num) FROM public.alembic_version)
             IS DISTINCT FROM ARRAY[expected_schema]::varchar[]
     THEN
-        RAISE EXCEPTION 'Unsupported or mismatched production schema for preview sanitization';
+        RAISE EXCEPTION 'Unsupported or mismatched backup schema for environment cleanup';
     END IF;
 
     -- Older seeds need replay identities intact until the privacy migration.
@@ -42,6 +42,8 @@ SET retranslation_requested = false, provider = NULL, model = NULL,
 UPDATE public.hikes
 SET discovery_naming = discovery_naming - 'discovery_place_pending' - 'discovery_title_context',
     automation = '{}'
-WHERE discovery_naming ? 'discovery_place_pending' OR automation <> '{}';
+WHERE discovery_naming ? 'discovery_place_pending'
+    OR discovery_naming ? 'discovery_title_context'
+    OR automation <> '{}';
 
 COMMIT;

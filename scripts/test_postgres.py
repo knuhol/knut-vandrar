@@ -51,6 +51,7 @@ def main():
             ["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            check=False,
         ).returncode:
             if time.monotonic() >= deadline:
                 raise SystemExit("The disposable native-test database did not become ready.")
@@ -68,7 +69,7 @@ def main():
         # Restore tests stream archives over stdin/stdout. Use this same disposable
         # server's matching clients even when the host has an older PostgreSQL install.
         with tempfile.TemporaryDirectory(prefix="kv-test-pg-clients-") as directory:
-            for tool in ("pg_dump", "pg_restore", "createdb", "dropdb"):
+            for tool in ("pg_dump", "pg_restore", "createdb", "dropdb", "psql"):
                 wrapper = Path(directory) / tool
                 wrapper.write_text(
                     "#!/bin/sh\n"
@@ -82,6 +83,7 @@ def main():
                 [sys.executable, "-I", "-m", "pytest", "--no-cov", *sys.argv[1:]],
                 cwd=ROOT / "backend",
                 env=env,
+                check=False,
             ).returncode
     finally:
         subprocess.run(

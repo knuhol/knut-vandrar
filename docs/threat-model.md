@@ -73,8 +73,18 @@ Previously cached or downloaded public images can outlive a withdrawal.
   data and bypass application visibility. Remote tools require an explicit SSH target. Restore
   verifies archive hashes and schema compatibility, reports missing or corrupt media, and stages the
   replacement database before cutover. Cutover requires confirmation. Media tools verify digests
-  and protect in-flight and retained files. The operator must stop writers, resolve media warnings,
-  and keep the predecessor until recovery is verified. For Codex's restricted VPS access, see the
+  and protect in-flight and retained files. VPS cutover holds the deployment lock in the destination
+  process and refuses connected clients. A durable maintenance hold excludes deployment and new
+  cutovers if the launcher disconnects while a one-off helper survives. It stays in place during
+  owner-managed recovery. DEV stops and can restart exact application containers. PROD maintenance
+  is owner-managed. Loss of the connection or an uncertain transaction requires
+  reconciliation before reopening. Cross-environment staging restricts public access and removes
+  source credentials, access logs and queued paid work before switching. Failed staging may contain
+  private source data. Eligible public map enrichment can resume in the destination. Same-environment
+  recovery keeps history and credentials and verifies the staged Garmin credential with the deployment's
+  key. Same-environment VPS recovery leaves services offline until the owner reconciles archived work. Resolve media
+  warnings and retain the predecessor until recovery is verified. Service health and database
+  verification are reported separately. For Codex's restricted VPS access, see the
   [security policy](../SECURITY.md#security-invariants).
   [Backup and restore](database-backups.md) · [Media transfers](media-transfers.md)
 - **GitHub and deployment.** PR code, metadata, actions, and artifacts cross the CI trust boundary.
