@@ -1,4 +1,4 @@
-import { useLocale, useTranslations } from 'next-intl'
+import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { TrailRatings } from '../../hikes/[slug]/components/TrailRatings/TrailRatings'
 import styles from './Destination.module.scss'
 import type { Destination } from '@/api/locations'
@@ -11,6 +11,7 @@ import { monthName, monthRange, water, waterIcons, nights } from '@/locations/pr
 export function Practical({ item }: { item: Destination }) {
   const { location, terrain } = item
   const t = useTranslations('Site')
+  const format = useFormatter()
   const locale = useLocale()
   const { details, ratings } = locationPresentation(location)
   const months = details.hikingMonths
@@ -29,7 +30,7 @@ export function Practical({ item }: { item: Destination }) {
       <div className={styles.facts}>
         <Heading as="h3">{t('locations.onFoot')}</Heading>
         <div className={styles.season}>
-          <strong>{months.length > 0 ? monthRange(locale, months) : t('locations.unknown')}</strong>
+          <strong>{months.length > 0 ? monthRange(format, months) : t('locations.unknown')}</strong>
           <Seasons months={months} dots={false} />
         </div>
         {months.length > 0 && (
@@ -42,10 +43,10 @@ export function Practical({ item }: { item: Destination }) {
                   months.includes(index + 1)
                     ? 'practicalities.inSeason'
                     : 'practicalities.outsideSeason',
-                  { month: monthName(locale, index + 1) },
+                  { month: monthName(format, index + 1) },
                 )}
               >
-                {monthName(locale, index + 1, 'short')}
+                {monthName(format, index + 1, 'short')}
               </li>
             ))}
           </ul>

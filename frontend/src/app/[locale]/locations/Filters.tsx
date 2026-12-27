@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslations, useLocale } from 'next-intl'
+import { useTranslations, useFormatter } from 'next-intl'
 import { IconX, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import styles from './Filters.module.scss'
 import type { Destination } from '@/api/locations'
@@ -24,14 +24,14 @@ function ratingKey(name: string) {
   return (name === 'difficulty' ? 'max_' : 'min_') + name
 }
 
-function useLabels() {
-  const locale = useLocale()
+export function useFilterLabels() {
+  const format = useFormatter()
   const t = useTranslations('Site')
   const groups: Partial<Record<string, Record<string, string>>> = {
     waymarking: Object.fromEntries(waymarks.map((key) => [key, t(`locations.waymarking.${key}`)])),
     terrain: { lowland: t('locations.terrain.lowland'), mountain: t('locations.terrain.mountain') },
     hiking_months: Object.fromEntries(
-      Array.from({ length: 12 }, (_, index) => [index + 1, monthName(locale, index + 1)]),
+      Array.from({ length: 12 }, (_, index) => [index + 1, monthName(format, index + 1)]),
     ),
     water_sources: Object.fromEntries(
       water.map((key) => [
@@ -56,7 +56,7 @@ function useLabels() {
   }
   function threshold(name: string, value: string) {
     const prefix = name === 'difficulty' ? 'maximum' : 'minimum'
-    return `${t(`locations.${prefix}`)} ${(Number(value) / 2).toLocaleString(locale)} ★`
+    return `${t(`locations.${prefix}`)} ${format.number(Number(value) / 2)} ★`
   }
 
   return { groups, rating, threshold }
@@ -75,13 +75,15 @@ export function Exclusion({
   item,
   failures,
   criteria,
+  labels,
 }: {
   item: CardData
   failures: NonNullable<Destination['failures']>
   criteria: Criteria
+  labels: ReturnType<typeof useFilterLabels>
 }) {
   const t = useTranslations('Site')
-  const { groups, rating, threshold } = useLabels()
+  const { groups, rating, threshold } = labels
 
   return (
     <div className={styles.exclusion}>
@@ -216,17 +218,21 @@ function RatingInput({
 
 export function Filters({
   criteria,
+  labels,
   apply,
 }: {
   criteria: Criteria
+  labels: ReturnType<typeof useFilterLabels>
   apply: (criteria: Criteria) => void
 }) {
   const t = useTranslations('Site.locations')
-  const locale = useLocale()
+  const format = useFormatter()
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState<Category>()
-  const [draft, setDraft] = useState(criteria)
-  const { groups, rating } = useLabels()
+  // Keep only this panel's edits. A previous request may roll back while it is open.
+  const [edits, setEdits] = useState<Criteria>({})
+  const draft = { ...criteria, ...edits }
+  const { groups, rating } = labels
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
@@ -259,14 +265,28 @@ export function Filters({
       observer.disconnect()
     }
   }, [open])
+  function submit(next: Criteria) {
+    setOpen(undefined)
+    setEdits({})
+    const active = Object.fromEntries(Object.entries(next).filter(([, values]) => values?.length))
+    const keys = Object.keys(active)
+    const unchanged =
+      keys.length === Object.keys(criteria).length &&
+      keys.every((key) => {
+        const current = criteria[key] ?? []
+        const values = active[key] ?? []
+
+        return current.length === values.length && current.every((value) => values.includes(value))
+      })
+    if (!unchanged) {
+      apply(active)
+    }
+  }
   function close(restore = false) {
     if (!open) {
       return
     }
-    setOpen(undefined)
-    if (draft !== criteria) {
-      apply(draft)
-    }
+    submit(draft)
     if (restore) {
       trigger.current?.focus({ preventScroll: true })
     }
@@ -298,7 +318,9 @@ export function Filters({
     }
   })
   function choices(key: string, title: string, single = false) {
-    const active = draft[key] ?? (key === 'waymarking' ? waymarks : [])
+    const selected = draft[key] ?? []
+    const active = key === 'waymarking' && selected.length === 0 ? waymarks : selected
+
     return (
       <fieldset>
         <legend>{title}</legend>
@@ -318,19 +340,12 @@ export function Filters({
                       if (!single) {
                         values = checked ? active.filter((v) => v !== value) : [...active, value]
                       }
-                      const next = { ...draft, [key]: values }
-                      if (
-                        !value ||
-                        values.length === 0 ||
-                        (key === 'waymarking' && values.length === waymarks.length)
-                      ) {
-                        delete next[key]
-                      }
-                      setDraft(next)
+                      const all = key === 'waymarking' && values.length === waymarks.length
+                      setEdits({ ...edits, [key]: !value || all ? [] : values })
                     }}
                   />
                   <OptionIcon group={key} value={value} />
-                  {key === 'hiking_months' ? monthName(locale, Number(value), 'short') : label}
+                  {key === 'hiking_months' ? monthName(format, Number(value), 'short') : label}
                 </label>
               )
             },
@@ -364,13 +379,7 @@ export function Filters({
               label={rating(name)}
               value={draft[key]?.[0]}
               change={(value) => {
-                const next = { ...draft }
-                if (value) {
-                  next[key] = [value]
-                } else {
-                  delete next[key]
-                }
-                setDraft(next)
+                setEdits({ ...edits, [key]: value ? [value] : [] })
               }}
             />
           )
@@ -422,16 +431,7 @@ export function Filters({
                     data-rating={!groups[key] || undefined}
                     aria-label={t('remove', { label })}
                     onClick={() => {
-                      const current = open ? draft : criteria
-                      const next = {
-                        ...current,
-                        [key]: (current[key] ?? []).filter((v) => v !== value),
-                      }
-                      if (next[key]?.length === 0) {
-                        delete next[key]
-                      }
-                      setOpen(undefined)
-                      apply(next)
+                      submit({ ...draft, [key]: draft[key]?.filter((v) => v !== value) })
                     }}
                   >
                     {label}
@@ -447,8 +447,7 @@ export function Filters({
             type="button"
             className={styles.clear}
             onClick={() => {
-              setOpen(undefined)
-              apply({})
+              submit({})
             }}
           >
             {t('clear')}
@@ -482,11 +481,7 @@ export function Filters({
                     close(true)
                     return
                   }
-                  if (open) {
-                    close()
-                  } else {
-                    setDraft(criteria)
-                  }
+                  close()
                   trigger.current = event.currentTarget
                   setOpen(category)
                 }}
@@ -494,10 +489,12 @@ export function Filters({
                 {t(category)}
                 {open === category ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
               </button>
+              {/* Keep focus inside the panel while a pointer click moves from a label to its input. */}
               {open === category && (
                 <div
                   className={styles.panel}
                   ref={panel}
+                  tabIndex={-1}
                   data-category={category}
                   role="group"
                   aria-label={t(category)}

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { Filters, type Criteria } from '@/app/[locale]/locations/Filters'
+import { Filters, useFilterLabels, type Criteria } from '@/app/[locale]/locations/Filters'
 import { messages } from '@/i18n/messages'
 
-function setup() {
+function setup(rejectFirst = false) {
   globalThis.ResizeObserver = class {
     observe = jest.fn()
     unobserve = jest.fn()
@@ -14,18 +14,23 @@ function setup() {
   function Collection() {
     const [criteria, setCriteria] = useState<Criteria>({})
     return (
-      <NextIntlClientProvider locale="en" messages={messages.en}>
-        <Filters
-          criteria={criteria}
-          apply={(next) => {
-            applied(next)
+      <Filters
+        labels={useFilterLabels()}
+        criteria={criteria}
+        apply={(next) => {
+          applied(next)
+          if (!rejectFirst || applied.mock.calls.length > 1) {
             setCriteria(next)
-          }}
-        />
-      </NextIntlClientProvider>
+          }
+        }}
+      />
     )
   }
-  render(<Collection />)
+  render(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <Collection />
+    </NextIntlClientProvider>,
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
 
   return applied
@@ -95,4 +100,31 @@ test('rating selectors expose half-star steps and distinguish the unset and zero
   fireEvent.change(slider, { target: { value: '2.5' } })
   fireEvent.keyDown(slider, { key: 'Escape' })
   expect(applied).toHaveBeenLastCalledWith({ min_facilities: ['5'] })
+})
+
+test('does not reapply a failed choice when switching to another panel', () => {
+  const applied = setup(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tap water' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Accommodation' }))
+  expect(applied).toHaveBeenLastCalledWith({ water_sources: ['tap'] })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Shelter' }))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(applied).toHaveBeenLastCalledWith({ overnight_options: ['shelter'] })
+})
+
+test('reverting edits and pressing an already active Any skip unchanged requests', () => {
+  const applied = setup()
+  const water = screen.getByRole('button', { name: 'Water' })
+  fireEvent.click(water)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tap water' }))
+  fireEvent.click(water)
+  fireEvent.click(water)
+  const tap = screen.getByRole('checkbox', { name: 'Tap water' })
+  fireEvent.click(tap)
+  fireEvent.click(tap)
+  fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Difficulty rating' }))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(applied).toHaveBeenCalledTimes(1)
 })

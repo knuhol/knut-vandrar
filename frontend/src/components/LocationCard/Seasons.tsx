@@ -1,5 +1,5 @@
 import { IconSnowflake, IconSeedling, IconSun, IconLeaf } from '@tabler/icons-react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 
 import styles from './LocationCard.module.scss'
 import { monthRange } from '@/locations/presentation'
@@ -23,12 +23,12 @@ function seasonLight([first, middle, last]: (boolean | undefined)[]) {
 }
 
 export function Seasons({ months, dots = true }: { months: number[] | null; dots?: boolean }) {
-  const locale = useLocale()
+  const format = useFormatter()
   const t = useTranslations('Site.locations')
 
   let season = t('unknown')
   if (months?.length) {
-    season = months.length === 12 ? t('yearRound') : monthRange(locale, months)
+    season = months.length === 12 ? t('yearRound') : monthRange(format, months)
   }
 
   return (

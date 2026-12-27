@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { LocationMap, type MappedLocation } from './LocationMap'
-import { Filters, Exclusion, type Criteria } from './Filters'
+import { Filters, Exclusion, useFilterLabels, type Criteria } from './Filters'
 import styles from './Locations.module.scss'
 import { Heading } from '@/components/Heading/Heading'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
@@ -18,6 +18,7 @@ type Result = { id: string; failures: Destination['failures'] }
 export function Discovery({ items, children }: { items: MappedLocation[]; children: ReactNode }) {
   const locale = useLocale()
   const t = useTranslations('Site.locations')
+  const labels = useFilterLabels()
   const [criteria, setCriteria] = useState<Criteria>({})
   const [result, setResult] = useState<{
     criteria: Criteria
@@ -95,7 +96,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
             {t('heading')}
           </Heading>
           {items.length > 0 ? (
-            <Filters criteria={criteria} apply={(next) => void apply(next)} />
+            <Filters labels={labels} criteria={criteria} apply={(next) => void apply(next)} />
           ) : (
             <p>{t('none')}</p>
           )}
@@ -112,7 +113,12 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
                     describedBy={selected === id ? `selected-${id}` : undefined}
                     exclusion={
                       failures && (
-                        <Exclusion item={item} failures={failures} criteria={result.criteria} />
+                        <Exclusion
+                          labels={labels}
+                          item={item}
+                          failures={failures}
+                          criteria={result.criteria}
+                        />
                       )
                     }
                   />

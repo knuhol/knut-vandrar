@@ -6,6 +6,7 @@ import {
   IconSignRight,
   IconCompass,
 } from '@tabler/icons-react'
+import type { useFormatter } from 'next-intl'
 import type { Destination } from '@/api/locations'
 import { fallbackCoverFor, imageUrl } from '@/api/images'
 
@@ -55,13 +56,13 @@ export function locationCover(
   return imageUrl(url.href, !item.location.published)
 }
 
-export function monthName(locale: string, month: number, format: 'short' | 'long' = 'long') {
-  return new Intl.DateTimeFormat(locale, { month: format, timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2000, month - 1, 1)),
-  )
+type Formatter = ReturnType<typeof useFormatter>
+
+export function monthName(format: Formatter, month: number, width: 'short' | 'long' = 'long') {
+  return format.dateTime(new Date(Date.UTC(2000, month - 1, 1)), { month: width, timeZone: 'UTC' })
 }
 
-export function monthRange(locale: string, months: number[]) {
+export function monthRange(format: Formatter, months: number[]) {
   const sorted = months.toSorted((a, b) => a - b)
   const ranges: string[] = []
   for (let index = 0; index < sorted.length; index++) {
@@ -70,8 +71,8 @@ export function monthRange(locale: string, months: number[]) {
       index++
     }
     ranges.push(
-      monthName(locale, start) +
-        (start === sorted[index] ? '' : `–${monthName(locale, sorted[index])}`),
+      monthName(format, start) +
+        (start === sorted[index] ? '' : `–${monthName(format, sorted[index])}`),
     )
   }
 
