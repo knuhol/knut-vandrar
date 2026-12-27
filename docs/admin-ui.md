@@ -226,6 +226,15 @@ results. The destination opens the same editor section when available and opens 
 Pending edits use the usual discard confirmation. Cancel keeps the edits and the current hike.
 Editable fields, open popups and controls that use arrow keys take precedence.
 
+In an individual location editor, Left Arrow opens the preceding location and Right Arrow opens
+the following one. Navigation follows the Locations directory’s Trails and Hiking Areas groups
+across all pages, with the sort, search and location kind carried by the directory link. Direct
+links use the default directory order. The shortcuts stop at either end or when the current
+location is outside the results. The destination opens the same section when available and
+otherwise opens General. The usual discard confirmation protects pending changes. Cancel keeps
+the current location and its edits. Editable fields, open popups and controls that use arrow keys
+take precedence.
+
 ## Tags and tag groups
 
 Use the shared tag selector for assignments and membership. Match tag and group names after three

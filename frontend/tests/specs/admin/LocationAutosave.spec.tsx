@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type * as NextNavigationModule from 'next/navigation'
+import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation'
 import type * as AdminClientModule from '@/admin/client'
 import { api, ApiError } from '@/admin/client'
 import type { Confirmation } from '@/admin/confirm'
@@ -6,11 +8,20 @@ import messages from '@/admin/messages/en.json'
 import { AUTOSAVE_DELAY_MS, withField, type Change } from '@/admin/persistence'
 import { record, resources, type Json } from '@/admin/resources'
 import { AdminPage } from '@/app/admin/ui/AdminPage/AdminPage'
+import { AdminConfirmation } from '@/app/admin/ui/AdminConfirmation/AdminConfirmation'
+import { useDirectoryItems } from '@/app/admin/ui/EntityList/DirectoryRead'
 import { ResourceEditor } from '@/app/admin/ui/ResourceEditor/ResourceEditor'
+import { AdminNavigate, type AdminNavigation } from '@/app/admin/ui/useAdminNavigate'
+import { useAdminNavigation } from '@/app/admin/ui/useAdminNavigation'
 
 jest.mock('@/admin/client', () => ({
   ...jest.requireActual<typeof AdminClientModule>('@/admin/client'),
   api: jest.fn(),
+}))
+jest.mock('@/app/admin/ui/EntityList/DirectoryRead', () => ({ useDirectoryItems: jest.fn() }))
+jest.mock('next/navigation', () => ({
+  ...jest.requireActual<typeof NextNavigationModule>('next/navigation'),
+  useSearchParams: jest.fn(),
 }))
 
 const resource = resources.find(({ name }) => name === 'locations')
@@ -21,6 +32,7 @@ async function renderLocation(
   published: boolean,
   fail = false,
   overrides: Record<string, Json> = {},
+  onNavigate?: AdminNavigation,
 ) {
   if (!resource) {
     throw new Error('Missing location resource')
@@ -59,12 +71,32 @@ async function renderLocation(
       }
       return Promise.resolve(route === PATH + '?locale=cs' ? location : [])
     })
-  const editor = (
-    <AdminPage>
-      <ResourceEditor resource={resource} recordId="test-location" onDirtyChange={jest.fn()} />
-    </AdminPage>
-  )
-  await act(() => Promise.resolve(render(editor)))
+  const locationResource = resource
+  let dirty = false
+  function Workspace() {
+    const { navigate } = useAdminNavigation(
+      () => dirty,
+      () => {
+        dirty = false
+      },
+      onNavigate,
+    )
+    return (
+      <AdminNavigate.Provider value={navigate}>
+        {onNavigate && <AdminConfirmation />}
+        <AdminPage>
+          <ResourceEditor
+            resource={locationResource}
+            recordId="test-location"
+            onDirtyChange={(changed) => {
+              dirty = changed
+            }}
+          />
+        </AdminPage>
+      </AdminNavigate.Provider>
+    )
+  }
+  await act(() => Promise.resolve(render(<Workspace />)))
 
   return (changes: Record<string, Json>) => {
     location = { ...location, ...changes }
@@ -99,6 +131,73 @@ function locationPatches() {
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = jest.fn()
   window.history.replaceState(null, '', window.location.pathname)
+  jest.mocked(useSearchParams).mockReturnValue(new ReadonlyURLSearchParams())
+  const items = [
+    { id: 'test-location', name: 'Trail', kind: 'trail' },
+    { id: 'next-location', name: 'Area', kind: 'area' },
+  ]
+  jest.mocked(useDirectoryItems).mockReturnValue({
+    items,
+    total: items.length,
+    pending: false,
+    initialPending: false,
+    error: null,
+    retry: jest.fn(),
+    more: false,
+    fetching: false,
+    loadMore: jest.fn(),
+  })
+})
+
+test.each([
+  ['trail', 'Location information'],
+  ['unavailable', 'General'],
+])('opens the available section for section=%s', async (section, heading) => {
+  jest.mocked(useSearchParams).mockReturnValue(new ReadonlyURLSearchParams({ section }))
+  await renderLocation(true)
+  expect(screen.getByRole('button', { name: heading })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('location arrows guard published edits and never submit them', async () => {
+  const navigate = jest.fn()
+  await renderLocation(true, false, {}, navigate)
+  const { form } = await openSection('Location information')
+  const input = form.getByRole('textbox', { name: 'Official website' })
+  fireEvent.change(input, { target: { value: WEBSITE } })
+  act(() => {
+    input.focus()
+  })
+  expect(fireEvent.keyDown(input, { key: 'ArrowRight' })).toBe(true)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  act(() => {
+    input.blur()
+  })
+  const callsBeforeNavigation = jest.mocked(api).mock.calls.length
+  const right = () => fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+  right()
+  const dialog = await screen.findByRole('dialog')
+  expect(right()).toBe(true)
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => {
+    expect(dialog).not.toBeInTheDocument()
+  })
+  expect(input).toHaveValue(WEBSITE)
+  expect(navigate).not.toHaveBeenCalled()
+
+  right()
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
+  )
+  await waitFor(() => {
+    expect(navigate).toHaveBeenCalledWith('/admin/locations/next-location?section=trail', undefined)
+  })
+  const writes = jest
+    .mocked(api)
+    .mock.calls.slice(callsBeforeNavigation)
+    .filter(([, method]) => method && method !== 'GET')
+    .map(([route, method]) => [route, method])
+  expect(writes).toHaveLength(0)
 })
 
 test.each([false, true])(

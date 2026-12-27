@@ -24,6 +24,7 @@ import { EditorWorkspace } from '../EditorWorkspace/EditorWorkspace'
 import { HikeAutomation } from '../HikeAutomationIndicator/HikeAutomationIndicator'
 import { HikeFields } from '../HikeWorkspace/HikeFields/HikeFields'
 import { HikeNavigation } from '../HikeWorkspace/HikeNavigation'
+import { LocationNavigation } from '../Locations/LocationNavigation'
 
 import { DraftOwner, PersistenceControls } from '../PersistenceControls/PersistenceControls'
 import { EditorCreation } from '../EditorCreation/EditorCreation'
@@ -86,7 +87,7 @@ import {
   type TranslationGap,
 } from '@/admin/editorStructure'
 import { saveFormShortcut } from '@/admin/shortcuts'
-import { hikeEditorContext } from '@/admin/hikeNavigation'
+import { editorDirectoryContext } from '@/admin/editorNavigation'
 import {
   incompleteHikeCoordinates,
   initialHikeSection,
@@ -1834,8 +1835,14 @@ function Editor({
     />
   )
 
-  const hikeContext = hikeEditor ? hikeEditorContext(searchParams) : undefined
+  const hikeContext = hikeEditor ? editorDirectoryContext('hikes', searchParams) : undefined
+  const locationContext =
+    isLocation && id ? editorDirectoryContext('locations', searchParams) : undefined
   const requestedHikeSection = hikeContext?.section
+  const requestedLocationSection = locationContext?.section
+  const structure = hikeEditor ? workspace : editorStructure(resource, groups)
+  const defaultSection = groups[0]?.id
+  const locationSectionFallback = requestedLocationSection ? defaultSection : undefined
   let initialSection
   if (hikeEditor) {
     initialSection = (hikeSection && hikeSectionAliases[hikeSection]) || hikeSection || 'journey'
@@ -1847,7 +1854,11 @@ function Editor({
   } else if (resource.manualLocales) {
     initialSection = 'publication'
   } else {
-    initialSection = groups[0]?.id
+    initialSection = structure.some(
+      ({ id, disabled }) => id === requestedLocationSection && !disabled,
+    )
+      ? requestedLocationSection
+      : defaultSection
   }
 
   const editor = (
@@ -1857,9 +1868,9 @@ function Editor({
       disableUnavailableLinks={hikeEditor}
       indicateDirty
       initialSection={initialSection}
-      unavailableInitialSectionFallback={requestedHikeSection ? 'journey' : undefined}
+      unavailableInitialSectionFallback={requestedHikeSection ? 'journey' : locationSectionFallback}
       aliases={hikeEditor ? hikeSectionAliases : undefined}
-      structure={hikeEditor ? workspace : editorStructure(resource, groups)}
+      structure={structure}
     >
       {(sections) => (
         <>
@@ -1898,6 +1909,7 @@ function Editor({
           )}
           {!hikeEditor && (
             <>
+              {locationContext && <LocationNavigation id={id} options={locationContext.options} />}
               {renderForm(sections.filter(isFieldSection))}
               {sections
                 .filter((section) => !isFieldSection(section))

@@ -1,8 +1,12 @@
 import { Refine } from '@refinedev/core'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
+import { EditorSections } from '@/app/admin/ui/EditorSections/EditorSections'
+import { LocationNavigation } from '@/app/admin/ui/Locations/LocationNavigation'
 import { Locations } from '@/app/admin/ui/Locations/Locations'
+import { AdminNavigate } from '@/app/admin/ui/useAdminNavigate'
 import { dataProvider } from '@/admin/client'
+import { editorDirectoryContext } from '@/admin/editorNavigation'
 import { resources } from '@/admin/resources'
 
 const originalFetch = globalThis.fetch
@@ -89,11 +93,96 @@ test('shows every location across API pages and loads only the relationships ope
   fireEvent.click(screen.getByRole('button', { name: 'Location list options' }))
   const dialog = within(screen.getByRole('dialog'))
   fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'Location 100' } })
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Location type' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Hiking areas' }))
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Sort by' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Name Z–A' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
   expect(screen.queryByText('Location 0')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Location 100' })).toHaveAttribute(
+    'href',
+    '/admin/locations/100?sort=title-desc&q=Location+100&status=area',
+  )
   fireEvent.click(await screen.findByRole('button', { name: 'Reset list' }))
   expect(await screen.findByRole('link', { name: 'Location 0' })).toBeVisible()
+})
+
+test('uses the complete directory order across pages and groups, and carries the active section', async () => {
+  const firstPage = [
+    { id: 'trail-alder', name: 'Alder ridge', kind: 'trail' },
+    { id: 'area-cedar', name: 'Cedar ridge', kind: 'area' },
+    { id: 'trail-pine', name: 'Pine ridge', kind: 'trail' },
+  ]
+  const lastPage = [
+    { id: 'area-spruce', name: 'Spruce ridge', kind: 'area' },
+    { id: 'trail-willow', name: 'Willow ridge', kind: 'trail' },
+    { id: 'other', name: 'Zebra meadow', kind: 'area' },
+  ]
+  function response(items: typeof firstPage) {
+    return { ok: true, json: () => Promise.resolve({ items, total: 103 }) } as Response
+  }
+  const last = Promise.withResolvers<Response>()
+  const requestedOffset = (url: string) =>
+    new URL(url, 'http://localhost').searchParams.get('offset')
+  const fetchDirectory = jest.fn((url: string) =>
+    requestedOffset(url) === '100' ? last.promise : Promise.resolve(response(firstPage)),
+  )
+  globalThis.fetch = (input) =>
+    fetchDirectory(typeof input === 'string' || input instanceof URL ? input.toString() : input.url)
+  const navigate = jest.fn()
+  function editor(id: string, search = '') {
+    const { options } = editorDirectoryContext('locations', new URLSearchParams(search))
+
+    return (
+      <Refine dataProvider={dataProvider} options={{ disableTelemetry: true }}>
+        <AdminNavigate.Provider value={navigate}>
+          <EditorSections initialSection="geography">
+            <LocationNavigation id={id} options={options} />
+          </EditorSections>
+        </AdminNavigate.Provider>
+      </Refine>
+    )
+  }
+  const left = () => fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+  const right = () => fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+
+  const { rerender } = render(editor('trail-willow'))
+  await waitFor(() => {
+    expect(fetchDirectory).toHaveBeenCalledTimes(2)
+  })
+  expect(right()).toBe(true)
+  expect(navigate).not.toHaveBeenCalled()
+  await act(async () => {
+    last.resolve(response(lastPage))
+    await last.promise
+  })
+  await waitFor(() => {
+    expect(left()).toBe(false)
+  })
+  expect(right()).toBe(false)
+  expect(navigate.mock.calls).toEqual([
+    ['/admin/locations/trail-pine?section=geography', undefined],
+    ['/admin/locations/area-cedar?section=geography', undefined],
+  ])
+  expect(fetchDirectory.mock.calls.map(([url]) => requestedOffset(url))).toEqual(['0', '100'])
+
+  const filter = 'sort=title-desc&q=RIDGE&status=area'
+  navigate.mockClear()
+  rerender(editor('area-spruce', filter))
+  expect(left()).toBe(true)
+  expect(right()).toBe(false)
+  expect(navigate).toHaveBeenCalledWith(
+    '/admin/locations/area-cedar?sort=title-desc&q=RIDGE&status=area&section=geography',
+    undefined,
+  )
+  navigate.mockClear()
+  rerender(editor('area-cedar', filter))
+  expect(right()).toBe(true)
+  rerender(editor('other', filter))
+  expect(left()).toBe(true)
+  expect(right()).toBe(true)
+  expect(navigate).not.toHaveBeenCalled()
 })

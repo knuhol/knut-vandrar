@@ -14,7 +14,7 @@ import { IconDots } from '@tabler/icons-react'
 import { AdminDialog } from '../../AdminDialog/AdminDialog'
 import styles from './ListOptions.module.scss'
 import {
-  DEFAULT_HIKE_SORT,
+  defaultListingSort,
   listingFilters,
   listingSorts,
   type EntityListingResource,
@@ -51,7 +51,7 @@ export function useListOptionsDialog(reset: () => void) {
 }
 
 export function useListOptions(resource: EntityListingResource) {
-  const defaultSort = resource === 'hikes' ? DEFAULT_HIKE_SORT : 'title-asc'
+  const defaultSort = defaultListingSort(resource)
   const [sort, setSort] = useState(defaultSort)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
