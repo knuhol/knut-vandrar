@@ -342,9 +342,32 @@
   scroll-snap-align: start;
 }
 
+.browse .grid[data-count='1'] {
+  --hike-grid-columns: 1;
+}
+.browse .grid[data-count='2'] {
+  @include viewport.from(tablet) {
+    --hike-grid-columns: 2;
+  }
+}
 .browseControls {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  > button {
+    min-inline-size: min(120px, 100%);
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+    gap: 6px;
+    min-height: 41px;
+  }
+  > span {
+    white-space: nowrap;
+  }
   align-items: center;
   gap: calc(var(--spacing) * 2);
   color: var(--color-forest);

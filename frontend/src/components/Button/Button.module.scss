@@ -53,6 +53,7 @@
     }
   }
   &:focus-visible {
+    color: var(--color-cream);
     background-color: var(--color-forest);
   }
 }

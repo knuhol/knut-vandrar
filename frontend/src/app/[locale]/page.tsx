@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 
 import styles from './Home.module.scss'
+import { SeasonalLocations } from './components/SeasonalLocations'
 import { FeaturedFilm } from './components/FeaturedFilm/FeaturedFilm'
 import { HomeContent } from './components/HomeContent/HomeContent'
 import { Hero } from './components/Hero/Hero'
@@ -85,6 +86,7 @@ export default async function Home({ params, searchParams }: Props) {
               />
             ) : null
           }
+          recommendations={<SeasonalLocations locale={locale} />}
           promotion={
             <CollagePromotion
               id="explore-all-hikes"

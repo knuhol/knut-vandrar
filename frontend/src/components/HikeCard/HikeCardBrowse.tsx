@@ -11,7 +11,15 @@ import { Button } from '@/components/Button/Button'
 
 const COVER_LOAD_MARGIN = '500px 0px'
 
-export function HikeCardBrowse({ children, label }: { children: ReactNode; label: string }) {
+export function HikeCardBrowse({
+  children,
+  label,
+  locations = false,
+}: {
+  children: ReactNode
+  label: string
+  locations?: boolean
+}) {
   const t = useTranslations('Site.hikeCollection')
   const site = useTranslations('Site')
   const viewport = useRef<HTMLDivElement>(null)
@@ -109,7 +117,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
             variant="secondary"
             size="small"
             disabled={range.first === 1}
-            aria-label={t('previousCards')}
+            aria-label={locations ? site('locations.previousCards') : t('previousCards')}
             onClick={() => {
               step(-1)
             }}
@@ -122,7 +130,7 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
             variant="secondary"
             size="small"
             disabled={range.last === range.total}
-            aria-label={t('nextCards')}
+            aria-label={locations ? site('locations.nextCards') : t('nextCards')}
             onClick={() => {
               step(1)
             }}
