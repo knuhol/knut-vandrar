@@ -232,6 +232,30 @@ test('a rejected frame recovers and the cursor waits for a source-ready render',
   expect(mockStage).toHaveBeenLastCalledWith({ line: 0, atStart: false, atEnd: true })
 })
 
+function locationOverview(geometryPending: boolean) {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <HikeOverviewMap
+        hikes={[]}
+        introduction={null}
+        browseTarget="locations"
+        locations
+        geometryPending={geometryPending}
+      />
+    </NextIntlClientProvider>
+  )
+}
+
+test('keeps the browse panel inert while location geometry loads', () => {
+  const view = render(locationOverview(true))
+  const browseLink = screen.getByText('Browse all locations')
+  expect(browseLink.closest('[inert]')).not.toBeNull()
+
+  view.rerender(locationOverview(false))
+  expect(screen.getByRole('link', { name: 'Browse all locations' })).toBe(browseLink)
+  expect(browseLink.closest('[inert]')).toBeNull()
+})
+
 test('a location data refresh retires the ready map before applying new feature state', async () => {
   Object.defineProperty(document, 'fonts', {
     configurable: true,

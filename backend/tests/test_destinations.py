@@ -46,6 +46,8 @@ def test_filters_and_publication(
     assert editor.get(path + "/availability").json()["public_locales"] == []
     assert editor.get(path + "/preview").json()["location"]["description_markdown"] == "Forest"
     assert editor.get("/api/locations/collection").json() == []
+    assert editor.get("/api/locations/collection?cards_only=true").json() == []
+    assert editor.get("/api/locations/collection-geometry").json() == {}
     assert reader.get("/api/locations/recommendations").json()["locations"] == []
     prepare_location(editor, UUID(key))
     with _db_session(editor) as db:
@@ -71,6 +73,9 @@ def test_filters_and_publication(
     item = reader.get(query).json()[0]
     assert item["matches"] and not item["failures"]
     assert item["featured"][0]["id"] == cover
+    cards = reader.get(query + "&cards_only=true").json()
+    assert cards == [{**item, "geometry": None, "featured": [], "gallery_count": 0, "hikes": []}]
+    assert reader.get("/api/locations/collection-geometry").json() == {key: BOUNDARY}
     assert reader.get(
         query + "&waymarking=waymarked&waymarking=partly_waymarked&waymarking=unmarked"
     ).json()[0]["matches"]
@@ -193,7 +198,10 @@ def test_missing_or_corrupt_stage_omits_only_its_whole_trail(
     affected = trail(file(bundle, "stages.zip"))
     good = trail(file())
     url = f"/api/locations/{affected}/destination"
-    assert len(reader.get(url).json()["geometry"]["coordinates"]) == 3
+    geometry_url = "/api/locations/collection-geometry"
+    original = reader.get(url).json()["geometry"]
+    assert len(original["coordinates"]) == 3
+    assert reader.get(geometry_url).json()[affected] == original
     stage = track_path(tmp_path / "media", sha256(middle).hexdigest())
     stage.unlink()
     for attempt in range(2):
@@ -207,8 +215,10 @@ def test_missing_or_corrupt_stage_omits_only_its_whole_trail(
         assert items[affected]["geometry"] is None and not items[affected]["matches"]
         assert items[affected]["failures"][0]["criterion"] == "terrain"
         assert reader.get(url).json()["geometry"] is None
+        assert reader.get(geometry_url).json() == {good: items[good]["geometry"]}
     stage.write_bytes(middle)
-    assert len(reader.get(url).json()["geometry"]["coordinates"]) == 3
+    assert reader.get(url).json()["geometry"] == original
+    assert reader.get(geometry_url).json()[affected] == original
 
 
 def test_missing_featured_thumbnail_is_local_to_one_photo(

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
-import { LocationMap, type MappedLocation } from './LocationMap'
+import { LocationCollectionMap, type CollectionLocation } from './LocationMap'
 import { Filters, Exclusion, useFilterLabels, type Criteria } from './Filters'
 import { CardViewSelector } from './CardViewSelector'
 import { useCardView } from './useCardView'
@@ -34,7 +34,13 @@ function sameCriteria(a: Criteria, b: Criteria) {
   )
 }
 
-export function Discovery({ items, children }: { items: MappedLocation[]; children: ReactNode }) {
+export function Discovery({
+  items,
+  children,
+}: {
+  items: CollectionLocation[]
+  children: ReactNode
+}) {
   const locale = useLocale()
   const t = useTranslations('Site.locations')
   const labels = useFilterLabels()
@@ -205,7 +211,8 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
 
   return (
     <>
-      <LocationMap
+      <LocationCollectionMap
+        key={locale}
         items={items}
         excluded={excluded}
         onMovingChange={setMapMoving}
