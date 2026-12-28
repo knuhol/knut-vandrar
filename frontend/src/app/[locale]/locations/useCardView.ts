@@ -7,7 +7,7 @@ export type CardViewMode = 'automatic' | LocationCardBody
 const STORAGE_KEY = 'locations-card-view'
 const DWELL_SECONDS = 12
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-const HOVER_TARGETS = '[data-location-id], [data-card-view-active], [data-location-filters]'
+const HOVER_TARGETS = '[data-card-view-active], [data-location-filters]'
 const FOCUS_TARGETS = '[data-location-results], [data-card-view-active], [data-location-filters]'
 
 function subscribeToMedia(change: () => void) {

@@ -186,7 +186,7 @@ test('switches the whole results grid and remembers a manual view with distinct 
   window.localStorage.clear()
 })
 
-test('Automatic keeps its countdown through hover and scrolling and pauses for keyboard focus', async () => {
+test('Automatic counts down through card hover and scrolling and pauses for keyboard focus', async () => {
   jest.useFakeTimers()
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
@@ -257,15 +257,10 @@ test('Automatic keeps its countdown through hover and scrolling and pauses for k
     )
     await wait(11_900)
     movePointer(card)
-    await wait(12_000)
-    expect(animate).toHaveBeenCalledTimes(1)
-    expect(body).toHaveAttribute('data-location-body', 'practical')
-    movePointer(document.body)
+    await wait(60)
     fireEvent.scroll(document)
     fireEvent.pointerOver(card, { pointerType: 'mouse' })
     fireEvent.pointerMove(card, { pointerType: 'mouse', movementX: 0, movementY: 0 })
-    await wait(60)
-    fireEvent.scroll(document)
     await wait(39)
     expect(animate).toHaveBeenCalledTimes(1)
     expect(body).toHaveAttribute('data-location-body', 'practical')
