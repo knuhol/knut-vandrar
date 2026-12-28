@@ -6,7 +6,6 @@ export type CardViewMode = 'automatic' | LocationCardBody
 
 const STORAGE_KEY = 'locations-card-view'
 const DWELL_SECONDS = 12
-const SCROLL_SETTLE_MS = 180
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 const HOVER_TARGETS = '[data-location-id], [data-card-view-active], [data-location-filters]'
 const FOCUS_TARGETS = '[data-location-results], [data-card-view-active], [data-location-filters]'
@@ -105,7 +104,6 @@ export function useCardView(
     }
     let hovering = Boolean(root.querySelector(':is(' + HOVER_TARGETS + '):hover'))
     let focused = keyboardFocus(document.activeElement)
-    let scrollTimer: number | undefined
     let dwell: Animation | undefined
 
     function stopDwell() {
@@ -118,7 +116,7 @@ export function useCardView(
 
     const schedule = () => {
       stopDwell()
-      if (!hovering && !focused && scrollTimer === undefined && !document.hidden) {
+      if (!hovering && !focused && !document.hidden) {
         // The animation drives both the visible countdown and the next flip.
         dwell = grid.animate(
           [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
@@ -135,27 +133,22 @@ export function useCardView(
       }
     }
 
-    function scroll() {
-      window.clearTimeout(scrollTimer)
-      scrollTimer = window.setTimeout(() => {
-        scrollTimer = undefined
-        schedule()
-      }, SCROLL_SETTLE_MS)
-      schedule()
-    }
-
-    function pointer(event: PointerEvent) {
-      if (event.pointerType === 'touch') {
-        return
-      }
-      const next = inside(
-        event.type === 'pointerover' ? event.target : event.relatedTarget,
-        HOVER_TARGETS,
-      )
+    function updateHover(next: boolean) {
       if (next !== hovering) {
         hovering = next
         schedule()
       }
+    }
+
+    function pointer(event: PointerEvent) {
+      // Scrolling can dispatch pointer events at the unchanged cursor position.
+      if (event.pointerType !== 'touch' && (event.movementX || event.movementY)) {
+        updateHover(inside(event.target, HOVER_TARGETS))
+      }
+    }
+
+    function clearHover() {
+      updateHover(false)
     }
 
     function updateFocus(target: EventTarget | null) {
@@ -176,24 +169,23 @@ export function useCardView(
     })
     inputMode.observe(document.documentElement, { attributeFilter: ['data-pointer-input'] })
 
-    root.addEventListener('pointerover', pointer)
-    root.addEventListener('pointerout', pointer)
+    document.addEventListener('pointermove', pointer, { passive: true })
+    document.documentElement.addEventListener('pointerleave', clearHover)
+    document.addEventListener('scroll', clearHover, { capture: true, passive: true })
     root.addEventListener('focusin', focus)
     root.addEventListener('focusout', focus)
-    document.addEventListener('scroll', scroll, { capture: true, passive: true })
     document.addEventListener('visibilitychange', schedule)
     schedule()
 
     return () => {
       inputMode.disconnect()
-      root.removeEventListener('pointerover', pointer)
-      root.removeEventListener('pointerout', pointer)
+      document.removeEventListener('pointermove', pointer)
+      document.documentElement.removeEventListener('pointerleave', clearHover)
+      document.removeEventListener('scroll', clearHover, true)
       root.removeEventListener('focusin', focus)
       root.removeEventListener('focusout', focus)
-      document.removeEventListener('scroll', scroll, true)
       document.removeEventListener('visibilitychange', schedule)
       stopDwell()
-      window.clearTimeout(scrollTimer)
     }
   }, [blocked, collection, enabled, mode, reduced, results])
 

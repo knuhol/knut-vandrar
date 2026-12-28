@@ -126,20 +126,28 @@ export function CardViewSelector({
     const header = document.querySelector<HTMLElement>('[data-site-header]')
     const visualViewport = window.visualViewport
     let frame = 0
+    let previousOffset: number | undefined
 
-    function schedule() {
+    const schedule = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const top = header?.getBoundingClientRect().bottom ?? 0
         const bottom =
           (visualViewport?.height ?? window.innerHeight) + (visualViewport?.offsetTop ?? 0)
-        const inside = Boolean(
-          position &&
-          section &&
-          position.getBoundingClientRect().bottom <= top &&
-          section.getBoundingClientRect().bottom > bottom,
-        )
-        setPastInline(inside)
+        const bounds = position.getBoundingClientRect()
+        const offset = bounds.top - top
+        const scrollingUnder = previousOffset !== undefined && offset < previousOffset
+        const emerging = previousOffset !== undefined && offset > previousOffset
+        previousOffset = offset
+
+        if (section.getBoundingClientRect().bottom <= bottom || offset > 0) {
+          setPastInline(false)
+        } else if (bounds.bottom <= top || scrollingUnder) {
+          setPastInline(true)
+        } else if (emerging) {
+          // The lower edge still controls the return to the inline selector.
+          setPastInline(false)
+        }
       })
     }
 

@@ -186,7 +186,7 @@ test('switches the whole results grid and remembers a manual view with distinct 
   window.localStorage.clear()
 })
 
-test('Automatic resumes after pointer selection and pauses when the same radio is used by keyboard', async () => {
+test('Automatic runs through scrolling but pauses when the selected radio gains keyboard focus', async () => {
   jest.useFakeTimers()
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
@@ -230,7 +230,16 @@ test('Automatic resumes after pointer selection and pauses when the same radio i
       [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
       { duration: 12_000, fill: 'forwards', easing: 'steps(12, end)' },
     )
-    await wait(12_000)
+    await wait(11_900)
+    fireEvent.scroll(document)
+    fireEvent.pointerOver(card, { pointerType: 'mouse' })
+    fireEvent.pointerMove(card, { pointerType: 'mouse', movementX: 0, movementY: 0 })
+    await wait(60)
+    fireEvent.scroll(document)
+    await wait(39)
+    expect(animate).toHaveBeenCalledTimes(1)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    await wait(1)
     expect(automatic).toHaveFocus()
     expect(body).toHaveAttribute('data-location-body', 'ratings')
 
