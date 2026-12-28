@@ -46,7 +46,7 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
         </Container>
       </div>
       <Container>
-        <div className={`${styles.content} content-enter`}>
+        <div className={styles.content}>
           <div className={styles.badges}>
             <span className={styles.status}>
               {hike.published === false && (
@@ -62,16 +62,20 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
               )}
             </span>
           </div>
-          <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
-            {hike.translation.title || t('untitledHike')}
-          </Heading>
-          {place && (
-            <p className={styles.hikeLocation}>
-              <IconMapPin aria-hidden="true" />
-              <span>{place}</span>
-            </p>
-          )}
-          <HikeStats hike={hike} variant="cover" />
+          <div className={styles.title}>
+            <Heading tone="inverse" eyebrow={hike.translation.geographic_label}>
+              {hike.translation.title || t('untitledHike')}
+            </Heading>
+            {place && (
+              <p className={styles.hikeLocation}>
+                <IconMapPin aria-hidden="true" />
+                <span>{place}</span>
+              </p>
+            )}
+          </div>
+          <div className={styles.details}>
+            <HikeStats hike={hike} variant="cover" />
+          </div>
         </div>
       </Container>
     </header>
