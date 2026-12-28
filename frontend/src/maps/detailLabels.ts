@@ -312,46 +312,59 @@ async function readLabels(
   })
 }
 
+async function readTileBatches(
+  template: string,
+  tiles: Tile[],
+  signal: AbortSignal,
+  kinds: readonly LabelLayer[],
+  onBatch: (results: { tile: Tile; features: Facility[] }[]) => void,
+) {
+  for (let index = 0; index < tiles.length && !signal.aborted; index += REQUEST_BATCH_SIZE) {
+    const batch = await Promise.allSettled(
+      tiles.slice(index, index + REQUEST_BATCH_SIZE).map(async (tile) => ({
+        tile,
+        features: await readLabels(template, tile, signal, kinds),
+      })),
+    )
+    onBatch(batch.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])))
+  }
+}
+
+function labelKey({ geometry: { coordinates }, properties }: Facility) {
+  const { kind, name, class: category, subclass } = properties ?? {}
+  // Tile buffers repeat features. Keep separate facilities at the same trail stop.
+  return kind === 'poi'
+    ? JSON.stringify([kind, category, subclass, name, ...coordinates])
+    : JSON.stringify([
+        kind,
+        name,
+        ...(kind === 'waterway' ? [] : coordinates.map((value) => value.toFixed(3))),
+      ])
+}
+
 async function readTiles(
   template: string,
   tiles: Tile[],
   signal: AbortSignal,
   kinds: readonly LabelLayer[],
-  onBatch?: (features: GeoJSON.Feature<GeoJSON.Point>[]) => void,
+  onBatch?: (features: Facility[]) => void,
 ) {
-  const labels = new Map<string, GeoJSON.Feature<GeoJSON.Point>>()
-  for (let index = 0; index < tiles.length && !signal.aborted; index += REQUEST_BATCH_SIZE) {
-    const batch = await Promise.allSettled(
-      tiles
-        .slice(index, index + REQUEST_BATCH_SIZE)
-        .map((tile) => readLabels(template, tile, signal, kinds)),
-    )
-    const fresh: GeoJSON.Feature<GeoJSON.Point>[] = []
-    for (const result of batch) {
-      if (result.status === 'fulfilled') {
-        for (const feature of result.value) {
-          const { coordinates } = feature.geometry
-          const { kind, name, class: category, subclass } = feature.properties ?? {}
-          // Tile buffers repeat features. Keep separate facilities at the same trail stop.
-          const key =
-            kind === 'poi'
-              ? JSON.stringify([kind, category, subclass, name, ...coordinates])
-              : JSON.stringify([
-                  kind,
-                  name,
-                  ...(kind === 'waterway' ? [] : coordinates.map((value) => value.toFixed(3))),
-                ])
-          if (!labels.has(key)) {
-            labels.set(key, feature)
-            fresh.push(feature)
-          }
+  const labels = new Map<string, Facility>()
+  await readTileBatches(template, tiles, signal, kinds, (batch) => {
+    const fresh: Facility[] = []
+    for (const { features } of batch) {
+      for (const feature of features) {
+        const key = labelKey(feature)
+        if (!labels.has(key)) {
+          labels.set(key, feature)
+          fresh.push(feature)
         }
       }
     }
     if (fresh.length > 0) {
       onBatch?.(fresh)
     }
-  }
+  })
 
   return [...labels.values()]
 }
@@ -785,7 +798,7 @@ export function locationFacilityFilter(locations: MappedGeometry[]) {
       return inside
     }
   })
-  // readTiles deduplicates buffered features. Accept each feature only once, even in overlaps.
+  // Accept each feature only once, even in overlaps.
   return (feature: Facility) => filters.some((matches) => matches(feature))
 }
 
@@ -809,6 +822,24 @@ export function showLocationFacilities(
   let request: AbortController | undefined
   let previous: string | undefined
   const trailTiles = new Set<string>()
+  const loaded = new Map<string, Facility[]>()
+  const tileKey = ({ x, y }: Tile) => [x, y].join(',')
+  let shown = new Map<string, Facility>()
+
+  function publish() {
+    const next = new Map<string, Facility>()
+    for (const features of loaded.values()) {
+      for (const feature of features) {
+        next.set(labelKey(feature), feature)
+      }
+    }
+    if (next.size === shown.size && [...next.keys()].every((key) => shown.has(key))) {
+      return
+    }
+    shown = next
+    void sourceData?.setData({ type: 'FeatureCollection', features: [...next.values()] })
+  }
+
   function refresh() {
     const basemap = tileMetadata(map)
     if (!basemap || map.getZoom() < FACILITY_OVERVIEW_ZOOM) {
@@ -841,30 +872,38 @@ export function showLocationFacilities(
           ({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom,
         ),
     )
-    const key = tiles
-      .map(({ x, y }) => [x, y].join(','))
-      .sort()
-      .join(';')
+    const visible = new Set(tiles.map((tile) => tileKey(tile)))
+    const key = [...visible].sort().join(';')
     if (key === previous) {
       return
     }
     previous = key
     request?.abort()
-    if (tiles.length === 0) {
-      void sourceData?.setData({ type: 'FeatureCollection', features: [] })
+    // Retain overlapping tiles so a partial response never erases labels still in view.
+    for (const key of loaded.keys()) {
+      if (!visible.has(key)) {
+        loaded.delete(key)
+      }
+    }
+    publish()
+    const missing = tiles.filter((tile) => !loaded.has(tileKey(tile)))
+    if (missing.length === 0) {
       return
     }
     const controller = new AbortController()
     request = controller
-    const features: GeoJSON.Feature<GeoJSON.Point>[] = []
-    void readTiles(basemap.template, tiles, controller.signal, ['poi'], (batch) => {
-      if (!controller.signal.aborted && !signal.aborted) {
-        const nearby = batch.filter((feature) => relevant(feature))
-        if (nearby.length === 0) {
-          return
-        }
-        features.push(...nearby)
-        void sourceData?.setData({ type: 'FeatureCollection', features: [...features] })
+    void readTileBatches(basemap.template, missing, controller.signal, ['poi'], (batch) => {
+      if (controller.signal.aborted || signal.aborted) {
+        return
+      }
+      let added = false
+      for (const { tile, features } of batch) {
+        const nearby = features.filter((feature) => relevant(feature))
+        loaded.set(tileKey(tile), nearby)
+        added ||= nearby.length > 0
+      }
+      if (added) {
+        publish()
       }
     })
   }

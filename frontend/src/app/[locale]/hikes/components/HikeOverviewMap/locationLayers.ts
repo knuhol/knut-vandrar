@@ -206,9 +206,12 @@ export function bindLocations(
     const rect = canvas.getBoundingClientRect()
     highlight(target({ x: pointer.current.x - rect.left, y: pointer.current.y - rect.top }))
   }
+  // Moving the canvas out of fullscreen re-enters it without a mousemove.
+  canvas.addEventListener('mouseenter', move)
   canvas.addEventListener('mousemove', move)
 
   return () => {
+    canvas.removeEventListener('mouseenter', move)
     canvas.removeEventListener('mousemove', move)
     leave.unsubscribe()
     click.unsubscribe()

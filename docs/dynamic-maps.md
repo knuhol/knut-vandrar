@@ -38,10 +38,12 @@ Trails retain the standard MapLibre tolerance. No polygon rewrite or migration i
 
 Both location maps start with **Places** off. The toggle sits above the credits at the
 bottom right, clear of the mobile preview panel. It uses the hike map’s symbols from zoom 11.
-Visible tiles only supply candidates. Trails use the Hike map’s 500 m route limit, reduced
-to 100 m for picnic sites, picnic tables and generic shelters. Areas use their stored polygon
-including holes. The overview includes each place once if any unfiltered geometry qualifies.
-Locations without geometry contribute no places.
+Visible tiles only supply candidates. Keep the results for tiles that stay in view when
+the camera moves, so newly arriving batches do not interrupt existing labels.
+Trails use the Hike map’s 500 m route limit, reduced to 100 m for picnic sites, picnic
+tables and generic shelters. Areas use their stored polygon including holes. The overview
+includes each place once if any unfiltered geometry qualifies. Locations without geometry
+contribute no places.
 
 ## Live tracking
 
