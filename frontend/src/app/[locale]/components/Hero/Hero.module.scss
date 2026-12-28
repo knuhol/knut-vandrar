@@ -68,49 +68,6 @@
   opacity: 0;
 }
 
-.photoControls {
-  position: absolute;
-  inset-inline-end: var(--spacing-wide-gutter);
-  inset-block-end: calc(var(--spacing) * 5);
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing);
-  border: 1px solid var(--color-beige);
-  border-radius: var(--radius-full);
-  background: var(--color-cream);
-  color: var(--color-forest);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-
-  button {
-    display: grid;
-    inline-size: var(--spacing-touch-target);
-    block-size: var(--spacing-touch-target);
-    place-items: center;
-    border-radius: var(--radius-full);
-    color: inherit;
-    cursor: pointer;
-
-    @media (hover: hover) {
-      &:hover {
-        background: var(--color-beige);
-      }
-    }
-  }
-
-  svg {
-    inline-size: calc(var(--spacing) * 5);
-    block-size: calc(var(--spacing) * 5);
-  }
-}
-
-@media (scripting: none) {
-  .photoControls {
-    display: none;
-  }
-}
-
 .landscape {
   position: absolute;
   inset: 0;

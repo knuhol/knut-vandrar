@@ -2,21 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import { useLocale, useTranslations } from 'next-intl'
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconPlayerPause,
-  IconPlayerPlay,
-} from '@tabler/icons-react'
+import { useLocale } from 'next-intl'
 
 import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
 import { imageUrl } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const AUTO_COVER_MS = 11_000
-const MANUAL_COVER_MS = 1500
+const COVER_MS = 11_000
 const UNCOVER_MS = 1800
 const CLOUD_OPACITY = 0.94
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
@@ -38,7 +31,7 @@ function subscribeToVisibility(change: () => void) {
   }
 }
 
-type PhotoRequest = { index: number; automatic: boolean; order?: readonly number[] }
+type PhotoRequest = { index: number; order?: readonly number[] }
 
 function cloudBuildKeyframes(start: number): Keyframe[] {
   const opacityBetween = (min: number, max: number) =>
@@ -58,7 +51,6 @@ export function HeroPhotoSlideshow({
 }: {
   initialPhotoOrder: readonly number[]
 }) {
-  const t = useTranslations('Site.heroPhotos')
   const locale = useLocale()
   const motionAllowed = useSyncExternalStore(
     subscribeToMotion,
@@ -72,7 +64,6 @@ export function HeroPhotoSlideshow({
   )
   const cloudWash = useRef<HTMLDivElement>(null)
   const uncoverUntil = useRef(0)
-  const [paused, setPaused] = useState(false)
   const [order, setOrder] = useState(initialPhotoOrder)
   const [active, setActive] = useState(initialPhotoOrder[0])
   const [pending, setPending] = useState<PhotoRequest>()
@@ -84,14 +75,18 @@ export function HeroPhotoSlideshow({
     (index): index is number => index !== undefined && !failed.includes(index),
   )
   const currentPosition = available.indexOf(active)
-  const playing = motionAllowed && !paused
   const activeReady = loaded.includes(active) && !failed.includes(active)
   const pendingReady =
     pendingIndex !== undefined && loaded.includes(pendingIndex) && !failed.includes(pendingIndex)
-  const manualChangePending = pending !== undefined && !pending.automatic
 
   useEffect(() => {
-    if (!playing || !pageVisible || !activeReady || pending !== undefined || available.length < 2) {
+    if (
+      !motionAllowed ||
+      !pageVisible ||
+      !activeReady ||
+      pending !== undefined ||
+      available.length < 2
+    ) {
       return
     }
 
@@ -99,13 +94,13 @@ export function HeroPhotoSlideshow({
       () => {
         const next = available.at(currentPosition + 1)
         if (next !== undefined) {
-          setPending({ index: next, automatic: true })
+          setPending({ index: next })
 
           return
         }
 
         const nextOrder = shuffleHeroPhotos(available, active)
-        setPending({ index: nextOrder[0], automatic: true, order: nextOrder })
+        setPending({ index: nextOrder[0], order: nextOrder })
       },
       Math.max(0, uncoverUntil.current - performance.now()),
     )
@@ -113,7 +108,7 @@ export function HeroPhotoSlideshow({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [active, activeReady, available, currentPosition, pageVisible, pending, playing])
+  }, [active, activeReady, available, currentPosition, motionAllowed, pageVisible, pending])
 
   useEffect(() => {
     const wash = cloudWash.current
@@ -148,14 +143,10 @@ export function HeroPhotoSlideshow({
       }
     }
 
-    const endOpacity = next ? CLOUD_OPACITY : 0
-    const keyframes = next?.automatic
+    const keyframes = next
       ? cloudBuildKeyframes(startOpacity)
-      : [{ opacity: startOpacity, easing: 'ease-in-out' }, { opacity: endOpacity }]
-    let duration = UNCOVER_MS
-    if (next) {
-      duration = next.automatic ? AUTO_COVER_MS : MANUAL_COVER_MS
-    }
+      : [{ opacity: startOpacity, easing: 'ease-in-out' }, { opacity: 0 }]
+    const duration = next ? COVER_MS : UNCOVER_MS
     const animation = wash.animate(keyframes, { duration, fill: 'forwards' })
     if (next) {
       animation.onfinish = () => {
@@ -164,126 +155,67 @@ export function HeroPhotoSlideshow({
     }
 
     return () => {
-      // Continue from the visible wash when a control interrupts an animation.
+      // Preserve the visible wash until the next animation starts.
       wash.style.opacity = getComputedStyle(wash).opacity
       animation.cancel()
     }
   }, [activeReady, motionAllowed, pending, pendingReady])
 
-  function browse(step: number) {
-    if (manualChangePending || available.length < 2) {
-      return
-    }
-
-    const next = currentPosition < 0 && step < 0 ? -1 : currentPosition + step
-    setPaused(true)
-    setPending({ index: available[(next + available.length) % available.length], automatic: false })
-  }
-
   return (
-    <>
-      <div className={styles.artwork} aria-hidden="true">
-        {slides.map((index) => {
-          const photo = heroPhotos[index]
-          const url = (variant: string, digest: string) =>
-            imageUrl(
-              `/api/locations/${photo.location}/photos/${photo.id}/images/${variant}/${digest}?locale=${locale}`,
-            )
-          const gallery = url('gallery-960', photo.gallery960)
-          const large = url('gallery-1600', photo.gallery1600)
-          const full = url('fullscreen', photo.fullscreen)
-
-          return (
-            <picture
-              key={photo.id}
-              className={styles.slide}
-              data-slide={index === active ? 'active' : 'inactive'}
-            >
-              <source
-                media={responsiveMedia.tablet}
-                srcSet={`${gallery} 960w, ${large} 1600w, ${full} 2560w`}
-                sizes="100vw"
-              />
-              <source srcSet={`${gallery} 1x, ${large} 2x`} />
-              <Image
-                src={large}
-                alt=""
-                fill
-                unoptimized
-                loading="eager"
-                fetchPriority={
-                  index === initialPhotoOrder[0] && index === active ? 'high' : undefined
-                }
-                style={{ objectPosition: photo.position }}
-                onLoad={() => {
-                  setLoaded((current) => (current.includes(index) ? current : [...current, index]))
-                }}
-                onError={() => {
-                  setFailed((current) => [...current, index])
-                  if (index !== active && index !== pendingIndex) {
-                    return
-                  }
-
-                  if (index === pendingIndex && activeReady) {
-                    setPending(undefined)
-                  } else {
-                    const fallback = available.find((candidate) => candidate !== index)
-                    setPending(
-                      fallback === undefined ? undefined : { index: fallback, automatic: false },
-                    )
-                  }
-                }}
-              />
-            </picture>
+    <div className={styles.artwork} aria-hidden="true">
+      {slides.map((index) => {
+        const photo = heroPhotos[index]
+        const url = (variant: string, digest: string) =>
+          imageUrl(
+            `/api/locations/${photo.location}/photos/${photo.id}/images/${variant}/${digest}?locale=${locale}`,
           )
-        })}
-        <div className={styles.cloudWash} ref={cloudWash} />
-      </div>
-      {available.length > 1 && (
-        <div className={styles.photoControls} role="group" aria-label={t('label')}>
-          {motionAllowed && (
-            <button
-              type="button"
-              aria-label={t(playing ? 'pause' : 'play')}
-              onClick={() => {
-                setPaused(playing)
-                if (playing && pending?.automatic) {
+        const gallery = url('gallery-960', photo.gallery960)
+        const large = url('gallery-1600', photo.gallery1600)
+        const full = url('fullscreen', photo.fullscreen)
+
+        return (
+          <picture
+            key={photo.id}
+            className={styles.slide}
+            data-slide={index === active ? 'active' : 'inactive'}
+          >
+            <source
+              media={responsiveMedia.tablet}
+              srcSet={`${gallery} 960w, ${large} 1600w, ${full} 2560w`}
+              sizes="100vw"
+            />
+            <source srcSet={`${gallery} 1x, ${large} 2x`} />
+            <Image
+              src={large}
+              alt=""
+              fill
+              unoptimized
+              loading="eager"
+              fetchPriority={
+                index === initialPhotoOrder[0] && index === active ? 'high' : undefined
+              }
+              style={{ objectPosition: photo.position }}
+              onLoad={() => {
+                setLoaded((current) => (current.includes(index) ? current : [...current, index]))
+              }}
+              onError={() => {
+                setFailed((current) => [...current, index])
+                if (index !== active && index !== pendingIndex) {
+                  return
+                }
+
+                if (index === pendingIndex && activeReady) {
                   setPending(undefined)
+                } else {
+                  const fallback = available.find((candidate) => candidate !== index)
+                  setPending(fallback === undefined ? undefined : { index: fallback })
                 }
               }}
-            >
-              {playing ? (
-                <IconPlayerPause aria-hidden="true" />
-              ) : (
-                <IconPlayerPlay aria-hidden="true" />
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={t('previous')}
-            aria-disabled={manualChangePending || undefined}
-            onClick={() => {
-              browse(-1)
-            }}
-          >
-            <IconChevronLeft aria-hidden="true" />
-          </button>
-          <span aria-live={playing ? 'off' : 'polite'}>
-            {t('position', { current: currentPosition + 1, total: available.length })}
-          </span>
-          <button
-            type="button"
-            aria-label={t('next')}
-            aria-disabled={manualChangePending || undefined}
-            onClick={() => {
-              browse(1)
-            }}
-          >
-            <IconChevronRight aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </>
+            />
+          </picture>
+        )
+      })}
+      <div className={styles.cloudWash} ref={cloudWash} />
+    </div>
   )
 }
