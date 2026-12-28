@@ -349,6 +349,12 @@ def removal_ref(checkout):
         details.extend(["Ignored paths outside cleanup policy:", *ignored])
     if details:
         raise ValueError("\n".join(details))
+
+    # Git reports the ignored .idea directory as one entry, hiding any shelved edits.
+    shelf = checkout / ".idea/shelf"
+    if shelf.is_symlink() or (shelf.exists() and (not shelf.is_dir() or any(shelf.iterdir()))):
+        raise ValueError("Shelved edits in .idea/shelf. Move or resolve them before removal.")
+
     for name in (".media-pins", ".media-staging"):
         path = checkout / MEDIA_PATH / name
         if path.exists() and any(path.iterdir()):

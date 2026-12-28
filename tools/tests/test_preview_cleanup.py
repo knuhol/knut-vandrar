@@ -367,6 +367,15 @@ class PreviewStatusTests(unittest.TestCase):
         with patch.object(preview, "worktree_branch", return_value="feature/kv-1"):
             self.assertEqual(preview.removal_ref(checkout)[0], "feature/kv-1")
 
+            shelf = checkout / ".idea/shelf"
+            shelf.mkdir()
+            self.assertEqual(preview.removal_ref(checkout)[0], "feature/kv-1")
+            patch_file = shelf / "shelved.patch"
+            patch_file.write_text("shelved edits")
+            with self.assertRaisesRegex(ValueError, "Shelved edits in .idea/shelf"):
+                preview.removal_ref(checkout)
+            patch_file.unlink()
+
             source.write_text("edited")
             (checkout / "manual").mkdir()
             (checkout / "manual/photo.txt").touch()
