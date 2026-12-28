@@ -17,6 +17,19 @@ from knut_vandrar_backend.models.location import Authored, Localized
 from knut_vandrar_backend.models.photo import Photo
 
 
+class LocationPhotoPosition(Base):
+    """Linked photos have a slot even while their text is still inherited."""
+
+    __tablename__ = "location_photo_positions"
+    location_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hiking_locations.id", ondelete="CASCADE"), primary_key=True
+    )
+    source_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hike_photos.id", ondelete="CASCADE"), primary_key=True
+    )
+    sort_order: Mapped[int]
+
+
 class LocationPhoto(Authored, Base):
     __tablename__ = "location_photos"
     __table_args__ = (

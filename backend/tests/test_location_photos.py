@@ -47,6 +47,19 @@ def test_direct_upload_retry_and_inventory(
         assert original not in media_references(db.connection())[1]
 
 
+def test_admin_order_rejects_a_photo_hidden_after_read(editor_client: TestClient) -> None:
+    editor = editor_client
+    path = f"/api/locations/{location(editor)}/photos"
+    ids = [editor.post(path, content=_png_image((width, 60))).json()["id"] for width in (80, 90)]
+    pending = {"expected": ids, "expected_visible": ids, "ids": ids[::-1]}
+    hide = {"id": ids[0], "visible": False, "was_cover": False, "was_featured": False}
+    editor.put(path + "/selection", json={"visibility": [hide]}).raise_for_status()
+    assert editor.put(path + "/order", json=pending).status_code == 412
+    rows = editor.get(path).json()["items"]
+    assert [row["id"] for row in rows] == ids
+    assert [row["visible"] for row in rows] == [False, True]
+
+
 def test_inherited_independence_and_ordinary_deletion(
     postgres_editor_client: TestClient, postgres_reader_client: TestClient
 ) -> None:
@@ -63,11 +76,11 @@ def test_inherited_independence_and_ordinary_deletion(
             assert _save_translation(
                 editor, "photo", field, original, language, language + field
             ).is_success
-    draft = editor.get(path).json()["items"][0]
+    draft = next(row for row in editor.get(path).json()["items"] if row["source_id"])
     assert draft["available"] and draft["pending_publication"]
     assert editor.post(f"/api/hike-imports/{hike}/publish").is_success
     gallery = editor.get(path + "?locale=cs").json()
-    item = gallery["items"][0]
+    item = next(row for row in gallery["items"] if row["source_id"])
     assert item["candidate"] and not item["visible"] and item["hike_id"] == hike
     assert reader.get(path).json()["total"] == 1
     key = item["id"]
@@ -85,7 +98,7 @@ def test_inherited_independence_and_ordinary_deletion(
     assert response.is_success, response.text
     public = reader.get(path + "?locale=sv").json()
     assert public["featured_ids"] == [key] and public["cover_id"] == key
-    photo = public["items"][0]
+    photo = next(row for row in public["items"] if row["id"] == key)
     assert (
         photo["alt"] == "svalt" and photo["caption"] == "svcaption" and photo["source_id"] is None
     )
@@ -98,7 +111,10 @@ def test_inherited_independence_and_ordinary_deletion(
     assert _save_translation(editor, "location_photo", "caption", key, "sv", "Egen").is_success
     assert editor.get(source + "?locale=sv").json()["caption"] == "svcaption"
     assert _save_translation(editor, "photo", "caption", original, "en", "Changed").is_success
-    assert reader.get(path).json()["items"][0]["caption"] == "encaption"
+    assert (
+        next(row for row in reader.get(path).json()["items"] if row["id"] == key)["caption"]
+        == "encaption"
+    )
     with _db_session(editor) as db:
         stored = db.get_one(LocationPhoto, UUID(key))
         assert not stored.derivatives and stored.digest is None
@@ -122,7 +138,7 @@ def test_first_edit_then_withdrawal(editor_client: TestClient, reader_client: Te
     place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
     path = f"/api/locations/{place}/photos"
     source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((25, 31))).json()["id"]
-    candidate = editor.get(path).json()["items"][0]
+    candidate = next(row for row in editor.get(path).json()["items"] if row["source_id"])
     key = candidate["id"]
     field = f"/api/translations/fields/location_photo/alt/{key}?source_id={source}"
     assert editor.get(field).json()[0]["field_type"] == "location_photo.alt"
@@ -140,7 +156,7 @@ def test_first_edit_then_withdrawal(editor_client: TestClient, reader_client: Te
     assert reader_client.get(path).json()["total"] == 1
     assert editor.get(path).json()["featured_ids"] == []
     assert editor.patch(path + "/" + key, json=patch).status_code == 412
-    assert editor.get(path).json()["items"][0]["candidate"]
+    assert next(row for row in editor.get(path).json()["items"] if row["source_id"])["candidate"]
 
 
 def test_competing_location_covers(postgres_editor_client: TestClient) -> None:
@@ -258,7 +274,7 @@ def test_delete_source_during_location_selection(postgres_editor_client: TestCli
     path = f"/api/locations/{place}/photos"
     original = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((81, 43))).json()["id"]
     gallery = editor.get(path).json()
-    key = gallery["items"][0]["id"]
+    key = next(row for row in gallery["items"] if row["source_id"])["id"]
     assert editor.put(
         path + "/selection",
         json={"visibility": [{"id": key, "source_id": original, "visible": True}]},
@@ -364,7 +380,7 @@ def test_prepare_cover_before_publication(
     assert editor.post(publish, json={"published": False}).is_success
     source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((81, 43))).json()["id"]
     gallery = editor.get(path).json()
-    item = gallery["items"][0]
+    item = next(row for row in gallery["items"] if row["source_id"])
     key = item["id"]
     assert item["available"] and not item["visible"]
     assert editor.put(
@@ -397,7 +413,9 @@ def test_prepare_cover_before_publication(
         assert destination["featured"] == [] and destination["gallery_count"] == 1
         assert reader_client.get(path).json()["featured_ids"] == []
         assert reader_client.get(path).json()["cover_id"] is None
-        thumbnail = editor.get(path).json()["items"][0]["thumbnail_url"]
+        thumbnail = next(row for row in editor.get(path).json()["items"] if row["source_id"])[
+            "thumbnail_url"
+        ]
         assert reader_client.get(thumbnail).status_code == 404
         assert reader_client.get(root + "/cover-image?variant=wide").content != cover.content
         assert editor.get(path).json()["cover_id"] == key
@@ -432,8 +450,8 @@ def test_private_hike_photo_cannot_be_staged(editor_client: TestClient) -> None:
     with _db_session(editor) as db:
         db.get_one(Hike, UUID(hike)).private = True
         db.commit()
-    item = editor.get(path).json()["items"][0]
+    item = next(row for row in editor.get(path).json()["items"] if row["source_id"])
     assert not item["available"] and not item["pending_publication"]
     show = {"id": item["id"], "source_id": source, "visible": True}
     assert editor.put(path + "/selection", json={"visibility": [show]}).status_code == 422
-    assert editor.get(path).json()["items"][0]["candidate"]
+    assert next(row for row in editor.get(path).json()["items"] if row["source_id"])["candidate"]

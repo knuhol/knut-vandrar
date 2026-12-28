@@ -8721,7 +8721,7 @@ export const openapi = {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PhotoOrder"
+                "$ref": "#/components/schemas/LocationPhotoOrder"
               }
             }
           }
@@ -19323,6 +19323,51 @@ export const openapi = {
           "area"
         ],
         "title": "LocationKind"
+      },
+      "LocationPhotoOrder": {
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 10_000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 10_000,
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "expected_visible": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 10_000,
+            "title": "Expected Visible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids",
+          "expected_visible"
+        ],
+        "title": "LocationPhotoOrder"
       },
       "LocationPhotoRead": {
         "properties": {

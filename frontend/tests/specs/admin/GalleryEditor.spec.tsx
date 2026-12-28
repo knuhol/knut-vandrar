@@ -547,3 +547,116 @@ test('a collapsed location gallery requests only its summary until opened', asyn
   fireEvent.click(button)
   expect(mock).toHaveBeenCalledTimes(2)
 })
+
+test('Location moves swap visible neighbours across sources and Cancel keeps the visibility edit', async () => {
+  const items = ['Lake', 'Stream', 'Forest', 'Ridge', 'Barn'].map((alt, index) => ({
+    id: alt,
+    alt,
+    thumbnail_url: '/api/thumb',
+    visible: index !== 1,
+    source_id: index < 2 || index === 3 ? 'original-' + alt : null,
+    translation: { locale: 'cs' },
+  }))
+  const mock = jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) =>
+      Promise.resolve(
+        path.startsWith('locations/l/photos?')
+          ? { items, total: items.length, featured_ids: ['Lake'] }
+          : [],
+      ),
+    )
+  render(
+    <EditorSections initialSection="gallery">
+      <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+    </EditorSections>,
+  )
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  await screen.findByText('Gallery order')
+  expect(screen.queryByLabelText('Move later')).toBeNull()
+  expect(screen.getByText('2. Stream')).toBeVisible()
+  fireEvent.click(screen.getByText('2. Barn'))
+  click('Hide from gallery')
+  click('Gallery order')
+  expect(screen.queryByText(/Stream|Barn/)).toBeNull()
+  expect(screen.getAllByText('Linked hike')).toHaveLength(2)
+  expect(screen.getByText('Location upload')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Move earlier' })).toBeDisabled()
+  click('Move later')
+  expect(screen.getByText('2. Lake')).toBeVisible()
+  click('Move later')
+  expect(screen.getByText('3. Lake')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Move later' })).toBeDisabled()
+  click('Cancel')
+  expect(screen.getByText('1. Lake')).toBeVisible()
+  expect(screen.queryByText(/Barn/)).toBeNull()
+  click('Move later')
+  click('Save photos')
+  await waitFor(() => {
+    expect(mock).toHaveBeenCalledWith('locations/l/photos/order', 'PUT', {
+      expected: items.map((item) => item.id),
+      expected_visible: ['Lake', 'Forest', 'Ridge', 'Barn'],
+      ids: ['Forest', 'Stream', 'Lake', 'Ridge', 'Barn'],
+    })
+  })
+  await waitFor(() => {
+    expect(mock).toHaveBeenCalledWith('locations/l/photos/selection', 'PUT', {
+      visibility: [
+        { id: 'Barn', source_id: null, visible: false, was_cover: false, was_featured: false },
+      ],
+      cover: null,
+      featured: null,
+    })
+  })
+  click('By source')
+  fireEvent.click(screen.getByText('1. Stream'))
+  click('Show in gallery')
+  click('Gallery order')
+  expect(screen.getByText('2. Stream')).toBeVisible()
+  expect(screen.getByText('3. Lake')).toBeVisible()
+  const hide = screen.getByRole('button', { name: 'Hide from gallery' })
+  hide.focus()
+  fireEvent.click(hide)
+  expect(screen.getByRole('button', { name: 'By source' })).toHaveFocus()
+})
+
+test('draft Location gallery order autosaves a mixed sequence with its owner', async () => {
+  const items = ['Barn', 'Ridge'].map((alt, index) => ({
+    id: alt,
+    alt,
+    source_id: index ? 'source' : null,
+    visible: true,
+    thumbnail_url: '/api/thumb',
+    translation: { locale: 'cs' },
+  }))
+  const mock = jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation((path) =>
+      Promise.resolve(path.startsWith('locations/l/photos?') ? { items, total: 2 } : []),
+    )
+  render(
+    <DraftOwner.Provider value="l">
+      <EditorSections initialSection="gallery">
+        <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+      </EditorSections>
+    </DraftOwner.Provider>,
+  )
+  fireEvent.click(await screen.findByText('Gallery order'))
+  fireEvent.click(screen.getByRole('button', { name: 'Move later' }))
+  await waitFor(
+    () => {
+      expect(mock).toHaveBeenCalledWith('locations/l/photos/order?draft_owner=l', 'PUT', {
+        expected: ['Barn', 'Ridge'],
+        expected_visible: ['Barn', 'Ridge'],
+        ids: ['Ridge', 'Barn'],
+      })
+    },
+    { timeout: 3000 },
+  )
+  await waitFor(() => {
+    expect(screen.queryByText('Cancel')).toBeNull()
+  })
+  expect(screen.getByText('2. Barn')).toBeVisible()
+})

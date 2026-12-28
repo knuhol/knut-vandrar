@@ -659,6 +659,11 @@
   "gallery": "Photo gallery",
   "galleryHelp": "Upload JPEG, PNG, GIF, WebP, AVIF or HEIC/HEIF files up to 25 MB and 64 megapixels each, with up to 32,768 pixels on either side. Originals stay private.",
   "locationGallery": {
+    "order": "Gallery order",
+    "bySource": "By source",
+    "visibleOnly": "Only visible photos appear in this order.",
+    "linkedSource": "Linked hike",
+    "uploadSource": "Location upload",
     "linked": "From linked hikes",
     "uploaded": "Uploaded to this location",
     "show": "Show in gallery",

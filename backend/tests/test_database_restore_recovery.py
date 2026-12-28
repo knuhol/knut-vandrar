@@ -609,7 +609,7 @@ def test_location_database_and_media_round_trip(
         ).is_success
         source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((92, 71))).json()["id"]
         group = editor.get(gallery).json()
-        inherited = group["items"][0]["id"]
+        inherited = next(item["id"] for item in group["items"] if item["source_id"] == source)
         direct = group["cover_id"]
         assert editor.patch(
             f"{gallery}/{inherited}?source_id={source}",
@@ -624,6 +624,14 @@ def test_location_database_and_media_round_trip(
                 "visibility": [{"id": inherited, "source_id": source, "visible": True}],
                 "cover": {"expected": direct, "photo_id": inherited},
                 "featured": {"expected": [], "ids": [direct, inherited]},
+            },
+        ).is_success
+        assert editor.put(
+            gallery + "/order",
+            json={
+                "expected": [direct, inherited],
+                "expected_visible": [direct, inherited],
+                "ids": [inherited, direct],
             },
         ).is_success
         before = reader.get(path + "/destination?locale=sv").json()
@@ -643,6 +651,7 @@ def test_location_database_and_media_round_trip(
             )
             # Only the disposable cluster and temporary volume owned by native_media are changed.
             with engine.begin() as db:
+                db.execute(text("DELETE FROM location_photo_positions"))
                 db.execute(text("DELETE FROM location_photos"))
                 db.execute(text("UPDATE hiking_locations SET published=false, polygon=NULL"))
             for key in keys:
@@ -660,10 +669,9 @@ def test_location_database_and_media_round_trip(
                 assert result.code == 0
                 assert reader.get(path + "/destination?locale=sv").json() == before
                 assert reader.get(before["cover_url"] + "&variant=wide").is_success
-                assert reader.get(gallery + "?locale=sv").json()["featured_ids"] == [
-                    direct,
-                    inherited,
-                ]
+                restored = reader.get(gallery + "?locale=sv").json()
+                assert [item["id"] for item in restored["items"]] == [inherited, direct]
+                assert restored["featured_ids"] == [direct, inherited]
                 for key in (direct, inherited):
                     assert editor.get(f"{gallery}/{key}/original").is_success
                 assert editor.get(f"/api/photos/{source}").json()["alt"] == ""
