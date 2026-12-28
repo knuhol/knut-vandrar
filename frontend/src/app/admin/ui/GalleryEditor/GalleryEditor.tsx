@@ -773,7 +773,7 @@ export function GalleryEditor({
 
   let galleryProgress
   if (location && (summaryKnown || countKnown)) {
-    galleryProgress = 'ready' as const
+    galleryProgress = countState.progress
   } else if (sourceMissing) {
     galleryProgress = 'missing' as const
   } else if (countKnown && (total === 0 || translationsMissing !== undefined)) {

@@ -21,7 +21,7 @@ from knut_vandrar_backend.api.location_photos import (
 )
 from knut_vandrar_backend.api.locations import require_location
 from knut_vandrar_backend.api.schemas.photo import LocationSelection, PhotoOrder
-from knut_vandrar_backend.editorial.gallery import PhotoField, RawPhoto
+from knut_vandrar_backend.editorial.gallery import BINARY_IMAGE, PhotoField, RawPhoto
 from knut_vandrar_backend.editorial.operations import (
     Condition,
     LocationDb,
@@ -75,8 +75,16 @@ def reads_hikes(db: Session, request: Request) -> bool:
 def gallery_state(db: Session, location: HikingLocation) -> dict[str, Any]:
     rows = db.execute(
         select(
-            LocationPhoto.id, LocationPhoto.source_id, LocationPhoto.visible, LocationPhoto.digest
+            LocationPhoto.id,
+            LocationPhoto.source_id,
+            LocationPhoto.visible,
+            LocationPhoto.digest,
+            Hike.published,
+            Hike.private,
         )
+        .select_from(LocationPhoto)
+        .outerjoin(Photo, Photo.id == LocationPhoto.source_id)
+        .outerjoin(Hike, Hike.id == Photo.hike_id)
         .where(LocationPhoto.location_id == location.id)
         .order_by(LocationPhoto.sort_order, LocationPhoto.id)
     )
@@ -111,7 +119,7 @@ def list_photos(
 
 def resolve(
     db: Session, request: Request, location_id: UUID, item_id: UUID, source_id: UUID | None
-) -> tuple[LocationPhoto | None, Photo | LocationPhoto]:
+) -> tuple[LocationPhoto | None, Photo | LocationPhoto, Hike | None]:
     """Resolve existing usage or the exact lazy candidate without materializing it."""
     local = db.scalar(
         select(LocationPhoto).where(
@@ -122,7 +130,7 @@ def resolve(
         if source_id and local.source_id != source_id:
             raise HTTPException(412, "The source changed.")
         if not local.source_id:
-            return local, local
+            return local, local, None
         source_id = local.source_id
     if source_id:
         query = (
@@ -136,14 +144,18 @@ def resolve(
         if pair:
             photo, hike = pair
             if local or candidate_id(location_id, hike, photo) == item_id:
-                return local, photo
+                return local, photo, hike
     raise HTTPException(404, "Photo not found in this location.")
 
 
 def photo_state(
     db: Session, request: Request, location: HikingLocation, item_id: UUID, source_id: UUID | None
 ) -> dict[str, Any]:
-    local, media = resolve(db, request, location.id, item_id, source_id)
+    local, media, hike = resolve(db, request, location.id, item_id, source_id)
+    if request.method != "GET":
+        # Translation workers lock the text owner, not the gallery. Read its revision
+        # under that same lock without materializing a candidate before If-Match.
+        db.refresh(local or media, with_for_update=True)
     inherited = None
     if not local:
         inherited = media.id
@@ -152,6 +164,8 @@ def photo_state(
     return dict(
         id=item_id,
         candidate=not local,
+        available=not hike or not hike.private,
+        pending_publication=bool(hike and not hike.private and not hike.published),
         digest=media.digest,
         visible=bool(local and local.visible),
         cover=item_id == cover,
@@ -165,6 +179,8 @@ def photo_state(
 class PhotoDetail(BaseModel):
     id: UUID
     candidate: bool
+    available: bool
+    pending_publication: bool
     digest: str
     visible: bool
     cover: bool
@@ -187,7 +203,11 @@ def read_photo(
     return read_item(response, location, photo_state(db, request, location, item_id, source_id))
 
 
-@router.get("/{item_id:uuid}/images/{variant}", response_class=FileResponse)
+@router.get(
+    "/{item_id:uuid}/images/{variant}",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/webp": BINARY_IMAGE}}},
+)
 def read_variant(
     db: LocationDb,
     request: Request,
@@ -196,7 +216,7 @@ def read_variant(
     variant: str,
     source_id: UUID | None = None,
 ) -> FileResponse:
-    _, media = resolve(db, request, location_id, item_id, source_id)
+    _, media, _ = resolve(db, request, location_id, item_id, source_id)
     if variant not in GALLERY_VARIANTS or variant not in media.derivatives:
         raise HTTPException(404, "Processed image not found.")
     path = media_path(settings.media_root, file_key(media.derivatives[variant].sha256))

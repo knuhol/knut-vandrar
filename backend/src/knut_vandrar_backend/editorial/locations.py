@@ -17,7 +17,7 @@ from knut_vandrar_backend.api.locations import require_location, save_facts, sto
 from knut_vandrar_backend.api.schemas.destination import AreaGeometry, TrailGeometry
 from knut_vandrar_backend.api.schemas.location import LocationFacts, LocationRead
 from knut_vandrar_backend.api.schemas.tag import PublishedTag
-from knut_vandrar_backend.editorial.gallery import RawPhoto
+from knut_vandrar_backend.editorial.gallery import BINARY_IMAGE, RawPhoto
 from knut_vandrar_backend.editorial.operations import (
     Condition,
     LocationDb,
@@ -277,7 +277,11 @@ def logo(db: LocationDb, location_id: UUID, response: Response) -> dict[str, str
     return read_item(response, location, logo_state(db, location))
 
 
-@router.get("/{location_id}/logo/image", response_class=Response)
+@router.get(
+    "/{location_id}/logo/image",
+    response_class=Response,
+    responses={200: {"content": {"image/webp": BINARY_IMAGE, "image/svg+xml": BINARY_IMAGE}}},
+)
 def logo_image(db: LocationDb, request: Request, location_id: UUID) -> Response:
     row = db.get(LocationLogo, location_id)
     if not row:

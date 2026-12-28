@@ -1,5 +1,5 @@
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -107,18 +107,12 @@ def test_missing_cover_uses_fallback_without_blocking_publication(
     assert reader.get(path + "/destination").json() == destination
 
 
-@pytest.mark.parametrize("count", [0, 1, 2])
-def test_location_and_selected_hikes(
-    editor_client: TestClient, reader_client: TestClient, count: int
-) -> None:
-    from uuid import uuid4
+def two_published_hikes(client: TestClient) -> tuple[str, str, str]:
 
     from tests.test_kv55_domain import publishable_plan
 
-    client = editor_client
     first, template, tag = publishable_plan(client)
     place = client.get("/api/hikes/" + first).json()["location"]["id"]
-    path = f"/api/locations/{place}/publication"
     second = client.post(
         "/api/hike-imports",
         json={
@@ -142,6 +136,54 @@ def test_location_and_selected_hikes(
         },
     ).is_success
     assert client.post(f"/api/hike-imports/{second}/publish").is_success
+
+    return place, first, second
+
+
+def test_ongoing_hike_rolls_back_joint_withdrawal(postgres_editor_client: TestClient) -> None:
+    from sqlalchemy import select
+
+    from knut_vandrar_backend.models.enums import HikeStatus
+    from knut_vandrar_backend.models.hike import Hike, HikeSlugAlias, HikeTranslation
+    from tests.helpers import _db_session
+
+    client = postgres_editor_client
+    place, first, second = two_published_hikes(client)
+    path = f"/api/locations/{place}"
+    # Block the second withdrawal in the endpoint's set iteration, after the first has begun.
+    ordinary, ongoing = {UUID(first), UUID(second)}
+    with _db_session(client) as db:
+        db.get_one(Hike, ongoing).status = HikeStatus.ONGOING
+        db.commit()
+
+    def slugs() -> set[tuple[UUID, str, str]]:
+        with _db_session(client) as db:
+            return {(t.hike_id, t.locale_code, t.slug) for t in db.scalars(select(HikeTranslation))}
+
+    before = slugs()
+    publication = path + "/publication"
+    options = client.get(publication).json()
+    gallery = client.get(path + "/photos").json()
+    assert gallery["cover_id"]
+    assert options["published"] and {h["id"] for h in options["hikes"]} == {first, second}
+    change = {"published": False, "revision": options["revision"], "hike_ids": [first, second]}
+    assert client.post(publication, json=change).status_code == 409
+    assert client.get(publication).json() == options
+    assert client.get(path + "/photos").json() == gallery
+    assert slugs() == before
+    with _db_session(client) as db:
+        assert db.get_one(Hike, ordinary).published and db.get_one(Hike, ongoing).published
+        assert db.scalar(select(HikeSlugAlias.id).where(HikeSlugAlias.hike_id == ordinary)) is None
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_location_and_selected_hikes(
+    editor_client: TestClient, reader_client: TestClient, count: int
+) -> None:
+    client = editor_client
+    place, first, second = two_published_hikes(client)
+    path = f"/api/locations/{place}/publication"
+
     blocked = client.post(
         "/api/hike-imports", json={"location_id": place, "request_id": str(uuid4())}
     ).json()["id"]

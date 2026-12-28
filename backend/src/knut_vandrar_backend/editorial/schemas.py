@@ -29,10 +29,13 @@ class TranslationState(BaseModel):
     article_source: str | None
 
 
+TranslationMode = Literal["manual", "automatic"]
+
+
 class FieldRead(BaseModel):
     id: UUID
     field: str
-    configuration: Literal["manual", "automatic"]
+    configuration: TranslationMode
     values: dict[str, str | None]
     targets: dict[str, TranslationState]
 
@@ -108,6 +111,10 @@ class Page[T](BaseModel):
     total: int
     offset: int
     limit: int
+
+
+class AchievementPage(Page[AchievementItem]):
+    configuration: dict[str, TranslationMode]
 
 
 class TrackPart(BaseModel):

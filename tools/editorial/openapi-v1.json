@@ -1146,7 +1146,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1542,7 +1556,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2951,7 +2973,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_AchievementItem_"
+                  "$ref": "#/components/schemas/AchievementPage"
                 }
               }
             }
@@ -3551,6 +3573,49 @@
           "description"
         ],
         "title": "AchievementItem"
+      },
+      "AchievementPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AchievementItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "configuration": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "automatic"
+              ]
+            },
+            "type": "object",
+            "title": "Configuration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit",
+          "configuration"
+        ],
+        "title": "AchievementPage"
       },
       "AreaGeometry": {
         "properties": {
@@ -4979,37 +5044,6 @@
         ],
         "title": "MetadataRead"
       },
-      "Page_AchievementItem_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AchievementItem"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "offset",
-          "limit"
-        ],
-        "title": "Page[AchievementItem]"
-      },
       "Page_PhotoItem_": {
         "properties": {
           "items": {
@@ -5099,6 +5133,14 @@
             "type": "boolean",
             "title": "Candidate"
           },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "pending_publication": {
+            "type": "boolean",
+            "title": "Pending Publication"
+          },
           "digest": {
             "type": "string",
             "title": "Digest"
@@ -5133,6 +5175,8 @@
         "required": [
           "id",
           "candidate",
+          "available",
+          "pending_publication",
           "digest",
           "visible",
           "cover",

@@ -16,12 +16,12 @@ from knut_vandrar_backend.editorial.operations import (
     mutate,
     read_item,
 )
-from knut_vandrar_backend.editorial.schemas import AchievementItem, DeliveryReceipt, Page
-from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item
+from knut_vandrar_backend.editorial.schemas import AchievementItem, AchievementPage, DeliveryReceipt
+from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item, translation_mode
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement
 from knut_vandrar_backend.tags.icons import IconReference
-from knut_vandrar_backend.translations.fields import present
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, present
 from knut_vandrar_backend.translations.lifecycle import retire_units
 
 router = APIRouter(prefix="/hikes/{hike_id}/achievements")
@@ -68,10 +68,14 @@ def members(db: Session, hike: Hike) -> dict[str, Any]:
         .where(HikeAchievement.hike_id == hike.id)
         .order_by(HikeAchievement.sort_order, HikeAchievement.id)
     )
-    return {"ids": list(ids)}
+    configuration = {
+        field.name: translation_mode(db, field) for field in FIELDS_BY_OWNER["achievement"]
+    }
+
+    return {"ids": list(ids), "configuration": configuration}
 
 
-@router.get("", response_model=Page[AchievementItem])
+@router.get("", response_model=AchievementPage)
 def list_achievements(
     db: Db,
     hike_id: UUID,
@@ -87,6 +91,7 @@ def list_achievements(
             detail(db, owned(db, hike, identity))
             for identity in state["ids"][offset : offset + limit]
         ],
+        configuration=state["configuration"],
         total=len(state["ids"]),
         offset=offset,
         limit=limit,

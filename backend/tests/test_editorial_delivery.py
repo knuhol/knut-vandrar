@@ -384,6 +384,17 @@ def test_achievement_delivery(
 
         return {**auth, "If-Match": observed.headers["etag"], "Idempotency-Key": key()}
 
+    empty = reader_client.get(collection, headers=auth).json()
+    assert empty["items"] == []
+    assert empty["configuration"] == {"title": "manual", "description": "automatic"}
+    if published:
+        incomplete = {"icon": "award", "title": {"values": {"cs": "Vrchol"}}}
+        assert (
+            reader_client.post(collection, headers=headers(collection), json=incomplete).status_code
+            == 422
+        )
+        assert reader_client.get(collection, headers=auth).json() == empty
+
     titles = {"cs": "Vrchol", "en": "Summit", "sv": "Topp"}
     body = {"icon": "award", "title": {"values": titles}}
     create = reader_client.post(collection, headers=headers(collection), json=body)

@@ -45,6 +45,8 @@ Use GET /hikes with `q`, `published`, `year`, `offset` and `limit` for discovery
 | Achievements | GET or POST /achievements. GET, PATCH or DELETE /achievements/{item_id} |
 | Hike metadata, information cards, routes and images | GET /context, /tracks/{kind}/{part} or /photos/{photo_id}/images/{variant} |
 
+Before adding an achievement read GET /achievements. Its `configuration.title` and `configuration.description` apply even to an empty list. Use the collection ETag for POST. A draft can start with Czech alone. For a published hike, include cs, en and sv in `title.values` together and do the same for any supplied description. Only include target editions for Manual fields. If the title is Automatic or the approved translations are incomplete, stop before creating the achievement.
+
 Use caller-owned private temporary files (umask 077). Read the exact item or create collection first. Capture the response ETag including its quotes. For example, with the selected UUID, read the current tagline and save the response headers. Include the DEV cookie option when applicable.
 
 ```sh

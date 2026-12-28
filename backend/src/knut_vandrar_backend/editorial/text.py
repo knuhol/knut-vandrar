@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.editorial.schemas import TranslationMode
 from knut_vandrar_backend.hikes.editing import update_hike_source
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement, HikingLocation
@@ -19,7 +20,14 @@ from knut_vandrar_backend.translations.editing import (
     apply_translations,
     prepare_translations,
 )
-from knut_vandrar_backend.translations.fields import FIELDS, SOURCE, TARGETS, TargetLocale, present
+from knut_vandrar_backend.translations.fields import (
+    FIELDS,
+    SOURCE,
+    TARGETS,
+    TargetLocale,
+    TextField,
+    present,
+)
 from knut_vandrar_backend.translations.lifecycle import ArticleSource, normalize_text, read_unit
 
 Locale = Literal["cs", "en", "sv"]
@@ -33,6 +41,13 @@ class TextChange(BaseModel):
     values: dict[Locale, str | None] = Field(min_length=1)
     article_source: dict[TargetLocale, ArticleSource] = Field(default_factory=dict)
     confirm_removal: dict[TargetLocale, UUID] = Field(default_factory=dict)
+
+
+def translation_mode(db: Session, field: TextField) -> TranslationMode:
+    if policy_for(db, field).configuration_id is None:
+        return "manual"
+
+    return "automatic"
 
 
 def text_item(
@@ -59,12 +74,12 @@ def text_item(
             article_source=unit.article_source,
         )
 
-    configuration = "manual"
-    if policy_for(db, field).configuration_id is not None:
-        configuration = "automatic"
-
     return dict(
-        id=owner_id, configuration=configuration, field=name, values=values, targets=targets
+        id=owner_id,
+        configuration=translation_mode(db, field),
+        field=name,
+        values=values,
+        targets=targets,
     )
 
 

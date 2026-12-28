@@ -2,19 +2,20 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from time import monotonic, sleep
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api.locations import require_location
 from knut_vandrar_backend.editorial import operations
 from knut_vandrar_backend.models.editorial import EditorialEvent
 from knut_vandrar_backend.models.location import HikingLocation
-from knut_vandrar_backend.models.location_photo import LocationPhoto
+from knut_vandrar_backend.models.location_photo import LocationPhoto, LocationPhotoTranslation
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from tests.helpers import _png_image, _save_translation
 from tests.test_editorial_delivery import BASE, DRAFT, PUBLISHED, READ, issue, key
@@ -248,6 +249,24 @@ def test_facts_and_translations(
         assert client.get(path, headers=auth).json()["values"] == values
 
 
+@pytest.mark.parametrize(("method", "resource"), [("POST", "photos"), ("PUT", "logo")])
+def test_location_upload_requires_metered_content_type(
+    editor_client: TestClient,
+    reader_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    resource: str,
+) -> None:
+    path = f"{BASE}/locations/{location(editor_client)}/{resource}"
+    auth = issue(editor_client, monkeypatch, [LOC, DRAFT_LOC], "local")
+    request = headers(reader_client, path, auth)
+    result = reader_client.request(
+        method, path, headers={**request, "Content-Type": "image/png"}, content=_png_image((80, 60))
+    )
+    assert result.status_code == 415
+    assert headers(reader_client, path, auth)["If-Match"] == request["If-Match"]
+
+
 def test_location_media(
     editor_client: TestClient,
     reader_client: TestClient,
@@ -421,7 +440,52 @@ def test_automatic_hike_targets_are_read_only(
         ).status_code
         == 403
     )
-    assert client.get(achievements, headers=auth).json()["total"] == 0
+    empty = client.get(achievements, headers=auth).json()
+    assert empty["total"] == 0 and empty["configuration"]["title"] == "automatic"
+    previous = headers(client, achievements, auth)
+    with api_database.begin() as db:
+        db.get_one(TranslationFieldPolicy, "achievement.title").configuration_id = None
+    assert client.post(achievements, headers=previous, json=body).status_code == 412
+
+
+def test_delete_rechecks_location_photo_after_translation(
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
+    postgres_api: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = postgres_reader_client
+    gallery = f"{BASE}/locations/{location(postgres_editor_client)}/photos"
+    auth = issue(postgres_editor_client, monkeypatch, [LOC, DRAFT_LOC], "local")
+    uploaded = client.post(
+        gallery,
+        headers={**headers(client, gallery, auth), "Content-Type": "application/octet-stream"},
+        content=_png_image((80, 60)),
+    )
+    photo = UUID(uploaded.json()["item_id"])
+    path = f"{gallery}/{photo}"
+    request = headers(client, path, auth)
+    with ThreadPoolExecutor(max_workers=1) as pool, postgres_api() as worker:
+        worker.get_one(LocationPhoto, photo, with_for_update=True)
+        pid = worker.scalar(text("select pg_backend_pid()"))
+        deletion = pool.submit(client.delete, path, headers=request)
+        try:
+            deadline = monotonic() + 10
+            blocked = text(
+                "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
+            )
+            while not worker.scalar(blocked, {"pid": pid}):
+                assert monotonic() < deadline and not deletion.done()
+                sleep(0.01)
+                worker.execute(text("select pg_stat_clear_snapshot()"))
+            worker.merge(
+                LocationPhotoTranslation(photo_id=photo, locale_code="en", alt="New translation")
+            )
+            worker.commit()
+        finally:
+            worker.rollback()
+        assert deletion.result(timeout=15).status_code == 412
+    assert client.get(path, headers=auth).json()["alt"]["values"]["en"] == "New translation"
 
 
 def test_waiting_location_writer_rechecks_publication(
@@ -499,5 +563,23 @@ def test_prepared_selections_require_hike_read_while_source_is_draft(
             ).status_code
             == 404
         )
-    assert editor_client.post(f"/api/hike-imports/{hike}/publish").is_success
+    with monkeypatch.context() as temporary:
+        both = issue(editor_client, temporary, [READ, LOC, PUBLIC_LOC], "local")
+        path = f"{gallery}/{item}"
+        assert client.get(path, headers=both).json()["pending_publication"]
+        pending_photo = headers(client, path, both)
+        pending_gallery = headers(client, gallery, both)
+        assert editor_client.post(f"/api/hike-imports/{hike}/publish").is_success
+        assert not client.get(path, headers=both).json()["pending_publication"]
+        assert (
+            client.patch(
+                path + "/alt", headers=pending_photo, json={"values": {"cs": "Draft only"}}
+            ).status_code
+            == 412
+        )
+        clear = {"cover": {"photo_id": None, "expected": item}}
+        assert (
+            client.put(gallery + "/selection", headers=pending_gallery, json=clear).status_code
+            == 412
+        )
     assert client.get(gallery, headers=scoped).json()["cover_id"] == item
