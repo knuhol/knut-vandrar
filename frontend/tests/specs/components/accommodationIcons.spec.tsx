@@ -33,6 +33,16 @@ test.each([
   expect(accommodationAppearance(label).Icon).toBe(Icon)
 })
 
+test.each(['tent', 'paidAccommodation', 'unknown'])(
+  'uses the same Tabler paths for the %s map symbol and its React icon',
+  (name) => {
+    const { Icon, shapes } = accommodationAppearance(name)
+    const { container } = render(<Icon />)
+    const paths = [...container.querySelectorAll('path:not([stroke="none"])')]
+    expect(shapes).toEqual(paths.map((path) => ['path', { d: path.getAttribute('d') }]))
+  },
+)
+
 test.each([
   [IconWildernessHut, []],
   [IconWildernessHutPaid, ['M12 13.8L15.6 17.4M13.8 15.6L15.6 13.8']],

@@ -26,6 +26,8 @@ import { NumberField } from '../NumberField'
 import { DateTimeField } from '../DateTimeField'
 import { ReferenceField } from '../ReferenceField/ReferenceField'
 import styles from './Fields.module.scss'
+import { compareWaterSources } from '@/hiking/presentation'
+import { waterIcons } from '@/icons/hiking'
 import { EDITORIAL_SOURCE_LOCALE } from '@/admin/locales'
 import { editorFieldSections } from '@/admin/editorStructure'
 import { adminColor } from '@/admin/palette'
@@ -54,6 +56,17 @@ import {
 
 const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string }>>> = {
   AccommodationType: AccommodationOption,
+  WaterSourceType({ value }) {
+    const source = value as keyof typeof waterIcons
+    const Icon = waterIcons[source]
+
+    return (
+      <Stack component="span" direction="row" alignItems="center" spacing={1}>
+        <Icon aria-hidden="true" size="1em" />
+        <span>{messages.collection.values.WaterSourceType[source]}</span>
+      </Stack>
+    )
+  },
 }
 
 interface FieldProps {
@@ -543,6 +556,10 @@ export function Fields({
         ]
       })
 
+      if (itemSchema.title === 'WaterSourceType') {
+        entries.sort((a, b) => compareWaterSources(current[a.index], current[b.index]))
+      }
+
       return (
         <Stack data-field={path} className={styles.fieldset}>
           {!bare && !complex && (
@@ -700,7 +717,10 @@ function ScalarFieldControl({
       />
     )
   }
-  const enumValues = field.enum || (field.type === 'boolean' ? [true, false] : undefined)
+  const enumValues =
+    field.title === 'WaterSourceType'
+      ? field.enum?.toSorted(compareWaterSources)
+      : field.enum || (field.type === 'boolean' ? [true, false] : undefined)
   if (enumValues) {
     const Option = field.title ? enumOptionRenderers[field.title] : undefined
 

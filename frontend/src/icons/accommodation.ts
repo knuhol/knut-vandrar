@@ -1,8 +1,6 @@
 import { IconBed, IconHelp, IconTent } from '@tabler/icons-react'
 import type { TablerIcon } from '@tabler/icons-react'
-import { __iconNode as bedShapes } from '@tabler/icons-react/dist/esm/icons/IconBed.mjs'
-import { __iconNode as helpShapes } from '@tabler/icons-react/dist/esm/icons/IconHelp.mjs'
-import { __iconNode as tentShapes } from '@tabler/icons-react/dist/esm/icons/IconTent.mjs'
+import { accommodationShapes } from './outlineAssets.generated'
 
 import {
   mountainHut,
@@ -19,13 +17,13 @@ export type AccommodationIcon = {
 }
 
 export const accommodationIcons = {
-  tent: { Icon: IconTent, shapes: tentShapes },
+  tent: { Icon: IconTent, shapes: accommodationShapes.tent },
   shelter: windshelter,
   wildernessHut,
   rentalWildernessHut: wildernessHutPaid,
   mountainHut,
-  paidAccommodation: { Icon: IconBed, shapes: bedShapes },
-  unknown: { Icon: IconHelp, shapes: helpShapes },
+  paidAccommodation: { Icon: IconBed, shapes: accommodationShapes.bed },
+  unknown: { Icon: IconHelp, shapes: accommodationShapes.help },
 } satisfies Record<AccommodationType, AccommodationIcon>
 
 export function accommodationAppearance(type: string) {

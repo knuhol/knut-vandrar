@@ -26,6 +26,9 @@ const entries = await Promise.all(
       return [id, name.slice(0, -4), node.map(([, attributes]) => attributes.d)]
     }),
 )
+// Tabler renamed this outline in 3.58. Keep the existing stored tag ID usable.
+const justified = entries.find((entry) => entry?.[0] === 'align-left-justified')
+entries.push(['align-justified', 'IconAlignJustified', justified[2]])
 const sorted = entries.filter(Boolean).sort(([a], [b]) => a.localeCompare(b, 'en'))
 const registry = Object.fromEntries(sorted.map(([id, name]) => [id, name]))
 const outlineDirectory = new URL('../public/assets/tag-icons/', import.meta.url)
@@ -59,6 +62,13 @@ const loaders = shards.map((shard) => {
   targets.set(new URL(file, outlineDirectory), content)
   return `  { last: '${shard.at(-1)[0]}', file: '${file}' },`
 })
+// Map sprites use these outlines synchronously. All Tabler icon modules resolve
+// to the same declaration file, so a lint autofix can merge distinct imports.
+const accommodationShapes = Object.fromEntries(
+  sorted
+    .filter(([id]) => ['bed', 'help', 'tent'].includes(id))
+    .map(([id, , paths]) => [id, paths.map((d) => ['path', { d }])]),
+)
 targets.set(
   new URL('../src/icons/outlineAssets.generated.ts', import.meta.url),
   [
@@ -67,6 +77,7 @@ targets.set(
     'export const outlineAssets = [',
     ...loaders,
     ']',
+    `export const accommodationShapes = ${JSON.stringify(accommodationShapes)} as const`,
     '',
   ].join('\n'),
 )

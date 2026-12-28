@@ -11,7 +11,15 @@ import { Button } from '@/components/Button/Button'
 
 const COVER_LOAD_MARGIN = '500px 0px'
 
-export function HikeCardBrowse({ children, label }: { children: ReactNode; label: string }) {
+export function HikeCardBrowse({
+  children,
+  label,
+  locations = false,
+}: {
+  children: ReactNode
+  label: string
+  locations?: boolean
+}) {
   const t = useTranslations('Site.hikeCollection')
   const site = useTranslations('Site')
   const viewport = useRef<HTMLDivElement>(null)
@@ -98,6 +106,19 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
   const currentPage =
     range.last === range.total ? totalPages : Math.ceil(range.first / range.cardsPerPage)
 
+  const previous = (
+    <>
+      <IconArrowLeft className={styles.browseIcon} aria-hidden="true" />
+      {site('previous')}
+    </>
+  )
+  const next = (
+    <>
+      {site('next')}
+      <IconArrowRight className={styles.browseIcon} aria-hidden="true" />
+    </>
+  )
+
   return (
     <div className={styles.browse}>
       <div className={styles.viewport} ref={viewport}>
@@ -109,26 +130,27 @@ export function HikeCardBrowse({ children, label }: { children: ReactNode; label
             variant="secondary"
             size="small"
             disabled={range.first === 1}
-            aria-label={t('previousCards')}
+            aria-label={locations ? site('locations.previousCards') : t('previousCards')}
             onClick={() => {
               step(-1)
             }}
           >
-            <IconArrowLeft className={styles.browseIcon} aria-hidden="true" />
-            {site('previous')}
+            {/* Overlap both labels so the wider translation sizes each control. */}
+            <span>{previous}</span>
+            <span aria-hidden="true">{next}</span>
           </Button>
           <span>{t('pagePosition', { current: currentPage, total: totalPages })}</span>
           <Button
             variant="secondary"
             size="small"
             disabled={range.last === range.total}
-            aria-label={t('nextCards')}
+            aria-label={locations ? site('locations.nextCards') : t('nextCards')}
             onClick={() => {
               step(1)
             }}
           >
-            {site('next')}
-            <IconArrowRight className={styles.browseIcon} aria-hidden="true" />
+            <span>{next}</span>
+            <span aria-hidden="true">{previous}</span>
           </Button>
         </div>
       )}

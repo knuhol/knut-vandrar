@@ -53,6 +53,7 @@
     }
   }
   &:focus-visible {
+    color: var(--color-cream);
     background-color: var(--color-forest);
   }
 }
@@ -102,6 +103,11 @@
   gap: calc(var(--spacing) * 3);
   font-size: var(--text-lg);
 }
+// Include the outline inside the medium button's padding.
+.tertial.medium {
+  min-height: calc(var(--spacing) * 13.5);
+  padding: calc(var(--spacing) * 3.25 - 2px) calc(var(--spacing) * 5.75 - 2px);
+}
 .feature {
   min-height: calc(var(--spacing) * 13.5);
   padding: calc(var(--spacing) * 2);
@@ -121,4 +127,16 @@
   position: absolute;
   inset: 0;
   z-index: 10;
+}
+.beigeOutline {
+  padding-inline: 10px;
+  border: 1px solid var(--color-beige);
+  color: var(--color-beige);
+  min-height: 30px;
+  background: transparent;
+  &:hover,
+  &:focus-visible {
+    background: var(--color-beige);
+    color: var(--color-forest);
+  }
 }

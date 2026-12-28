@@ -238,6 +238,7 @@
 .controls {
   position: absolute;
   z-index: 3;
+  justify-items: center;
   inset-block-start: max(var(--spacing-hike-panel-inset), env(safe-area-inset-top));
   inset-inline-end: max(var(--spacing-hike-panel-inset), env(safe-area-inset-right));
   display: grid;
@@ -250,6 +251,31 @@
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   pointer-events: none;
+}
+
+// The phone preview occupies the bottom of the map. Dock the shared layer controls
+// above it and the translated attribution, including when the panel is collapsed.
+.panelRail[data-places] {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  .places {
+    grid-area: 1/1/2/2;
+  }
+  .creditReserve {
+    display: block;
+    grid-row: 3;
+  }
+  @include viewport.below(tablet) {
+    // Four buttons plus their gaps, the Places caption and the outer insets.
+    grid-template-rows:
+      minmax(calc(4 * var(--map-control-size, var(--spacing-map-control)) + 4rem), 1fr)
+      minmax(0, auto) auto;
+    .panel:not([data-minimised]) {
+      grid-row: 2;
+      max-height: calc(100% - var(--spacing-hike-panel-inset));
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+    }
+  }
 }
 
 .creditReserve {
@@ -369,6 +395,7 @@
   }
 
   .cluster:hover,
+  .locationLabel:enabled[data-hover],
   .marker:hover {
     filter: brightness(1.13);
   }
@@ -498,7 +525,7 @@
 }
 
 @media (hover: hover) {
-  .chooserRow:hover {
+  .chooserRow:enabled:hover {
     background: color-mix(in srgb, var(--hike-title) 86%, var(--color-cream));
     box-shadow: inset 0 0 0 1px var(--color-cream);
   }
@@ -578,4 +605,135 @@
   font-size: var(--text-xs);
   font-weight: normal;
   text-align: left;
+}
+
+.frame[data-locations] {
+  --marker-height: 29px;
+  .cluster:disabled {
+    cursor: default;
+  }
+}
+.chooserRow:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.frame[data-detail] .fitViewport {
+  inset: 0;
+}
+.locationLabel {
+  --outline-width: 2px;
+  --label-offset: clamp(var(--left-limit, -50%), -50%, var(--right-limit, 50%) - 100%);
+  --blaze-width: 8px;
+  --blaze-height: 16px;
+  position: relative;
+  transform: translate(var(--label-offset), -50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--feature);
+  color: var(--color-cream);
+  box-shadow:
+    0 0 0 var(--outline-width) var(--color-cream),
+    var(--shadow-sm);
+  border-radius: 5px;
+  font: 600 1rem/1.2 var(--font-body);
+  padding: 3px 9px;
+  min-height: 29px;
+  width: max-content;
+  white-space: nowrap;
+
+  > :first-child {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  > svg:first-child {
+    color: #c8c5bc;
+  }
+  &:not(:disabled) {
+    cursor: pointer;
+  }
+  &[data-excluded] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  &:is([data-side='left'], [data-side='right'], [data-side='above']) {
+    transform: translate(var(--leader), -50%);
+    &::before {
+      content: '';
+      position: absolute;
+      width: calc(var(--leader) - var(--outline-width));
+      height: 2px;
+      right: calc(100% + var(--outline-width));
+      background: var(--feature);
+      box-sizing: content-box;
+      border-block: 1px solid var(--color-cream);
+    }
+  }
+}
+.locationTick {
+  display: flex;
+  justify-content: end;
+  flex-shrink: 0;
+  overflow: hidden;
+  margin-left: -6px;
+  width: 0;
+  opacity: 0;
+  transition:
+    width var(--duration-map-overlay) var(--ease-entrance),
+    opacity var(--duration-map-overlay) ease;
+  svg {
+    flex-shrink: 0;
+    color: var(--color-ink);
+    padding: 1px;
+    border-radius: 50%;
+    background: var(--color-cream);
+  }
+}
+.locationLabel[aria-pressed='true'] .locationTick {
+  width: 21px;
+  opacity: 1;
+}
+.locationLabel[data-side='left'] {
+  transform: translate(calc(-100% - var(--leader)), -50%);
+  &::before {
+    left: calc(100% + var(--outline-width));
+  }
+}
+.locationLabel[data-side='above'] {
+  transform: translate(var(--label-offset), calc(-100% - var(--leader)));
+  &::before {
+    top: calc(100% + var(--outline-width));
+    right: calc(100% + var(--label-offset));
+    translate: 50% 0;
+    width: 2px;
+    height: calc(var(--leader) - var(--outline-width));
+    border-block: none;
+    border-inline: 1px solid var(--color-cream);
+  }
+}
+.frame[data-detail] .locationLabel {
+  --outline-width: 0px;
+}
+.locationLabel[data-trail][data-side]::before {
+  background: var(--color-orange-dark);
+}
+
+.markers .locationLabel:disabled:not([data-excluded]) {
+  // MapLibre holds its hint for a second, then fades it over the next second.
+  transition: visibility 0s 1.6s;
+}
+// Keep map text out of MapLibre's two-finger and scroll-zoom instructions.
+.host:has(:global(.maplibregl-cooperative-gesture-screen.maplibregl-show))
+  ~ .markers
+  .locationLabel:disabled:not([data-excluded]) {
+  visibility: hidden;
+  transition: none;
+}
+.frame[data-locations] .unavailable {
+  top: 32px;
+}
+.frame[data-locations] .panelContent h1 {
+  text-wrap: balance;
 }

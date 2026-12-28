@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { getTranslations } from 'next-intl/server'
 import Image from 'next/image'
-import { IconArrowUpRight as ArrowUpRight } from '@tabler/icons-react'
+import { IconArrowUpRight as ArrowUpRight, IconArrowRight } from '@tabler/icons-react'
 
 import { FactTag } from '../FactTag/FactTag'
 import { TrailTags } from '../TrailTags/TrailTags'
@@ -10,6 +10,9 @@ import { TrailPracticalities } from '../TrailPracticalities/TrailPracticalities'
 
 import { HikeSection } from '../HikeSection/HikeSection'
 import styles from './TrailFacts.module.scss'
+import { getPublicLocation } from '@/api/locations'
+import { ButtonLink } from '@/components/Button/Button'
+import { locationHref } from '@/locations/routes'
 import { Heading } from '@/components/Heading/Heading'
 import { PublicHikeStatus } from '@/components/PublicHikeStatus/PublicHikeStatus'
 import { hasCountryFlag } from '@/components/Flag/assets'
@@ -39,17 +42,10 @@ export async function TrailFacts({
   details?: TrailDetails
 }) {
   const t = await getTranslations('Site')
+  const destination =
+    location.published && (await getPublicLocation(locale, location.id).catch(() => undefined))
   const countries = new Intl.DisplayNames([locale], { type: 'region' })
   const tags = location.tags ?? []
-  const size = location.logo_url
-    ? await logoSize(location.id, location.image_revision, draft)
-    : null
-  const logoStyle = size
-    ? ({
-        '--logo-ratio': size.ratio,
-        '--logo-width': size.factor,
-      } as CSSProperties)
-    : undefined
 
   return (
     <HikeSection
@@ -80,6 +76,14 @@ export async function TrailFacts({
                     location.name
                   )}
                 </Heading>
+                {destination && (
+                  <div className={styles.destination}>
+                    <ButtonLink size="small" href={locationHref(destination)}>
+                      {t(`locations.more.${location.kind}`)}
+                      <IconArrowRight size={18} aria-hidden="true" />
+                    </ButtonLink>
+                  </div>
+                )}
               </dd>
             </div>
             {location.country_codes.length > 0 && (
@@ -108,20 +112,7 @@ export async function TrailFacts({
             </div>
           )}
         </div>
-        {location.logo_url && (
-          <div className={styles.logoFrame}>
-            <Image
-              src={imageUrl(location.logo_url, draft)}
-              alt=""
-              width={320}
-              height={160}
-              sizes="(min-width: 641px) 33vw, 100vw"
-              className={styles.logo}
-              style={logoStyle}
-              unoptimized
-            />
-          </div>
-        )}
+        <LocationLogo location={location} draft={draft} />
       </div>
       <div className={styles.details}>
         {details && <TrailPracticalities details={details} locale={locale} />}
@@ -132,5 +123,39 @@ export async function TrailFacts({
         )}
       </div>
     </HikeSection>
+  )
+}
+
+export async function LocationLogo({
+  location,
+  draft,
+}: {
+  location: HikingLocation
+  draft: boolean
+}) {
+  if (!location.logo_url) {
+    return null
+  }
+  const size = await logoSize(location.id, location.image_revision, draft)
+  const logoStyle = size
+    ? ({
+        '--logo-ratio': size.ratio,
+        '--logo-width': size.factor,
+      } as CSSProperties)
+    : undefined
+
+  return (
+    <div className={styles.logoFrame}>
+      <Image
+        src={imageUrl(location.logo_url, draft)}
+        alt=""
+        width={320}
+        height={160}
+        sizes="(min-width: 641px) 33vw, 100vw"
+        className={styles.logo}
+        style={logoStyle}
+        unoptimized
+      />
+    </div>
   )
 }

@@ -30,15 +30,6 @@ export function HikeMasthead({ hike }: { hike: Hike }) {
         mountainLocation={hike.location_is_mountain}
         title={hike.translation.title}
       />
-      <div className={covers ? styles.shade : styles.engravingShade} />
-      {!covers && (
-        <svg className={styles.engravingFilter} width="0" height="0" aria-hidden="true">
-          <filter id="hike-cover-engraving-ink">
-            <feFlood floodColor="var(--engraving-ink, #858076)" floodOpacity="0.45" />
-            <feComposite in2="SourceAlpha" operator="in" />
-          </filter>
-        </svg>
-      )}
       <div className={styles.breadcrumbBar}>
         <Container>
           <nav aria-label={t('breadcrumbs')} className={styles.breadcrumb}>

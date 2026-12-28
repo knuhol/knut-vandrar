@@ -54,6 +54,7 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
   )
   useDraftHikesShortcut(locale)
 
+  const locationsPath = `/${locale}${routing.pathnames['/locations'][locale]}`
   const hikesPath = `/${locale}${routing.pathnames['/hikes'][locale]}`
   const hikeActive = pathname === hikesPath || pathname.startsWith(`${hikesPath}/`)
   const navigating = useRef(false)
@@ -71,6 +72,13 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
       label: t('hikes'),
       'aria-keyshortcuts': homepageShortcutsEnabled ? 'H' : undefined,
       'aria-current': hikeActive ? 'page' : undefined,
+    },
+    {
+      id: 'locations',
+      href: '/locations',
+      label: t('locations.title'),
+      'aria-current':
+        pathname === locationsPath || pathname.startsWith(`${locationsPath}/`) ? 'page' : undefined,
     },
     {
       id: 'about',

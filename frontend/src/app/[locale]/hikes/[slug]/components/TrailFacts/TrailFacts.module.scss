@@ -91,3 +91,7 @@
     grid-column: span 2 / span 2;
   }
 }
+
+.destination {
+  margin-top: calc(var(--spacing) * 4);
+}

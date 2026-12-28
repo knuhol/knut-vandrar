@@ -1,0 +1,425 @@
+.filters {
+  --outline: #d8cfb7;
+  position: relative;
+  z-index: 2;
+  margin-block: 12px 20px;
+  font-size: 0.9375rem;
+  color: var(--color-forest);
+}
+.disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  &[data-expanded] {
+    grid-template-rows: 1fr;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: grid-template-rows var(--duration-motion) ease-out;
+  }
+  > div {
+    min-height: 0;
+    &:not(:has(.panel)) {
+      overflow: clip;
+      overflow-clip-margin: 5px;
+    }
+  }
+  .row {
+    padding-top: 12px;
+  }
+}
+.row,
+.chips,
+.choices,
+.rating,
+.stars,
+.exclusion > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.filters button,
+.choices label {
+  cursor: pointer;
+  min-height: 40px;
+  border-radius: 8px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: inherit;
+  font-weight: 600;
+  line-height: 1.26;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--outline);
+  background: var(--color-cream);
+  &:hover {
+    border-color: var(--color-forest);
+  }
+}
+.filters button[aria-expanded='true'] {
+  background: var(--color-forest);
+  color: var(--color-cream);
+  border-color: var(--color-forest);
+}
+.filters .toggle {
+  min-width: 96px;
+  line-height: 1.2;
+  font-size: 1rem;
+  padding: 4px;
+  gap: 4px;
+}
+.filters .chip,
+.choices label:has(:checked),
+.stars button[aria-pressed='true'] {
+  background: #e5ebe3;
+  border-color: #bfd2c4;
+  font-weight: 600;
+}
+.row {
+  row-gap: 6px;
+}
+.chips {
+  flex: 1;
+  gap: 7px;
+  @include viewport.below(tablet) {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.filters .chip {
+  min-height: 36px;
+  font-size: 0.875rem;
+  padding-inline: 10px 6px;
+  gap: 5px;
+  &[data-rating] {
+    gap: 2px;
+  }
+  border-radius: var(--radius-full);
+  svg {
+    flex-shrink: 0;
+  }
+}
+.filters .clear {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  padding-inline: 0;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+.anchor {
+  position: relative;
+  &[data-filter='navigation'] {
+    --panel-width: 375px;
+  }
+  &[data-filter='accommodation'] {
+    --panel-width: 432px;
+  }
+  &[data-filter='water'] {
+    --panel-width: 272px;
+  }
+  &[data-filter='season'] {
+    --panel-width: 374px;
+  }
+  &[data-filter='ratings'] {
+    --panel-width: 392px;
+  }
+}
+.panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  z-index: 2;
+  width: min(var(--panel-width), 100vw - 40px);
+  background: var(--color-paper);
+  box-shadow: 0 4px 16px #1b211e1a;
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  color: var(--color-ink);
+  &::before {
+    content: '';
+    position: absolute;
+    left: var(--pointer);
+    top: -1px;
+    translate: -50% -50%;
+    rotate: 45deg;
+    width: 9px;
+    height: 9px;
+    background: inherit;
+    border: solid var(--outline);
+    border-width: 1px 0 0 1px;
+  }
+}
+.content {
+  overflow-wrap: anywhere;
+  max-height: 65svh;
+  overflow: auto;
+  padding: 15px;
+  container-type: inline-size;
+  header {
+    font: 700 1.0625rem/1.26 var(--font-heading);
+    letter-spacing: -0.03em;
+    margin-bottom: 10px;
+  }
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  legend {
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  fieldset + fieldset:not(.rating) {
+    margin-top: 12px;
+  }
+  fieldset + fieldset:not(.rating) legend {
+    width: 100%;
+    border-top: 1px solid var(--color-beige);
+    padding-top: 10px;
+  }
+  p,
+  legend:has(
+    + .choices:is(
+        [data-group='hiking_months'],
+        [data-group='overnight_options'],
+        [data-group='water_sources']
+      )
+  ) {
+    font-size: 0.875rem;
+    color: #555d53;
+    font-weight: 400;
+  }
+  p {
+    margin-top: 5px;
+    line-height: 1.26;
+  }
+}
+.choices {
+  gap: 6px 8px;
+  label {
+    font-weight: 400;
+    min-height: 42px;
+    justify-content: start;
+    line-height: 1.2;
+    input {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      cursor: pointer;
+      appearance: none;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--color-forest);
+      border-radius: 3px;
+      background: var(--color-cream);
+      &:checked {
+        background: var(--color-forest);
+      }
+      &:checked::after {
+        content: '';
+        width: 9px;
+        height: 5px;
+        border: solid var(--color-cream);
+        border-width: 0 0 2px 2px;
+        transform: translateY(-1px) rotate(-45deg);
+      }
+      &[type='radio'] {
+        border-radius: 50%;
+        &:checked {
+          background: var(--color-cream);
+        }
+        &:checked::after {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          border: 0;
+          background: var(--color-forest);
+          transform: none;
+        }
+      }
+      &:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      @media (forced-colors: active) {
+        appearance: auto;
+        &::after {
+          display: none;
+        }
+      }
+    }
+  }
+  svg,
+  input {
+    flex-shrink: 0;
+  }
+  svg {
+    color: var(--color-forest);
+  }
+  &[data-group='terrain'] label {
+    flex-grow: 1;
+  }
+  &[data-group='overnight_options'] label {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+  &[data-group='overnight_options'],
+  &[data-group='water_sources'],
+  &[data-group='hiking_months'],
+  &[data-group='waymarking'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  &[data-group='waymarking'] {
+    grid-template-columns: fit-content(47%) fit-content(53%);
+  }
+  &[data-group='water_sources'] {
+    grid-template-columns: 1fr;
+  }
+  &[data-group='hiking_months'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @container (width < 380px) {
+    &[data-group='overnight_options']:lang(sv) {
+      grid-template-columns: 1fr;
+    }
+    &[data-group='overnight_options'] label {
+      font-size: 0.875rem;
+      padding: 4px;
+      gap: 4px;
+    }
+  }
+  @container (width < 300px) {
+    &[data-group='overnight_options'],
+    &[data-group='waymarking'] {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+.content .rating {
+  color: var(--color-forest);
+  &[data-difficulty] {
+    --star-color: var(--color-orange-dark);
+    color: var(--star-color);
+  }
+  min-height: 48px;
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  gap: 2px;
+  line-height: 1.2;
+  > span {
+    flex: 1;
+    min-width: 7rem;
+  }
+  + .rating {
+    border-top: 1px solid var(--color-beige);
+  }
+  small {
+    display: block;
+    &[data-active] {
+      font-weight: 600;
+    }
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--color-forest);
+  }
+}
+.stars {
+  color: var(--color-forest);
+  gap: 6px;
+  button {
+    border-radius: 5px;
+    min-height: 31px;
+    min-width: 40px;
+    background: transparent;
+    padding: 3px 6px;
+    font-size: 0.875rem;
+  }
+}
+.scale {
+  display: grid;
+  grid-template-columns: repeat(5, clamp(24px, 8.5cqi, 31px));
+  place-items: center;
+  position: relative;
+  height: 42px;
+  overflow: hidden;
+  color: var(--star-color, var(--color-forest));
+  @media (hover: hover) {
+    &:hover {
+      color: color-mix(in srgb, var(--star-color, var(--color-forest)) 75%, transparent);
+    }
+  }
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-orange);
+    outline-offset: -2px;
+  }
+  // Center each half-step on the corresponding half of a star. The off-screen origin represents Any.
+  input {
+    position: absolute;
+    top: 0;
+    left: -10%;
+    width: 110%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    appearance: none;
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 9.09%;
+      height: 100%;
+    }
+    &::-moz-range-thumb {
+      width: 9.09%;
+      border: 0;
+    }
+  }
+}
+
+.exclusion {
+  width: min(296px, 100% - 20px);
+  margin: 6px auto;
+  padding: 10px 13px;
+  background: #faf4e5f5;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid #ded5bf;
+  border-radius: 8px;
+  color: var(--color-forest);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  > div {
+    margin-top: 7px;
+    min-height: 22px;
+    gap: 6px;
+    color: #555d53;
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+    svg {
+      flex-shrink: 0;
+      color: var(--color-forest);
+    }
+    strong {
+      background: #2f4f3e12;
+      color: var(--color-forest);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+  }
+  > div:first-of-type {
+    border-top: 1px solid var(--color-beige);
+    padding-top: 8px;
+  }
+}

@@ -9,6 +9,7 @@ import type {
   VectorTileSource,
 } from 'maplibre-gl'
 
+import type { Geometry } from '@/locations/geometry'
 import type { PlannedMap } from '@/api/tracking'
 
 const DETAIL_ZOOM = 11
@@ -141,7 +142,7 @@ function routeLongitude(bounds: Bounds) {
   return (lon: number) => center + ((((lon - center + 180) % 360) + 360) % 360) - 180
 }
 
-function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
+function indexRouteTiles(route: Pick<PlannedMap, 'bounds' | 'lines'>, z: number) {
   const normalizeLongitude = routeLongitude(route.bounds)
   const world = 2 ** z
   const tiles = new Map<string, Tile>()
@@ -193,6 +194,12 @@ function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
     }
   }
 
+  return tiles
+}
+
+function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
+  const tiles = indexRouteTiles(route, z)
+  const world = 2 ** z
   const view = tileRange(viewport, z, false)
   const centerX = (view.left + view.right) / 2
   const centerY = (view.top + view.bottom) / 2
@@ -214,7 +221,8 @@ async function readLabels(
   const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
   const response = await fetch(url, { signal })
   if (!response.ok) {
-    return []
+    // A failed tile can be retried on the next viewport change. An empty tile is reusable.
+    throw new Error(`Map label tile request failed (${String(response.status)})`)
   }
   const layers: Partial<Record<LabelLayer, VectorTileLayer>> = new VectorTile(
     new PbfReader(await response.arrayBuffer()),
@@ -305,46 +313,59 @@ async function readLabels(
   })
 }
 
+async function readTileBatches(
+  template: string,
+  tiles: Tile[],
+  signal: AbortSignal,
+  kinds: readonly LabelLayer[],
+  onBatch: (results: { tile: Tile; features: Facility[] }[]) => void,
+) {
+  for (let index = 0; index < tiles.length && !signal.aborted; index += REQUEST_BATCH_SIZE) {
+    const batch = await Promise.allSettled(
+      tiles.slice(index, index + REQUEST_BATCH_SIZE).map(async (tile) => ({
+        tile,
+        features: await readLabels(template, tile, signal, kinds),
+      })),
+    )
+    onBatch(batch.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])))
+  }
+}
+
+function labelKey({ geometry: { coordinates }, properties }: Facility) {
+  const { kind, name, class: category, subclass } = properties ?? {}
+  // Tile buffers repeat features. Keep separate facilities at the same trail stop.
+  return kind === 'poi'
+    ? JSON.stringify([kind, category, subclass, name, ...coordinates])
+    : JSON.stringify([
+        kind,
+        name,
+        ...(kind === 'waterway' ? [] : coordinates.map((value) => value.toFixed(3))),
+      ])
+}
+
 async function readTiles(
   template: string,
   tiles: Tile[],
   signal: AbortSignal,
   kinds: readonly LabelLayer[],
-  onBatch?: (features: GeoJSON.Feature<GeoJSON.Point>[]) => void,
+  onBatch?: (features: Facility[]) => void,
 ) {
-  const labels = new Map<string, GeoJSON.Feature<GeoJSON.Point>>()
-  for (let index = 0; index < tiles.length && !signal.aborted; index += REQUEST_BATCH_SIZE) {
-    const batch = await Promise.allSettled(
-      tiles
-        .slice(index, index + REQUEST_BATCH_SIZE)
-        .map((tile) => readLabels(template, tile, signal, kinds)),
-    )
-    const fresh: GeoJSON.Feature<GeoJSON.Point>[] = []
-    for (const result of batch) {
-      if (result.status === 'fulfilled') {
-        for (const feature of result.value) {
-          const { coordinates } = feature.geometry
-          const { kind, name, class: category, subclass } = feature.properties ?? {}
-          // Tile buffers repeat features. Keep separate facilities at the same trail stop.
-          const key =
-            kind === 'poi'
-              ? JSON.stringify([kind, category, subclass, name, ...coordinates])
-              : JSON.stringify([
-                  kind,
-                  name,
-                  ...(kind === 'waterway' ? [] : coordinates.map((value) => value.toFixed(3))),
-                ])
-          if (!labels.has(key)) {
-            labels.set(key, feature)
-            fresh.push(feature)
-          }
+  const labels = new Map<string, Facility>()
+  await readTileBatches(template, tiles, signal, kinds, (batch) => {
+    const fresh: Facility[] = []
+    for (const { features } of batch) {
+      for (const feature of features) {
+        const key = labelKey(feature)
+        if (!labels.has(key)) {
+          labels.set(key, feature)
+          fresh.push(feature)
         }
       }
     }
     if (fresh.length > 0) {
       onBatch?.(fresh)
     }
-  }
+  })
 
   return [...labels.values()]
 }
@@ -571,7 +592,7 @@ export function addDetailLabelLayer(
 
 export const OUTDOOR_POI_LABEL_SIZE = 14
 
-export function prepareOutdoorFacilities(style: StyleSpecification) {
+export function prepareOutdoorFacilities(style: StyleSpecification, initiallyVisible = true) {
   // The separate facility layer replaces these categories, with a distance filter.
   const facilityFilter: FilterSpecification = [
     'all',
@@ -603,7 +624,9 @@ export function prepareOutdoorFacilities(style: StyleSpecification) {
         ? (['all', original, exclude] as FilterSpecification)
         : exclude
       poiFilters.push({ id: layer.id, original, withEarlyFacilities })
-      layer.filter = withEarlyFacilities
+      if (initiallyVisible) {
+        layer.filter = withEarlyFacilities
+      }
     }
   }
 
@@ -676,9 +699,8 @@ export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
 
 const OUTDOOR_FACILITY_LAYER = 'hike-outdoor-facilities'
 
-export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
+function addFacilityLayer(map: MapInstance, tokens: Record<string, string>) {
   const source = OUTDOOR_FACILITY_LAYER
-  const nearRoute = routeProximity(route)
   const layout: SymbolLayerSpecification['layout'] = {
     'icon-image': [
       'coalesce',
@@ -717,8 +739,8 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     'text-offset': [0, 1],
   }
   const paint = {
-    'text-color': route.tokens.forest,
-    'text-halo-color': route.tokens.cream,
+    'text-color': tokens.forest,
+    'text-halo-color': tokens.cream,
     'text-halo-width': 2,
   }
   map.addSource(source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -730,6 +752,178 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     layout,
     paint,
   })
+}
+
+type Facility = GeoJSON.Feature<GeoJSON.Point>
+type MappedGeometry = { bounds: Bounds; geometry: Geometry }
+
+function routeFacilityFilter(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
+  const near = routeProximity(route)
+  return ({ geometry, properties }: Facility) => {
+    const immediate =
+      properties?.genericShelter === true ||
+      [properties?.class, properties?.subclass].some(
+        (type) => typeof type === 'string' && picnicTypes.includes(type),
+      )
+    return near(
+      geometry.coordinates,
+      immediate ? IMMEDIATE_TRAIL_DISTANCE_METRES : FACILITY_DISTANCE_METRES,
+    )
+  }
+}
+
+export function locationFacilityFilter(locations: MappedGeometry[]) {
+  const filters = locations.map(({ geometry, bounds }) => {
+    if (geometry.type === 'MultiLineString') {
+      return routeFacilityFilter({ bounds, lines: geometry.coordinates })
+    }
+    const [[west, south], [east, north]] = bounds
+
+    return (feature: Facility) => {
+      const [x, y] = feature.geometry.coordinates
+      if (x < west || x > east || y < south || y > north) {
+        return false
+      }
+      // Count crossings of the original closed rings. Crossing a hole cancels the outer ring.
+      let inside = false
+      for (const ring of geometry.coordinates) {
+        for (let index = 1; index < ring.length; index++) {
+          const [ax, ay] = ring[index - 1]
+          const [bx, by] = ring[index]
+          if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) {
+            inside = !inside
+          }
+        }
+      }
+
+      return inside
+    }
+  })
+  // Accept each feature only once, even in overlaps.
+  return (feature: Facility) => filters.some((matches) => matches(feature))
+}
+
+// A location map can span whole regions. Read only the visible tiles while Places is on.
+export function showLocationFacilities(
+  map: MapInstance,
+  tokens: Record<string, string>,
+  locations: MappedGeometry[],
+  setVisible: ReturnType<typeof prepareOutdoorFacilities>,
+  signal: AbortSignal,
+) {
+  const source = OUTDOOR_FACILITY_LAYER
+  if (!map.getLayer(source)) {
+    addFacilityLayer(map, tokens)
+  }
+  const sourceData = map.getSource<GeoJSONSource>(source)
+  // A new filter selection may exclude every previously visible place.
+  void sourceData?.setData({ type: 'FeatureCollection', features: [] })
+  setVisible(map, true)
+  const relevant = locationFacilityFilter(locations)
+  let request: AbortController | undefined
+  let previous: string | undefined
+  const trailTiles = new Set<string>()
+  const loaded = new Map<string, Facility[]>()
+  const tileKey = ({ x, y }: Tile) => [x, y].join(',')
+  let shown = new Map<string, Facility>()
+
+  function publish() {
+    const next = new Map<string, Facility>()
+    for (const features of loaded.values()) {
+      for (const feature of features) {
+        next.set(labelKey(feature), feature)
+      }
+    }
+    if (next.size === shown.size && [...next.keys()].every((key) => shown.has(key))) {
+      return
+    }
+    shown = next
+    void sourceData?.setData({ type: 'FeatureCollection', features: [...next.values()] })
+  }
+
+  function refresh() {
+    const basemap = tileMetadata(map)
+    if (!basemap || map.getZoom() < FACILITY_OVERVIEW_ZOOM) {
+      request?.abort()
+      previous = undefined
+
+      return
+    }
+    const z = Math.min(FACILITY_TILE_ZOOM, basemap.maxZoom)
+    const range = tileRange(map.getBounds().toArray(), z, false)
+    // A long trail's bounding box can include hundreds of unrelated tiles.
+    // Index the same corridor as the hike map, only once the layer can be seen.
+    if (trailTiles.size === 0) {
+      for (const { bounds, geometry } of locations) {
+        if (geometry.type === 'MultiLineString') {
+          const tiles = indexRouteTiles({ bounds, lines: geometry.coordinates }, z)
+          for (const key of tiles.keys()) {
+            trailTiles.add(key)
+          }
+        }
+      }
+    }
+    const areas = locations.flatMap(({ bounds, geometry }) =>
+      geometry.type === 'Polygon' ? [tileRange(bounds, z, true)] : [],
+    )
+    const tiles = tilesInRange(range, z, Infinity).filter(
+      ({ x, y }) =>
+        trailTiles.has([x, y].join(',')) ||
+        areas.some(
+          ({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom,
+        ),
+    )
+    const visible = new Set(tiles.map((tile) => tileKey(tile)))
+    const key = [...visible].sort().join(';')
+    if (key === previous) {
+      return
+    }
+    previous = key
+    request?.abort()
+    // Retain overlapping tiles so a partial response never erases labels still in view.
+    for (const key of loaded.keys()) {
+      if (!visible.has(key)) {
+        loaded.delete(key)
+      }
+    }
+    publish()
+    const missing = tiles.filter((tile) => !loaded.has(tileKey(tile)))
+    if (missing.length === 0) {
+      return
+    }
+    const controller = new AbortController()
+    request = controller
+    void readTileBatches(basemap.template, missing, controller.signal, ['poi'], (batch) => {
+      if (controller.signal.aborted || signal.aborted) {
+        return
+      }
+      let added = false
+      for (const { tile, features } of batch) {
+        const nearby = features.filter((feature) => relevant(feature))
+        loaded.set(tileKey(tile), nearby)
+        added ||= nearby.length > 0
+      }
+      if (added) {
+        publish()
+      }
+    })
+  }
+  refresh()
+  const move = map.on('moveend', refresh)
+
+  return () => {
+    request?.abort()
+    move.unsubscribe()
+    if (!signal.aborted) {
+      setVisible(map, false)
+    }
+  }
+}
+
+export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
+  const source = OUTDOOR_FACILITY_LAYER
+  const nearRoute = routeFacilityFilter(route)
+  addFacilityLayer(map, route.tokens)
   const request = new AbortController()
   let started = false
   function preload() {
@@ -743,19 +937,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     const tiles = facilityRouteTiles(route, z, map.getBounds().toArray())
     const facilities: GeoJSON.Feature<GeoJSON.Point>[] = []
     void readTiles(basemap.template, tiles, request.signal, ['poi'], (features) => {
-      const nearby = features.filter(({ geometry, properties }) => {
-        const types = [properties?.class, properties?.subclass].filter(
-          (type): type is string => typeof type === 'string',
-        )
-        const isPicnic = types.some((type) => picnicTypes.includes(type))
-
-        return nearRoute(
-          geometry.coordinates,
-          isPicnic || properties?.genericShelter === true
-            ? IMMEDIATE_TRAIL_DISTANCE_METRES
-            : FACILITY_DISTANCE_METRES,
-        )
-      })
+      const nearby = features.filter((feature) => nearRoute(feature))
       if (!request.signal.aborted && nearby.length > 0) {
         facilities.push(...nearby)
         void map.getSource<GeoJSONSource>(source)?.setData({

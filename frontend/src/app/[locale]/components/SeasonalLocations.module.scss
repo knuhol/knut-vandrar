@@ -1,0 +1,67 @@
+.section {
+  display: grid;
+  color: var(--color-forest);
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.intro {
+  max-width: 740px;
+  overflow-wrap: anywhere;
+  > p {
+    font-size: 1rem;
+    margin-top: 10px;
+    line-height: 1.55;
+  }
+}
+.cards {
+  min-width: 0;
+}
+.action {
+  justify-self: start;
+  align-self: center;
+  text-align: center;
+}
+.section:not([data-count='1']) .action {
+  margin-top: 8px;
+}
+@include viewport.from(desktop) {
+  .section {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px var(--spacing-hike-card-gap);
+  }
+  .cards {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .section[data-count='3'] .action {
+    margin-top: 30px;
+  }
+  .section:not([data-count='3']) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 1fr auto auto 1fr;
+    row-gap: 0;
+    .intro {
+      grid-row: 2;
+    }
+    .cards {
+      grid-column: 2/-1;
+      grid-row: 1/5;
+      align-self: center;
+    }
+    .action {
+      grid-row: 3;
+      margin-top: 16px;
+    }
+  }
+  .section[data-count='1'] {
+    width: 81.33%;
+    margin: auto;
+    grid-template-columns: minmax(0, 1fr) 38.25%;
+    column-gap: 5.4%;
+    .intro,
+    .action {
+      transform: translateY(-23px);
+    }
+  }
+}

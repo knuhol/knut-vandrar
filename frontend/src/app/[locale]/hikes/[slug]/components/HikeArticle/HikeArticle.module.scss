@@ -6,17 +6,6 @@
   margin-bottom: var(--spacing-prose-section);
 }
 
-.portrait {
-  width: calc(var(--spacing) * 7.5);
-  height: calc(var(--spacing) * 7.5);
-  border-radius: var(--radius-full);
-  object-fit: cover;
-}
-
-.signature {
-  width: var(--spacing-signature-signoff);
-}
-
 .article {
   --sign-off-column: var(--container-prose);
 
@@ -40,20 +29,4 @@
   display: flex;
   justify-content: flex-end;
   max-inline-size: var(--article-max-inline-size, var(--sign-off-column));
-}
-
-.link {
-  display: flex;
-  height: calc(var(--spacing) * 14);
-  align-items: center;
-  gap: calc(var(--spacing) * 2);
-  border-radius: var(--radius-sm);
-  padding-inline: calc(var(--spacing) * 2);
-  color: var(--color-ink);
-  --focus-outline-offset: calc(-1 * var(--focus-outline-width));
-  &:hover {
-    @media (hover: hover) {
-      color: var(--color-forest);
-    }
-  }
 }

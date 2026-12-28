@@ -18,6 +18,33 @@ highlights the corresponding card. The map reserves its space before loading. An
 interactive loading state covers initial tiles, camera, and markers. Failed or stalled requests
 release that state and leave the collection usable.
 
+## Location maps
+
+The overview and detail maps use the same single-line labels at weight 600. On the overview,
+the label and its geometry share hover feedback. When a hiking area covers at least 75% of
+the map viewport, only the label highlights. Coverage uses the projected polygon clipped to
+the visible frame, excluding holes and the inline header backdrop. Coverage updates when
+navigation settles. A selectable trail wins an overlap, followed by the largest eligible area.
+Excluded locations remain visible at 45% opacity and cannot be selected. The selection
+checkmark expands and collapses with the map overlay timing unless the visitor prefers
+reduced motion.
+
+Keep the stored boundary for Garmin discovery. The optional 10 m import simplification protects
+topology in a local metric projection. On the map, MapLibre separately simplifies polygon tiles
+at 1.1 tile pixels. This removes small shoreline details at a distance and restores detail as
+the visitor zooms in. The fill, outline and casing use the same tiles. Clipping and pixel
+rounding can obscure tiny inlets, so never use rendered tiles for geographic inclusion tests.
+Trails retain the standard MapLibre tolerance. No polygon rewrite or migration is needed.
+
+Both location maps start with **Places** off. The toggle sits above the credits at the
+bottom right, clear of the mobile preview panel. It uses the hike map’s symbols from zoom 11.
+Visible tiles only supply candidates. Keep the results for tiles that stay in view when
+the camera moves, so newly arriving batches do not interrupt existing labels.
+Trails use the Hike map’s 500 m route limit, reduced to 100 m for picnic sites, picnic
+tables and generic shelters. Areas use their stored polygon including holes. The overview
+includes each place once if any unfiltered geometry qualifies. Locations without geometry
+contribute no places.
+
 ## Live tracking
 
 Only published ongoing hikes show live progress. The backend polls Garmin when a hike is ongoing or

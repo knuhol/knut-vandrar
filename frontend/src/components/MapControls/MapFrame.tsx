@@ -11,7 +11,7 @@ export function MapFrame({
   children: ReactNode
   ref?: Ref<HTMLDivElement>
   id?: string
-  layout?: 'route' | 'viewport'
+  layout?: 'route' | 'viewport' | 'location'
 }) {
   return (
     <div

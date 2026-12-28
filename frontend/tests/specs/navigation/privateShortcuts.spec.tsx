@@ -176,3 +176,31 @@ test('Shift+DD opens a tab only after confirming that drafts exist', async () =>
     globalThis.fetch = originalFetch
   }
 })
+
+test('Space DD checks the localized draft locations destination separately from DD', async () => {
+  const navigate = jest.fn()
+  const originalFetch = globalThis.fetch
+  const fetchDrafts = jest.fn().mockResolvedValue({
+    status: 200,
+    text: () => Promise.resolve('/en/locations#draft-locations'),
+  })
+  globalThis.fetch = fetchDrafts
+  function Shortcut() {
+    useDraftHikesShortcut('en', navigate)
+    return null
+  }
+  try {
+    render(<Shortcut />)
+    fireEvent.keyDown(window, { key: ' ' })
+    pressTwice('d')
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/en/locations#draft-locations')
+    })
+    expect(fetchDrafts).toHaveBeenCalledWith(
+      '/api/admin/draftDestination?locale=en&locations=1',
+      expect.anything(),
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

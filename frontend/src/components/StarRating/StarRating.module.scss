@@ -1,10 +1,12 @@
 .unavailable,
 .score {
   font-size: var(--text-sm);
-  color: var(--color-muted);
+  color: var(--rating-copy, var(--color-muted));
 }
 .score {
-  font-family: var(--font-statistic);
+  font-family: var(--rating-font, var(--font-statistic));
+  font-size: var(--rating-value-size, var(--text-sm));
+  min-width: var(--rating-value-width, auto);
 }
 .rating {
   display: flex;
@@ -13,14 +15,19 @@
 }
 .stars {
   display: flex;
-  gap: calc(var(--spacing) * 0.5);
-  color: var(--color-forest);
+  gap: var(--rating-gap, calc(var(--spacing) * 0.5));
+  color: var(--rating-stars, var(--color-forest));
   &[data-tone='caution'] {
-    color: var(--color-orange-dark);
+    color: var(--rating-difficulty, var(--color-orange-dark));
   }
 }
 .star {
-  inline-size: calc(var(--spacing) * 5);
-  block-size: calc(var(--spacing) * 5);
+  inline-size: var(--rating-size, calc(var(--spacing) * 5));
+  block-size: var(--rating-size, calc(var(--spacing) * 5));
   flex-shrink: 0;
+}
+
+.stars[data-compact] .star {
+  inline-size: 15px;
+  block-size: 15px;
 }

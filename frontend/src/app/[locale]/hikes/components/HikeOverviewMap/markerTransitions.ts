@@ -1,6 +1,7 @@
 import type { Start } from './camera'
+import type { LabelSide } from './clusters'
 
-export type MarkerGroup<Item> = { key: string; center: Start; items: Item[] }
+export type MarkerGroup<Item> = { key: string; center: Start; items: Item[]; side?: LabelSide }
 export type MarkerMotion = { phase: 'entering' | 'leaving'; center: Start; anchor: Start }
 export type VisibleMarker<Item> = MarkerGroup<Item> & { motion?: MarkerMotion }
 

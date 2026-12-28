@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { sitemapDocument, sitemapIndex } from '@/seo/sitemaps'
+import { locationDirectory } from '@/api/locations'
 import { getPageDiscovery } from '@/api/pages'
 import { getHikeDiscovery } from '@/api/hikes'
 import { GET as sitemapResponse } from '@/app/sitemap.xml/route'
@@ -9,6 +10,7 @@ jest.mock('server-only', () => ({}))
 jest.mock('@/config/server', () => ({
   serverConfig: { deploymentEnvironment: 'prod', siteOrigin: 'https://knut.vandrar.se' },
 }))
+jest.mock('@/api/locations', () => ({ locationDirectory: jest.fn() }))
 jest.mock('@/api/pages', () => ({ getPageDiscovery: jest.fn().mockResolvedValue([]) }))
 jest.mock('@/api/hikes', () => ({ getHikeDiscovery: jest.fn() }))
 
@@ -19,6 +21,7 @@ describe('sitemap discovery', () => {
     discover.mockResolvedValue({ items: [], total: 1001, offset: 0, limit: 1 })
     const index = await sitemapIndex()
     expect(index).toContain('/sitemaps/pages-0.xml')
+    expect(index).toContain('/sitemaps/locations-0.xml')
     expect(index).toContain('/sitemaps/hikes-0.xml')
     expect(index).toContain('/sitemaps/hikes-1.xml')
     expect(index).not.toContain('/sitemaps/hikes-2.xml')
@@ -101,4 +104,19 @@ test('includes only indexable pages and their real indexed language alternatives
   expect(xml).not.toContain('/sv/om-mig')
   expect(xml).not.toContain('/en/translationNotes')
   expect(xml).not.toContain('privacy-policy')
+})
+
+test('links translated location pages and listings by identity', async () => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  jest
+    .mocked(locationDirectory)
+    .mockImplementation((locale) =>
+      Promise.resolve([{ id, name: { en: 'Lake', cs: 'Jezero', sv: 'Sjön' }[locale] }]),
+    )
+  const xml = await sitemapDocument('locations-0.xml')
+  expect(xml?.match(/<url>/g)).toHaveLength(6)
+  expect(xml?.match(/hreflang="sv"/g)).toHaveLength(6)
+  expect(xml).toContain('/cs/lokality/jezero-' + id)
+  expect(xml).toContain('/sv/platser/sjon-' + id)
+  expect(xml).toContain('/en/locations/lake-' + id)
 })

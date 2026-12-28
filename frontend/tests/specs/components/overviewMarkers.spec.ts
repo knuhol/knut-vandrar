@@ -2,6 +2,7 @@ import type { Map as MapInstance } from 'maplibre-gl'
 
 import type { MapHike } from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
 import {
+  clusterPaint,
   positionMarkers,
   visibleClusters,
 } from '@/app/[locale]/hikes/components/HikeOverviewMap/overviewMarkers'
@@ -25,6 +26,18 @@ function hike(id: string, longitude: number, latitude = 20): MapHike {
     preview: null,
   }
 }
+
+test('Hikes rings give each category its share of the total, including repeated categories', () => {
+  const members = Array.from({ length: 5 }, (_, index) => hike(String(index), 0))
+  expect(clusterPaint(members, new Set())).toBe(
+    'conic-gradient(var(--color-hike-cluster-day) 0% 100%)',
+  )
+  members[1].category = 'multi_day'
+  members[3].category = 'long_distance'
+  expect(clusterPaint(members, new Set())).toBe(
+    'conic-gradient(var(--color-hike-cluster-day) 0% 60%, var(--color-hike-cluster-multi-day) 60% 80%, var(--color-hike-cluster-long-distance) 80% 100%)',
+  )
+})
 
 function viewport() {
   const view = document.createElement('div')
