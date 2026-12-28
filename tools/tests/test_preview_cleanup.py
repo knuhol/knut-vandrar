@@ -1,6 +1,8 @@
 """Verify when the launcher and manual command may remove a preview."""
 
+import fcntl
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -285,6 +287,23 @@ class PreviewCleanupTests(unittest.TestCase):
         self.confirm.assert_not_called()
         self.remove.assert_not_called()
 
+    def test_cleanup_reports_busy_workspace_without_waiting(self):
+        script = Path(preview.__file__).resolve()
+        with (self.workspace / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = subprocess.run(
+                [sys.executable, str(script), "cleanup"],
+                env={**os.environ, "KV_PREVIEW_HOME": str(self.workspace)},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Another preview command is using the workspace.", result.stderr)
+
 
 class PreviewActivityTests(unittest.TestCase):
     def test_running_services_are_allowed_only_when_other_activity_checks_pass(self):
@@ -312,7 +331,8 @@ class PreviewStatusTests(unittest.TestCase):
         git = ["git", "-C", str(checkout)]
         subprocess.run([*git, "init", "-q"], check=True)
         (checkout / ".gitignore").write_text(
-            "__pycache__/\nnode_modules/\n/frontend/next-env.d.ts\n/manual/\n.venv\n"
+            ".idea/\n__pycache__/\nbuild/\n*.tsbuildinfo\nnode_modules/\n"
+            "/frontend/next-env.d.ts\n/manual/\n.venv\n"
         )
         source = checkout / "reviewer.toml"
         source.write_text("original")
@@ -331,9 +351,12 @@ class PreviewStatusTests(unittest.TestCase):
             check=True,
         )
         for name in (
+            ".idea/workspace.xml",
             "node_modules/.package-lock.json",
             "backend/.mypy_cache/3.12/sample.json",
+            "backend/build/lib/module.py",
             "frontend/next-env.d.ts",
+            "frontend/tsconfig.tsbuildinfo",
             "tools/tests/visual/__pycache__/sources.cpython-315.pyc",
         ):
             artifact = checkout / name
@@ -343,6 +366,15 @@ class PreviewStatusTests(unittest.TestCase):
 
         with patch.object(preview, "worktree_branch", return_value="feature/kv-1"):
             self.assertEqual(preview.removal_ref(checkout)[0], "feature/kv-1")
+
+            shelf = checkout / ".idea/shelf"
+            shelf.mkdir()
+            self.assertEqual(preview.removal_ref(checkout)[0], "feature/kv-1")
+            patch_file = shelf / "shelved.patch"
+            patch_file.write_text("shelved edits")
+            with self.assertRaisesRegex(ValueError, "Shelved edits in .idea/shelf"):
+                preview.removal_ref(checkout)
+            patch_file.unlink()
 
             source.write_text("edited")
             (checkout / "manual").mkdir()
