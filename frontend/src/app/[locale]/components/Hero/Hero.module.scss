@@ -136,8 +136,6 @@
   inset: 0;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
-
     @include viewport.from(desktop) {
       translate: 0 var(--poster-offset, 0);
     }
@@ -150,20 +148,28 @@
   inset: 0;
   background: url('/brand/forest.svg#transparent-sky') center bottom /
     max(calc(var(--spacing) * 224), 100%) auto no-repeat;
+  opacity: var(--forest-layer-opacity);
   content: '';
 }
 
 .forest::before {
-  opacity: 0.62;
+  --forest-layer-opacity: 0.62;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: landscape-pulse 3.8s ease-in-out var(--duration-entrance) infinite;
+    --canopy-reveal-duration: calc(var(--duration-entrance) * 2);
+    animation:
+      landscape-reveal var(--canopy-reveal-duration) ease-in-out both,
+      landscape-pulse 3.8s ease-in-out var(--canopy-reveal-duration) infinite;
   }
 }
 
 .forest::after {
-  opacity: 0.58;
+  --forest-layer-opacity: 0.58;
   mask-image: linear-gradient(transparent 51%, #000);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
+  }
 }
 
 .copy {
@@ -242,11 +248,9 @@
 @keyframes landscape-reveal {
   from {
     opacity: 0;
-    transform: translateY(calc(var(--spacing) * 4));
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    opacity: var(--forest-layer-opacity);
   }
 }
 
