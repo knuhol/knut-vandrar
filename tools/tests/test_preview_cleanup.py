@@ -312,7 +312,8 @@ class PreviewStatusTests(unittest.TestCase):
         git = ["git", "-C", str(checkout)]
         subprocess.run([*git, "init", "-q"], check=True)
         (checkout / ".gitignore").write_text(
-            "__pycache__/\nnode_modules/\n/frontend/next-env.d.ts\n/manual/\n.venv\n"
+            ".idea/\n__pycache__/\nbuild/\n*.tsbuildinfo\nnode_modules/\n"
+            "/frontend/next-env.d.ts\n/manual/\n.venv\n"
         )
         source = checkout / "reviewer.toml"
         source.write_text("original")
@@ -331,9 +332,12 @@ class PreviewStatusTests(unittest.TestCase):
             check=True,
         )
         for name in (
+            ".idea/workspace.xml",
             "node_modules/.package-lock.json",
             "backend/.mypy_cache/3.12/sample.json",
+            "backend/build/lib/module.py",
             "frontend/next-env.d.ts",
+            "frontend/tsconfig.tsbuildinfo",
             "tools/tests/visual/__pycache__/sources.cpython-315.pyc",
         ):
             artifact = checkout / name
