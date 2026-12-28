@@ -201,7 +201,7 @@ async function contextFor(width, authenticated, locale, forcedColors = 'none', t
 async function checkAboutCollage(page) {
   const result = await page.locator('main header[data-header-backdrop]').evaluate((hero) => {
     const artwork = hero.querySelector(':scope > [aria-hidden="true"]')
-    const lead = hero.querySelector('.content-enter > p')
+    const lead = hero.querySelector(':is(h1, div:has(> h1)) + p')
     const initialHeight = artwork.getBoundingClientRect().height
     // Exercise copy long enough to make the background grow with the content.
     const introduction = lead.textContent + ' '
