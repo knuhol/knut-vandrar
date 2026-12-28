@@ -5,6 +5,7 @@ import { geometryBounds, labelPoint, type Geometry } from '@/locations/geometry'
 import { locationId, locationSlug } from '@/locations/routes'
 import type { MapHike } from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
 import {
+  coversMostOfMap,
   hitLocation,
   addLocationLayers,
   locationSource,
@@ -83,6 +84,48 @@ test('isolates screen-space polygon simplification from trails and keeps hit IDs
   })
   expect(routes).not.toHaveProperty('tolerance')
   expect(routes).toMatchObject({ data: { features: [{ id: 0, geometry: trail }] } })
+})
+
+test('polygon hover switches at three quarters of the visible frame, independent of total area', () => {
+  const map = {
+    getCenter: () => ({ lng: 0 }),
+    getCanvas: () => ({ getBoundingClientRect: () => new DOMRect(0, 0, 100, 100) }),
+    project: ([x, y]: number[]) => ({ x, y }),
+  } as unknown as MapInstance
+  const inline = new DOMRect(0, 20, 100, 80)
+  const fullscreen = new DOMRect(0, 0, 100, 100)
+  const ring = (edge: number) => [
+    [-50, 20],
+    [edge, 20],
+    [edge, 110],
+    [-50, 110],
+    [-50, 20],
+  ]
+  expect(coversMostOfMap(map, [ring(74.99)], inline)).toBe(false)
+  expect(coversMostOfMap(map, [ring(75)], inline)).toBe(true)
+  expect(coversMostOfMap(map, [ring(75)], fullscreen)).toBe(false)
+  expect(coversMostOfMap(map, [ring(130)], inline)).toBe(true)
+
+  // Both outlines span the entire viewport, but neither fills three quarters of it.
+  const notch = [
+    [0, 0],
+    [100, 0],
+    [100, 40],
+    [40, 40],
+    [40, 100],
+    [0, 100],
+    [0, 0],
+  ]
+  expect(coversMostOfMap(map, [notch], fullscreen)).toBe(false)
+  const hole = [
+    [30, 30],
+    [90, 30],
+    [90, 90],
+    [30, 90],
+    [30, 30],
+  ]
+  expect(coversMostOfMap(map, [ring(130), hole], inline)).toBe(false)
+  expect(coversMostOfMap(map, [ring(130), hole.toReversed()], inline)).toBe(false)
 })
 
 test('the initial phone fit keeps clusters clear of the separate Places control', () => {

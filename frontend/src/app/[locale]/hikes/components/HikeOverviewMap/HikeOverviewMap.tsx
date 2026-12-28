@@ -15,7 +15,7 @@ import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
 import route from '../../[slug]/components/DynamicHikeMap/RouteMap.module.scss'
-import { bindLocations, locationSource } from './locationLayers'
+import { bindLocations, coversMostOfMap, locationSource } from './locationLayers'
 import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
 import { MarkerPosition } from './MarkerPosition'
@@ -141,6 +141,7 @@ export function HikeOverviewMap({
   const mapText = useTranslations('Site.map')
   const kind = useTranslations('Site.locationKind')
   const { id, select } = useHikeSelection()
+  const pointer = useRef<{ x: number; y: number } | null>(null)
   const [hovered, setHovered] = useState<MapHike>()
   const [expanded, setExpanded] = useState(true)
   const [initialEntrance, setInitialEntrance] = useState(true)
@@ -216,10 +217,12 @@ export function HikeOverviewMap({
           selectFeature(item)
         },
         setHovered,
+        pointer,
       )
     }
   }, [locations, running, baseReady, clusters, hikes, excluded, detail, fullscreen])
 
+  // Cluster updates also refresh stationary hover after the camera settles.
   useEffect(() => {
     if (!hovered || !running || running.signal.aborted) {
       return
@@ -227,6 +230,16 @@ export function HikeOverviewMap({
     const index = hikes.indexOf(hovered)
     if (index < 0 || excluded.has(hovered.id)) {
       return
+    }
+    const geometry = hovered.feature?.geometry
+    if (geometry?.type === 'Polygon') {
+      const viewport = (fullscreen ? fullHost : fitViewport).current
+      if (
+        viewport &&
+        coversMostOfMap(running.map, geometry.coordinates, viewport.getBoundingClientRect())
+      ) {
+        return
+      }
     }
     const feature = { source: locationSource(hovered), id: index }
     running.map.setFeatureState(feature, { hover: true })
@@ -236,7 +249,7 @@ export function HikeOverviewMap({
         running.map.setFeatureState(feature, { hover: false })
       }
     }
-  }, [hovered, running, hikes, excluded])
+  }, [hovered, running, hikes, excluded, clusters, fullscreen, fullHost, fitViewport])
 
   const dismissChooser = useCallback(
     (restoreFocus: boolean) => {

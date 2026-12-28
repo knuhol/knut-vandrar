@@ -1,4 +1,6 @@
 import type { StyleSpecification, ExpressionSpecification, Map as MapInstance } from 'maplibre-gl'
+import type { RefObject } from 'react'
+import { projectStart } from './camera'
 import type { MapHike } from './HikeOverviewMap'
 
 export function locationSource(item: MapHike) {
@@ -103,6 +105,58 @@ export function hitLocation(candidates: MapHike[], excluded: ReadonlySet<string>
   return area
 }
 
+type Pixel = { x: number; y: number }
+
+// Clip one ring to a viewport edge. Opposite signs locate the crossing on the segment.
+function clip(ring: Pixel[], distance: (point: Pixel) => number) {
+  const result: Pixel[] = []
+  let previous = ring[ring.length - 1]
+  for (const point of ring) {
+    const from = distance(previous)
+    const to = distance(point)
+    if (from >= 0 !== to >= 0) {
+      const t = from / (from - to)
+      result.push({
+        x: previous.x + t * (point.x - previous.x),
+        y: previous.y + t * (point.y - previous.y),
+      })
+    }
+    if (to >= 0) {
+      result.push(point)
+    }
+    previous = point
+  }
+
+  return result
+}
+
+export function coversMostOfMap(map: MapInstance, rings: number[][][], viewport: DOMRect) {
+  // The inline canvas extends behind the header. Clip to the visible frame in map pixels.
+  const canvas = map.getCanvas().getBoundingClientRect()
+  const left = viewport.left - canvas.left
+  const top = viewport.top - canvas.top
+  const { width, height } = viewport
+  let area = 0
+  for (const [index, ring] of rings.entries()) {
+    let visible: Pixel[] = ring.map(([lng, lat]) => projectStart(map, [lng, lat]))
+    visible = clip(visible, (p) => p.x - left)
+    visible = clip(visible, (p) => left + width - p.x)
+    visible = clip(visible, (p) => p.y - top)
+    visible = clip(visible, (p) => top + height - p.y)
+
+    // Signed shoelace area handles concave rings. Holes subtract regardless of winding.
+    let twiceArea = 0
+    let previous = visible[visible.length - 1]
+    for (const point of visible) {
+      twiceArea += previous.x * point.y - point.x * previous.y
+      previous = point
+    }
+    area += ((index === 0 ? 1 : -1) * Math.abs(twiceArea)) / 2
+  }
+
+  return area >= width * height * 0.75
+}
+
 export function bindLocations(
   map: MapInstance,
   items: MapHike[],
@@ -110,8 +164,9 @@ export function bindLocations(
   excluded: ReadonlySet<string>,
   select: (item: MapHike) => void,
   hover: (item?: MapHike) => void,
+  pointer: RefObject<Pixel | null>,
 ) {
-  function target(point: { x: number; y: number }) {
+  function target(point: Pixel) {
     const hits = map.queryRenderedFeatures([point.x, point.y], {
       layers: ['location-areas', 'location-trails'],
     })
@@ -134,17 +189,28 @@ export function bindLocations(
     canvas.style.cursor = item ? 'pointer' : ''
     hover(item)
   }
-  const move = map.on('mousemove', ({ point }) => {
-    highlight(target(point))
-  })
+  // MapLibre pauses its mousemove events during drags. Keep the final pointer position
+  // without running hit tests on every frame of a pan or zoom.
+  function move(event: MouseEvent) {
+    pointer.current = { x: event.clientX, y: event.clientY }
+    if (!map.isMoving()) {
+      highlight(target({ x: event.offsetX, y: event.offsetY }))
+    }
+  }
   const leave = map.on('mouseout', () => {
+    pointer.current = null
     highlight()
   })
+  // Clusters are rebound after camera and viewport changes, even for a stationary mouse.
+  if (pointer.current && canvas.matches(':hover')) {
+    const rect = canvas.getBoundingClientRect()
+    highlight(target({ x: pointer.current.x - rect.left, y: pointer.current.y - rect.top }))
+  }
+  canvas.addEventListener('mousemove', move)
 
   return () => {
-    highlight()
+    canvas.removeEventListener('mousemove', move)
     leave.unsubscribe()
     click.unsubscribe()
-    move.unsubscribe()
   }
 }

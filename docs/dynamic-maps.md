@@ -21,10 +21,13 @@ release that state and leave the collection usable.
 ## Location maps
 
 The overview and detail maps use the same single-line labels at weight 600. On the overview,
-the label and its geometry share hover feedback. A selectable trail wins an overlap, followed
-by the largest eligible area. Excluded locations remain visible at 45% opacity and cannot be
-selected. The selection checkmark expands and collapses with the map overlay timing unless
-the visitor prefers reduced motion.
+the label and its geometry share hover feedback. When a hiking area covers at least 75% of
+the map viewport, only the label highlights. Coverage uses the projected polygon clipped to
+the visible frame, excluding holes and the inline header backdrop. Coverage updates when
+navigation settles. A selectable trail wins an overlap, followed by the largest eligible area.
+Excluded locations remain visible at 45% opacity and cannot be selected. The selection
+checkmark expands and collapses with the map overlay timing unless the visitor prefers
+reduced motion.
 
 Keep the stored boundary for Garmin discovery. The optional 10 m import simplification protects
 topology in a local metric projection. On the map, MapLibre separately simplifies polygon tiles
