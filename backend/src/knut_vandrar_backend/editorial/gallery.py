@@ -19,7 +19,14 @@ from knut_vandrar_backend.api.photos import (
     store_gallery_photo,
 )
 from knut_vandrar_backend.api.schemas.photo import PhotoCoverWrite, PhotoFeaturedWrite, PhotoOrder
-from knut_vandrar_backend.editorial.operations import Condition, Db, hike_record, mutate, read_item
+from knut_vandrar_backend.editorial.operations import (
+    Condition,
+    Db,
+    hike_record,
+    lock_hike,
+    mutate,
+    read_item,
+)
 from knut_vandrar_backend.editorial.schemas import (
     DeliveryReceipt,
     FieldRead,
@@ -142,6 +149,7 @@ def order(db: Db, hike_id: UUID, body: Selection, condition: Condition) -> dict[
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="order_photos",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -159,6 +167,7 @@ def featured(db: Db, hike_id: UUID, body: Featured, condition: Condition) -> dic
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="select_featured",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -180,6 +189,7 @@ def cover(db: Db, hike_id: UUID, body: Cover, condition: Condition) -> dict[str,
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="select_cover",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -234,6 +244,7 @@ def write_photo_text(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="update_photo_text",
         payload=body,
         inspect=inspect,
@@ -303,6 +314,7 @@ def upload(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation=operation,
         payload=digest,
         inspect=inspect,
@@ -344,6 +356,7 @@ def delete_photo(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="delete_photo",
         payload=[remove_cover, remove_featured],
         inspect=lambda hike: photo_item(db, hike, item_id),

@@ -106,3 +106,80 @@ def test_missing_cover_blocks_publication_and_falls_back_afterwards(
     check_fallback()
     asset.write_bytes(content)
     assert reader.get(path + "/destination").json() == destination
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_location_and_selected_hikes(
+    editor_client: TestClient, reader_client: TestClient, count: int
+) -> None:
+    from uuid import uuid4
+
+    from tests.test_kv55_domain import publishable_plan
+
+    client = editor_client
+    first, template, tag = publishable_plan(client)
+    place = client.get("/api/hikes/" + first).json()["location"]["id"]
+    path = f"/api/locations/{place}/publication"
+    second = client.post(
+        "/api/hike-imports",
+        json={
+            "location_id": place,
+            "request_id": str(uuid4()),
+            "template": {"mode": "existing", "template_id": template, "direction": "forward"},
+        },
+    ).json()["id"]
+    for locale in ("en", "sv"):
+        assert _save_translation(client, "hike", "title", second, locale, "Trail two").is_success
+    saved = client.get("/api/hikes/" + second).json()
+    assert client.patch(
+        "/api/hikes/" + second,
+        json={
+            "context": {"published": False, "status": "planned"},
+            "changes": [
+                {"path": ["planned_start_at"], "before": None, "value": "2026-06-05T08:00:00Z"},
+                {"path": ["planned_end_at"], "before": None, "value": "2026-06-06T09:00:00Z"},
+                {"path": ["tag_ids"], "before": [t["id"] for t in saved["tags"]], "value": [tag]},
+            ],
+        },
+    ).is_success
+    assert client.post(f"/api/hike-imports/{second}/publish").is_success
+    blocked = client.post(
+        "/api/hike-imports", json={"location_id": place, "request_id": str(uuid4())}
+    ).json()["id"]
+    assert reader_client.get(path).status_code == 401
+    options = client.get(path).json()
+    assert {row["id"] for row in options["hikes"]} == {first, second}
+    assert all(row["name"] for row in options["hikes"])
+    change = {"published": False, "revision": options["revision"], "hike_ids": [first, second]}
+    assert client.post(path, json={**change, "hike_ids": [first]}).status_code == 412
+    assert client.get(path).json() == options
+    assert client.post(path, json=change).is_success
+    assert client.post(path, json=change).status_code == 412
+    drafts = client.get(path).json()
+    assert not drafts["published"]
+    assert {row["id"] for row in drafts["hikes"]} == {first, second}
+    selected = [first, second][:count]
+    publish = {"published": True, "revision": drafts["revision"], "hike_ids": selected}
+    assert client.post(path, json={**publish, "hike_ids": [first, blocked]}).status_code == 412
+    assert client.get(path).json() == drafts
+    assert client.post(path, json=publish).is_success
+    for hike_id in (first, second, blocked):
+        hike = client.get("/api/hikes/" + hike_id).json()
+        assert hike["published"] == (hike_id in selected)
+        assert hike["location"]["id"] == place
+
+
+def test_stale_location_confirmation_preserves_all_records(editor_client: TestClient) -> None:
+    from tests.test_kv55_domain import publishable_plan
+
+    client = editor_client
+    hike, _, _ = publishable_plan(client)
+    place = client.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/publication"
+    options = client.get(path).json()
+    assert client.post(f"/api/hike-imports/{hike}/unpublish").is_success
+    result = client.post(
+        path, json={"published": False, "revision": options["revision"], "hike_ids": [hike]}
+    )
+    assert result.status_code == 412
+    assert client.get(path).json()["published"]

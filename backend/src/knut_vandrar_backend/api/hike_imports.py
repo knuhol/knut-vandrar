@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.api.auth import require_admin_auth
 from knut_vandrar_backend.api.hikes import DatabaseSession
@@ -680,6 +681,13 @@ def publish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> 
 def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -> ImportedHike:
     lock_tracking(db)
     hike = require_hike(db, hike_id, expected)
+    withdraw_hike(db, hike)
+    db.commit()
+
+    return ImportedHike(id=hike.id, template_id=hike.track_collection_id)
+
+
+def withdraw_hike(db: Session, hike: Hike) -> None:
     if hike.status == HikeStatus.ONGOING:
         raise HTTPException(409, "Change the lifecycle before unpublishing an ongoing hike.")
     if hike.published:
@@ -688,6 +696,3 @@ def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -
 
         retire_photos(db, hike_id=hike.id)
         hike.published = False
-        db.commit()
-
-    return ImportedHike(id=hike.id, template_id=hike.track_collection_id)

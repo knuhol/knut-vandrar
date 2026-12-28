@@ -57,7 +57,7 @@
 
 ## Editorial API credentials
 
-The versioned editorial API authenticates dedicated deployment-bound credentials. The owner issues or revokes them in the admin UI. Either write grant requires explicit Read hikes. Each mutation rechecks the credential and the target's current publication state under locks held through commit. Editorial writes preserve public visibility and exclude hike administration. The human management proxy adds a separate server-only proof after its session and origin checks. Keep each bearer in its environment’s private curl configuration. Codex can read that file. Deployment keys remain server-side. [Editorial API and client](tools/editorial/README.md)
+The versioned editorial API authenticates dedicated deployment-bound credentials. The owner issues or revokes them in the admin UI. A draft or published write grant requires Read for the same entity. Hikes and Locations grants are independent. Each mutation rechecks the credential and the target's current publication state under locks held through commit. Editorial credentials cannot create, delete or publish hikes or locations, change translation policies or write Automatic translation targets. Inherited gallery edits affect only the location copy. Draft and private hike images require Read hikes. The human management proxy adds a separate server-only proof after its session and origin checks. Keep each bearer in its environment’s private curl configuration. Codex can read that file. Deployment keys remain server-side. [Editorial API and client](tools/editorial/README.md)
 
 ## Database restore custody
 

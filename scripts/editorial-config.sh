@@ -103,12 +103,14 @@ grants=$(python3 - "$environment" "$work/context" <<'PYCONTEXT'
 import json
 import sys
 labels = {"read_hikes": "Read hikes", "write_draft_hikes": "Write draft hikes",
-          "write_published_hikes": "Write published hikes"}
+          "write_published_hikes": "Write published hikes", "read_locations": "Read locations",
+          "write_draft_locations": "Write draft locations",
+          "write_published_locations": "Write published locations"}
 try:
     with open(sys.argv[2]) as stream:
         context = json.load(stream)
     permissions = context["permissions"]
-    if context["environment"] != sys.argv[1] or "read_hikes" not in permissions:
+    if context["environment"] != sys.argv[1] or not {"read_hikes", "read_locations"}.intersection(permissions):
         raise ValueError
     print(", ".join(labels[key] for key in permissions))
 except (KeyError, TypeError, ValueError):

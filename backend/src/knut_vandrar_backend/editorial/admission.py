@@ -24,6 +24,8 @@ from knut_vandrar_backend.editorial.access import (
 from knut_vandrar_backend.editorial.credentials import Token
 from knut_vandrar_backend.media.encoding import MAX_PHOTO_BYTES
 from knut_vandrar_backend.models.editorial import EditorialCredential
+from knut_vandrar_backend.models.location import HikingLocation
+from knut_vandrar_backend.translations.fields import STORES
 
 JSON_BYTES = 2 * 1024 * 1024
 
@@ -91,11 +93,20 @@ def record_rejection(request: Request, status: int, reason: str) -> None:
         record = event(deployment(), operation, outcome, row)
         record.id = request.state.correlation
         record.reason = reason[:240]
-        for name in ("hike_id", "item_id"):
+        for name in ("hike_id", "location_id", "item_id"):
             value = request.path_params.get(name)
             if isinstance(value, (UUID, str)):
                 with suppress(ValueError):
                     setattr(record, name, UUID(str(value)))
+        if row and record.location_id:
+            location = db.get(HikingLocation, record.location_id)
+            if location:
+                record.location_kind = location.kind
+                record.location_name = STORES["location"].title(db, location.id, str(location.id))[
+                    :200
+                ]
+        if row and record.hike_id:
+            record.hike_name = STORES["hike"].title(db, record.hike_id, str(record.hike_id))[:200]
         record.field = getattr(request.state, "field_name", None)
         record.locales = getattr(request.state, "locales", None)
         db.add(record)
@@ -132,7 +143,7 @@ REASONS = {
     400: "Check the request headers.",
     401: "Use a valid credential for this deployment.",
     403: "Check the credential grants and current publication state.",
-    404: "Check the operation, hike and item identifiers.",
+    404: "Check the operation, entity and item identifiers.",
     405: "Use a documented editorial operation.",
     409: "Read the operation receipt and current item before continuing.",
     412: "Read the changed item and resolve the conflict.",

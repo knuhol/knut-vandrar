@@ -2,6 +2,7 @@
 
 import secrets
 from dataclasses import replace
+from itertools import combinations
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from knut_vandrar_backend.api import api_access
 from knut_vandrar_backend.editorial import access
+from knut_vandrar_backend.editorial.credentials import Permission, validate_grants
 from knut_vandrar_backend.models.editorial import EditorialCredential
 from knut_vandrar_backend.settings import settings
 
@@ -19,6 +21,29 @@ API = "https://testserver/api/editorial/v1"
 READ = "read_hikes"
 DRAFT = "write_draft_hikes"
 PUBLISHED = "write_published_hikes"
+
+
+def test_every_credential_scope_combination() -> None:
+    valid_groups = [
+        [],
+        [READ],
+        [READ, DRAFT],
+        [READ, PUBLISHED],
+        [READ, DRAFT, PUBLISHED],
+    ]
+    allowed = {
+        tuple(hikes + [grant.replace("hikes", "locations") for grant in locations])
+        for hikes in valid_groups
+        for locations in valid_groups
+        if hikes or locations
+    }
+    for size in range(len(Permission) + 1):
+        for grants in combinations(Permission, size):
+            if grants in allowed:
+                validate_grants(list(grants))
+            else:
+                with pytest.raises(ValueError):
+                    validate_grants(list(grants))
 
 
 class PrivateHeader(str):
@@ -43,7 +68,20 @@ def proof(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     return {"X-API-Access-Proof": PrivateHeader(proxy)}
 
 
-@pytest.mark.parametrize("grants", [[DRAFT], [PUBLISHED], [DRAFT, PUBLISHED], [], [READ, READ]])
+@pytest.mark.parametrize(
+    "grants",
+    [
+        [DRAFT],
+        [PUBLISHED],
+        [DRAFT, PUBLISHED],
+        [],
+        [READ, READ],
+        [READ, "write_draft_locations"],
+        ["read_locations", PUBLISHED],
+        ["read_locations", DRAFT],
+        [READ, "write_published_locations"],
+    ],
+)
 def test_require_explicit_read(
     editor_client: TestClient, proof: dict[str, str], grants: list[str]
 ) -> None:
@@ -54,7 +92,24 @@ def test_require_explicit_read(
 
 
 @pytest.mark.parametrize(
-    "grants", [[READ], [READ, DRAFT], [READ, PUBLISHED], [READ, DRAFT, PUBLISHED]]
+    "grants",
+    [
+        [READ],
+        [READ, DRAFT],
+        [READ, PUBLISHED],
+        [READ, DRAFT, PUBLISHED],
+        ["read_locations"],
+        ["read_locations", "write_draft_locations"],
+        ["read_locations", "write_published_locations"],
+        [
+            READ,
+            DRAFT,
+            PUBLISHED,
+            "read_locations",
+            "write_draft_locations",
+            "write_published_locations",
+        ],
+    ],
 )
 def test_credential_lifecycle(
     editor_client: TestClient,

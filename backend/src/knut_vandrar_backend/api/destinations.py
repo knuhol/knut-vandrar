@@ -121,10 +121,15 @@ def attach_routes(db: Session, items: dict[UUID, Destination]) -> None:
     }
     if not routes:
         return
+    for key, geometry in trail_geometries(db, set(routes)).items():
+        routes[key].geometry = geometry
+
+
+def trail_geometries(db: Session, template_ids: set[UUID]) -> dict[UUID, TrailGeometry]:
     lines: dict[UUID, list[TrackSegment]] = {}
     stages = (
         select(TrackRoute)
-        .where(TrackRoute.collection_id.in_(routes.keys()))
+        .where(TrackRoute.collection_id.in_(template_ids))
         .order_by(TrackRoute.position)
     )
     unavailable = set()
@@ -149,8 +154,8 @@ def attach_routes(db: Session, items: dict[UUID, Destination]) -> None:
             for part in parts:
                 part.reverse()
         lines.setdefault(stage.collection_id, []).extend(parts)
-    for key, coordinates in lines.items():
-        routes[key].geometry = TrailGeometry(coordinates=coordinates)
+
+    return {key: TrailGeometry(coordinates=coordinates) for key, coordinates in lines.items()}
 
 
 def destinations(

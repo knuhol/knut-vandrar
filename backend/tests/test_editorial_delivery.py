@@ -20,6 +20,7 @@ from knut_vandrar_backend.hikes.editing import update_hike_source
 from knut_vandrar_backend.models.editorial import EditorialCredential, EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
+from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.translations.fields import FIELDS
 from knut_vandrar_backend.translations.lifecycle import Generation, read_unit, write_target
@@ -31,6 +32,13 @@ MANAGE = "/api/admin/api-access/credentials"
 READ = "read_hikes"
 DRAFT = "write_draft_hikes"
 PUBLISHED = "write_published_hikes"
+
+
+@pytest.fixture(autouse=True)
+def manual_delivery_fields(api_database: sessionmaker[Session]) -> None:
+    with api_database.begin() as db:
+        for name in ("hike.hiking_locality", "photo.caption", "photo.alt", "achievement.title"):
+            db.get_one(TranslationFieldPolicy, name).configuration_id = None
 
 
 def issue(

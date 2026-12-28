@@ -5,7 +5,7 @@ import { EditorFieldGrid } from '../EditorFieldRow/EditorFieldRow'
 import { FieldHelp } from '../FieldHelp/FieldHelp'
 import { AdminMessage } from '../AdminMessage/AdminMessage'
 import { AdminDialog } from '../AdminDialog/AdminDialog'
-import { accessRequest, changeGrant, grantKeys, localBoundary, type Grant } from './access'
+import { accessRequest, changeGrant, grantGroups, localBoundary, type Grant } from './access'
 import styles from './ApiAccess.module.scss'
 import messages from '@/admin/messages/en.json'
 
@@ -127,30 +127,32 @@ export function CredentialForm({
         </EditorFieldGrid>
         <FormControl component="fieldset">
           <FormLabel component="legend">{copy.permissions}</FormLabel>
-          {grantKeys.map((key) => (
-            <div key={key}>
-              <EditorCheckbox
-                label={copy[key]}
-                slotProps={{
-                  input: {
-                    'aria-describedby': key === 'read_hikes' ? 'read-prerequisite' : undefined,
-                  },
-                }}
-                checked={permissions.includes(key)}
-                disabled={
-                  busy ||
-                  (key === 'read_hikes' && permissions.some((item) => item !== 'read_hikes'))
-                }
-                onChange={(_, checked) => {
-                  setPermissions((current) => changeGrant(current, key, checked))
-                }}
-              />
-              {key === 'read_hikes' && (
-                <FieldHelp id="read-prerequisite">{copy.readNote}</FieldHelp>
-              )}
-            </div>
-          ))}
+          {Object.values(grantGroups).map((grants) => {
+            const [read, draft, published] = grants
+            const requiresRead = permissions.includes(draft) || permissions.includes(published)
+
+            return grants.map((key) => (
+              <div key={key}>
+                <EditorCheckbox
+                  label={copy[key]}
+                  slotProps={{ input: { 'aria-describedby': key + '-note' } }}
+                  checked={permissions.includes(key)}
+                  disabled={busy || (key === read && requiresRead)}
+                  onChange={(_, checked) => {
+                    setPermissions((current) => changeGrant(current, key, checked))
+                  }}
+                />
+                <div className={styles.grantNote}>
+                  <FieldHelp id={key + '-note'}>{copy.grantNotes[key]}</FieldHelp>
+                </div>
+              </div>
+            ))
+          })}
+          <FieldHelp>{copy.ownerPublication}</FieldHelp>
         </FormControl>
+        <Typography variant="body2" color="text.secondary">
+          {copy.once}
+        </Typography>
         {error && <AdminMessage severity="error" message={error} />}
       </Stack>
     </AdminDialog>

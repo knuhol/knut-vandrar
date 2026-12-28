@@ -108,3 +108,26 @@ test('List options validates date order and restores defaults in the dialog', as
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   await screen.findByText('No access events yet.')
 })
+
+test('locations and hikes with the same name have distinct accessible identities', async () => {
+  jest.mocked(access.accessRequest).mockResolvedValue({
+    items: [
+      { hike_name: 'Shared' },
+      { location_id: 'trail', location_name: 'Shared', location_kind: 'trail' },
+      { location_id: 'area', location_name: 'Shared', location_kind: 'area' },
+    ].map((item, index) => ({
+      ...item,
+      id: String(index),
+      environment: 'local',
+      occurred_at: '2026-12-15T10:00:00Z',
+      credential_name: 'Delivery',
+      operation: 'update_photo_text',
+      outcome: 'successful',
+    })),
+    total: 3,
+  })
+  render(<TestLog credentials={[]} initial="" />)
+  for (const name of [/Hike Shared/, /Trail Shared/, /Hiking area Shared/]) {
+    expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+  }
+})

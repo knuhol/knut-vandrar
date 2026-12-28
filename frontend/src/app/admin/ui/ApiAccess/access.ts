@@ -1,7 +1,11 @@
 import { api } from '@/admin/client'
 import type { Json } from '@/admin/resources'
 
-export const grantKeys = ['read_hikes', 'write_draft_hikes', 'write_published_hikes'] as const
+export const grantGroups = {
+  hikes: ['read_hikes', 'write_draft_hikes', 'write_published_hikes'],
+  locations: ['read_locations', 'write_draft_locations', 'write_published_locations'],
+} as const
+export const grantKeys = [...grantGroups.hikes, ...grantGroups.locations]
 export type Grant = (typeof grantKeys)[number]
 export type Credential = {
   id: string
@@ -17,6 +21,9 @@ export type EventRow = {
   occurred_at: string
   credential_id: string | null
   credential_name: string | null
+  location_id: string | null
+  location_name: string | null
+  location_kind: string | null
   hike_id: string | null
   hike_name: string | null
   item_id: string | null
@@ -56,8 +63,10 @@ export function changeGrant(current: Grant[], grant: Grant, checked: boolean): G
   } else {
     selected.delete(grant)
   }
-  if (selected.has('write_draft_hikes') || selected.has('write_published_hikes')) {
-    selected.add('read_hikes')
+  for (const [read, draft, published] of Object.values(grantGroups)) {
+    if (selected.has(draft) || selected.has(published)) {
+      selected.add(read)
+    }
   }
 
   return grantKeys.filter((key) => selected.has(key))

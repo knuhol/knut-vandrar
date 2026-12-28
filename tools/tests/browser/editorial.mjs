@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 export async function checkEditorialAccess(page, origin) {
   await page.goto(origin + '/admin/api-access')
   await page.getByRole('heading', { name: 'API access', exact: true }).waitFor()
-  await page.getByText('Titles, locality, taglines and summaries', { exact: true }).waitFor()
+  await page.getByText('Article text, titles, locality, taglines and summaries', { exact: true }).waitFor()
   const system = page.locator('[data-admin-sidebar] section[aria-label="System"] a')
   assert.deepEqual(
     (await system.evaluateAll((links) => links.map((link) => link.pathname))).slice(0, 2),
@@ -33,6 +33,18 @@ export async function checkEditorialAccess(page, origin) {
     assert.equal(await read.isChecked(), true)
     await read.uncheck()
   }
+  const locations = dialog.getByRole('checkbox', { name: 'Read locations' })
+  const locationWrite = dialog.getByRole('checkbox', { name: 'Write published locations' })
+  await locationWrite.check()
+  assert.equal(await locations.isChecked(), true)
+  assert.equal(await locations.isDisabled(), true)
+  assert.equal(await read.isChecked(), false)
+  await draft.check()
+  await locationWrite.uncheck()
+  assert.equal(await locations.isEnabled(), true)
+  assert.equal(await locations.isChecked(), true)
+  assert.equal(await read.isDisabled(), true)
+  await locations.uncheck()
   await dialog.getByLabel('Expiry date (optional)').fill('2099-07-14')
   await draft.check()
   await published.check()

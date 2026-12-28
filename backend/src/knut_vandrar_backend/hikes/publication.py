@@ -43,7 +43,9 @@ class PublicationError(ValueError):
         self.issues = issues
 
 
-def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
+def publication_issues(
+    db: Session, hike: Hike, *, publishing_location_id: UUID | None = None
+) -> list[dict[str, object]]:
     issues: list[dict[str, object]] = []
 
     def require(field: str, message: str, valid: bool) -> None:
@@ -64,7 +66,11 @@ def publication_issues(db: Session, hike: Hike) -> list[dict[str, object]]:
         "Enter the Czech hike title.",
         any(row.locale_code == SOURCE and present(row.title) for row in hike.translations),
     )
-    require("location_id", "Select a published location.", bool(location and location.published))
+    require(
+        "location_id",
+        "Select a published location.",
+        bool(location and (location.published or location.id == publishing_location_id)),
+    )
     require(
         "track_collection_id",
         "Select a published route template.",

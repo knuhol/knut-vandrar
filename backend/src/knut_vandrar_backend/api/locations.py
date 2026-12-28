@@ -5,17 +5,18 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.auth import AdminViewer
+from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
 from knut_vandrar_backend.api.editing import (
     TranslatedSectionPatch,
     check_image_revision,
     editable_fields,
     require_editorial_completeness,
 )
+from knut_vandrar_backend.api.hike_imports import withdraw_hike
 from knut_vandrar_backend.api.image_uploads import (
     IMAGE_RESPONSES,
     ImageBody,
@@ -26,12 +27,17 @@ from knut_vandrar_backend.api.location_reads import COLLECTIONS, read_location, 
 from knut_vandrar_backend.api.schemas.location import (
     LocationCreate,
     LocationDetailRead,
+    LocationFacts,
     LocationRead,
     LocationWrite,
 )
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset, Page
-from knut_vandrar_backend.database.dependencies import get_db, has_published_hikes
-from knut_vandrar_backend.hikes.publication import normalize_discoveries
+from knut_vandrar_backend.database.dependencies import get_db
+from knut_vandrar_backend.hikes.publication import (
+    normalize_discoveries,
+    publication_issues,
+    publication_revision,
+)
 from knut_vandrar_backend.locations.geometry import read_polygon
 from knut_vandrar_backend.locations.photos import retire_photos
 from knut_vandrar_backend.locations.publication import publication_gaps
@@ -52,7 +58,7 @@ from knut_vandrar_backend.tags.service import (
 )
 from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.content import set_source
-from knut_vandrar_backend.translations.fields import SOURCE
+from knut_vandrar_backend.translations.fields import SOURCE, STORES
 from knut_vandrar_backend.translations.lifecycle import retire_units
 from knut_vandrar_backend.translations.public import location_missing
 
@@ -82,19 +88,12 @@ def save_location(
     payload: LocationWrite,
     confirmed: dict[str, dict[str, UUID]] | None = None,
 ) -> None:
-    validate_tags = entity.kind != payload.kind or set(assignments(db, entity)) != set(
-        payload.tag_ids
-    )
-    fields = payload.model_dump(
-        exclude={"source", "ratings", "translation_changes", "tag_ids", *COLLECTIONS}
-    )
+    changed_kind = entity.kind != payload.kind
     if payload.kind != "area" and entity.polygon is not None:
         raise HTTPException(
             409, "Remove the saved polygon before changing this hiking area to a trail."
         )
-    if "main_template_id" not in payload.model_fields_set and payload.kind == "trail":
-        fields.pop("main_template_id")
-    elif payload.main_template_id:
+    if payload.main_template_id:
         template = db.get(TrackCollection, payload.main_template_id, with_for_update=True)
         if payload.kind != "trail" or not template or template.location_id != entity.id:
             raise HTTPException(
@@ -107,6 +106,20 @@ def save_location(
                 ],
             )
 
+    entity.kind = payload.kind
+    if "main_template_id" in payload.model_fields_set or payload.kind != "trail":
+        entity.main_template_id = payload.main_template_id
+    save_facts(db, entity, payload, changed_kind=changed_kind)
+    set_source(db, "location", entity, payload.source.model_dump(), confirmed)
+
+
+def save_facts(
+    db: Session, entity: HikingLocation, payload: LocationFacts, *, changed_kind: bool = False
+) -> None:
+    validate_tags = changed_kind or set(assignments(db, entity)) != set(payload.tag_ids)
+    fields = payload.model_dump(
+        include=set(LocationFacts.model_fields) - {"ratings", "tag_ids", *COLLECTIONS}
+    )
     if payload.official_url:
         fields["official_url"] = str(payload.official_url)
     else:
@@ -137,8 +150,6 @@ def save_location(
 
         for key, value in payload.ratings.model_dump().items():
             setattr(rating, key, value)
-
-    set_source(db, "location", entity, payload.source.model_dump(), confirmed)
 
 
 @router.get("", response_model=Page[LocationRead])
@@ -257,8 +268,63 @@ def update_location(
     return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
-class LocationPublication(BaseModel):
+class PublicationHike(BaseModel):
+    id: UUID
+    name: str
+
+
+class PublicationOptions(BaseModel):
     published: bool
+    name: str
+    revision: str
+    hikes: list[PublicationHike]
+
+
+def publication_options(
+    db: Session, entity: HikingLocation, *, lock: bool
+) -> tuple[PublicationOptions, dict[UUID, Hike]]:
+    query = (
+        select(Hike)
+        .where(Hike.location_id == entity.id, Hike.published == entity.published)
+        .order_by(Hike.id)
+    )
+    if lock:
+        query = query.with_for_update()
+    name = STORES["location"].title(db, entity.id, str(entity.id))
+    hikes = {}
+    links = []
+    revision = hashlib.sha256(repr((entity.id, entity.updated_at, entity.published, name)).encode())
+    for hike in db.scalars(query):
+        if not entity.published and publication_issues(db, hike, publishing_location_id=entity.id):
+            continue
+        hikes[hike.id] = hike
+        revision.update(hike.id.bytes)
+        revision.update(publication_revision(hike).encode())
+        links.append(
+            PublicationHike(id=hike.id, name=STORES["hike"].title(db, hike.id, str(hike.id)))
+        )
+    links.sort(key=lambda link: link.name.casefold())
+
+    return PublicationOptions(
+        published=entity.published, name=name, revision=revision.hexdigest(), hikes=links
+    ), hikes
+
+
+@router.get(
+    "/{location_id}/publication",
+    dependencies=[Depends(require_admin_auth)],
+    openapi_extra={"x-admin-only": True},
+)
+def location_publication_options(location_id: UUID, db: DatabaseSession) -> PublicationOptions:
+    options, _ = publication_options(db, require_location(db, location_id), lock=False)
+    return options
+
+
+class LocationPublication(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    published: bool
+    revision: str | None = None
+    hike_ids: list[UUID] = Field(default_factory=list)
 
 
 @router.post("/{location_id}/publication", response_model=LocationDetailRead)
@@ -269,10 +335,21 @@ def set_location_publication(
     entity = db.get(HikingLocation, location_id, with_for_update=True)
     if entity is None:
         raise HTTPException(404, "Location not found")
-    if not payload.published and db.scalar(select(has_published_hikes(entity.id))):
-        raise HTTPException(
-            409, "Unpublish or reassign linked hikes before reverting this location to draft."
-        )
+    selected = set(payload.hike_ids)
+    if len(selected) != len(payload.hike_ids):
+        raise HTTPException(422, "Each hike may be selected once.")
+    hikes: dict[UUID, Hike] = {}
+    if payload.revision or selected or not payload.published:
+        options, hikes = publication_options(db, entity, lock=True)
+        if payload.revision:
+            if payload.published == entity.published or options.revision != payload.revision:
+                raise HTTPException(412, "The publication options changed. Review them again.")
+        elif selected or (entity.published and hikes):
+            raise HTTPException(409, "Confirm changes to linked hikes before continuing.")
+        if not selected.issubset(hikes) or (
+            not payload.published and entity.published and selected != hikes.keys()
+        ):
+            raise HTTPException(412, "Review the current linked hikes before continuing.")
     if payload.published and not db.scalar(
         select(LocationCountry.country_code)
         .where(LocationCountry.location_id == entity.id)
@@ -287,10 +364,16 @@ def set_location_publication(
         if gaps:
             raise HTTPException(422, [{"loc": [key], "msg": msg} for key, msg in gaps.items()])
 
+    if not payload.published:
+        for hike_id in selected:
+            withdraw_hike(db, hikes[hike_id])
     entity.published = payload.published
     db.flush()
     if entity.published:
         require_editorial_completeness(db, "location", entity.id)
+        for hike_id in selected:
+            hike = hikes[hike_id]
+            hike.published, hike.provisional = True, False
         normalize_discoveries(db, location_id=entity.id)
 
     result = read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
@@ -353,6 +436,13 @@ def upload_location_logo(
 
     check_image_revision(expected, revision)
 
+    store_logo(db, location_id, content)
+    db.commit()
+
+    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
+
+
+def store_logo(db: Session, location_id: UUID, content: bytes) -> None:
     if content.lstrip().startswith((b"<", b"\x00<", b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
         try:
             content = sanitize_svg_logo(content)
@@ -377,9 +467,6 @@ def upload_location_logo(
         hashlib.sha256(content).hexdigest(),
     )
     db.add(logo)
-    db.commit()
-
-    return read_location(db, entity, request, SOURCE, include_unnamed_tags=True)
 
 
 @router.get(

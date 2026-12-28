@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from knut_vandrar_backend.hikes.editing import update_hike_source
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.location import HikeAchievement
+from knut_vandrar_backend.models.location import HikeAchievement, HikingLocation
+from knut_vandrar_backend.models.location_photo import LocationPhoto
 from knut_vandrar_backend.models.photo import Photo
+from knut_vandrar_backend.translations.configuration import policy_for
 from knut_vandrar_backend.translations.content import set_source
 from knut_vandrar_backend.translations.editing import (
     SectionTranslationChange,
@@ -33,15 +35,23 @@ class TextChange(BaseModel):
     confirm_removal: dict[TargetLocale, UUID] = Field(default_factory=dict)
 
 
-def text_item(db: Session, kind: str, owner_id: UUID, name: str) -> dict[str, Any]:
+def text_item(
+    db: Session, kind: str, owner_id: UUID, name: str, *, inherited_from: UUID | None = None
+) -> dict[str, Any]:
     field = FIELDS[f"{kind}.{name}"]
     targets = {}
     values = {}
     for locale in TARGETS:
-        unit = read_unit(db, field, owner_id, locale)
+        if inherited_from:
+            unit = read_unit(db, FIELDS[f"photo.{name}"], inherited_from, locale)
+        else:
+            unit = read_unit(db, field, owner_id, locale)
         values[SOURCE] = unit.source
         values[locale] = unit.target
         targets[locale] = dict(
+            current=unit.current,
+            source_review_required=unit.source_review_required,
+            retranslation_requested=unit.retranslation_requested,
             revision=unit.revision,
             source_revision=unit.source_revision,
             protected=unit.protected,
@@ -49,13 +59,27 @@ def text_item(db: Session, kind: str, owner_id: UUID, name: str) -> dict[str, An
             article_source=unit.article_source,
         )
 
-    return dict(id=owner_id, field=name, values=values, targets=targets)
+    configuration = "manual"
+    if policy_for(db, field).configuration_id is not None:
+        configuration = "automatic"
+
+    return dict(
+        id=owner_id, configuration=configuration, field=name, values=values, targets=targets
+    )
 
 
 def change_text(
-    db: Session, kind: str, owner: Hike | HikeAchievement | Photo, name: str, body: TextChange
+    db: Session,
+    kind: str,
+    owner: Hike | HikeAchievement | Photo | HikingLocation | LocationPhoto,
+    name: str,
+    body: TextChange,
 ) -> UUID:
     field = FIELDS[f"{kind}.{name}"]
+    if (body.values.keys() & set(TARGETS) or body.confirm_removal) and policy_for(
+        db, field, lock=True
+    ).configuration_id is not None:
+        raise HTTPException(403, "Automatic translations are read-only.")
     if body.article_source and (
         field.key != "hike.description_markdown"
         or not body.article_source.keys() <= body.values.keys()

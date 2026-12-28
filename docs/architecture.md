@@ -79,8 +79,10 @@ zone, start and end dates, positive duration, complete start and end coordinate 
 all applicable editorial text in Czech, English, and Swedish. An optional field can stay empty in
 all languages. Hiking locality can also be partially translated on a published hike. Garmin discovery supplies
 localized names and publishes immediately, even when the location, route or dates are unfinished. Draft hikes may link to draft areas or trails.
-A published hike may only link to a published location, and the location cannot be withdrawn
-while linked to a published hike.
+A published hike may only link to a published location. Converting a location to draft requires
+confirmation of every linked published hike. Admin withdraws them together in one transaction.
+When publishing a location, Admin can include individually selected eligible draft hikes.
+The server rechecks the confirmation and publication rules under lock before changing either entity.
 
 Publication and subsequent edits validate applicable text and dependencies in the write
 transaction. Public hike and media reads require a published, non-private hike and an enabled
@@ -177,6 +179,6 @@ accommodation uses a shared cache and retries failed requests after backoff. A s
 with no match retains the Tent fallback. Background enrichment respects manually protected
 coordinates and accommodation values.
 
-## Agent-assisted hike delivery
+## Agent-assisted editorial delivery
 
-The mounted FastAPI application at `/api/editorial/v1` has its own bearer scheme and OpenAPI contract. The admin application manages credentials via its authenticated Next proxy. Each editorial operation applies to one existing hike and reuses the Czech-source translation, gallery or achievement rules. A successful mutation and its receipt commit together. Separate operations are independent. The access log retains minimal metadata for 90 days. [API and client contract](../tools/editorial/README.md)
+The mounted FastAPI application at `/api/editorial/v1` has its own bearer scheme and OpenAPI contract. The admin application manages credentials via its authenticated Next proxy. Each operation applies to one existing hike or location. Separate grants protect each entity. The API reuses the Czech-source translation, gallery, achievement and location rules. Only Manual targets accept editorial translation writes. A successful mutation and its receipt commit together. Separate operations are independent. The access log retains minimal metadata for 90 days. [API and client contract](../tools/editorial/README.md)

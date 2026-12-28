@@ -13,12 +13,23 @@ class Permission(StrEnum):
     READ = "read_hikes"
     DRAFT = "write_draft_hikes"
     PUBLISHED = "write_published_hikes"
+    READ_LOCATIONS = "read_locations"
+    DRAFT_LOCATIONS = "write_draft_locations"
+    PUBLISHED_LOCATIONS = "write_published_locations"
 
 
 def validate_grants(permissions: list[Permission]) -> None:
-    if Permission.READ not in permissions:
+    if not permissions:
+        raise ValueError("Select at least one read permission.")
+    grants = set(permissions)
+    if (
+        grants & {Permission.DRAFT_LOCATIONS, Permission.PUBLISHED_LOCATIONS}
+        and Permission.READ_LOCATIONS not in grants
+    ):
+        raise ValueError("Read locations is required.")
+    if grants & {Permission.DRAFT, Permission.PUBLISHED} and Permission.READ not in grants:
         raise ValueError("Read hikes is required.")
-    if len(set(permissions)) != len(permissions):
+    if len(grants) != len(permissions):
         raise ValueError("Each permission may be selected once.")
 
 

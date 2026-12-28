@@ -8,7 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.editorial.operations import Condition, Db, hike_record, mutate, read_item
+from knut_vandrar_backend.editorial.operations import (
+    Condition,
+    Db,
+    hike_record,
+    lock_hike,
+    mutate,
+    read_item,
+)
 from knut_vandrar_backend.editorial.schemas import AchievementItem, DeliveryReceipt, Page
 from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item
 from knut_vandrar_backend.models.hike import Hike
@@ -141,6 +148,7 @@ def add_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="add_achievement",
         payload=body,
         inspect=lambda hike: members(db, hike),
@@ -157,6 +165,7 @@ def edit_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="update_achievement",
         payload=body,
         inspect=lambda hike: detail(db, owned(db, hike, item_id)),
@@ -180,6 +189,7 @@ def delete_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="delete_achievement",
         payload=None,
         inspect=lambda hike: detail(db, owned(db, hike, item_id)),
