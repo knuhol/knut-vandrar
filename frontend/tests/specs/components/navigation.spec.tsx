@@ -12,6 +12,9 @@ import { authorPortrait } from '@/config/authorPortrait'
 import { messages } from '@/i18n/messages'
 
 const mockPush = jest.fn()
+const mockLoadOverviewGeometry = jest
+  .fn<Promise<Record<string, never>>, [string]>()
+  .mockResolvedValue({})
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
 
 jest.mock('@/config/breakpoints', () => ({
@@ -35,6 +38,10 @@ jest.mock('next/navigation', () => ({
   useParams: () => ({ slug: 'forest-trail' }),
   useRouter: () => ({ push: mockPush }),
 }))
+jest.mock('@/locations/overviewGeometry', () => ({
+  loadOverviewGeometry: (locale: string) => mockLoadOverviewGeometry(locale),
+}))
+
 jest.mock('@/i18n/navigation', () => ({
   usePathname: () => '/hikes/[slug]',
   getPathname: ({ href }: { href: { params: { slug: string } } }) =>
@@ -42,8 +49,11 @@ jest.mock('@/i18n/navigation', () => ({
   Link: ({
     href,
     children,
+    onClick,
+    onNavigate,
     ...props
   }: Omit<ComponentProps<'a'>, 'href'> & {
+    onNavigate?: () => void
     href:
       string | { pathname: string; hash: string } | { pathname: string; params: { slug: string } }
   }) => {
@@ -57,7 +67,17 @@ jest.mock('@/i18n/navigation', () => ({
     }
 
     return (
-      <a {...props} href={destination}>
+      <a
+        {...props}
+        href={destination}
+        onClick={(event) => {
+          onClick?.(event)
+          if (onNavigate && !event.defaultPrevented) {
+            event.preventDefault()
+            onNavigate()
+          }
+        }}
+      >
         {children}
       </a>
     )
@@ -77,6 +97,22 @@ test('hovering About me preloads the responsive portrait', () => {
     'link[rel="preload"][as="image"][imagesrcset*="knut.webp"]',
   )
   expect(hint).toHaveAttribute('imagesizes', authorPortrait.sizes)
+})
+
+test('starts loading map geometry when the visitor follows Locations', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <Navigation locale="en" />
+    </NextIntlClientProvider>,
+  )
+  const link = screen.getByRole('link', { name: 'Locations' })
+
+  fireEvent.pointerEnter(link)
+  expect(mockLoadOverviewGeometry).not.toHaveBeenCalled()
+
+  fireEvent.click(link)
+  expect(mockLoadOverviewGeometry).toHaveBeenCalledTimes(1)
+  expect(mockLoadOverviewGeometry).toHaveBeenCalledWith('en')
 })
 
 test('homepage shortcuts open the author and dedicated Hikes pages', () => {
