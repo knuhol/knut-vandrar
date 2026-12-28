@@ -109,13 +109,14 @@ export function LocationCollectionMap({
     async function loadGeometry() {
       try {
         const query = new URLSearchParams({ locale })
-        const response = await fetch(`/locationGeometry.json?${query}`, {
+        const response = await fetch(`/locationGeometry.json.gz?${query}`, {
           signal: controller.signal,
         })
-        if (!response.ok) {
+        if (!response.ok || !response.body) {
           throw new Error('Could not load location geometry')
         }
-        const data = (await response.json()) as Geometries
+        const geometry = new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
+        const data = (await geometry.json()) as Geometries
         if (!controller.signal.aborted) {
           setGeometries(data)
         }
