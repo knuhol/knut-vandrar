@@ -143,7 +143,7 @@
   pointer-events: none;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: landscape-pulse 14s ease-in-out var(--duration-entrance) infinite;
+    animation: landscape-pulse 6s ease-in-out var(--duration-entrance) infinite;
   }
 }
 
@@ -238,7 +238,7 @@
 
 @keyframes landscape-pulse {
   50% {
-    opacity: 0.5;
+    opacity: 0.42;
   }
 }
 
