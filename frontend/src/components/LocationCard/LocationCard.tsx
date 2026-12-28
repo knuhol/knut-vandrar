@@ -32,7 +32,7 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
   const variant = hero ? 'desktop' : 'card'
   const source = failed ? fallbackCoverFor(mountain).card : locationCover(item, variant)
   const picture = (
-    <picture className={hero ? undefined : hikeCard.photo}>
+    <picture>
       {hero && <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile')} />}
       <RevealImage
         src={source}
@@ -271,7 +271,11 @@ export function LocationCard({
       aria-labelledby={titleId}
       aria-describedby={excluded ? `${titleId}-reason` : description}
       prefetch={false}
-      className={excluded ? `${hikeCard.selectionFrame} ${styles.disabled}` : hikeCard.card}
+      className={
+        excluded
+          ? `${hikeCard.selectionFrame} ${styles.disabled}`
+          : `${hikeCard.card} ${styles.link}`
+      }
     >
       {!excluded && selected && <HikeSelectionLabel id={`${titleId}-selection`} />}
       {card}
