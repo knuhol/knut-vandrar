@@ -11,6 +11,7 @@ import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType, waterSources } from '@/hiking/presentation'
 import { Flag } from '@/components/Flag/Flag'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 import { Heading } from '@/components/Heading/Heading'
 import { HikeSelectionLabel } from '@/components/HikeCard/HikeSelectionLabel'
@@ -242,8 +243,8 @@ function Footer({ item }: { item: CardData }) {
 
   return (
     <div className={styles.footer}>
-      <span className={styles.region}>
-        <span>
+      <span className={`${hikeCard.identity} ${styles.region}`}>
+        <span className={styles.flags}>
           {item.location.country_codes.map((code) =>
             item.flags.includes(code) ? (
               <span className={styles.flag} key={code}>
@@ -254,7 +255,7 @@ function Footer({ item }: { item: CardData }) {
             ),
           )}
         </span>
-        {item.terrain ? t(`terrain.${item.terrain}`) : t('unsetTerrain')}
+        <BadgeLabel>{item.terrain ? t(`terrain.${item.terrain}`) : t('unsetTerrain')}</BadgeLabel>
       </span>
       <Seasons months={item.location.hiking_months} />
     </div>

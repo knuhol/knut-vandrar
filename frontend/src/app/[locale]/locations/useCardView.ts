@@ -114,9 +114,16 @@ export function useCardView(
       }
     }
 
-    const schedule = () => {
-      stopDwell()
-      if (!hovering && !focused && !document.hidden) {
+    const syncDwell = () => {
+      if (focused || document.hidden) {
+        stopDwell()
+      } else if (dwell) {
+        if (hovering && dwell.playState === 'running') {
+          dwell.pause()
+        } else if (!hovering && dwell.playState === 'paused') {
+          dwell.play()
+        }
+      } else if (!hovering) {
         // The animation drives both the visible countdown and the next flip.
         dwell = grid.animate(
           [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
@@ -127,8 +134,9 @@ export function useCardView(
           },
         )
         dwell.onfinish = () => {
+          stopDwell()
           setAutomaticBody((current) => (current === 'practical' ? 'ratings' : 'practical'))
-          schedule()
+          syncDwell()
         }
       }
     }
@@ -136,7 +144,7 @@ export function useCardView(
     function updateHover(next: boolean) {
       if (next !== hovering) {
         hovering = next
-        schedule()
+        syncDwell()
       }
     }
 
@@ -155,7 +163,7 @@ export function useCardView(
       const next = keyboardFocus(target)
       if (next !== focused) {
         focused = next
-        schedule()
+        syncDwell()
       }
     }
 
@@ -174,8 +182,8 @@ export function useCardView(
     document.addEventListener('scroll', clearHover, { capture: true, passive: true })
     root.addEventListener('focusin', focus)
     root.addEventListener('focusout', focus)
-    document.addEventListener('visibilitychange', schedule)
-    schedule()
+    document.addEventListener('visibilitychange', syncDwell)
+    syncDwell()
 
     return () => {
       inputMode.disconnect()
@@ -184,7 +192,7 @@ export function useCardView(
       document.removeEventListener('scroll', clearHover, true)
       root.removeEventListener('focusin', focus)
       root.removeEventListener('focusout', focus)
-      document.removeEventListener('visibilitychange', schedule)
+      document.removeEventListener('visibilitychange', syncDwell)
       stopDwell()
     }
   }, [blocked, collection, enabled, mode, reduced, results])

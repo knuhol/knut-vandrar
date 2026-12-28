@@ -252,7 +252,7 @@
   gap: 8px;
   color: #faf4e5b8;
   min-height: 34px;
-  margin-top: 2px;
+  margin-top: 5px;
   align-items: center;
   > span {
     width: 34px;
@@ -273,7 +273,7 @@
 }
 .footer,
 .region,
-.region > span,
+.flags,
 .seasons,
 .dots {
   display: flex;
@@ -287,16 +287,17 @@
   justify-content: space-between;
   gap: 2px;
 }
-.region {
+// Reuse the hike footer identity typography in the location footer layout.
+.footer .region {
   gap: 7px;
   flex: 1;
-  font-family: var(--font-statistic);
-  font-size: var(--text-base);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.08;
+  min-width: 0;
   overflow-wrap: anywhere;
-  > span {
+  .flags {
     gap: inherit;
+    &:empty {
+      display: none;
+    }
   }
 }
 .seasons {
@@ -361,7 +362,6 @@
     padding-inline: 14px;
   }
   .options {
-    margin-top: 3px;
     min-height: 32px;
     > span {
       width: 32px;
@@ -371,7 +371,7 @@
     min-height: 65px;
     padding-left: 12px;
   }
-  .region {
+  .footer .region {
     gap: 5px;
   }
 }

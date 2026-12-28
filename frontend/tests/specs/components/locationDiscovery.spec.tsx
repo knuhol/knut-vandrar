@@ -186,7 +186,7 @@ test('switches the whole results grid and remembers a manual view with distinct 
   window.localStorage.clear()
 })
 
-test('Automatic runs through scrolling but pauses when the selected radio gains keyboard focus', async () => {
+test('Automatic keeps its countdown through hover and scrolling and pauses for keyboard focus', async () => {
   jest.useFakeTimers()
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
@@ -201,15 +201,31 @@ test('Automatic runs through scrolling but pauses when the selected radio gains 
     const grid = card.parentElement as HTMLDivElement
     const body = card.querySelector('[data-location-body]')
     const animate = jest.fn((_frames: Keyframe[], { duration }: { duration: number }) => {
+      let remaining = duration
+      let startedAt: number
+      let timer: number
       const animation = {
         onfinish: null as (() => void) | null,
+        playState: 'idle',
+        play() {
+          startedAt = Date.now()
+          animation.playState = 'running'
+          timer = window.setTimeout(() => {
+            animation.playState = 'finished'
+            animation.onfinish?.()
+          }, remaining)
+        },
+        pause() {
+          window.clearTimeout(timer)
+          remaining -= Date.now() - startedAt
+          animation.playState = 'paused'
+        },
         cancel() {
           window.clearTimeout(timer)
+          animation.playState = 'idle'
         },
       }
-      const timer = window.setTimeout(() => {
-        animation.onfinish?.()
-      }, duration)
+      animation.play()
 
       return animation
     })
@@ -218,6 +234,15 @@ test('Automatic runs through scrolling but pauses when the selected radio gains 
       await act(async () => {
         await jest.advanceTimersByTimeAsync(milliseconds)
       })
+    }
+    function movePointer(target: HTMLElement) {
+      fireEvent(
+        target,
+        Object.assign(new Event('pointermove', { bubbles: true }), {
+          pointerType: 'mouse',
+          movementX: 1,
+        }),
+      )
     }
 
     fireEvent.pointerDown(automatic)
@@ -231,6 +256,11 @@ test('Automatic runs through scrolling but pauses when the selected radio gains 
       { duration: 12_000, fill: 'forwards', easing: 'steps(12, end)' },
     )
     await wait(11_900)
+    movePointer(card)
+    await wait(12_000)
+    expect(animate).toHaveBeenCalledTimes(1)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    movePointer(document.body)
     fireEvent.scroll(document)
     fireEvent.pointerOver(card, { pointerType: 'mouse' })
     fireEvent.pointerMove(card, { pointerType: 'mouse', movementX: 0, movementY: 0 })
