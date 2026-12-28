@@ -1,26 +1,31 @@
 'use client'
 import { useMemo, useState, useRef, useEffect } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { HikeOverviewMap, type MapHike } from '../hikes/components/HikeOverviewMap/HikeOverviewMap'
 import styles from './Locations.module.scss'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
 import { Heading } from '@/components/Heading/Heading'
 import { locationCover, type CardData } from '@/locations/presentation'
 import { geometryBounds, labelPoint } from '@/locations/geometry'
+import { loadOverviewGeometry, type LocationGeometries } from '@/locations/overviewGeometry'
+import { loadMapLibre } from '@/maps/publicMap'
 import type { Destination } from '@/api/locations'
 
-export type MappedLocation = CardData & Pick<Destination, 'geometry' | 'area_m2'>
+export type CollectionLocation = CardData & Pick<Destination, 'area_m2'>
+type MappedLocation = CollectionLocation & Pick<Destination, 'geometry'>
 
-export function LocationMap({
+function LocationMap({
   items,
   excluded,
   detail = false,
+  geometryPending = false,
   onMovingChange,
   onPopupChange,
 }: {
   items: MappedLocation[]
   excluded?: ReadonlySet<string>
   detail?: boolean
+  geometryPending?: boolean
   onMovingChange?: (moving: boolean) => void
   onPopupChange?: (open: boolean) => void
 }) {
@@ -77,6 +82,56 @@ export function LocationMap({
       locations
       excluded={excluded}
       detail={detail}
+      geometryPending={geometryPending}
+      onMovingChange={onMovingChange}
+      onPopupChange={onPopupChange}
+    />
+  )
+}
+
+export function LocationCollectionMap({
+  items,
+  excluded,
+  onMovingChange,
+  onPopupChange,
+}: {
+  items: CollectionLocation[]
+  excluded: ReadonlySet<string>
+  onMovingChange: (moving: boolean) => void
+  onPopupChange: (open: boolean) => void
+}) {
+  const locale = useLocale()
+  const [geometries, setGeometries] = useState<LocationGeometries>()
+  useEffect(() => {
+    if (items.length === 0) {
+      return
+    }
+    let active = true
+    // Load the engine while the coordinates are in flight. Map initialization handles failures.
+    void loadMapLibre().catch(() => undefined)
+    async function loadGeometry() {
+      const data = await loadOverviewGeometry(locale).catch(() => ({}))
+      if (active) {
+        setGeometries(data)
+      }
+    }
+    void loadGeometry()
+
+    return () => {
+      active = false
+    }
+  }, [items, locale])
+
+  const mapped = useMemo(
+    () => items.map((item) => ({ ...item, geometry: geometries?.[item.location.id] ?? null })),
+    [items, geometries],
+  )
+
+  return (
+    <LocationMap
+      items={mapped}
+      excluded={excluded}
+      geometryPending={items.length > 0 && !geometries}
       onMovingChange={onMovingChange}
       onPopupChange={onPopupChange}
     />

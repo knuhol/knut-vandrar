@@ -41,6 +41,11 @@ use their latest non-null `actual_end_at` with the hike time zone. Leave the dat
 none is recorded. Optional localized Markdown has no language fallback. If any GPX stage is
 unavailable, the affected trail keeps its filter results and returns null geometry.
 
+For the discovery page, `cards_only=true` skips geometry, galleries and related hikes while
+retaining cover selection and filter results. `GET /api/locations/collection-geometry?locale=cs`
+returns the available geometries keyed by location UUID using the same publication and locale
+rules. The browser requests these coordinates after navigation to Locations.
+
 Remove an area's saved polygon with its expected revision before changing the type to trail.
 A stale polygon operation returns 412 with the current filename and revision. Review the saved
 boundary before explicitly retrying with that revision.

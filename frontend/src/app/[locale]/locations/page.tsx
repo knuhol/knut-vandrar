@@ -5,8 +5,9 @@ import { Discovery } from './Discovery'
 import { OverviewAuthor } from './Author'
 import styles from './Locations.module.scss'
 import { routing } from '@/i18n/routing'
+import { publicConfig } from '@/config/public'
 import { hasSession } from '@/admin/security'
-import { getLocations, draftLocations } from '@/api/locations'
+import { getLocationCards, draftLocations } from '@/api/locations'
 import { Heading } from '@/components/Heading/Heading'
 import { Container } from '@/components/Container/Container'
 import { HikeSelectionProvider } from '@/components/HikeCard/HikeSelection'
@@ -44,12 +45,12 @@ export default async function Locations({ params }: Props) {
     notFound()
   }
   const [published, drafts, t] = await Promise.all([
-    getLocations(locale),
+    getLocationCards(locale),
     draftLocations(locale),
     getTranslations({ locale, namespace: 'Site' }),
   ])
   const items = published
-    .map((item) => ({ ...cardData(item), geometry: item.geometry, area_m2: item.area_m2 }))
+    .map((item) => ({ ...cardData(item), area_m2: item.area_m2 }))
     .sort(
       (a, b) =>
         a.location.name.localeCompare(b.location.name, locale) ||
@@ -58,6 +59,14 @@ export default async function Locations({ params }: Props) {
 
   return (
     <HikeSelectionProvider>
+      {items.length > 0 && (
+        <link
+          rel="preload"
+          as="fetch"
+          href={publicConfig.collectionMapUrl}
+          crossOrigin="anonymous"
+        />
+      )}
       <StructuredData
         data={{
           '@context': 'https://schema.org',

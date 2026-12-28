@@ -7970,6 +7970,16 @@ export const openapi = {
               "default": [],
               "title": "Hiking Months"
             }
+          },
+          {
+            "name": "cards_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Cards Only"
+            }
           }
         ],
         "responses": {
@@ -7983,6 +7993,68 @@ export const openapi = {
                     "$ref": "#/components/schemas/Destination"
                   },
                   "title": "Response Collection Api Locations Collection Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/locations/collection-geometry": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Collection Geometry",
+        "operationId": "collection_geometry_api_locations_collection_geometry_get",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cs",
+                "en",
+                "sv"
+              ],
+              "type": "string",
+              "default": "en",
+              "title": "Locale"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AreaGeometry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/TrailGeometry"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "format": "uuid"
+                  },
+                  "title": "Response Collection Geometry Api Locations Collection Geometry Get"
                 }
               }
             }
