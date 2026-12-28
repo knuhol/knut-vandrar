@@ -303,10 +303,19 @@ test("Places keeps labels from overlapping tiles and only fetches the new edge",
   const retained = writes.at(-1).find((x) => x > 0.022);
   assert.ok(retained);
   writes.length = 0;
-  bounds = [[0.024, -0.002], [0.062, -0.001]];
+  // The newly exposed tile fails once. It must not be cached as empty.
+  fetchTile.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  bounds = [[0.001, -0.002], [0.062, -0.001]];
   move();
   await new Promise(setImmediate);
   assert.equal(fetchTile.mock.callCount(), 3);
+  assert.equal(writes.length, 0);
+
+  bounds = [[0.024, -0.002], [0.062, -0.001]];
+  move();
+  await new Promise(setImmediate);
+  assert.equal(fetchTile.mock.callCount(), 4);
+  assert.equal(fetchTile.mock.calls[2].arguments[0], fetchTile.mock.calls[3].arguments[0]);
   assert.ok(writes.every((xs) => xs.includes(retained)));
   assert.ok(writes.at(-1).some((x) => x > 0.044));
   assert.ok(writes.at(-1).every((x) => x > 0.022));

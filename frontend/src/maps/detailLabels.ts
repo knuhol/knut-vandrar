@@ -221,7 +221,8 @@ async function readLabels(
   const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
   const response = await fetch(url, { signal })
   if (!response.ok) {
-    return []
+    // A failed tile can be retried on the next viewport change. An empty tile is reusable.
+    throw new Error(`Map label tile request failed (${String(response.status)})`)
   }
   const layers: Partial<Record<LabelLayer, VectorTileLayer>> = new VectorTile(
     new PbfReader(await response.arrayBuffer()),
