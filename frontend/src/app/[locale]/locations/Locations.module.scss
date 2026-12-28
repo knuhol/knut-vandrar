@@ -7,6 +7,9 @@
 }
 .drafts {
   padding-block: var(--spacing-collection-section);
+  @include viewport.below(tablet) {
+    padding-block-start: var(--spacing-public-section-mobile);
+  }
   h2 {
     margin-bottom: 12px;
   }

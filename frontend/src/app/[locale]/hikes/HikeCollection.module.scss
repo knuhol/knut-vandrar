@@ -62,6 +62,10 @@
 }
 
 @include viewport.below(tablet) {
+  .collection > section:first-child {
+    padding-block-start: var(--spacing-public-section-mobile);
+  }
+
   /* Divide one category gap across the change in background at the archive. */
   .collection > section:has(+ .archive) {
     padding-block-end: calc(var(--section-gap) / 2);
