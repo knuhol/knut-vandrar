@@ -94,6 +94,8 @@
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
+  // Clip the composited photo to the cover while the card lifts and the photo zooms.
+  clip-path: inset(0);
 }
 .blaze {
   width: calc(var(--spacing) * 4);
