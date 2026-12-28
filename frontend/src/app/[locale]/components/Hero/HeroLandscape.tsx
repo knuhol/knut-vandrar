@@ -39,11 +39,7 @@ export function HeroLandscape() {
       frame ??= window.requestAnimationFrame(update)
     }
 
-    const varyForestOpacity = (event?: AnimationEvent) => {
-      if (event?.pseudoElement) {
-        return
-      }
-
+    const varyForestOpacity = () => {
       const range = MAX_FOREST_PULSE_OPACITY - MIN_FOREST_PULSE_OPACITY
       const opacity = MIN_FOREST_PULSE_OPACITY + Math.random() * range
       element.style.setProperty('--forest-pulse-opacity', opacity.toFixed(3))
