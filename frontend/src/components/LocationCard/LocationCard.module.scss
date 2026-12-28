@@ -84,6 +84,19 @@
 .cover > picture {
   position: absolute;
   inset: 0;
+  clip-path: inset(0);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .link:hover {
+    --location-cover-scale: var(--scale-hike-cover-hover);
+  }
+
+  .cover > picture > img {
+    scale: var(--location-cover-scale, 1);
+    transition:
+      scale var(--duration-fast) ease,
+      opacity var(--duration-image-reveal) var(--ease-entrance);
+  }
 }
 .cover {
   position: relative;
@@ -93,9 +106,6 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  overflow: hidden;
-  // Clip the composited photo to the cover while the card lifts and the photo zooms.
-  clip-path: inset(0);
 }
 .blaze {
   width: calc(var(--spacing) * 4);
@@ -126,7 +136,7 @@
   align-items: end;
   min-height: 99px;
   flex-shrink: 0;
-  background: linear-gradient(#151b1800, #151b1854 44%, #151b18f0);
+  z-index: 0;
   padding: 24px 16px 16px;
   overflow-wrap: anywhere;
   font-family: var(--font-heading);
@@ -134,9 +144,21 @@
   font-size: 1.4375rem;
   line-height: 1.12;
   letter-spacing: -0.35px;
+
+  // The stationary picture clips the zoom. Let the shade reach behind the body so
+  // fractional positions during the lift cannot expose an unshaded row of the photo.
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -2px;
+    pointer-events: none;
+    background: linear-gradient(#151b1800, #151b1854 44%, #151b18f0 calc(100% - 2px));
+  }
 }
 .body {
   display: grid;
+  background: var(--surface);
   gap: 5px;
   min-height: 137px;
   padding: 8px 16px;
