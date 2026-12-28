@@ -51,7 +51,14 @@
   --live-dot-color: var(--color-badge-live-inverse-dot);
 }
 
-.icon {
+.badge[data-appearance='location'] {
+  --badge-surface: #303030;
+  --badge-border: #858580;
+  --badge-ink: var(--color-cream);
+  text-shadow: none;
+}
+
+.badge > svg {
   inline-size: calc(var(--spacing) * 4);
   block-size: calc(var(--spacing) * 4);
   flex-shrink: 0;

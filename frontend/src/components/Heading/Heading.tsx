@@ -5,7 +5,7 @@ import type { UIComponentProps } from '../uiComponentProps'
 import styles from './Heading.module.scss'
 
 type HeadingVariant =
-  'caption' | 'label' | 'body' | 'lead' | 'subsection' | 'section' | 'page' | 'hero'
+  'caption' | 'label' | 'body' | 'lead' | 'subsection' | 'minor' | 'section' | 'page' | 'hero'
 const defaults = { h1: 'page', h2: 'section', h3: 'subsection' } as const
 
 export function Heading({

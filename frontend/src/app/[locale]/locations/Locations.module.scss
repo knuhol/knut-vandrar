@@ -1,0 +1,34 @@
+.collection {
+  background: #fbf7ec;
+  padding-block: var(--spacing-collection-section);
+}
+.collection > div > div[aria-busy] {
+  align-items: start;
+}
+.drafts {
+  padding-block: var(--spacing-collection-section);
+  @include viewport.below(tablet) {
+    padding-block-start: var(--spacing-public-section-mobile);
+  }
+  h2 {
+    margin-bottom: 12px;
+  }
+}
+.detailMap {
+  min-height: min(100vw, 600px);
+}
+
+@include viewport.below(desktop) {
+  .collection {
+    padding-block: 28px;
+  }
+}
+@media (641px <= width <= 1000px) {
+  .drafts {
+    padding-block: 28px;
+  }
+}
+.introduction {
+  font-size: 1rem;
+  line-height: 1.55;
+}

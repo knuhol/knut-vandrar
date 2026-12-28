@@ -13,6 +13,18 @@ export type HikeEndpoints = {
   start: { latitude: number; longitude: number } | null
   end: { latitude: number; longitude: number } | null
 }
+
+export const waterSources = ['natural', 'tap', 'shop'] as const
+
+function waterSourceRank(value: unknown) {
+  const index = waterSources.findIndex((source) => source === value)
+  return index === -1 ? waterSources.length : index
+}
+
+export function compareWaterSources(a: unknown, b: unknown) {
+  return waterSourceRank(a) - waterSourceRank(b)
+}
+
 const accommodation = {
   tent: 'tent',
   shelter: 'shelter',
@@ -116,7 +128,7 @@ export function locationPresentation(location: Location): {
         : undefined,
     details: {
       hikingMonths: location.hiking_months ?? [],
-      waterSources: location.water_sources,
+      waterSources: location.water_sources.toSorted(compareWaterSources),
       overnightOptions: [
         ...new Set(location.overnight_options.map((type) => accommodationType(type))),
       ],

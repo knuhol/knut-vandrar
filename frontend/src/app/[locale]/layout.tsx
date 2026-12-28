@@ -44,7 +44,8 @@ export async function generateMetadata({
     authors: [{ name: siteIdentity.author }],
     creator: siteIdentity.author,
     publisher: siteIdentity.name,
-    robots: isIndexable ? { index: true, follow: true } : { index: false, follow: false },
+    // Let public pages opt in individually so a not-found response only emits Next's noindex.
+    robots: isIndexable ? undefined : { index: false, follow: false },
     manifest: '/brand/site.webmanifest',
     icons: {
       icon: [

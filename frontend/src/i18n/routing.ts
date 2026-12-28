@@ -15,6 +15,8 @@ export const routing = defineRouting({
       cs: '/poznamky-k-terminologii',
     },
     '/about': { sv: '/om-mig', en: '/about', cs: '/o-mne' },
+    '/locations': { en: '/locations', sv: '/platser', cs: '/lokality' },
+    '/locations/[slug]': { en: '/locations/[slug]', sv: '/platser/[slug]', cs: '/lokality/[slug]' },
     '/hikes': { sv: '/vandringar', en: '/hikes', cs: '/hiky' },
     '/hikes/[slug]': { sv: '/vandringar/[slug]', en: '/hikes/[slug]', cs: '/hiky/[slug]' },
   },

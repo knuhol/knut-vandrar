@@ -23,6 +23,7 @@ policy.
 | ----------------------- | --------------------------------------------------------------------- |
 | `/sitemap.xml`          | Production sitemap index.                                             |
 | `/sitemaps/pages-0.xml` | Localized homepages, hike collections, and indexable authored pages.  |
+| `/sitemaps/locations-0.xml` | Localized location collections and published locations with reciprocal alternates. |
 | `/sitemaps/hikes-N.xml` | Localized URLs for up to 1,000 published hikes per file.              |
 | `/api/discovery/hikes`  | Paginated hike URL records for sitemap generation.                    |
 | `/llms.txt`             | Supplementary directory of localized collections and author profiles. |
@@ -30,6 +31,11 @@ policy.
 Sitemaps use a five-minute shared cache. Publication dates and `lastmod` require authoritative
 editorial timestamps and are currently omitted. Development preview disallows crawling and returns
 404 for discovery files.
+
+The Locations collection keeps its localized title, description, canonical URL and sharing
+image in editor sessions. The editor view stays `noindex, nofollow`. Only published locations
+appear in collection structured data and sitemaps. Private draft pages omit public sharing
+metadata. An anonymous draft request returns 404 before slug correction.
 
 ## Authored pages
 
@@ -55,8 +61,7 @@ structured data.
 ## Sharing images
 
 A hike with a cover uses a 1200 × 630 image from `/brand/hikes/{locale}/{slug}`, with a five-minute
-cache. The endpoint crops the cover for sharing. Other previews use the matching locale’s homepage
-screenshot. Keep the 125-character social description limit independent of search descriptions.
+cache. The endpoint crops the cover for sharing. Location details use their cover. Collections use the matching locale’s default sharing image. Keep the 125-character social description limit independent of search descriptions.
 
 Homepage fallback images are in `frontend/public/brand/sharing`. For each locale, render the
 homepage at 1440 × 1000 CSS pixels with images and fonts loaded. Capture the top-left 1440 × 756

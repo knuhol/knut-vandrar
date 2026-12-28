@@ -64,6 +64,12 @@ export function GalleryMosaic({
                   alt={alt}
                   fill
                   fit="cover"
+                  onError={(event) => {
+                    event.currentTarget.hidden = true
+                  }}
+                  onLoad={(event) => {
+                    event.currentTarget.hidden = false
+                  }}
                   unoptimized
                 />
               </picture>

@@ -35,6 +35,8 @@ Prefer composition to prop-heavy abstractions. Preserve distinct interactions an
 A/B expose no consumer styling through `className`, `style`, `sx` or equivalents. Never override
 A/B child styles directly or indirectly, including through descendant selectors or specificity.
 
+Location water source options use the [shared hiking icons](../frontend/src/icons/hiking.ts) for Natural water, Tap water and Bottled water (paid). The last option retains the API value `shop`.
+
 ## Navigation
 
 Open on Hikes. The desktop sidebar and mobile drawer show navigation groups for Content,

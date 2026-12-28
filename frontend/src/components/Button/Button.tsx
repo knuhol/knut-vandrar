@@ -9,7 +9,8 @@ import { handleSectionLinkClick } from '@/navigation/sectionLink'
 import { Link } from '@/i18n/navigation'
 
 type ButtonOptions = {
-  variant?: 'secondary' | 'primary' | 'tertial' | 'primaryOutline' | 'secondaryInverted'
+  variant?:
+    'secondary' | 'primary' | 'tertial' | 'primaryOutline' | 'secondaryInverted' | 'beigeOutline'
   size?: 'extraSmall' | 'small' | 'medium' | 'feature' | 'large'
 }
 

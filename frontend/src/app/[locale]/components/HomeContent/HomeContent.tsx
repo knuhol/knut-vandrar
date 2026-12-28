@@ -6,16 +6,19 @@ export function HomeContent({
   featured,
   children,
   promotion,
+  recommendations,
 }: {
   featured: ReactNode
   children: ReactNode
   promotion: ReactNode
+  recommendations?: ReactNode
 }) {
   return (
     <div className={styles.stack}>
       {featured && <div>{featured}</div>}
       {children}
       <div>{promotion}</div>
+      {recommendations}
     </div>
   )
 }

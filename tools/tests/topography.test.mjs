@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PbfWriter } from "pbf";
-import { addDetailLabelLayer, addOutdoorFacilities, loadDetailLabels, routeProximity, prepareOutdoorFacilities, selectOverviewLabels } from "../../frontend/src/maps/detailLabels.ts";
+import { addDetailLabelLayer, addOutdoorFacilities, showLocationFacilities, loadDetailLabels, locationFacilityFilter, routeProximity, prepareOutdoorFacilities, selectOverviewLabels } from "../../frontend/src/maps/detailLabels.ts";
 import { illustrationPaint } from "../../frontend/src/maps/illustrationPaint.mjs";
 import {
   addTopography,
@@ -191,10 +191,7 @@ test("the named hiking area is available before detail tiles load", () => {
   }]);
 });
 
-test("outdoor facilities preload along the route before zooming in", async (t) => {
-  const layers = [];
-  const listeners = new Map();
-  const basemap = { maxzoom: 14 };
+function facilityTile() {
   const tile = new PbfWriter();
   tile.writeMessage(3, (_, layer) => {
     layer.writeVarintField(15, 2);
@@ -227,7 +224,14 @@ test("outdoor facilities preload along the route before zooming in", async (t) =
       layer.writeMessage(4, (_, entry) => entry.writeStringField(1, value));
     }
   });
-  const bytes = tile.finish();
+  return tile.finish();
+}
+
+test("outdoor facilities preload along the route before zooming in", async (t) => {
+  const layers = [];
+  const listeners = new Map();
+  const basemap = { maxzoom: 14 };
+  const bytes = facilityTile();
   const fetchTile = t.mock.method(globalThis, "fetch", () =>
     Promise.resolve(new Response(bytes)),
   );
@@ -271,6 +275,84 @@ test("outdoor facilities preload along the route before zooming in", async (t) =
   assert.deepEqual(unnamed.map((feature) => feature.properties.subclass), ["shelter"]);
   assert.match(fetchTile.mock.calls[0].arguments[0], /\/14\//);
   cleanup();
+});
+
+test("Places keeps labels from overlapping tiles and only fetches the new edge", async (t) => {
+  const fetchTile = t.mock.method(globalThis, "fetch", async () => new Response(facilityTile()));
+  const basemap = { maxzoom: 14, tiles: ["https://tiles.example.test/{z}/{x}/{y}.pbf"] };
+  const writes = [];
+  let move;
+  // Each z14 tile spans about 0.022 degrees of longitude.
+  let bounds = [[0.001, -0.002], [0.040, -0.001]];
+  const map = {
+    getLayer: () => ({}),
+    getZoom: () => 13,
+    getBounds: () => ({ toArray: () => bounds }),
+    getSource: (id) => id === "openmaptiles" ? basemap : {
+      setData: ({ features }) => writes.push(features.map((f) => f.geometry.coordinates[0])),
+    },
+    on: (_, listener) => { move = listener; return { unsubscribe() {} }; },
+  };
+  const location = {
+    geometry: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, -1], [0, -1], [0, 0]]] },
+    bounds: [[0, -1], [1, 0]],
+  };
+  const stop = showLocationFacilities(map, tokens, [location], () => {}, new AbortController().signal);
+  await new Promise(setImmediate);
+  assert.equal(fetchTile.mock.callCount(), 2);
+  const retained = writes.at(-1).find((x) => x > 0.022);
+  assert.ok(retained);
+  writes.length = 0;
+  // The newly exposed tile fails once. It must not be cached as empty.
+  fetchTile.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  bounds = [[0.001, -0.002], [0.062, -0.001]];
+  move();
+  await new Promise(setImmediate);
+  assert.equal(fetchTile.mock.callCount(), 3);
+  assert.equal(writes.length, 0);
+
+  bounds = [[0.024, -0.002], [0.062, -0.001]];
+  move();
+  await new Promise(setImmediate);
+  assert.equal(fetchTile.mock.callCount(), 4);
+  assert.equal(fetchTile.mock.calls[2].arguments[0], fetchTile.mock.calls[3].arguments[0]);
+  assert.ok(writes.every((xs) => xs.includes(retained)));
+  assert.ok(writes.at(-1).some((x) => x > 0.044));
+  assert.ok(writes.at(-1).every((x) => x > 0.022));
+  stop();
+});
+
+test("Places uses stored rings, route-specific distances and a union across locations", () => {
+  const point = (x, y, properties = {}) => ({ geometry: { coordinates: [x, y] }, properties });
+  const area = {
+    bounds: [[0, 0], [3, 3]],
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3], [0, 0]],
+        [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6], [0.2, 0.2]],
+      ],
+    },
+  };
+  const trail = {
+    bounds: [[0, 2], [3, 2]],
+    geometry: { type: "MultiLineString", coordinates: [[[0, 2], [3, 2]]] },
+  };
+  const inside = locationFacilityFilter([area]);
+  assert.ok(inside(point(0.5, 2)));
+  assert.ok(!inside(point(2, 2))); // concavity
+  assert.ok(!inside(point(0.4, 0.4))); // hole
+  assert.ok(!inside(point(4, 0.5)));
+  const near = locationFacilityFilter([trail]);
+  assert.ok(near(point(2, 2.004)));
+  assert.ok(!near(point(2, 2.005)));
+  for (const props of [{ class: "picnic_site" }, { subclass: "picnic_table" }, { genericShelter: true }]) {
+    assert.ok(near(point(2, 2.0008, props)));
+    assert.ok(!near(point(2, 2.001, props)));
+  }
+  const places = [point(0.5, 2), point(2, 2), point(0.8, 0.8), point(2, 2.2)];
+  assert.deepEqual(places.filter(locationFacilityFilter([trail, area])), places.slice(0, 3));
+  assert.deepEqual(places.filter(locationFacilityFilter([])), []);
 });
 
 test("outdoor facilities are filtered by distance to GPX segments", () => {

@@ -1,0 +1,221 @@
+.paper {
+  background: var(--color-paper);
+  padding-block: var(--spacing-content-gutter);
+  @include viewport.from(tablet) {
+    padding-block: var(--spacing-collection-section);
+  }
+}
+.portrait {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  outline: 1px solid #faf4e5c4;
+  outline-offset: -1px;
+}
+.light,
+.experience {
+  display: grid;
+  align-items: center;
+  overflow-wrap: anywhere;
+  position: relative;
+  isolation: isolate;
+}
+.paper .light {
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 12px;
+  @include viewport.below(tablet) {
+    padding-top: 20px;
+  }
+  // Follow the circular portrait edge as the photo grows beyond the 64px experience avatar.
+  .about svg {
+    right: calc(15% - 14px);
+    bottom: calc(15% - 14px);
+  }
+  .identity {
+    grid-area: 1/2;
+  }
+  .portrait {
+    width: 88px;
+    height: 88px;
+  }
+  h2 {
+    align-self: start;
+    margin-top: 4px;
+  }
+  p {
+    grid-column: 1/-1;
+    margin-bottom: 13px;
+  }
+  .signOff {
+    grid-area: 3/1/4/-1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  &[data-room] .signOff {
+    width: var(--text-end);
+  }
+  .signature {
+    width: 88px;
+    min-width: 0;
+    align-self: end;
+  }
+  .action {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  @include viewport.from(tablet) {
+    grid-template-columns: clamp(88px, 12vw, 136px) minmax(0, 1fr) max-content;
+    gap: 0 24px;
+    grid-template-rows: auto auto auto;
+    @include viewport.below(desktop) {
+      padding: 24px;
+      column-gap: 16px;
+    }
+    h2 {
+      margin: 0 0 8px;
+      align-self: end;
+    }
+    .identity {
+      grid-area: 1/1/-1/2;
+    }
+    .portrait {
+      width: 100%;
+      height: auto;
+    }
+    p {
+      margin-bottom: 0;
+      grid-area: 2/2;
+    }
+    .signOff {
+      display: contents;
+    }
+    .signature {
+      grid-area: 3/2;
+      justify-self: end;
+      align-self: start;
+      width: var(--spacing-signature-signoff);
+    }
+    .action {
+      grid-area: 1/3/-1/4;
+    }
+  }
+}
+.experience {
+  padding: 17px 18px 17px 16px;
+  max-width: 640px;
+  border-radius: var(--radius-lg);
+  background: var(--color-forest);
+  color: var(--color-cream);
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 7px 14px;
+  min-height: 119px;
+  p {
+    font-size: 1.125rem;
+    line-height: 1.33;
+    font-weight: 600;
+    min-height: 2lh;
+  }
+  .identity {
+    position: relative;
+    align-self: center;
+    grid-row: 1;
+    grid-column: 1;
+    margin-block: -4px;
+  }
+  .signature {
+    display: none;
+  }
+  .action {
+    grid-area: 2/2;
+    justify-self: start;
+    z-index: 1;
+  }
+  .portrait {
+    width: 100%;
+    height: auto;
+  }
+  @include viewport.below(tablet) {
+    &:not(:has(.action)) {
+      .mobileSignature {
+        position: static;
+        margin-top: 10px;
+      }
+      p {
+        min-height: 0;
+      }
+    }
+  }
+  @include viewport.from(tablet) {
+    grid-template-columns: 64px minmax(0, 1fr);
+    padding: 21px 18px 21px 21px;
+    gap: 7px 19px;
+    min-height: 108px;
+    .identity {
+      grid-row: 1/3;
+    }
+    p {
+      font-size: 1.375rem;
+      min-height: 0;
+    }
+    &[data-room] .signature {
+      display: block;
+      width: 76px;
+      grid-area: 2/2;
+      margin-left: calc(var(--text-end) - 76px);
+      height: 30px;
+    }
+  }
+}
+.mobileSignature {
+  position: absolute;
+  width: 56px;
+  top: calc(100% + 10px);
+  @include viewport.from(tablet) {
+    display: none;
+  }
+}
+.about {
+  display: block;
+  position: relative;
+  line-height: 0;
+  svg {
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    padding: 3px;
+    border: 1px solid var(--color-forest);
+    color: var(--color-forest);
+    background: var(--color-cream);
+    border-radius: 50%;
+  }
+}
+.intro {
+  max-width: 540px;
+  color: #555d53;
+  font-size: 1rem;
+  margin-block: 12px 24px;
+  line-height: 1.55;
+}
+.intro .signOff {
+  display: flex;
+  justify-content: end;
+}
+.intro .signOff,
+.light .signature {
+  margin-top: 16px;
+}
+.intro[data-fit] .signOff,
+.light[data-fit] .signature {
+  margin-top: -8px;
+}
+@include viewport.below(tablet) {
+  .paper .light .signature {
+    margin-top: 0;
+  }
+}
+.light p {
+  font-size: var(--text-base);
+  line-height: 1.55;
+}

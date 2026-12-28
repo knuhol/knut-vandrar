@@ -1,8 +1,10 @@
+import { locationMessages } from './locationMessages'
 import { englishHikingStatistics } from '@/hiking/statisticsMessages'
 
 export const messages = {
   sv: {
     Site: {
+      locations: locationMessages.sv,
       hikeCollection: {
         overviewMap: 'Översiktskarta',
         introduction:
@@ -238,7 +240,11 @@ export const messages = {
         inSeason: '{month}: rekommenderad vandringsmånad',
         outsideSeason: '{month}: utanför den rekommenderade vandringssäsongen',
         water: 'Vattenkällor',
-        waterSources: { tap: 'Kranvatten', shop: 'Butiker', natural: 'Naturliga vattenkällor' },
+        waterSources: {
+          tap: 'Kranvatten',
+          shop: 'Flaskvatten (mot avgift)',
+          natural: 'Naturliga vattenkällor',
+        },
         overnights: 'Övernattningsmöjligheter',
         restrictionsLabel: 'Att tänka på vid övernattning',
         restrictions: {
@@ -326,7 +332,7 @@ export const messages = {
       },
       hikeSeason: '{season} {year, number, ::group-off}',
       seasons: { winter: 'Vinter', spring: 'Vår', summer: 'Sommar', autumn: 'Höst' },
-      locationKind: { trail: 'Led', area: 'Vandringsområde' },
+      locationKind: { trail: 'Vandringsled', area: 'Vandringsområde' },
       hikeStats: 'Vandringen i siffror',
       hikeFacts: 'Den här vandringen',
       followHike: 'Följ vandringen',
@@ -394,6 +400,7 @@ export const messages = {
 
   en: {
     Site: {
+      locations: locationMessages.en,
       hikeCollection: {
         overviewMap: 'Overview map',
         introduction: 'Explore my hikes on the map or scroll down to browse them year by year.',
@@ -617,7 +624,11 @@ export const messages = {
         inSeason: '{month}: recommended hiking month',
         outsideSeason: '{month}: outside the recommended hiking season',
         water: 'Water sources',
-        waterSources: { tap: 'Tap water', shop: 'Shops', natural: 'Natural water sources' },
+        waterSources: {
+          tap: 'Tap water',
+          shop: 'Bottled water (paid)',
+          natural: 'Natural water sources',
+        },
         overnights: 'Overnight options',
         restrictionsLabel: 'What to know about overnight stays',
         restrictions: {
@@ -773,6 +784,7 @@ export const messages = {
 
   cs: {
     Site: {
+      locations: locationMessages.cs,
       hikeCollection: {
         overviewMap: 'Přehledová mapa',
         introduction:
@@ -1009,7 +1021,11 @@ export const messages = {
         inSeason: '{month}: doporučený měsíc na hike',
         outsideSeason: '{month}: mimo doporučenou sezónu',
         water: 'Zdroje vody',
-        waterSources: { tap: 'Voda z kohoutku', shop: 'Obchody', natural: 'Přírodní zdroje vody' },
+        waterSources: {
+          tap: 'Voda z kohoutku',
+          shop: 'Balená voda (za poplatek)',
+          natural: 'Přírodní zdroje vody',
+        },
         overnights: 'Možnosti noclehu',
         restrictionsLabel: 'Co vědět o noclehu',
         restrictions: {

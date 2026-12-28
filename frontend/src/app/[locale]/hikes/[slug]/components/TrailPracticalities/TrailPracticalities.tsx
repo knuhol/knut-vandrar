@@ -1,4 +1,4 @@
-import { IconFountain, IconBuildingStore, IconRipple, IconInfoCircle } from '@tabler/icons-react'
+import { IconInfoCircle } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 
 import { AccommodationOptions } from '../AccommodationOptions'
@@ -6,6 +6,7 @@ import { FactTag } from '../FactTag/FactTag'
 import { FactItems } from '../FactItems/FactItems'
 import styles from './TrailPracticalities.module.scss'
 
+import { waterIcons } from '@/icons/hiking'
 import { Heading } from '@/components/Heading/Heading'
 import type { TrailDetails } from '@/hiking/details'
 import type { Locale } from '@/i18n/routing'
@@ -15,8 +16,6 @@ const noteLines = (text: string | null) =>
     ?.split('\n')
     .map((line) => line.trim())
     .filter(Boolean) ?? []
-
-const waterIcons = { tap: IconFountain, shop: IconBuildingStore, natural: IconRipple }
 
 export function TrailPracticalities({
   details,
