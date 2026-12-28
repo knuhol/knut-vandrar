@@ -10,7 +10,7 @@ import styles from './Hero.module.scss'
 import { imageUrl } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
 
-export function HeroPhotos() {
+export function HeroPhotoSlideshow() {
   const t = useTranslations('Site.heroPhotos')
   const locale = useLocale()
   const [active, setActive] = useState(0)
@@ -33,6 +33,7 @@ export function HeroPhotos() {
     if (index === previous) {
       setPrevious(active)
       setActive(index)
+
       return
     }
 
@@ -51,7 +52,8 @@ export function HeroPhotos() {
           const gallery = url('gallery-960', photo.gallery960)
           const large = url('gallery-1600', photo.gallery1600)
           const full = url('fullscreen', photo.fullscreen)
-          const state = index === active ? 'active' : index === pending ? 'pending' : 'previous'
+          const inactiveState = index === pending ? 'pending' : 'previous'
+          const state = index === active ? 'active' : inactiveState
 
           return (
             <picture
@@ -108,13 +110,25 @@ export function HeroPhotos() {
       </div>
       {available.length > 1 && (
         <div className={styles.photoControls} role="group" aria-label={t('label')}>
-          <button type="button" aria-label={t('previous')} onClick={() => browse(-1)}>
+          <button
+            type="button"
+            aria-label={t('previous')}
+            onClick={() => {
+              browse(-1)
+            }}
+          >
             <IconChevronLeft aria-hidden="true" />
           </button>
           <span aria-live="polite">
             {t('position', { current: available.indexOf(active) + 1, total: available.length })}
           </span>
-          <button type="button" aria-label={t('next')} onClick={() => browse(1)}>
+          <button
+            type="button"
+            aria-label={t('next')}
+            onClick={() => {
+              browse(1)
+            }}
+          >
             <IconChevronRight aria-hidden="true" />
           </button>
         </div>

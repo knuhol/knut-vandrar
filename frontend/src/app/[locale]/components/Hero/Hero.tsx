@@ -4,7 +4,7 @@ import { IconArrowRight } from '@tabler/icons-react'
 
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroLandscape } from './HeroLandscape'
-import { HeroPhotos } from './HeroPhotos'
+import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
 import styles from './Hero.module.scss'
 
 import { ButtonLink } from '@/components/Button/Button'
@@ -54,7 +54,7 @@ export function Hero() {
           </ButtonLink>
         </div>
       </div>
-      <HeroPhotos />
+      <HeroPhotoSlideshow />
     </section>
   )
 }
