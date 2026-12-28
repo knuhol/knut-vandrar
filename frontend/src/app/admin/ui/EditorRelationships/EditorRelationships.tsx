@@ -24,7 +24,6 @@ export function EditorRelationships({
     dependencies:
       | {
           linked: boolean
-          publishedHikes: boolean
         }
       | undefined,
   ) => void
@@ -65,7 +64,6 @@ export function EditorRelationships({
       row?.id === entityId && 'kind' in row
         ? {
             linked: Boolean(row.hike_count || row.track_collection_count),
-            publishedHikes: row.has_published_hikes,
           }
         : undefined,
     )

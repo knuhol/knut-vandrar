@@ -9326,6 +9326,59 @@ export const openapi = {
       }
     },
     "/api/locations/{location_id}/publication": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "summary": "Location Publication Options",
+        "operationId": "location_publication_options_api_locations__location_id__publication_get",
+        "security": [
+          {
+            "AdminBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token"
+          },
+          "503": {
+            "description": "API write access is not configured"
+          }
+        },
+        "x-admin-only": true
+      },
       "post": {
         "tags": [
           "locations"
@@ -14070,7 +14123,7 @@ export const openapi = {
               "$ref": "#/components/schemas/Permission"
             },
             "type": "array",
-            "maxItems": 3,
+            "maxItems": 6,
             "minItems": 1,
             "title": "Permissions"
           },
@@ -15025,6 +15078,40 @@ export const openapi = {
             ],
             "title": "Hike Name"
           },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "location_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Name"
+          },
+          "location_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Kind"
+          },
           "item_id": {
             "anyOf": [
               {
@@ -15099,6 +15186,9 @@ export const openapi = {
           "credential_name",
           "hike_id",
           "hike_name",
+          "location_id",
+          "location_name",
+          "location_kind",
           "item_id",
           "operation",
           "operation_id",
@@ -18711,25 +18801,6 @@ export const openapi = {
             "maxItems": 64,
             "title": "Translation Changes"
           },
-          "kind": {
-            "$ref": "#/components/schemas/LocationKind",
-            "default": "trail"
-          },
-          "main_template_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Main Template Id"
-          },
-          "source": {
-            "$ref": "#/components/schemas/LocationSource"
-          },
           "tag_ids": {
             "items": {
               "type": "string",
@@ -18829,12 +18900,31 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind",
+            "default": "trail"
+          },
+          "main_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Template Id"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationSource"
           }
         },
         "type": "object",
         "required": [
-          "source",
-          "country_codes"
+          "country_codes",
+          "source"
         ],
         "title": "LocationCreate"
       },
@@ -19284,6 +19374,11 @@ export const openapi = {
             "type": "boolean",
             "title": "Available",
             "default": true
+          },
+          "pending_publication": {
+            "type": "boolean",
+            "title": "Pending Publication",
+            "default": false
           }
         },
         "type": "object",
@@ -19308,8 +19403,28 @@ export const openapi = {
           "published": {
             "type": "boolean",
             "title": "Published"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "hike_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Hike Ids"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "published"
@@ -19603,6 +19718,7 @@ export const openapi = {
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "LocationSelection"
       },
@@ -19681,25 +19797,6 @@ export const openapi = {
       },
       "LocationWrite": {
         "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/LocationKind",
-            "default": "trail"
-          },
-          "main_template_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Main Template Id"
-          },
-          "source": {
-            "$ref": "#/components/schemas/LocationSource"
-          },
           "tag_ids": {
             "items": {
               "type": "string",
@@ -19799,12 +19896,31 @@ export const openapi = {
                 "type": "null"
               }
             ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind",
+            "default": "trail"
+          },
+          "main_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Template Id"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationSource"
           }
         },
         "type": "object",
         "required": [
-          "source",
-          "country_codes"
+          "country_codes",
+          "source"
         ],
         "title": "LocationWrite"
       },
@@ -21600,7 +21716,10 @@ export const openapi = {
         "enum": [
           "read_hikes",
           "write_draft_hikes",
-          "write_published_hikes"
+          "write_published_hikes",
+          "read_locations",
+          "write_draft_locations",
+          "write_published_locations"
         ],
         "title": "Permission"
       },
@@ -22769,6 +22888,56 @@ export const openapi = {
           "content"
         ],
         "title": "PublicPage"
+      },
+      "PublicationHike": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PublicationHike"
+      },
+      "PublicationOptions": {
+        "properties": {
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "hikes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationHike"
+            },
+            "type": "array",
+            "title": "Hikes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "published",
+          "name",
+          "revision",
+          "hikes"
+        ],
+        "title": "PublicationOptions"
       },
       "PublishedTag": {
         "properties": {
@@ -25684,6 +25853,7 @@ export const openapi = {
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "id",

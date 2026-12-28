@@ -63,15 +63,8 @@ def test_inherited_independence_and_ordinary_deletion(
             assert _save_translation(
                 editor, "photo", field, original, language, language + field
             ).is_success
-    private = editor.get(path).json()["items"][0]
-    assert not private["available"]
-    assert (
-        editor.put(
-            path + "/selection",
-            json={"visibility": [{"id": private["id"], "source_id": original, "visible": True}]},
-        ).status_code
-        == 422
-    )
+    draft = editor.get(path).json()["items"][0]
+    assert draft["available"] and draft["pending_publication"]
     assert editor.post(f"/api/hike-imports/{hike}/publish").is_success
     gallery = editor.get(path + "?locale=cs").json()
     item = gallery["items"][0]
@@ -356,3 +349,91 @@ def test_stale_hide_cannot_clear_a_new_selection(
     assert client.put(path + "/selection", json=stale).is_success
     saved = client.get(path).json()
     assert saved["cover_id"] is None and not saved["featured_ids"]
+
+
+@pytest.mark.parametrize("joint", [False, True])
+def test_prepare_cover_before_publication(
+    editor_client: TestClient, reader_client: TestClient, joint: bool
+) -> None:
+    editor = editor_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    root = f"/api/locations/{place}"
+    publish = root + "/publication"
+    path = root + "/photos"
+    assert editor.post(publish, json={"published": False}).is_success
+    source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((81, 43))).json()["id"]
+    gallery = editor.get(path).json()
+    item = gallery["items"][0]
+    key = item["id"]
+    assert item["available"] and not item["visible"]
+    assert editor.put(
+        path + "/selection?draft_owner=" + place,
+        json={"visibility": [{"id": key, "source_id": source, "visible": True}]},
+    ).is_success
+    assert editor.put(
+        path + "/selection?draft_owner=" + place,
+        json={
+            "cover": {"photo_id": key, "expected": gallery["cover_id"]},
+            "featured": {"ids": [key], "expected": []},
+        },
+    ).is_success
+    assert editor.get(root + "?locale=cs").json()["publication_gaps"] == []
+    assert editor.get(root + "/preview").json()["cover_id"] == key
+    cover = editor.get(root + "/cover-image?variant=wide")
+    assert cover.is_success
+    assert reader_client.get(root + "/cover-image").status_code == 404
+    assert reader_client.get(path).status_code == 404
+    options = editor.get(publish).json()
+    change = {"published": True, "revision": options["revision"], "hike_ids": [hike]}
+    if joint:
+        assert editor.post(publish, json=change).is_success
+    else:
+        assert editor.post(publish, json={**change, "hike_ids": []}).is_success
+        destination = reader_client.get(root + "/destination").json()
+        assert destination["cover_id"] is None and destination["cover_url"].endswith(
+            "terrain=lowland"
+        )
+        assert destination["featured"] == [] and destination["gallery_count"] == 1
+        assert reader_client.get(path).json()["featured_ids"] == []
+        assert reader_client.get(path).json()["cover_id"] is None
+        thumbnail = editor.get(path).json()["items"][0]["thumbnail_url"]
+        assert reader_client.get(thumbnail).status_code == 404
+        assert reader_client.get(root + "/cover-image?variant=wide").content != cover.content
+        assert editor.get(path).json()["cover_id"] == key
+        assert editor.post(f"/api/hike-imports/{hike}/publish").is_success
+    assert reader_client.get(root + "/cover-image?variant=wide").content == cover.content
+    assert reader_client.get(path).json()["featured_ids"] == [key]
+    assert editor.post(
+        publish,
+        json={
+            "published": False,
+            "revision": editor.get(publish).json()["revision"],
+            "hike_ids": [hike],
+        },
+    ).is_success
+    saved = editor.get(path).json()
+    assert saved["cover_id"] == key and saved["featured_ids"] == [key]
+    assert reader_client.get(root + "/cover-image").status_code == 404
+    assert editor.post(
+        publish, json={**change, "revision": editor.get(publish).json()["revision"]}
+    ).is_success
+    assert reader_client.get(path).json()["cover_id"] == key
+
+
+def test_private_hike_photo_cannot_be_staged(editor_client: TestClient) -> None:
+    from knut_vandrar_backend.models.hike import Hike
+
+    editor = editor_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((81, 43))).json()["id"]
+    with _db_session(editor) as db:
+        db.get_one(Hike, UUID(hike)).private = True
+        db.commit()
+    item = editor.get(path).json()["items"][0]
+    assert not item["available"] and not item["pending_publication"]
+    show = {"id": item["id"], "source_id": source, "visible": True}
+    assert editor.put(path + "/selection", json={"visibility": [show]}).status_code == 422
+    assert editor.get(path).json()["items"][0]["candidate"]

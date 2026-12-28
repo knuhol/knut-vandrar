@@ -1,4 +1,4 @@
-"""Run one conditional editorial change with the credential and hike locked through commit."""
+"""Run one conditional editorial change with the credential and owner locked through commit."""
 
 import hashlib
 import json
@@ -16,6 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from knut_vandrar_backend.api.editing import require_editorial_completeness
+from knut_vandrar_backend.api.locations import require_location
 from knut_vandrar_backend.database import dependencies
 from knut_vandrar_backend.editorial.access import (
     RETENTION,
@@ -28,11 +30,12 @@ from knut_vandrar_backend.editorial.access import (
 from knut_vandrar_backend.hikes.editing import lock_editor
 from knut_vandrar_backend.hikes.publication import publication_revision
 from knut_vandrar_backend.media.transactions import protect_transaction
-from knut_vandrar_backend.models.editorial import EditorialEvent
+from knut_vandrar_backend.models.editorial import EditorialCredential, EditorialEvent
 from knut_vandrar_backend.models.hike import Hike
-from knut_vandrar_backend.models.location import HikeAchievement
+from knut_vandrar_backend.models.location import HikeAchievement, HikingLocation
 from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.settings import settings
+from knut_vandrar_backend.tracking.discovery import lock_tracking
 from knut_vandrar_backend.translations.fields import STORES
 from knut_vandrar_backend.translations.public import (
     publication_translation_blockers,
@@ -51,7 +54,23 @@ def editorial_db(
         yield db
 
 
-Db = Annotated[Session, Depends(editorial_db)]
+AccessDb = Annotated[Session, Depends(editorial_db)]
+
+
+def hike_db(db: AccessDb, request: Request) -> Session:
+    if not db.get_one(EditorialCredential, request.state.credential_id).can_read:
+        raise HTTPException(403, "Read hikes is required.")
+    return db
+
+
+def location_db(db: AccessDb, request: Request) -> Session:
+    if not db.get_one(EditorialCredential, request.state.credential_id).read_locations:
+        raise HTTPException(403, "Read locations is required.")
+    return db
+
+
+Db = Annotated[Session, Depends(hike_db)]
+LocationDb = Annotated[Session, Depends(location_db)]
 
 
 def canonical(value: object) -> bytes:
@@ -60,13 +79,18 @@ def canonical(value: object) -> bytes:
     ).encode()
 
 
-def revision(hike: Hike, item: dict[str, Any]) -> str:
-    signature = canonical([hike.id, publication_revision(hike), hike.provisional, item])
+def revision(owner: Hike | HikingLocation, item: dict[str, Any]) -> str:
+    if isinstance(owner, Hike):
+        signature = canonical([owner.id, publication_revision(owner), owner.provisional, item])
+    else:
+        signature = canonical(["location", owner.id, owner.updated_at, owner.published, item])
     return '"' + hashlib.sha256(signature).hexdigest() + '"'
 
 
-def read_item(response: Response, hike: Hike, item: dict[str, Any]) -> dict[str, Any]:
-    response.headers["ETag"] = revision(hike, item)
+def read_item(
+    response: Response, owner: Hike | HikingLocation, item: dict[str, Any]
+) -> dict[str, Any]:
+    response.headers["ETag"] = revision(owner, item)
     return item
 
 
@@ -103,15 +127,37 @@ def receipt(db: Session, credential_id: UUID, key: str) -> EditorialEvent | None
     )
 
 
-def mutate(
+def lock_hike(db: Session, owner_id: UUID, row: EditorialCredential) -> Hike:
+    hike = lock_editor(db, owner_id)
+    if hike.published and not row.write_published:
+        raise HTTPException(403, "Write published hikes is required for this hike.")
+    if not hike.published and not row.write_draft:
+        raise HTTPException(403, "Write draft hikes is required for this hike.")
+
+    return hike
+
+
+def lock_location(db: Session, owner_id: UUID, row: EditorialCredential) -> HikingLocation:
+    lock_tracking(db)
+    location = require_location(db, owner_id, for_update=True)
+    if location.published and not row.write_published_locations:
+        raise HTTPException(403, "Write published locations is required for this location.")
+    if not location.published and not row.write_draft_locations:
+        raise HTTPException(403, "Write draft locations is required for this location.")
+
+    return location
+
+
+def mutate[T: (Hike, HikingLocation)](
     db: Session,
     condition: Preconditions,
-    hike_id: UUID,
+    owner_id: UUID,
     *,
+    lock: Callable[[Session, UUID, EditorialCredential], T],
     operation: str,
     payload: object,
-    inspect: Callable[[Hike], dict[str, Any]],
-    apply: Callable[[Hike], UUID | None],
+    inspect: Callable[[T], dict[str, Any]],
+    apply: Callable[[T], UUID | None],
     item_id: UUID | None = None,
     child: type[Photo] | type[HikeAchievement] | None = None,
     field: str | None = None,
@@ -126,11 +172,7 @@ def mutate(
     row = authenticate(db, target, request.headers["authorization"][7:], lock=True)
     if media:
         protect_transaction(db, settings.media_root)
-    hike = lock_editor(db, hike_id)
-    if hike.published and not row.write_published:
-        raise HTTPException(403, "Write published hikes is required for this hike.")
-    if not hike.published and not row.write_draft:
-        raise HTTPException(403, "Write draft hikes is required for this hike.")
+    owner = lock(db, owner_id, row)
     age = now(db).timestamp() - int(condition.key.split(".")[0])
     if isinstance(payload, BaseModel):
         payload = payload.model_dump(exclude_unset=True)
@@ -144,7 +186,10 @@ def mutate(
             raise HTTPException(409, "This operation key belongs to a different request.")
         replay = event(target, operation, "successful", row)
         replay.id = request.state.correlation
-        replay.hike_id = hike_id
+        replay.hike_id = previous.hike_id
+        replay.location_id = previous.location_id
+        replay.location_name = previous.location_name
+        replay.location_kind = previous.location_kind
         replay.hike_name = previous.hike_name
         replay.item_id = previous.item_id
         replay.field = previous.field
@@ -158,26 +203,33 @@ def mutate(
         raise HTTPException(409, "This operation key is outside its 24-hour retry window.")
     if item_id is not None and child is not None:
         owned = (
-            select(child.id).where(child.id == item_id, child.hike_id == hike_id).with_for_update()
+            select(child.id).where(child.id == item_id, child.hike_id == owner_id).with_for_update()
         )
         if db.scalar(owned) is None:
             raise HTTPException(404, "Content item not found in this hike.")
-    if revision(hike, inspect(hike)) != condition.etag:
+    if revision(owner, inspect(owner)) != condition.etag:
         raise HTTPException(412, "The saved item changed. Read it again and resolve the conflict.")
-    result_id = apply(hike)
+    result_id = apply(owner)
     db.flush()
-    db.refresh(hike)
-    if hike.published and publication_translation_blockers(db, hike):
+    db.refresh(owner)
+    if isinstance(owner, HikingLocation):
+        require_editorial_completeness(db, "location", owner.id)
+    elif owner.published and publication_translation_blockers(db, owner):
         raise HTTPException(
             422, "Supply complete published editions and preserve their current visibility."
         )
     result_revision = None
     if request.method != "DELETE":
-        result_revision = revision(hike, inspect(hike))
+        result_revision = revision(owner, inspect(owner))
     log = event(target, operation, "successful", row)
     log.id = request.state.correlation
-    log.hike_id = hike.id
-    log.hike_name = STORES["hike"].title(db, hike.id, str(hike.id))[:200]
+    if isinstance(owner, HikingLocation):
+        log.location_id = owner.id
+        log.location_kind = owner.kind
+        log.location_name = STORES["location"].title(db, owner.id, str(owner.id))[:200]
+    else:
+        log.hike_id = owner.id
+        log.hike_name = STORES["hike"].title(db, owner.id, str(owner.id))[:200]
     log.item_id = result_id or item_id
     log.field = field
     log.locales = request.state.locales
@@ -187,7 +239,8 @@ def mutate(
         dict(
             environment=target.environment,
             issuer=target.issuer,
-            hike_id=hike.id,
+            hike_id=log.hike_id,
+            location_id=log.location_id,
             item_id=log.item_id,
             field=field,
             locales=locales,

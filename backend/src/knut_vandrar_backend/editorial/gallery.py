@@ -4,7 +4,7 @@ import hashlib
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -19,7 +19,14 @@ from knut_vandrar_backend.api.photos import (
     store_gallery_photo,
 )
 from knut_vandrar_backend.api.schemas.photo import PhotoCoverWrite, PhotoFeaturedWrite, PhotoOrder
-from knut_vandrar_backend.editorial.operations import Condition, Db, hike_record, mutate, read_item
+from knut_vandrar_backend.editorial.operations import (
+    Condition,
+    Db,
+    hike_record,
+    lock_hike,
+    mutate,
+    read_item,
+)
 from knut_vandrar_backend.editorial.schemas import (
     DeliveryReceipt,
     FieldRead,
@@ -38,7 +45,20 @@ from knut_vandrar_backend.settings import settings
 
 router = APIRouter(prefix="/hikes/{hike_id}")
 PhotoField = Literal["caption", "alt"]
-RawPhoto = Annotated[bytes, Body(media_type="application/octet-stream")]
+BINARY_IMAGE = {"schema": {"type": "string", "format": "binary"}}
+
+
+def binary_upload(
+    request: Request, body: Annotated[bytes, Body(media_type="application/octet-stream")]
+) -> bytes:
+    # Admission meters uploads by this exact content type.
+    if request.headers.getlist("content-type") != ["application/octet-stream"]:
+        raise HTTPException(415, "Send the original bytes as application/octet-stream.")
+
+    return body
+
+
+RawPhoto = Annotated[bytes, Depends(binary_upload)]
 
 
 def photo_in(db: Session, hike_id: UUID, item_id: UUID) -> Photo:
@@ -142,6 +162,7 @@ def order(db: Db, hike_id: UUID, body: Selection, condition: Condition) -> dict[
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="order_photos",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -159,6 +180,7 @@ def featured(db: Db, hike_id: UUID, body: Featured, condition: Condition) -> dic
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="select_featured",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -180,6 +202,7 @@ def cover(db: Db, hike_id: UUID, body: Cover, condition: Condition) -> dict[str,
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="select_cover",
         payload=body,
         inspect=lambda hike: gallery_state(db, hike),
@@ -197,9 +220,7 @@ def read_photo_item(db: Db, hike_id: UUID, item_id: UUID, response: Response) ->
 @router.get(
     "/photos/{item_id:uuid}/images/{variant}",
     response_class=FileResponse,
-    responses={
-        200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}
-    },
+    responses={200: {"content": {"image/webp": BINARY_IMAGE}}},
 )
 def image(db: Db, hike_id: UUID, item_id: UUID, variant: str) -> FileResponse:
     photo = photo_in(db, hike_id, item_id)
@@ -234,6 +255,7 @@ def write_photo_text(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="update_photo_text",
         payload=body,
         inspect=inspect,
@@ -249,8 +271,6 @@ def upload(
     db: Session, hike_id: UUID, item_id: UUID | None, body: bytes, condition: Condition
 ) -> dict[str, Any]:
     request = condition.request
-    if request.headers.get("content-type") != "application/octet-stream":
-        raise HTTPException(415, "Send the original raster bytes as application/octet-stream.")
     hike = hike_record(db, hike_id)
     credential = db.get(EditorialCredential, request.state.credential_id)
     if (
@@ -303,6 +323,7 @@ def upload(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation=operation,
         payload=digest,
         inspect=inspect,
@@ -344,6 +365,7 @@ def delete_photo(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="delete_photo",
         payload=[remove_cover, remove_featured],
         inspect=lambda hike: photo_item(db, hike, item_id),

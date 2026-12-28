@@ -23,23 +23,25 @@ from knut_vandrar_backend.settings import settings
 from knut_vandrar_backend.tags.service import assignments
 
 
-def usable_photo() -> ColumnElement[bool]:
-    public_source = (
+def usable_photo(*, allow_drafts: bool = False) -> ColumnElement[bool]:
+    source = (
         select(Photo.id)
         .join(Hike)
         .where(
             Photo.id == LocationPhoto.source_id,
             Hike.location_id == LocationPhoto.location_id,
-            Hike.published,
             ~Hike.private,
         )
         .correlate(LocationPhoto)
     )
-    return LocationPhoto.visible & (LocationPhoto.source_id.is_(None) | public_source.exists())
+    if not allow_drafts:
+        source = source.where(Hike.published)
+
+    return LocationPhoto.visible & (LocationPhoto.source_id.is_(None) | source.exists())
 
 
 def available_covers(
-    db: Session, ids: Collection[UUID], *, verify_all: bool = False, requested: str | None = None
+    db: Session, ids: Collection[UUID], *, requested: str | None = None, allow_drafts: bool = False
 ) -> dict[UUID, UUID]:
     """Check all served variants, including the thumbnail shared with the gallery."""
     query = (
@@ -59,7 +61,7 @@ def available_covers(
                 PhotoDerivative.kind == "thumbnail",
             ),
         )
-        .where(LocationCover.location_id.in_(ids), usable_photo())
+        .where(LocationCover.location_id.in_(ids), usable_photo(allow_drafts=allow_drafts))
         .options(selectinload(LocationCover.assets))
     )
     available = {}
@@ -75,7 +77,7 @@ def available_covers(
                 if (
                     not S_ISREG(info.st_mode)
                     or not info.st_size
-                    or ((verify_all or kind == requested) and file_digest(path) != digest)
+                    or (kind == requested and file_digest(path) != digest)
                 ):
                     raise ValueError("Damaged cover file")
         except (OSError, ValueError):
@@ -89,16 +91,9 @@ def available_covers(
     return available
 
 
-def publication_gaps(
-    db: Session, location: HikingLocation, *, verify: bool = False
-) -> dict[str, str]:
+def publication_gaps(db: Session, location: HikingLocation) -> dict[str, str]:
     gaps = {}
     if not TERRAIN.keys() & set(assignments(db, location)):
         gaps["tag_ids"] = "Select Lowlands or Mountains."
-    if location.id not in available_covers(db, [location.id], verify_all=verify):
-        if db.get(LocationCover, location.id):
-            gaps["cover"] = "Cover unavailable. Restore the media files or select a usable cover."
-        else:
-            gaps["cover"] = "Select a visible cover photo."
 
     return gaps

@@ -60,7 +60,7 @@ def _collection_values(db: Session, ids: Collection[UUID]) -> dict[UUID, dict[st
 def read_locations(
     db: Session,
     entities: Sequence[HikingLocation],
-    request: Request,
+    request: Request | None,
     locales: Collection[str],
     *,
     include_unnamed_tags: bool = False,
@@ -98,7 +98,7 @@ def read_locations(
         if not entity.hiking_months_known:
             fields[key]["hiking_months"] = None
 
-        if key in logos:
+        if request and key in logos:
             logo = str(request.url_for("get_location_logo", location_id=str(key)))
         else:
             logo = None

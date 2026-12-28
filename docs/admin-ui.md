@@ -193,13 +193,22 @@ Optimize polygon is off by default. A failed replacement leaves the saved polygo
 keeps the optimization choice for Retry. Cancel discards the pending file and resets the choice.
 Draft changes autosave. Published locations use explicit section saves.
 
+**Convert to draft** lists all linked published hikes. Confirm to convert them and the location
+together, preserving their links and the prepared location gallery. An ongoing hike must finish
+before it can become a draft.
+When publishing a location, select any eligible linked draft hikes to publish with it. All start
+unchecked. If there are no eligible drafts, only the location is offered. Cancel leaves everything
+unchanged. If the selection becomes stale, reopen the dialog and review the current list.
+
 Photos separates linked hike candidates from direct uploads. Linked candidates start hidden.
 Showing a candidate or editing its text creates an independent localized copy of the text.
 The image files remain shared. Select a maximum of three featured photos across both groups.
+You can prepare a gallery, cover and featured photos from a linked draft hike. They stay hidden
+on the public site until the hike is published. Private hikes are excluded. Locations can publish
+without photos. The public site uses terrain artwork if the selected cover is missing or unavailable.
 Hiding a selected photo clears its selections. Removing or replacing the original, withdrawing
-the hike or moving it to another location retires inherited usage. The hike editor keeps its
-usual deletion confirmation. A location that loses its cover uses terrain artwork until another
-visible photo is explicitly selected.
+the hike individually or moving it to another location retires inherited usage. The hike editor
+keeps its usual deletion confirmation.
 
 ## Global search and keyboard shortcuts
 
@@ -292,6 +301,6 @@ Field and map playback conventions. [Tracking and replay](dynamic-maps.md#local-
 
 ## API access
 
-Open **System → API access** to create, inspect or revoke an editorial credential. Choose Read hikes for discovery. Either write permission selects and locks Read. Clearing both writes leaves Read selected and editable. Published writes can change visible content immediately. Use separate credentials when integrations need independent revocation. Run `make data/content/config` and paste the one-time token at the hidden prompt.
+Open **System → API access** to create, inspect or revoke an editorial credential. Choose Read hikes, Read locations or both for discovery. Either write permission selects and locks Read for that entity. Clearing both writes in a group leaves its Read selected and editable. Existing hike credentials retain their original scope. Published writes can change visible content immediately. Use separate credentials when integrations need independent revocation. Run `make data/content/config` and paste the one-time token at the hidden prompt.
 
-Expand a credential to see each granted permission with its reference icon, followed by dates and actions. Credentials and events use the same read-only field layout as Garmin inReach. **View activity** opens the Access log filtered to the credential, including after revocation. Use **List options** to filter by credential, outcome and inclusive client-local dates. **Reset list** restores the full log. Items per page, Previous and Next use the same controls as the ordered lists. Expand an event for the content item, environment, request ID and reason. Operational timestamps, expiry, retry windows and retention use UTC. Hike scheduling keeps its existing timezone behavior. Events expire after 90 days. [Delivery workflow](../tools/editorial/README.md)
+Expand a credential to see each granted permission with its reference icon, followed by dates and actions. Credentials and events use the same read-only field layout as Garmin inReach. **View activity** opens the Access log filtered to the credential, including after revocation. Use **List options** to filter by credential, outcome and inclusive client-local dates. **Reset list** restores the full log. Items per page, Previous and Next use the same controls as the ordered lists. Expand an event for the affected hike, trail or hiking area, environment, request ID and reason. Operational timestamps, expiry, retry windows and retention use UTC. Hike scheduling keeps its existing timezone behavior. Events expire after 90 days. [Delivery workflow](../tools/editorial/README.md)

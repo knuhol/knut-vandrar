@@ -33,6 +33,13 @@ def permissions(row: EditorialCredential) -> list[Permission]:
     if row.write_published:
         result.append(Permission.PUBLISHED)
 
+    if row.read_locations:
+        result.append(Permission.READ_LOCATIONS)
+    if row.write_draft_locations:
+        result.append(Permission.DRAFT_LOCATIONS)
+    if row.write_published_locations:
+        result.append(Permission.PUBLISHED_LOCATIONS)
+
     return result
 
 
@@ -53,7 +60,7 @@ def now(db: Session) -> datetime:
 
 def valid_at(row: EditorialCredential, instant: datetime) -> bool:
     return (
-        row.can_read
+        (row.can_read or row.read_locations)
         and row.revoked_at is None
         and (row.expires_at is None or instant < utc(row.expires_at))
     )

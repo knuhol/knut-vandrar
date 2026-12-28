@@ -6,38 +6,20 @@
     "create": "Create credential",
     "environment": "Credentials work only in the environment where they were created.",
     "reference": "Configurable permissions",
-    "scope": "Content scope",
     "read_hikes": "Read hikes",
     "write_draft_hikes": "Write draft hikes",
     "write_published_hikes": "Write published hikes",
-    "readNote": "Required for write permissions.",
-    "grantNotes": [
-      "Read draft and published hikes. Required for either write permission.",
-      "Add, edit or remove editorial content on draft hikes.",
-      "Add, edit or remove editorial content on published hikes."
-    ],
+    "grantNotes": {
+      "read_hikes": "Required for Hikes write permissions. Read draft and published hikes, including hike metadata.",
+      "write_draft_hikes": "Add, edit or remove editorial content on draft hikes.",
+      "write_published_hikes": "Add, edit or remove editorial content on published hikes.",
+      "read_locations": "Required for Locations write permissions. Read draft and published locations.",
+      "write_draft_locations": "Add, edit or remove editorial content on draft locations.",
+      "write_published_locations": "Add, edit or remove editorial content on published locations."
+    },
     "editable": "Editable editorial content",
     "readOnly": "Read-only information",
     "adminOnly": "Administrator-only operations",
-    "editableItems": [
-      "Article text and translations (CS, EN, SV)",
-      "Titles, locality, taglines and summaries",
-      "Gallery photographs, captions, alt text and order",
-      "Featured and cover photographs",
-      "Hike-specific achievements"
-    ],
-    "readItems": [
-      "Information cards",
-      "Hike dates, distance and elevation",
-      "GPX/KML and route templates",
-      "Associated hiking trails and areas"
-    ],
-    "adminItems": [
-      "Publish or unpublish hikes",
-      "Change lifecycle status or tracking configuration",
-      "Create or delete hikes",
-      "Manage credentials and application settings"
-    ],
     "noCredentials": "No credentials yet.",
     "name": "Credential name",
     "expires": "Expires",
@@ -70,7 +52,6 @@
     "timestamp": "Timestamp",
     "credential": "Credential",
     "operation": "Operation",
-    "hike": "Affected hike",
     "outcome": "Outcome",
     "empty": "No access events yet.",
     "noMatches": "No events match these filters.",
@@ -95,7 +76,14 @@
       "alt": "Update alt text",
       "order_photos": "Reorder gallery",
       "select_cover": "Select cover photo",
-      "select_featured": "Select featured photos"
+      "select_featured": "Select featured photos",
+      "name": "Update name",
+      "season_note": "Update seasonal notes",
+      "overnight_restrictions_note": "Update overnight restrictions note",
+      "locationDescription": "Update description",
+      "update_location_facts": "Update location information",
+      "order_location_photos": "Reorder gallery",
+      "select_location_photos": "Update gallery selections"
     },
     "filterError": "Choose an end date on or after the start date.",
     "unknown": "Unidentified",
@@ -103,7 +91,54 @@
     "grantedPermissions": "Granted permissions",
     "details": "Event details",
     "idLabel": "ID",
-    "until": "Expiry date (optional)"
+    "until": "Expiry date (optional)",
+    "read_locations": "Read locations",
+    "write_draft_locations": "Write draft locations",
+    "write_published_locations": "Write published locations",
+    "hikes": {
+      "title": "Hikes",
+      "editable": [
+        "Article text, titles, locality, taglines and summaries",
+        "Gallery photos, captions, order and cover",
+        "Hike-specific achievements"
+      ],
+      "readOnly": [
+        "Information cards, dates, distance and elevation",
+        "GPX/KML, route templates and hiking locations"
+      ],
+      "adminOnly": [
+        "Publication, creation and deletion",
+        "Lifecycle status and tracking configuration"
+      ]
+    },
+    "locations": {
+      "title": "Locations",
+      "editable": [
+        "Names, descriptions and visitor information",
+        "Countries, tags, waymarking and ratings",
+        "Gallery media and metadata, cover, featured photos and official logo"
+      ],
+      "readOnly": [
+        "Location type and publication status",
+        "Geometry, route templates and associated hikes"
+      ],
+      "adminOnly": ["Publication, creation and deletion"]
+    },
+    "sharedRules": [
+      "Read covers drafts and published records. Write grants require Read for the same entity.",
+      "Manual target translations require the applicable write grant. Automatic target translations are read-only.",
+      "Credential and application settings are administrator-only."
+    ],
+    "ownerPublication": "Only an administrator can publish or unpublish hikes and locations.",
+    "once": "The secret is shown once, after you create the credential.",
+    "entity": "Affected entity",
+    "entityId": "Entity ID",
+    "entityTypes": {
+      "hike": "Hike",
+      "trail": "Trail",
+      "hikingArea": "Hiking area",
+      "location": "Location"
+    }
   },
   "managedTranslations": {
     "title": "Translations",
@@ -628,7 +663,8 @@
     "uploaded": "Uploaded to this location",
     "show": "Show in gallery",
     "hide": "Hide from gallery",
-    "unavailable": "Only photos from a public linked hike can be shown."
+    "pendingPublication": "You can prepare this photo now. It stays hidden on the public site until the linked hike is published.",
+    "unavailable": "Photos from private hikes cannot be shown."
   },
   "galleryUpload": "Upload photos",
   "galleryFileTooLarge": "Photo exceeds 25 MB",
@@ -710,7 +746,6 @@
     "publishLocale": "Publish the {language} version of {page} at {pathname}?",
     "unpublishLocale": "Remove the {language} version of {page} from {pathname}? Its content remains available as a draft.",
     "deleteLocation": "Permanently delete “{name}”, including its logo and descriptions?",
-    "locationUnpublishDependencies": "Unpublish or reassign linked hikes before unpublishing this location.",
     "locationDependencies": "Resolve the linked hikes and route templates before deleting this location.",
     "pageCaptions": {
       "page_key": "Page",
@@ -752,7 +787,13 @@
       "public_transport": "Public transport",
       "difficulty": "Difficulty",
       "assessed_at": "Assessment date"
-    }
+    },
+    "locationDraft": "Convert to draft",
+    "locationDraftDetail": "{name} and these published hikes will become drafts.",
+    "locationDraftOnly": "{name} will become a draft.",
+    "locationPublishLinked": "Also publish these linked hikes",
+    "locationPublishOnly": "Publish {name}?",
+    "locationChanged": "The location or its linked hikes changed. Review the current selection and try again."
   },
   "pagesHelp": "Each locale is authored and published independently. The content template follows the selected page automatically. No fallback or automatic translations. About body placeholders: [current_age] and [years_in_sweden]. Indexable only takes effect on the production site.",
   "published": "Published",
@@ -1372,6 +1413,14 @@
       "title": "Reset stays and stages?",
       "button": "Recalculate",
       "destructive": true
+    },
+    "publishLocation": {
+      "title": "Publish location?",
+      "button": "Publish location"
+    },
+    "draftLocation": {
+      "title": "Convert to draft?",
+      "button": "Convert to draft"
     }
   },
   "validation": {

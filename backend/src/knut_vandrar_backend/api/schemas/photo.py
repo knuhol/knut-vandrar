@@ -84,6 +84,7 @@ class LocationPhotoRead(TranslatedSectionRead):
     hike_title: str | None = None
     candidate: bool = False
     available: bool = True
+    pending_publication: bool = False
 
 
 class LocationGallery(Page[LocationPhotoRead]):
@@ -92,6 +93,7 @@ class LocationGallery(Page[LocationPhotoRead]):
 
 
 class VisibilityChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     id: UUID
     source_id: UUID | None = None
     visible: bool
@@ -100,6 +102,7 @@ class VisibilityChange(BaseModel):
 
 
 class LocationSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     visibility: list[VisibilityChange] = Field(default_factory=list, max_length=10000)
     cover: PhotoCoverWrite | None = None
     featured: PhotoFeaturedWrite | None = None

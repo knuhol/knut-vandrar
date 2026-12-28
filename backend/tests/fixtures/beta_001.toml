@@ -1,6 +1,6 @@
 # Reviewed Beta catalogue, including the Czech-source migration.
 # Review changes independently of the migration, ORM and live database.
-revision = "beta_010_polygon"
+revision = "beta_011_location_access"
 sequence = "garmin_settings_id_seq"
 
 # Index definitions omit the disposable schema qualifier.
@@ -672,7 +672,9 @@ revision = ["uuid", false]
 "location_photos.uq_location_featured" = "UNIQUE (location_id, featured_slot)"
 "location_photos.uq_location_photo_owner" = "UNIQUE (location_id, id)"
 "editorial_credentials.editorial_credentials_pkey" = "PRIMARY KEY (id)"
-"editorial_credentials.ck_editorial_read_required" = "CHECK (can_read)"
+"editorial_credentials.ck_editorial_any_read" = "CHECK (can_read OR read_locations)"
+"editorial_credentials.ck_editorial_hike_read" = "CHECK (can_read OR NOT (write_draft OR write_published))"
+"editorial_credentials.ck_editorial_location_read" = "CHECK (read_locations OR NOT (write_draft_locations OR write_published_locations))"
 "editorial_credentials.ck_editorial_expiry" = "CHECK (expires_at > created_at)"
 "editorial_access_events.editorial_access_events_pkey" = "PRIMARY KEY (id)"
 "editorial_access_events.editorial_access_events_credential_id_fkey" = "FOREIGN KEY (credential_id) REFERENCES editorial_credentials(id)"
@@ -844,6 +846,9 @@ revision = ["uuid", false]
 "translation_source_revisions.translation_source_revisions_pkey" = "PRIMARY KEY (field_type, owner_id)"
 
 [defaults]
+"editorial_credentials.read_locations" = "false"
+"editorial_credentials.write_draft_locations" = "false"
+"editorial_credentials.write_published_locations" = "false"
 "location_photo_translations.updated_at" = "now()"
 "location_photo_translations.created_at" = "now()"
 "location_photos.updated_at" = "now()"
@@ -930,6 +935,9 @@ revision = ["uuid", false]
 "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])))" = "CREATE UNIQUE INDEX uq_translation_jobs_active_field ON translation_jobs USING btree (field_type, entity_id, target_locale) WHERE ((field_type IS NOT NULL) AND ((status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])))"
 
 [columns.editorial_credentials]
+read_locations = ["boolean", false]
+write_draft_locations = ["boolean", false]
+write_published_locations = ["boolean", false]
 id = ["uuid", false]
 name = ["character varying(100)", false]
 environment = ["character varying(16)", false]
@@ -944,6 +952,9 @@ revoked_at = ["timestamp with time zone", true]
 last_used_at = ["timestamp with time zone", true]
 
 [columns.editorial_access_events]
+location_id = ["uuid", true]
+location_name = ["character varying(200)", true]
+location_kind = ["character varying(16)", true]
 id = ["uuid", false]
 occurred_at = ["timestamp with time zone", false]
 environment = ["character varying(16)", false]

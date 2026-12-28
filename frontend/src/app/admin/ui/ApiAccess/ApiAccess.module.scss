@@ -5,8 +5,15 @@
   margin: 0;
   padding: 0;
 }
-.permission.permission,
-.reference h3 {
+.grantNote {
+  padding-inline-start: calc(4 * var(--mui-spacing));
+}
+.groupGrants {
+  display: flex;
+  gap: var(--mui-spacing) calc(2 * var(--mui-spacing));
+  flex-wrap: wrap;
+}
+.permission.permission {
   display: flex;
   align-items: center;
   gap: var(--mui-spacing);
@@ -67,8 +74,15 @@
   min-height: 44px;
   color: var(--mui-palette-text-secondary);
 }
+.type {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .tableHead span,
-.hike {
+.entity {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -103,7 +117,7 @@
     }
   }
   .operation,
-  .hike,
+  .entity,
   .credential {
     grid-column: 1 / -1;
   }
@@ -111,7 +125,7 @@
     grid-row: 2;
     font-weight: 500;
   }
-  .hike {
+  .entity {
     grid-row: 3;
   }
   .credential {
