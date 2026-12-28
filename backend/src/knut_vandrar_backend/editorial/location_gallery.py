@@ -72,8 +72,9 @@ def reads_hikes(db: Session, request: Request) -> bool:
     return db.get_one(EditorialCredential, request.state.credential_id).can_read
 
 
-def gallery_state(db: Session, location: HikingLocation) -> dict[str, Any]:
-    rows = db.execute(
+def gallery_state(db: Session, request: Request, location: HikingLocation) -> dict[str, Any]:
+    include_unavailable = reads_hikes(db, request)
+    query = (
         select(
             LocationPhoto.id,
             LocationPhoto.source_id,
@@ -88,9 +89,14 @@ def gallery_state(db: Session, location: HikingLocation) -> dict[str, Any]:
         .where(LocationPhoto.location_id == location.id)
         .order_by(LocationPhoto.sort_order, LocationPhoto.id)
     )
-    cover, featured = selection(db, location.id)
+    if not include_unavailable:
+        query = query.where(
+            LocationPhoto.source_id.is_(None)
+            | ((Hike.location_id == location.id) & Hike.published & ~Hike.private)
+        )
+    cover, featured = selection(db, location.id, include_unavailable=include_unavailable)
 
-    return dict(photos=[tuple(row) for row in rows], cover=cover, featured=featured)
+    return dict(photos=[tuple(row) for row in db.execute(query)], cover=cover, featured=featured)
 
 
 @router.get("", response_model=Gallery)
@@ -112,7 +118,7 @@ def list_photos(
         admin=True,
         include_unavailable=reads_hikes(db, request),
     )
-    read_item(response, location, gallery_state(db, location))
+    read_item(response, location, gallery_state(db, request, location))
 
     return page.model_dump()
 
@@ -126,23 +132,26 @@ def resolve(
             LocationPhoto.location_id == location_id, LocationPhoto.id == item_id
         )
     )
-    if local:
-        if source_id and local.source_id != source_id:
+    if local and not local.source_id:
+        if source_id:
             raise HTTPException(412, "The source changed.")
-        if not local.source_id:
-            return local, local, None
-        source_id = local.source_id
-    if source_id:
+        return local, local, None
+    actual_source = source_id
+    if local:
+        actual_source = local.source_id
+    if actual_source:
         query = (
             select(Photo, Hike)
             .join(Hike, Hike.id == Photo.hike_id)
-            .where(Photo.id == source_id, Hike.location_id == location_id)
+            .where(Photo.id == actual_source, Hike.location_id == location_id)
         )
         if not reads_hikes(db, request):
             query = query.where(Hike.published, ~Hike.private)
         pair = db.execute(query).one_or_none()
         if pair:
             photo, hike = pair
+            if source_id and photo.id != source_id:
+                raise HTTPException(412, "The source changed.")
             if local or candidate_id(location_id, hike, photo) == item_id:
                 return local, photo, hike
     raise HTTPException(404, "Photo not found in this location.")
@@ -273,7 +282,7 @@ def upload(
         lock=lock_location,
         operation="upload_location_photo",
         payload=digest,
-        inspect=lambda location: gallery_state(db, location),
+        inspect=lambda location: gallery_state(db, condition.request, location),
         apply=apply,
         media=True,
     )
@@ -290,7 +299,7 @@ def reorder(
         lock=lock_location,
         operation="order_location_photos",
         payload=body,
-        inspect=lambda location: gallery_state(db, location),
+        inspect=lambda location: gallery_state(db, condition.request, location),
         apply=lambda location: apply_location_order(db, location.id, body),
     )
 
@@ -321,7 +330,7 @@ def select_photos(
         lock=lock_location,
         operation="select_location_photos",
         payload=body,
-        inspect=lambda location: gallery_state(db, location),
+        inspect=lambda location: gallery_state(db, condition.request, location),
         apply=apply,
         media=True,
     )

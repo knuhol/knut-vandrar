@@ -124,7 +124,7 @@ const StableAchievements = memo(AchievementsEditor)
 const StableOvernights = memo(OvernightStaysEditor)
 const StableStageCompletions = memo(StageCompletionsEditor)
 const StableRelationships = memo(EditorRelationships)
-type EntityCommand = 'publish' | 'unpublish' | 'delete' | 'recalculate'
+type EntityCommand = 'reviewPublication' | 'publish' | 'unpublish' | 'delete' | 'recalculate'
 type ReadSection = 'stages' | 'stays'
 
 interface SaveAttempt {
@@ -476,6 +476,9 @@ function Editor({
   const [command, setCommand] = useState<EntityCommand | ''>('')
   const [actionErrors, setActionErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState('')
+  const locationPublicationPending =
+    isLocation &&
+    (command === 'reviewPublication' || command === 'publish' || command === 'unpublish')
   const writing = Boolean(command || pendingReads?.sections.length)
   const busy =
     image.pending ||
@@ -810,7 +813,7 @@ function Editor({
     }
     setLocked(true)
     const action = published ? 'unpublish' : 'publish'
-    setCommand(action)
+    setCommand(isLocation ? 'reviewPublication' : action)
     report('publish', [])
     setPendingReads(undefined)
     setActionErrors([])
@@ -827,6 +830,7 @@ function Editor({
         if (!changes) {
           return
         }
+        setCommand(action)
         const next = record(await api(`locations/${id}/publication`, 'POST', changes))
         acknowledge(next)
         setSource(next)
@@ -1517,8 +1521,9 @@ function Editor({
         return (
           <EntityAction
             variant="contained"
+            aria-disabled={locationPublicationPending || undefined}
             disabled={
-              busy ||
+              (busy && !locationPublicationPending) ||
               guardChanges ||
               Boolean(publicationRestriction) ||
               (isLocation && published && !locationDependencies)
@@ -1761,6 +1766,7 @@ function Editor({
   const entityProgress =
     activeCommand &&
     {
+      reviewPublication: messages.loading,
       publish: messages.persistence.publishing,
       unpublish: messages.persistence.unpublishing,
       delete: messages.persistence.deleting,

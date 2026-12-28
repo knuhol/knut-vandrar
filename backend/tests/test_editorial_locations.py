@@ -565,6 +565,41 @@ def test_waiting_location_writer_rechecks_publication(
     )
 
 
+def test_hidden_gallery_edits_preserve_locations_only_revision(
+    editor_client: TestClient, reader_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor, client = editor_client, reader_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    editor.post(f"/api/hikes/{hike}/photos", content=_png_image((90, 50))).raise_for_status()
+    path = f"/api/locations/{place}/photos"
+    candidate = editor.get(path).json()["items"][0]
+    gallery = f"{BASE}/locations/{place}/photos"
+    auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
+    before = headers(client, gallery, auth)
+    public = client.get(gallery, headers=auth).json()
+    item = candidate["id"]
+    payload = {
+        "visibility": [{"id": item, "source_id": candidate["source_id"], "visible": True}],
+        "featured": {"ids": [item], "expected": []},
+    }
+    assert editor.put(path + "/selection", json=payload).is_success
+    assert client.get(gallery, headers=auth).json() == public
+    assert headers(client, gallery, auth)["If-Match"] == before["If-Match"]
+    for identity in (item, str(uuid4())):
+        assert (
+            client.get(f"{gallery}/{identity}?source_id={uuid4()}", headers=auth).status_code == 404
+        )
+    uploaded = client.post(
+        gallery,
+        headers={**before, "Content-Type": "application/octet-stream"},
+        content=_png_image((81, 60)),
+    )
+    assert uploaded.is_success
+    assert uploaded.json()["revision"] == headers(client, gallery, auth)["If-Match"]
+    assert editor.get(path).json()["featured_ids"] == [item]
+
+
 def test_prepared_selections_require_hike_read_while_source_is_draft(
     editor_client: TestClient, reader_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
