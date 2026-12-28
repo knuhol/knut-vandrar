@@ -132,7 +132,9 @@ def test_model_queue_is_explicit_and_field_specific(
     assert unit["freshness"] == "current" and not unit["approved"] and not unit["protected"]
     assert unit["model"] == "mock-returned-model" and unit["provider"] == "openai"
     processing = editor_client.get("/api/translations/processing").json()
-    assert processing["models"][0]["counts"] == {"succeeded": 6}
+    assert processing["models"] == []
+    history = editor_client.get("/api/translations/processing/submissions").json()
+    assert history["items"][0]["counts"] == {"succeeded": 6}
     assert all(row["owner"]["title"] == "National Park" for row in processing["jobs"]["items"])
     assert {row["owner"]["entity"] for row in processing["jobs"]["items"]} == {"trail"}
 
@@ -158,9 +160,9 @@ def test_edit_during_provider_call_supersedes_one_job(
 
     assert worker.run_once(translate, worker_factory)
     assert read(editor_client, endpoint)["target"] == "Human"
-    assert editor_client.get("/api/translations/processing").json()["models"][0]["counts"] == {
-        "superseded": 1
-    }
+    assert editor_client.get("/api/translations/processing").json()["models"] == []
+    history = editor_client.get("/api/translations/processing/submissions").json()
+    assert history["items"][0]["counts"] == {"superseded": 1}
 
 
 @pytest.mark.parametrize("outcome", ["failed", "uncertain"])
@@ -259,6 +261,13 @@ def test_backoff_limit_and_explicit_retry(
 
     for attempt in range(1, 6):
         assert worker.run_once(translate, worker_factory)
+        if attempt == 1:
+            attention = editor_client.get(
+                "/api/translations/processing", params={"scope": "attention"}
+            ).json()
+            assert attention["models"][0]["counts"] == {"retry": 1}
+            assert attention["jobs"]["items"][0]["current_submission"]
+
         with worker_factory.begin() as db:
             job = db.scalars(select(TranslationJob)).one()
             assert job.attempts == attempt
@@ -917,6 +926,59 @@ def test_requested_current_target_obeys_known_and_uncertain_worker_outcomes(
     assert editor_client.get("/api/translations/editorial-counts").json()["review"] == 1
 
 
+def test_completed_submission_moves_to_history_after_final_job(
+    editor_client: TestClient, worker_factory: sessionmaker[Session]
+) -> None:
+    owner, _ = location(editor_client)
+    owner_id = UUID(owner.split("/")[-1])
+    processing = "/api/translations/processing"
+    submissions = processing + "/submissions"
+
+    def translate(**_: Any) -> FieldResult:
+        return FieldResult("Translation", "test-model", {})
+
+    with worker_factory.begin() as db:
+        assert enqueue(db, FIELDS["location.season_note"], owner_id, "sv", "test-model")
+    (first,) = editor_client.get(processing).json()["models"]
+    assert worker.run_once(translate, worker_factory)
+
+    assert editor_client.get(processing).json()["models"] == []
+    assert (
+        editor_client.get(submissions).json()["items"][0]["submission_id"] == first["submission_id"]
+    )
+
+    queued = request_model(editor_client)
+    assert queued > 1
+    for _ in range(queued - 1):
+        assert worker.run_once(translate, worker_factory)
+
+    (last,) = editor_client.get(processing, params={"scope": "attention"}).json()["models"]
+    assert last["counts"] == {"succeeded": queued - 1, "queued": 1}
+    assert editor_client.get(submissions).json()["total"] == 1
+
+    assert worker.run_once(translate, worker_factory)
+
+    for scope in ("attention", "current"):
+        current = editor_client.get(processing, params={"scope": scope}).json()
+        assert current["models"] == []
+        assert current["jobs"]["total"] == 0
+
+    history = editor_client.get(submissions, params={"limit": 1}).json()
+    assert history["total"] == 2
+    assert history["items"] == [{**last, "counts": {"succeeded": queued}}]
+    older = editor_client.get(submissions, params={"limit": 1, "offset": 1}).json()
+    assert older["items"] == [{**first, "counts": {"succeeded": 1}}]
+
+    details = editor_client.get(
+        processing, params={"scope": "history", "submission_id": last["submission_id"]}
+    ).json()["jobs"]
+    assert details["total"] == queued
+    assert len({job["id"] for job in details["items"]}) == queued
+    assert all(
+        job["status"] == "succeeded" and not job["current_submission"] for job in details["items"]
+    )
+
+
 def test_prior_submission_history_and_current_processing_attention(
     editor_client: TestClient, worker_factory: sessionmaker[Session]
 ) -> None:
@@ -930,7 +992,11 @@ def test_prior_submission_history_and_current_processing_attention(
         raise field_provider.uncertain_outcome()
 
     assert worker.run_once(lose_outcome, worker_factory)
-    failed = editor_client.get(processing + "?scope=attention").json()["jobs"]["items"][0]
+    attention = editor_client.get(processing, params={"scope": "attention"}).json()
+    (failed,) = attention["jobs"]["items"]
+    assert failed["current_submission"]
+    assert attention["models"][0]["counts"] == {"failed": 1}
+    assert editor_client.get(processing + "/submissions").json()["total"] == 0
     with worker_factory.begin() as db:
         assert enqueue(db, FIELDS["location.name"], owner_id, "sv", "test-model")
 
