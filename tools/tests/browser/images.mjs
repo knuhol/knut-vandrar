@@ -72,9 +72,14 @@ async function trial(page, { navigate, expected, initialScroll, animates }) {
     assert.equal(await response.headerValue('etag'), '"' + digest + '"', 'versioned cover ETag')
     await page.waitForLoadState('load')
     if (animates) {
+      // Measure the settled image after the cover's visual scale animation.
       await page.waitForFunction((selector) => {
         const image = document.querySelector(selector)
-        return image && getComputedStyle(image).opacity === '1'
+        return (
+          image &&
+          getComputedStyle(image).opacity === '1' &&
+          image.getAnimations().every((animation) => animation.playState === 'finished')
+        )
       }, COVER)
     }
     const after = await image.evaluate(measure)
