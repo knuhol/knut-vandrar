@@ -540,7 +540,9 @@ test('a collapsed location gallery requests only its summary until opened', asyn
   mock.mockResolvedValue({ items: [], total: 0, cover_id: null })
   await act(() => Promise.resolve(fireEvent.click(button)))
   expect(mock.mock.calls[1][0]).toContain('limit=100')
-  await waitFor(() => expect(button).toHaveAccessibleDescription(/Optional/))
+  await waitFor(() => {
+    expect(button).toHaveAccessibleDescription(/Optional/)
+  })
   fireEvent.click(button)
   fireEvent.click(button)
   expect(mock).toHaveBeenCalledTimes(2)
