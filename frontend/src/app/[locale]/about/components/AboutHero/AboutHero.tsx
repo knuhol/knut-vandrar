@@ -1,9 +1,8 @@
-import Image from 'next/image'
-
 import styles from './AboutHero.module.scss'
 import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { Heading } from '@/components/Heading/Heading'
+import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
 import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
 import { authorPortrait } from '@/config/authorPortrait'
@@ -22,7 +21,7 @@ export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }
       <CollageArtwork tone="light" beneathHeader fillHeight />
       <div className={styles.layout}>
         <div className={styles.copy}>
-          <div className={`content-enter ${styles.intro}`}>
+          <div className={styles.intro}>
             <Heading tone="brand" eyebrow={eyebrow}>
               {title}
             </Heading>
@@ -33,9 +32,11 @@ export function AboutHero({ eyebrow, title, introduction, portraitAlt, caption }
           </div>
         </div>
         <figure className={styles.figure}>
-          <SignedPortrait shape="rounded">
-            <Image {...authorPortrait} alt={portraitAlt} preload className={styles.portrait} />
-          </SignedPortrait>
+          <div className={styles.portrait}>
+            <SignedPortrait shape="rounded">
+              <RevealImage {...authorPortrait} alt={portraitAlt} preload fit="cover" />
+            </SignedPortrait>
+          </div>
           <figcaption className={styles.caption}>{caption}</figcaption>
         </figure>
       </div>
