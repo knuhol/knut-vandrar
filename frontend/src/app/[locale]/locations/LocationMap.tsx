@@ -7,11 +7,12 @@ import { LocationCard } from '@/components/LocationCard/LocationCard'
 import { Heading } from '@/components/Heading/Heading'
 import { locationCover, type CardData } from '@/locations/presentation'
 import { geometryBounds, labelPoint } from '@/locations/geometry'
+import { loadOverviewGeometry, type LocationGeometries } from '@/locations/overviewGeometry'
+import { loadMapLibre } from '@/maps/publicMap'
 import type { Destination } from '@/api/locations'
 
 export type CollectionLocation = CardData & Pick<Destination, 'area_m2'>
 type MappedLocation = CollectionLocation & Pick<Destination, 'geometry'>
-type Geometries = Record<string, NonNullable<Destination['geometry']>>
 
 function LocationMap({
   items,
@@ -100,36 +101,24 @@ export function LocationCollectionMap({
   onPopupChange: (open: boolean) => void
 }) {
   const locale = useLocale()
-  const [geometries, setGeometries] = useState<Geometries>()
+  const [geometries, setGeometries] = useState<LocationGeometries>()
   useEffect(() => {
     if (items.length === 0) {
       return
     }
-    const controller = new AbortController()
+    let active = true
+    // Load the engine while the coordinates are in flight. Map initialization handles failures.
+    void loadMapLibre().catch(() => undefined)
     async function loadGeometry() {
-      try {
-        const query = new URLSearchParams({ locale })
-        const response = await fetch(`/locationGeometry.json.gz?${query}`, {
-          signal: controller.signal,
-        })
-        if (!response.ok || !response.body) {
-          throw new Error('Could not load location geometry')
-        }
-        const geometry = new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
-        const data = (await geometry.json()) as Geometries
-        if (!controller.signal.aborted) {
-          setGeometries(data)
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setGeometries({})
-        }
+      const data = await loadOverviewGeometry(locale).catch(() => ({}))
+      if (active) {
+        setGeometries(data)
       }
     }
     void loadGeometry()
 
     return () => {
-      controller.abort()
+      active = false
     }
   }, [items, locale])
 

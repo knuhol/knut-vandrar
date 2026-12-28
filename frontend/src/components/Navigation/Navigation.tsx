@@ -16,6 +16,7 @@ import styles from './Navigation.module.scss'
 
 import { Link } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
+import { loadOverviewGeometry } from '@/locations/overviewGeometry'
 import { prefetchAuthorPortrait } from '@/navigation/prefetchAuthorPortrait'
 import { openShortcutDestination } from '@/navigation/shortcutDestination'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
@@ -77,6 +78,11 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
       id: 'locations',
       href: '/locations',
       label: t('locations.title'),
+      onNavigate: () => {
+        if (pathname !== locationsPath) {
+          void loadOverviewGeometry(locale).catch(() => undefined)
+        }
+      },
       'aria-current':
         pathname === locationsPath || pathname.startsWith(`${locationsPath}/`) ? 'page' : undefined,
     },

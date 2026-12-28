@@ -5,6 +5,7 @@ import { Discovery } from './Discovery'
 import { OverviewAuthor } from './Author'
 import styles from './Locations.module.scss'
 import { routing } from '@/i18n/routing'
+import { publicConfig } from '@/config/public'
 import { hasSession } from '@/admin/security'
 import { getLocationCards, draftLocations } from '@/api/locations'
 import { Heading } from '@/components/Heading/Heading'
@@ -58,6 +59,14 @@ export default async function Locations({ params }: Props) {
 
   return (
     <HikeSelectionProvider>
+      {items.length > 0 && (
+        <link
+          rel="preload"
+          as="fetch"
+          href={publicConfig.collectionMapUrl}
+          crossOrigin="anonymous"
+        />
+      )}
       <StructuredData
         data={{
           '@context': 'https://schema.org',

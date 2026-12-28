@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { NextRequest } from 'next/server'
 import { serverConfig } from '@/config/server'
 
@@ -9,7 +10,16 @@ export async function GET(request: NextRequest) {
     return new Response(null, { status: response.status })
   }
 
-  return new Response(response.body.pipeThrough(new CompressionStream('gzip')), {
-    headers: { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store' },
+  const geometry = await response.arrayBuffer()
+  const digest = createHash('sha256').update(new Uint8Array(geometry)).digest('base64url')
+  const etag = `W/"${digest}"`
+  // Recheck the public collection before reusing a browser's copy.
+  const headers = { 'Cache-Control': 'private, no-cache', ETag: etag }
+  if (request.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers })
+  }
+
+  return new Response(new Blob([geometry]).stream().pipeThrough(new CompressionStream('gzip')), {
+    headers: { ...headers, 'Content-Type': 'application/gzip' },
   })
 }
