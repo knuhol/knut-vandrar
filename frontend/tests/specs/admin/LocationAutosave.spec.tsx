@@ -163,7 +163,9 @@ test('a location publication review keeps the trigger focusable and prevents dup
   const trigger = screen.getByRole('button', { name: 'Publish location' })
   const review = Promise.withResolvers<Json>()
   jest.mocked(api).mockReturnValueOnce(review.promise)
-  trigger.focus()
+  act(() => {
+    trigger.focus()
+  })
   fireEvent.click(trigger)
   expect(trigger).toBeEnabled()
   expect(trigger).toHaveAttribute('aria-disabled', 'true')
