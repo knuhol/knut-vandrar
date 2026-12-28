@@ -48,6 +48,7 @@ PUBLIC_READS = {
     "/api/locations/{location_id}",
     "/api/locations/{location_id}/logo",
     "/api/locations/collection",
+    "/api/locations/collection-geometry",
     "/api/locations/recommendations",
     "/api/locations/{location_id}/destination",
     "/api/locations/{location_id}/photos",
