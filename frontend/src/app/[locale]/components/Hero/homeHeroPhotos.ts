@@ -1,0 +1,104 @@
+import sylarnaSmall from './photos/sylarna-960.avif'
+import sylarnaMedium from './photos/sylarna-1600.avif'
+import sylarnaLarge from './photos/sylarna-2560.avif'
+import treparksmotetSmall from './photos/treparksmotet-960.avif'
+import treparksmotetMedium from './photos/treparksmotet-1600.avif'
+import treparksmotetLarge from './photos/treparksmotet-2560.avif'
+import muddusSmall from './photos/muddus-960.avif'
+import muddusMedium from './photos/muddus-1600.avif'
+import muddusLarge from './photos/muddus-2560.avif'
+import bogesundSmall from './photos/bogesund-960.avif'
+import bogesundMedium from './photos/bogesund-1600.avif'
+import bogesundLarge from './photos/bogesund-2560.avif'
+import glaskogenSmall from './photos/glaskogen-960.avif'
+import glaskogenMedium from './photos/glaskogen-1600.avif'
+import glaskogenLarge from './photos/glaskogen-2560.avif'
+import storaJolpanSmall from './photos/stora-jolpan-960.avif'
+import storaJolpanMedium from './photos/stora-jolpan-1600.avif'
+import storaJolpanLarge from './photos/stora-jolpan-2560.avif'
+import storeMosseSmall from './photos/store-mosse-960.avif'
+import storeMosseMedium from './photos/store-mosse-1600.avif'
+import storeMosseLarge from './photos/store-mosse-2560.avif'
+import abiskoSmall from './photos/abisko-960.avif'
+import abiskoMedium from './photos/abisko-1600.avif'
+import abiskoLarge from './photos/abisko-2560.avif'
+import lemmenjokiSmall from './photos/lemmenjoki-960.avif'
+import lemmenjokiMedium from './photos/lemmenjoki-1600.avif'
+import lemmenjokiLarge from './photos/lemmenjoki-2560.avif'
+import fulufjalletSmall from './photos/fulufjallet-960.avif'
+import fulufjalletMedium from './photos/fulufjallet-1600.avif'
+import fulufjalletLarge from './photos/fulufjallet-2560.avif'
+
+// Homepage AVIFs encoded from the curated originals at 960, 1600, and 2560 pixels.
+export const heroPhotos = [
+  // Sylarna approach, Jämtland Mountains
+  {
+    sources: [sylarnaSmall, sylarnaMedium, sylarnaLarge],
+    position: '43% 55%',
+  },
+  // Sjnjuvtjudisjåhkå near Treparksmötet, Padjelanta & Stora Sjöfallet
+  {
+    sources: [treparksmotetSmall, treparksmotetMedium, treparksmotetLarge],
+    position: 'center',
+  },
+  // Rámsojávrre at sunset, Muddus
+  {
+    sources: [muddusSmall, muddusMedium, muddusLarge],
+    position: '58% 47%',
+  },
+  // Snowy trail, Bogesundslandet
+  {
+    sources: [bogesundSmall, bogesundMedium, bogesundLarge],
+    position: '58% center',
+  },
+  // Gladåkern hut, Glaskogen
+  {
+    sources: [glaskogenSmall, glaskogenMedium, glaskogenLarge],
+    position: '70% 33%',
+  },
+  // Rocky cove on Stora Jolpan, Stockholm Archipelago Trail
+  {
+    sources: [storaJolpanSmall, storaJolpanMedium, storaJolpanLarge],
+    position: '34% 72%',
+  },
+  // Wetland footbridge, Store Mosse
+  {
+    sources: [storeMosseSmall, storeMosseMedium, storeMosseLarge],
+    position: '66% 54%',
+  },
+  // Canyon view, Abisko
+  {
+    sources: [abiskoSmall, abiskoMedium, abiskoLarge],
+    position: '46% 52%',
+  },
+  // Riverside forest path, Lemmenjoki
+  {
+    sources: [lemmenjokiSmall, lemmenjokiMedium, lemmenjokiLarge],
+    position: '64% 49%',
+  },
+  // Njupeskär gorge, Fulufjället
+  {
+    sources: [fulufjalletSmall, fulufjalletMedium, fulufjalletLarge],
+    position: '52% 54%',
+  },
+]
+
+export function shuffleHeroPhotos(
+  order: readonly number[] = heroPhotos.map((_, index) => index),
+  previous?: number,
+) {
+  const shuffled = [...order]
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const swap = Math.floor(Math.random() * (index + 1))
+    const photo = shuffled[index]
+    shuffled[index] = shuffled[swap]
+    shuffled[swap] = photo
+  }
+  if (shuffled.length > 1 && shuffled[0] === previous) {
+    const swap = 1 + Math.floor(Math.random() * (shuffled.length - 1))
+    shuffled[0] = shuffled[swap]
+    shuffled[swap] = previous
+  }
+
+  return shuffled
+}

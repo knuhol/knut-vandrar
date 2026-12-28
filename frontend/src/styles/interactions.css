@@ -1,4 +1,11 @@
 @layer base {
+  @media (forced-colors: none) {
+    :root::selection {
+      background-color: color-mix(in srgb, var(--color-sage) 45%, var(--color-cream));
+      color: var(--color-forest);
+    }
+  }
+
   button,
   a {
     -webkit-tap-highlight-color: transparent;
