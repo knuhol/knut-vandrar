@@ -128,12 +128,16 @@ export function HikeOverviewMap({
   locations = false,
   excluded = NONE,
   detail = false,
+  onMovingChange,
+  onPopupChange,
 }: {
   hikes: MapHike[]
   introduction: ReactNode
   browseTarget: string
   locations?: boolean
   detail?: boolean
+  onMovingChange?: (moving: boolean) => void
+  onPopupChange?: (open: boolean) => void
   excluded?: ReadonlySet<string>
 }) {
   const t = useTranslations('Site.hikeCollection')
@@ -172,6 +176,28 @@ export function HikeOverviewMap({
   const selected = hikes.find((hike) => hike.id === id)
   const interactive = baseReady && revealed
   const panelTransition = useMapPanelTransition(panel, panelControl, expanded, id, fullscreen)
+  const map = running?.map
+  useEffect(() => {
+    onPopupChange?.(fullscreen || chooser !== null)
+  }, [chooser, fullscreen, onPopupChange])
+  useEffect(() => {
+    if (!map || !onMovingChange) {
+      return
+    }
+    const start = map.on('movestart', () => {
+      onMovingChange(true)
+    })
+    const end = map.on('moveend', () => {
+      onMovingChange(false)
+    })
+    onMovingChange(map.isMoving())
+
+    return () => {
+      start.unsubscribe()
+      end.unsubscribe()
+      onMovingChange(false)
+    }
+  }, [map, onMovingChange])
 
   function selectHike(hike: MapHike, fromChooser = false) {
     panelTransition.capture()

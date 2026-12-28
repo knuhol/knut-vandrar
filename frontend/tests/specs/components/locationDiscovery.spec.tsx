@@ -35,6 +35,19 @@ function exampleLocation(id: string): MappedLocation {
   }
 }
 
+beforeEach(() => {
+  globalThis.ResizeObserver = class {
+    observe = jest.fn()
+    unobserve = jest.fn()
+    disconnect = jest.fn()
+  }
+  window.matchMedia = jest.fn().mockReturnValue({
+    matches: true,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  })
+})
+
 test.each(['mountain', 'lowland', null] as const)(
   'shows the terrain artwork for drafts with terrain %s',
   (terrain) => {
@@ -59,12 +72,6 @@ test.each(['mountain', 'lowland', null] as const)(
 
 test('coalesces ongoing changes, ignores superseded matches and rolls back only the failed selection', async () => {
   jest.useFakeTimers()
-  globalThis.ResizeObserver = class {
-    observe = jest.fn()
-    unobserve = jest.fn()
-    disconnect = jest.fn()
-  }
-  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
   const older = Promise.withResolvers<Response>()
   const request = jest
     .fn<Promise<Response>, Parameters<typeof fetch>>()
@@ -145,4 +152,35 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
   await flush()
   expect(request).toHaveBeenCalledTimes(3)
   jest.useRealTimers()
+})
+
+test('switches the whole results grid and remembers a manual view with distinct rating values', () => {
+  const first = exampleLocation('A')
+  first.location.ratings = { facilities: 5, maintenance: 0, resupplies: -1, difficulty: 4 }
+  const page = (
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <Discovery items={[first, exampleLocation('B')]}>{null}</Discovery>
+    </NextIntlClientProvider>
+  )
+  const { unmount } = render(page)
+  const cards = screen.getAllByRole('link')
+  const bodies = cards.map((card) => card.querySelector('[data-location-body]'))
+  for (const body of bodies) {
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+  }
+  fireEvent.click(screen.getByRole('radio', { name: 'Ratings' }))
+  for (const body of bodies) {
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+  }
+  expect(cards[0]).toHaveTextContent('2.5 out of 5 stars')
+  expect(cards[0]).toHaveTextContent('0 out of 5 stars')
+  expect(cards[0]).toHaveTextContent('Not applicable')
+  expect(cards[0]).toHaveTextContent('Unrated')
+  unmount()
+  render(page)
+  expect(screen.getByRole('radio', { name: 'Ratings' })).toBeChecked()
+  expect(screen.getByRole('link', { name: 'A' }).parentElement).toHaveStyle(
+    '--location-card-turn: 180deg',
+  )
+  window.localStorage.clear()
 })

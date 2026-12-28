@@ -28,6 +28,6 @@
 }
 
 .stars[data-compact] .star {
-  inline-size: 15px;
-  block-size: 15px;
+  inline-size: var(--rating-compact-size, 15px);
+  block-size: var(--rating-compact-size, 15px);
 }

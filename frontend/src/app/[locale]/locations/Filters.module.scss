@@ -6,6 +6,37 @@
   font-size: 0.9375rem;
   color: var(--color-forest);
 }
+.filters[data-with-card-view] {
+  margin-block-start: 0;
+}
+.filters[data-with-card-view] .controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: 'heading card-view' 'summary summary';
+  align-items: center;
+  gap: 12px 16px;
+  @include viewport.below(desktop) {
+    grid-template-areas: 'heading heading' 'summary card-view';
+    &[data-with-criteria] {
+      grid-template-areas: 'heading heading' 'summary summary' 'card-view card-view';
+    }
+    @media (width < 23rem) {
+      grid-template-areas: 'heading heading' 'summary summary' 'card-view card-view';
+    }
+  }
+}
+.heading {
+  grid-area: heading;
+  color: var(--color-ink);
+}
+.summary {
+  grid-area: summary;
+}
+.cardView {
+  grid-area: card-view;
+  justify-self: end;
+  margin-inline-end: var(--spacing-hike-selection-side);
+}
 .disclosure {
   display: grid;
   grid-template-rows: 0fr;
