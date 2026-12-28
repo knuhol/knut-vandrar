@@ -63,7 +63,7 @@ export function Practical({ item }: { item: Destination }) {
                   const Icon = waterIcons[key]
                   return (
                     <li key={key}>
-                      <Icon aria-hidden="true" stroke={1.5} />
+                      <Icon aria-hidden="true" />
                       {t(`practicalities.waterSources.${key}`)}
                     </li>
                   )
@@ -87,7 +87,7 @@ export function Practical({ item }: { item: Destination }) {
                   const { Icon, label } = accommodationAppearance(accommodationType(key))
                   return (
                     <li key={key}>
-                      <Icon aria-hidden="true" stroke={1.5} />
+                      <Icon aria-hidden="true" />
                       {t(`accommodation.${label}`)}
                     </li>
                   )
