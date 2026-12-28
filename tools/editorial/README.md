@@ -8,6 +8,11 @@
 3. Run `make data/content/skill` to install or update both `$deliver-hike` and `$deliver-location` under `~/.agents/skills/`. You can also run `./scripts/editorial-skill.sh` directly. Skill updates and credential setup are independent.
 4. Invoke `$deliver-hike` or `$deliver-location` in Codex and ask it to verify connectivity to the named environment. It checks the origin, environment and grants using the API. DEV also requires a valid gate cookie.
 
+Location photo reads return a single order across linked photos and uploads, including hidden
+entries within the credential’s scope. Read all pages with the same ETag before sending the
+[complete order](deliver-location/operations.md). Reordering does not edit the source hike or
+change visibility, cover, featured photos or translations.
+
 The [Hikes](deliver-hike/operations.md) and [Locations](deliver-location/operations.md) guides cover discovery, DEV access, writes and reconciliation. Use the current field configuration and target status on every text and photo write. Only Manual targets can be edited. Czech source edits retain normal translation processing. Publication and translation settings stay in Admin.
 
 Read locations includes basic linked hike identities. Read hikes is required for full hike data and images from private or draft hikes. Location edits never modify a source hike. The [location skill](deliver-location/SKILL.md) requires an explicit research request and separate approval of the preview before any researched change or rating proposal can be delivered, including to a draft.

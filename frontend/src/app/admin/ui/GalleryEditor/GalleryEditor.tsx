@@ -201,10 +201,7 @@ export function GalleryEditor({
       ]
     : items
   const [field, setField] = useState<keyof GalleryText>('alt')
-  const selectedPhoto = picked && byId.has(picked) ? picked : ordered[0]?.id
-  const selectedRecord = selectedPhoto ? byId.get(selectedPhoto) : undefined
-  const direct = ordered.filter((photo) => !photo.source_id)
-  const selectedIndex = direct.findIndex((photo) => photo.id === selectedPhoto)
+  const [galleryOrder, setGalleryOrder] = useState(false)
   const [coverId, setCoverId] = useState(savedCover)
   const [previousSavedCover, setPreviousSavedCover] = useState(savedCover)
   const [coverEdit, setCoverEdit] = useState<CoverEdit>()
@@ -254,7 +251,6 @@ export function GalleryEditor({
     return false
   }
 
-  const selectedCoverState = selectedPhoto ? coverState(selectedPhoto) : undefined
   const featured = featuredEdit?.ids ?? savedFeatured
   const featuredDirty = featuredEdit !== undefined && !sameSelection(featured, savedFeatured)
   type VisibilityEdit = { visible: boolean; was_cover?: boolean; was_featured?: boolean }
@@ -270,6 +266,14 @@ export function GalleryEditor({
   function shown(photo: Photo) {
     return visibility[photo.id]?.visible ?? photo.visible ?? true
   }
+  const selectable = galleryOrder
+    ? ordered.filter((photo) => shown(photo) && photo.available !== false)
+    : ordered
+  const selectedRecord = selectable.find((photo) => photo.id === picked) ?? selectable.at(0)
+  const selectedPhoto = selectedRecord?.id
+  const selectedCoverState = selectedPhoto ? coverState(selectedPhoto) : undefined
+  const selectedIndex = selectable.findIndex((photo) => photo.id === selectedPhoto)
+
   function toggleVisibility(photo: Photo) {
     const visible = !shown(photo)
     const edit = visible
@@ -333,7 +337,7 @@ export function GalleryEditor({
 
           return
         }
-        // Direct uploads follow inherited candidates and must remain accessible in their own group.
+        // Both Location views need the complete sequence, including hidden slots.
         while (location && page.items.length < page.total && !controller.signal.aborted) {
           const next = await fetchPage(basePath, page.items.length, 100, controller.signal)
           if (next.items.length === 0) {
@@ -495,11 +499,14 @@ export function GalleryEditor({
 
   function move(index: number, direction: number) {
     setFailures((current) => ({ ...current, collection: '' }))
-    const value = direct.map((item) => item.id)
-    const moved = value[index]
-    value[index] = value[index + direction]
-    value[index + direction] = moved
-    const before = order?.before ?? items.filter((photo) => !photo.source_id).map((item) => item.id)
+    // Swap only the two visible neighbours in the full sequence. Hidden slots stay fixed.
+    const from = ordered.indexOf(selectable[index])
+    const to = ordered.indexOf(selectable[index + direction])
+    const value = ordered.map((item) => item.id)
+    value[from] = ordered[to].id
+    value[to] = ordered[from].id
+    setPicked(value[to])
+    const before = order?.before ?? items.map((item) => item.id)
     setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
   }
 
@@ -842,12 +849,31 @@ export function GalleryEditor({
               <Typography variant="body2" component="span" noWrap className={styles.caption}>
                 {index + 1}. {photo.alt}
               </Typography>
+              {galleryOrder && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  component="span"
+                  className={styles.caption}
+                >
+                  {photo.source_id
+                    ? messages.locationGallery.linkedSource
+                    : messages.locationGallery.uploadSource}
+                </Typography>
+              )}
             </RecordEntry>
           )
         })}
       </Box>
     )
   }
+  const featuredCount = countKnown && (
+    <Typography variant="caption" color="text.secondary" role="status">
+      {messages.galleryFeatured.count
+        .replace('{count}', String(featured.length))
+        .replace('{limit}', String(FEATURED_LIMIT))}
+    </Typography>
+  )
   let operationLabel
   if (generatingCover) {
     operationLabel = messages.galleryCover.generating
@@ -874,20 +900,37 @@ export function GalleryEditor({
         <MasterDetail>
           <Panel
             entity="hike"
-            dirty={collectionDirty}
+            dirty={location ? undefined : collectionDirty}
             title={messages.hikeEditor.gallery}
             icon={IconLibraryPhoto}
-            headingActions={
+            headingAdornment={
+              location &&
               countKnown && (
-                <Typography variant="caption" color="text.secondary" role="status">
-                  {messages.galleryFeatured.count
-                    .replace('{count}', String(featured.length))
-                    .replace('{limit}', String(FEATURED_LIMIT))}
-                </Typography>
+                <Box className={styles.viewSwitch}>
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      setGalleryOrder(!galleryOrder)
+                    }}
+                  >
+                    {galleryOrder
+                      ? messages.locationGallery.bySource
+                      : messages.locationGallery.order}
+                  </Button>
+                </Box>
               )
             }
+            headingActions={featuredCount}
           >
-            {location && (
+            {galleryOrder && (
+              <>
+                <Typography variant="caption" color="text.secondary">
+                  {messages.locationGallery.visibleOnly}
+                </Typography>
+                {thumbnails(selectable)}
+              </>
+            )}
+            {location && !galleryOrder && (
               <>
                 <Typography variant="subtitle2">{messages.locationGallery.linked}</Typography>
                 {thumbnails(ordered.filter((photo) => photo.source_id))}
@@ -924,7 +967,7 @@ export function GalleryEditor({
               />
             ))}
 
-            {thumbnails(direct)}
+            {!galleryOrder && thumbnails(ordered.filter((photo) => !photo.source_id))}
           </Panel>
           <Panel
             entity="hike"
@@ -986,7 +1029,7 @@ export function GalleryEditor({
               } else {
                 reorderHint = [
                   selectedIndex === 0 && messages.persistence.firstPhoto,
-                  selectedIndex === direct.length - 1 && messages.persistence.lastPhoto,
+                  selectedIndex === selectable.length - 1 && messages.persistence.lastPhoto,
                 ]
                   .filter(Boolean)
                   .join(' ')
@@ -1097,7 +1140,7 @@ export function GalleryEditor({
                     />
                     {photo.id === selectedPhoto && (
                       <>
-                        {!photo.source_id && (
+                        {(!location || galleryOrder) && (
                           <>
                             <EditorActionRow>
                               <Tooltip title={messages.galleryEarlier}>
@@ -1119,7 +1162,7 @@ export function GalleryEditor({
                                     aria-label={messages.galleryLater}
                                     disabled={
                                       busy ||
-                                      selectedIndex === direct.length - 1 ||
+                                      selectedIndex === selectable.length - 1 ||
                                       items.length !== total
                                     }
                                     onClick={() => {
@@ -1133,7 +1176,7 @@ export function GalleryEditor({
                             </EditorActionRow>
                             {(busy ||
                               selectedIndex === 0 ||
-                              selectedIndex === direct.length - 1 ||
+                              selectedIndex === selectable.length - 1 ||
                               total !== items.length) && (
                               <Typography variant="caption">{reorderHint}</Typography>
                             )}

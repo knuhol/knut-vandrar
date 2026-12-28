@@ -36,7 +36,7 @@ from knut_vandrar_backend.api.schemas.photo import (
     PhotoWrite,
 )
 from knut_vandrar_backend.database.dependencies import get_db
-from knut_vandrar_backend.locations.photos import retire_photos
+from knut_vandrar_backend.locations.photos import append_source, retire_photos
 from knut_vandrar_backend.media.covers import optimize_cover_images
 from knut_vandrar_backend.media.encoding import ImageEncodingError
 from knut_vandrar_backend.media.inventory import check_references
@@ -258,6 +258,7 @@ def upload_photo(
 ) -> Any:
     digest = hashlib.sha256(content).hexdigest()
     protect_transaction(db, settings.media_root)
+    lock_tracking(db)
     lock_hike(db, hike_id)
     require_draft_owner(db, draft_owner, hike_id)
     if request_id is not None and (saved := db.get(Photo, request_id)) is not None:
@@ -319,6 +320,7 @@ def store_gallery_photo(
         existing.width = width
         existing.height = height
         existing.derivatives = derivatives
+        append_source(db, existing)
 
         return existing
 
@@ -339,6 +341,7 @@ def store_gallery_photo(
     )
     db.add(photo)
     db.flush()
+    append_source(db, photo)
     set_source(db, "photo", photo, {"alt": "", "caption": None})
 
     return photo
@@ -599,6 +602,7 @@ def delete_photo(
     draft_owner: UUID | None = None,
 ) -> Response:
     protect_transaction(db, settings.media_root)
+    lock_tracking(db)
     hike_id = require_photo(db, photo_id).hike_id
     lock_hike(db, hike_id)
     photo = db.get(Photo, photo_id, populate_existing=True)

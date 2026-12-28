@@ -200,7 +200,14 @@ When publishing a location, select any eligible linked draft hikes to publish wi
 unchecked. If there are no eligible drafts, only the location is offered. Cancel leaves everything
 unchanged. If the selection becomes stale, reopen the dialog and review the current list.
 
-Photos separates linked hike candidates from direct uploads. Linked candidates start hidden.
+Photos opens in **By source**, with separate groups for linked hike photos and direct uploads.
+Switch to **Gallery order** to see a numbered grid of visible photos with source labels. In
+Photo details, **Move earlier** and **Move later** swap the selected photo with its visible
+neighbour, including across sources. Hidden photos keep their positions. Show them again in
+**By source**. **Cancel** below the panels restores just the saved order. **Save photos**
+persists the sequence on published locations. Drafts autosave.
+
+Linked candidates start hidden.
 Showing a candidate or editing its text creates an independent localized copy of the text.
 The image files remain shared. Select a maximum of three featured photos across both groups.
 You can prepare a gallery, cover and featured photos from a linked draft hike. They stay hidden

@@ -34,6 +34,7 @@ from knut_vandrar_backend.models.hike import Hike, HikeTranslation
 from knut_vandrar_backend.models.location import HikingLocation, LocationTranslation
 from knut_vandrar_backend.models.location_photo import (
     LocationPhoto,
+    LocationPhotoPosition,
     LocationPhotoTranslation,
 )
 from knut_vandrar_backend.models.photo import Photo
@@ -71,8 +72,34 @@ def attach_photos(
     for key, count in db.execute(counts):
         items[key].gallery_count = count
     attach_covers(db, items, locale, preview=preview)
+    # Featured slots have their own presentation order but report the same public
+    # gallery indices as /photos. Rank only eligible rows so hidden slots stay private.
+    positions = (
+        select(
+            LocationPhoto.id,
+            (
+                func.row_number().over(
+                    partition_by=LocationPhoto.location_id,
+                    order_by=func.coalesce(
+                        LocationPhotoPosition.sort_order, LocationPhoto.sort_order
+                    ),
+                )
+                - 1
+            ).label("position"),
+        )
+        .outerjoin(
+            LocationPhotoPosition,
+            and_(
+                LocationPhotoPosition.location_id == LocationPhoto.location_id,
+                LocationPhotoPosition.source_id == LocationPhoto.source_id,
+            ),
+        )
+        .where(visible)
+        .subquery()
+    )
     featured = (
-        select(LocationPhoto, LocationPhotoTranslation)
+        select(LocationPhoto, LocationPhotoTranslation, positions.c.position)
+        .join(positions, positions.c.id == LocationPhoto.id)
         .outerjoin(
             LocationPhotoTranslation,
             and_(
@@ -80,14 +107,14 @@ def attach_photos(
                 LocationPhotoTranslation.locale_code == locale,
             ),
         )
-        .where(visible, LocationPhoto.featured_slot.is_not(None))
+        .where(LocationPhoto.featured_slot.is_not(None))
         .options(
             selectinload(LocationPhoto.derivatives),
             joinedload(LocationPhoto.source).selectinload(Photo.derivatives),
         )
         .order_by(LocationPhoto.featured_slot)
     )
-    for photo, translation in db.execute(featured):
+    for photo, translation, position in db.execute(featured):
         media = photo.source or photo
         if not REQUIRED_VARIANTS.issubset(media.derivatives):
             logging.getLogger(__name__).warning(
@@ -97,7 +124,7 @@ def attach_photos(
             )
             continue
         items[photo.location_id].featured.append(
-            photo_read(photo.location_id, photo, media, translation, locale)
+            photo_read(photo.location_id, photo, media, translation, locale, position=position)
         )
 
 

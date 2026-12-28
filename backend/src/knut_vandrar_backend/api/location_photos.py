@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from knut_vandrar_backend.api.auth import AdminViewer, require_admin_auth
@@ -31,7 +31,12 @@ from knut_vandrar_backend.api.schemas.photo import (
     PhotoWrite,
 )
 from knut_vandrar_backend.locations.classification import MOUNTAIN_LOCATION_TAG_ID
-from knut_vandrar_backend.locations.photos import candidate_id
+from knut_vandrar_backend.locations.photos import (
+    candidate_id,
+    candidate_key,
+    gallery_entries,
+    next_position,
+)
 from knut_vandrar_backend.locations.publication import available_covers, usable_photo
 from knut_vandrar_backend.media.covers import COVER_DERIVATIVE_TYPES, fallback_cover_asset
 from knut_vandrar_backend.media.encoding import ImageEncodingError
@@ -50,6 +55,7 @@ from knut_vandrar_backend.models.location_photo import (
     LocationCoverDerivative,
     LocationPhoto,
     LocationPhotoDerivative,
+    LocationPhotoPosition,
     LocationPhotoTranslation,
 )
 from knut_vandrar_backend.models.photo import Photo, PhotoTranslation
@@ -82,6 +88,7 @@ def photo_read(
     text: PhotoTranslation | LocationPhotoTranslation | None,
     locale: str,
     *,
+    position: int,
     hike: Hike | None = None,
     title: str | None = None,
 ) -> LocationPhotoRead:
@@ -104,7 +111,7 @@ def photo_read(
         id=key,
         visible=bool(photo and photo.visible),
         featured=bool(photo and photo.featured_slot),
-        sort_order=media.sort_order,
+        sort_order=position,
         width=media.width,
         height=media.height,
         thumbnail_url=urls["thumbnail"],
@@ -138,7 +145,15 @@ def read_one(db: Session, photo: LocationPhoto) -> LocationPhotoRead:
             )
         )
 
-    return photo_read(photo.location_id, photo, media, text, SOURCE, hike=hike, title=title)
+    entries = gallery_entries(photo.location_id, include_unavailable=True).subquery()
+    ranked = select(
+        entries.c.id, (func.row_number().over(order_by=entries.c.sort_order) - 1).label("position")
+    ).subquery()
+    position = db.execute(select(ranked.c.position).where(ranked.c.id == photo.id)).scalar_one()
+
+    return photo_read(
+        photo.location_id, photo, media, text, SOURCE, position=position, hike=hike, title=title
+    )
 
 
 def selection(
@@ -235,38 +250,63 @@ def gallery_page(
     if not admin:
         inherited = inherited.where(LocationPhoto.visible)
         direct = direct.where(LocationPhoto.visible)
-    linked_count = db.scalar(select(func.count()).select_from(inherited.subquery())) or 0
-    direct_count = db.scalar(select(func.count()).select_from(direct.subquery())) or 0
+    entries = gallery_entries(
+        location_id, include_unavailable=include_unavailable, public=not admin
+    )
+    total = db.scalar(select(func.count()).select_from(entries.order_by(None).subquery())) or 0
+    page = db.execute(entries.offset(offset).limit(limit)).all()
+    # Report contiguous positions only within this reader's authorized sequence.
     items = []
-    if offset < linked_count:
-        rows = db.execute(
-            inherited.order_by(Hike.id, Photo.sort_order, Photo.id).offset(offset).limit(limit)
-        )
-        for media, hike, stored, title, original, local in rows:
+    linked_positions = {
+        row.source_id: index for index, row in enumerate(page, offset) if row.source_id
+    }
+    upload_positions = {
+        row.id: index for index, row in enumerate(page, offset) if not row.source_id
+    }
+    if linked_positions:
+        for media, hike, stored, title, original, local in db.execute(
+            inherited.where(Photo.id.in_(linked_positions.keys()))
+        ):
             text = local
             if stored is None:
                 text = original
+            position = linked_positions[media.id]
             if admin:
-                items.append(
-                    photo_read(location_id, stored, media, text, locale, hike=hike, title=title)
+                item = photo_read(
+                    location_id,
+                    stored,
+                    media,
+                    text,
+                    locale,
+                    position=position,
+                    hike=hike,
+                    title=title,
                 )
             else:
-                items.append(photo_read(location_id, stored, media, text, locale))
-    if len(items) < limit and direct_count:
-        uploads = (
-            direct.order_by(LocationPhoto.sort_order, LocationPhoto.id)
-            .offset(max(0, offset - linked_count))
-            .limit(limit - len(items))
-        )
-        for upload, translation in db.execute(uploads):
-            items.append(photo_read(location_id, upload, upload, translation, locale))
+                item = photo_read(location_id, stored, media, text, locale, position=position)
+            items.append(item)
+    if upload_positions:
+        for upload, translation in db.execute(
+            direct.where(LocationPhoto.id.in_(upload_positions.keys()))
+        ):
+            items.append(
+                photo_read(
+                    location_id,
+                    upload,
+                    upload,
+                    translation,
+                    locale,
+                    position=upload_positions[upload.id],
+                )
+            )
+    items.sort(key=lambda item: item.sort_order)
     cover, featured = selection(
         db, location_id, public=not admin, include_unavailable=include_unavailable
     )
 
     return LocationGallery(
         items=items,
-        total=linked_count + direct_count,
+        total=total,
         limit=limit,
         offset=offset,
         cover_id=cover,
@@ -324,14 +364,11 @@ def store_location_photo(
         raise image_upload_error(error) from error
     except (OSError, ValueError) as error:
         raise HTTPException(503, "Could not store photo files. Check storage and retry.") from error
-    last = db.scalar(
-        select(func.max(LocationPhoto.sort_order)).where(LocationPhoto.location_id == location_id)
-    )
     photo = LocationPhoto(
         id=photo_id,
         location_id=location_id,
         visible=True,
-        sort_order=(last or 0) + 1,
+        sort_order=next_position(db, location_id),
         original_type=mime,
         digest=digest,
         width=width,
@@ -387,23 +424,42 @@ def reorder(
     return Response(status_code=204)
 
 
-def apply_location_order(db: Session, location_id: UUID, payload: PhotoOrder) -> None:
-    direct = list(
-        db.scalars(
-            select(LocationPhoto)
-            .where(LocationPhoto.location_id == location_id, LocationPhoto.source_id.is_(None))
-            .order_by(LocationPhoto.sort_order, LocationPhoto.id)
+def apply_location_order(
+    db: Session, location_id: UUID, payload: PhotoOrder, *, include_unavailable: bool = True
+) -> None:
+    entries = gallery_entries(location_id, include_unavailable=include_unavailable)
+    rows = db.execute(entries).all()
+    saved = [
+        row.id
+        or candidate_key(
+            location_id, row.hike_id, row.hike_updated, row.source_id, row.digest, row.photo_updated
         )
-    )
-    saved = [p.id for p in direct]
-    if saved != payload.ids:
-        if saved != payload.expected:
-            raise HTTPException(412, "The gallery order changed.")
-        if len(saved) != len(payload.ids) or set(saved) != set(payload.ids):
-            raise HTTPException(422, "Include each uploaded photo exactly once.")
-        positions = {key: index for index, key in enumerate(payload.ids)}
-        for photo in direct:
-            photo.sort_order = positions[photo.id]
+        for row in rows
+    ]
+    if saved == payload.ids:
+        return
+    if saved != payload.expected:
+        raise HTTPException(412, "The gallery order changed.")
+    if len(saved) != len(payload.ids) or set(saved) != set(payload.ids):
+        raise HTTPException(422, "Include each location photo exactly once.")
+
+    # Only permute accessible slots. Restricted draft and private entries stay in place.
+    positions = dict(zip(payload.ids, (row.sort_order for row in rows), strict=True))
+    linked = []
+    direct = []
+    for key, row in zip(saved, rows, strict=True):
+        if positions[key] == row.sort_order:
+            continue
+        if row.source_id:
+            linked.append(
+                dict(location_id=location_id, source_id=row.source_id, sort_order=positions[key])
+            )
+        else:
+            direct.append(dict(id=key, sort_order=positions[key]))
+    if linked:
+        db.execute(update(LocationPhotoPosition), linked)
+    if direct:
+        db.execute(update(LocationPhoto), direct)
 
 
 def write_cover(db: Session, location_id: UUID, selected: LocationPhoto | None) -> None:

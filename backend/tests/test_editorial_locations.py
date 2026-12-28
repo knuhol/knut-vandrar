@@ -366,7 +366,11 @@ def test_inherited_access_and_isolation(
     source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((80, 70))).json()["id"]
     auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
     gallery = f"{BASE}/locations/{place}/photos"
-    candidate = editor.get(f"/api/locations/{place}/photos").json()["items"][0]
+    candidate = next(
+        row
+        for row in editor.get(f"/api/locations/{place}/photos").json()["items"]
+        if row["source_id"]
+    )
     assert all(not row["hike_id"] for row in client.get(gallery, headers=auth).json()["items"])
 
     def path(row: dict[str, Any]) -> str:
@@ -374,7 +378,7 @@ def test_inherited_access_and_isolation(
 
     assert client.get(path(candidate), headers=auth).status_code == 404
     assert editor.post(f"/api/hike-imports/{hike}/publish").is_success
-    row = client.get(gallery, headers=auth).json()["items"][0]
+    row = next(row for row in client.get(gallery, headers=auth).json()["items"] if row["source_id"])
     assert row["candidate"] and row["source_id"] == source
     item = gallery + "/" + row["id"]
     request = headers(client, path(row), auth)
@@ -474,7 +478,9 @@ def test_inherited_edit_waits_for_hike_before_locking_source(
     source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((80, 70))).json()["id"]
     gallery = f"{BASE}/locations/{place}/photos"
     auth = issue(editor, monkeypatch, [READ, LOC, PUBLIC_LOC], "local")
-    item = client.get(gallery, headers=auth).json()["items"][0]["id"]
+    item = next(
+        row for row in client.get(gallery, headers=auth).json()["items"] if row["source_id"]
+    )["id"]
     request = headers(client, f"{gallery}/{item}?source_id={source}", auth)
     with ThreadPoolExecutor(max_workers=1) as pool, postgres_api() as admin:
         admin.get_one(Hike, UUID(hike), with_for_update=True)
@@ -573,7 +579,7 @@ def test_hidden_gallery_edits_preserve_locations_only_revision(
     place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
     editor.post(f"/api/hikes/{hike}/photos", content=_png_image((90, 50))).raise_for_status()
     path = f"/api/locations/{place}/photos"
-    candidate = editor.get(path).json()["items"][0]
+    candidate = next(row for row in editor.get(path).json()["items"] if row["source_id"])
     gallery = f"{BASE}/locations/{place}/photos"
     auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
     before = headers(client, gallery, auth)
@@ -612,7 +618,7 @@ def test_prepared_selections_require_hike_read_while_source_is_draft(
     client = reader_client
     both = issue(editor_client, monkeypatch, [READ, LOC, PUBLIC_LOC], "local")
     page = client.get(gallery, headers=both).json()
-    candidate = page["items"][0]
+    candidate = next(row for row in page["items"] if row["source_id"])
     assert candidate["pending_publication"]
     item = candidate["id"]
     payload = {
@@ -657,3 +663,131 @@ def test_prepared_selections_require_hike_read_while_source_is_draft(
             == 412
         )
     assert client.get(gallery, headers=scoped).json()["cover_id"] == item
+
+
+def test_mixed_location_order(
+    editor_client: TestClient, reader_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor, client = editor_client, reader_client
+    hike, _, _ = publishable_plan(editor)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    gallery = f"{BASE}/locations/{place}/photos"
+    source = f"/api/hikes/{hike}/photos"
+    for size in (90, 100):
+        editor.post(source, content=_png_image((size, 50))).raise_for_status()
+    original = editor.get(source).json()
+    editor.post(path, content=_png_image((80, 60))).raise_for_status()
+    cover, linked, candidate, upload = editor.get(path).json()["items"]
+    selected = {
+        "visibility": [
+            {"id": linked["id"], "source_id": linked["source_id"], "visible": True},
+            {"id": upload["id"], "visible": False},
+        ],
+        "featured": {"ids": [linked["id"]], "expected": []},
+    }
+    editor.put(path + "/selection", json=selected).raise_for_status()
+    readonly = issue(editor, monkeypatch, [LOC], "local")
+    before = client.get(gallery, headers=readonly).json()
+    expected = [cover["id"], linked["id"], candidate["id"], upload["id"]]
+    assert [row["id"] for row in before["items"]] == expected
+    ids = [candidate["id"], upload["id"], linked["id"], cover["id"]]
+    body = {"ids": ids, "expected": expected}
+    order = gallery + "/order"
+    assert (
+        client.put(order, headers=headers(client, gallery, readonly), json=body).status_code == 403
+    )
+    auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
+    for invalid in [ids[:-1], [ids[0], *ids[:-1]], [str(uuid4()), *ids[1:]]]:
+        assert (
+            client.put(
+                order, headers=headers(client, gallery, auth), json={**body, "ids": invalid}
+            ).status_code
+            == 422
+        )
+    stale = headers(client, gallery, auth)
+    request = headers(client, gallery, auth)
+    result = client.put(order, headers=request, json=body)
+    assert result.is_success, result.text
+    assert client.put(order, headers=request, json=body).json()["replayed"]
+    assert client.put(order, headers=stale, json=body).status_code == 412
+    after = client.get(gallery, headers=auth)
+    assert result.json()["revision"] == after.headers["etag"]
+    assert after.json()["cover_id"] == cover["id"]
+    assert after.json()["featured_ids"] == [linked["id"]]
+    by_id = {row["id"]: row for row in before["items"]}
+    assert after.json()["items"] == [{**by_id[key], "sort_order": i} for i, key in enumerate(ids)]
+    assert [row["id"] for row in editor.get(path).json()["items"]] == ids
+    for offset, photo_id in enumerate(ids[2:]):
+        assert (
+            client.get(path, params={"limit": 1, "offset": offset}).json()["items"][0]["id"]
+            == photo_id
+        )
+    assert editor.put(path + "/order", json=body | {"ids": expected}).status_code == 412
+    moved = [ids[3], *ids[1:3], ids[0]]
+    editor.put(path + "/order", json={"expected": ids, "ids": moved}).raise_for_status()
+    assert [row["id"] for row in client.get(gallery, headers=auth).json()["items"]] == moved
+    assert editor.get(source).json() == original
+    editor.delete("/api/photos/" + candidate["source_id"]).raise_for_status()
+    new = editor.post(source, content=_png_image((120, 80))).json()["id"]
+    rows = editor.get(path).json()["items"]
+    assert [row["id"] for row in rows[:-1]] == moved[:-1]
+    assert rows[-1]["source_id"] == new and rows[-1]["candidate"]
+
+
+def test_location_order_preserves_inaccessible_slots(
+    editor_client: TestClient, reader_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor, client = editor_client, reader_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    gallery = f"{BASE}/locations/{place}/photos"
+    editor.post(f"/api/hikes/{hike}/photos", content=_png_image((100, 50))).raise_for_status()
+    editor.post(path, content=_png_image((81, 50))).raise_for_status()
+    first, draft, last = [row["id"] for row in editor.get(path).json()["items"]]
+    auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
+    items = client.get(gallery, headers=auth).json()["items"]
+    assert [(row["id"], row["sort_order"]) for row in items] == [(first, 0), (last, 1)]
+    for ids, status in [([draft, first], 422), ([last, first], 200)]:
+        result = client.put(
+            gallery + "/order",
+            headers=headers(client, gallery, auth),
+            json={"expected": [first, last], "ids": ids},
+        )
+        assert result.status_code == status, result.text
+    assert [row["id"] for row in editor.get(path).json()["items"]] == [last, draft, first]
+
+
+def test_concurrent_admin_and_editorial_order(
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    editor, client = postgres_editor_client, postgres_reader_client
+    hike, _, _ = publishable_plan(editor)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    path = f"/api/locations/{place}/photos"
+    gallery = f"{BASE}/locations/{place}/photos"
+    editor.post(f"/api/hikes/{hike}/photos", content=_png_image((90, 50))).raise_for_status()
+    editor.post(path, content=_png_image((81, 50))).raise_for_status()
+    auth = issue(editor, monkeypatch, [LOC, PUBLIC_LOC], "local")
+    request = headers(client, gallery, auth)
+    expected = [row["id"] for row in editor.get(path).json()["items"]]
+    first, linked, last = expected
+    admin_order = [first, last, linked]
+    editorial_order = [linked, first, last]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        admin = pool.submit(
+            editor.put, path + "/order", json={"expected": expected, "ids": admin_order}
+        )
+        editorial = pool.submit(
+            client.put,
+            gallery + "/order",
+            headers=request,
+            json={"expected": expected, "ids": editorial_order},
+        )
+        statuses = (admin.result().status_code, editorial.result().status_code)
+    saved = [row["id"] for row in editor.get(path).json()["items"]]
+    assert (statuses, saved) in [((204, 412), admin_order), ((412, 200), editorial_order)]
