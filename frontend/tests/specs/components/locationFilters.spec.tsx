@@ -52,8 +52,28 @@ test('applies changes with the popover open and keeps chips through collapse', (
     overnight_options: ['shelter'],
   })
   expect(screen.getByRole('button', { name: 'Remove Shelter' })).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+  const clear = screen.getByRole('button', { name: 'Clear all' })
+  clear.focus()
+  fireEvent.click(clear)
+  expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus()
   expect(applied).toHaveBeenLastCalledWith({})
+})
+
+test('removing a focused chip moves focus to the next chip, previous chip or Filters', () => {
+  setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }))
+  for (const option of screen.getAllByRole('checkbox')) {
+    fireEvent.click(option)
+  }
+  const [first, middle, last] = screen.getAllByRole('button', { name: /^Remove / })
+  first.focus()
+  fireEvent.click(first)
+  expect(middle).toHaveFocus()
+  last.focus()
+  fireEvent.click(last)
+  expect(middle).toHaveFocus()
+  fireEvent.click(middle)
+  expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus()
 })
 
 test('lists natural water first even when it is selected last', () => {

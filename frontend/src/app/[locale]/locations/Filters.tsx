@@ -221,6 +221,7 @@ export function Filters({
   const [open, setOpen] = useState<Category>()
   const { groups, rating } = labels
   const root = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
   const panel = useRef<HTMLDivElement>(null)
@@ -384,6 +385,7 @@ export function Filters({
       <div className={styles.row}>
         <button
           type="button"
+          ref={toggle}
           className={styles.toggle}
           aria-expanded={expanded}
           onClick={() => {
@@ -411,8 +413,13 @@ export function Filters({
                     className={styles.chip}
                     data-rating={!groups[key] || undefined}
                     aria-label={t('remove', { label })}
-                    onClick={() => {
+                    onClick={({ currentTarget, detail }) => {
                       close()
+                      const adjacent =
+                        currentTarget.nextElementSibling ?? currentTarget.previousElementSibling
+                      const target =
+                        adjacent instanceof HTMLButtonElement ? adjacent : toggle.current
+                      target?.focus({ preventScroll: detail > 0 })
                       change(
                         key,
                         (values ?? []).filter((v) => v !== value),
@@ -431,8 +438,9 @@ export function Filters({
           <button
             type="button"
             className={styles.clear}
-            onClick={() => {
+            onClick={({ detail }) => {
               close()
+              toggle.current?.focus({ preventScroll: detail > 0 })
               apply({})
             }}
           >
