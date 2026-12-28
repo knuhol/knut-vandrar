@@ -176,14 +176,16 @@ export default async function LocationPage(props: Props) {
           </Container>
         </div>
         <Container>
-          <div className={`${masthead.content} ${styles.identity} content-enter`}>
+          <div className={`${masthead.content} ${styles.identity}`}>
             {draft && <PublicHikeStatus status="draft" appearance="inverted" />}
             <WaymarkingBadge kind={location.kind} value={item.waymarking} />
-            <Heading tone="inverse" eyebrow={eyebrow}>
-              {name}
-            </Heading>
+            <div className={masthead.title}>
+              <Heading tone="inverse" eyebrow={eyebrow}>
+                {name}
+              </Heading>
+            </div>
             {tags?.length ? (
-              <div className={styles.tags}>
+              <div className={`${styles.tags} ${masthead.details}`}>
                 <TrailTags tags={tags} hero />
               </div>
             ) : null}
