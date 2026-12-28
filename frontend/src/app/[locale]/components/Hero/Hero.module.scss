@@ -79,14 +79,6 @@
   z-index: 2;
   background-color: var(--color-cream);
   opacity: 0;
-
-  @media (prefers-reduced-motion: no-preference) {
-    transition: opacity 1.3s ease-in-out;
-
-    &[data-cloudy] {
-      opacity: 0.94;
-    }
-  }
 }
 
 .photoControls {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import {
@@ -15,8 +15,10 @@ import styles from './Hero.module.scss'
 import { imageUrl } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const PHOTO_HOLD_MS = 10_000
-const CLOUD_COVER_MS = 1500
+const AUTO_COVER_MS = 11_000
+const MANUAL_COVER_MS = 1500
+const UNCOVER_MS = 1800
+const CLOUD_OPACITY = 0.94
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 
 function subscribeToMotion(change: () => void) {
@@ -36,6 +38,21 @@ function subscribeToVisibility(change: () => void) {
   }
 }
 
+type PhotoRequest = { index: number; automatic: boolean }
+
+function cloudBuildKeyframes(start: number): Keyframe[] {
+  const opacityBetween = (min: number, max: number) =>
+    start + (CLOUD_OPACITY - start) * (min + Math.random() * (max - min))
+
+  return [
+    { offset: 0, opacity: start },
+    { offset: 0.3, opacity: opacityBetween(0.08, 0.22) },
+    { offset: 0.6, opacity: opacityBetween(0.28, 0.54) },
+    { offset: 0.82, opacity: opacityBetween(0.6, 0.84) },
+    { offset: 1, opacity: CLOUD_OPACITY },
+  ].map((frame) => ({ ...frame, easing: 'ease-in-out' }))
+}
+
 export function HeroPhotoSlideshow() {
   const t = useTranslations('Site.heroPhotos')
   const locale = useLocale()
@@ -49,13 +66,16 @@ export function HeroPhotoSlideshow() {
     () => !document.hidden,
     () => false,
   )
+  const cloudWash = useRef<HTMLDivElement>(null)
+  const uncoverUntil = useRef(0)
   const [paused, setPaused] = useState(false)
   const [active, setActive] = useState(0)
-  const [pending, setPending] = useState<number>()
+  const [pending, setPending] = useState<PhotoRequest>()
   const [loaded, setLoaded] = useState<number[]>([])
   const [failed, setFailed] = useState<number[]>([])
   const available = heroPhotos.map((_, index) => index).filter((index) => !failed.includes(index))
-  const slides = [...new Set([active, ...loaded, pending])].filter(
+  const pendingIndex = pending?.index
+  const slides = [...new Set([active, ...loaded, pendingIndex])].filter(
     (index): index is number => index !== undefined && !failed.includes(index),
   )
   const currentPosition = available.indexOf(active)
@@ -63,8 +83,8 @@ export function HeroPhotoSlideshow() {
   const playing = motionAllowed && !paused
   const activeReady = loaded.includes(active) && !failed.includes(active)
   const pendingReady =
-    pending !== undefined && loaded.includes(pending) && !failed.includes(pending)
-  const cloudy = motionAllowed && activeReady && pendingReady
+    pendingIndex !== undefined && loaded.includes(pendingIndex) && !failed.includes(pendingIndex)
+  const manualChangePending = pending !== undefined && !pending.automatic
 
   useEffect(() => {
     if (
@@ -77,9 +97,12 @@ export function HeroPhotoSlideshow() {
       return
     }
 
-    const timer = window.setTimeout(() => {
-      setPending(nextAvailable)
-    }, PHOTO_HOLD_MS)
+    const timer = window.setTimeout(
+      () => {
+        setPending({ index: nextAvailable, automatic: true })
+      },
+      Math.max(0, uncoverUntil.current - performance.now()),
+    )
 
     return () => {
       window.clearTimeout(timer)
@@ -87,31 +110,65 @@ export function HeroPhotoSlideshow() {
   }, [active, activeReady, nextAvailable, pageVisible, pending, playing])
 
   useEffect(() => {
-    if (pending === undefined || !pendingReady) {
+    const wash = cloudWash.current
+    if (!wash) {
       return
     }
 
-    const timer = window.setTimeout(
-      () => {
-        setActive(pending)
-        setPending(undefined)
-      },
-      cloudy ? CLOUD_COVER_MS : 0,
-    )
+    const next = pendingReady ? pending : undefined
+    const startOpacity = Number(getComputedStyle(wash).opacity)
+
+    function showNext(index: number, revealDuration: number) {
+      uncoverUntil.current = performance.now() + revealDuration
+      setActive(index)
+      setPending(undefined)
+    }
+
+    if (!motionAllowed || (next && !activeReady) || (!next && startOpacity === 0)) {
+      wash.style.removeProperty('opacity')
+      if (!next) {
+        return
+      }
+
+      const timer = window.setTimeout(() => {
+        showNext(next.index, 0)
+      }, 0)
+
+      return () => {
+        window.clearTimeout(timer)
+      }
+    }
+
+    const endOpacity = next ? CLOUD_OPACITY : 0
+    const keyframes = next?.automatic
+      ? cloudBuildKeyframes(startOpacity)
+      : [{ opacity: startOpacity, easing: 'ease-in-out' }, { opacity: endOpacity }]
+    let duration = UNCOVER_MS
+    if (next) {
+      duration = next.automatic ? AUTO_COVER_MS : MANUAL_COVER_MS
+    }
+    const animation = wash.animate(keyframes, { duration, fill: 'forwards' })
+    if (next) {
+      animation.onfinish = () => {
+        showNext(next.index, UNCOVER_MS)
+      }
+    }
 
     return () => {
-      window.clearTimeout(timer)
+      // Continue from the visible wash when a control interrupts an animation.
+      wash.style.opacity = getComputedStyle(wash).opacity
+      animation.cancel()
     }
-  }, [cloudy, pending, pendingReady])
+  }, [activeReady, motionAllowed, pending, pendingReady])
 
   function browse(step: number) {
-    if (pending !== undefined || available.length < 2) {
+    if (manualChangePending || available.length < 2) {
       return
     }
 
     const next = currentPosition < 0 && step < 0 ? -1 : currentPosition + step
     setPaused(true)
-    setPending(available[(next + available.length) % available.length])
+    setPending({ index: available[(next + available.length) % available.length], automatic: false })
   }
 
   return (
@@ -152,25 +209,24 @@ export function HeroPhotoSlideshow() {
                 }}
                 onError={() => {
                   setFailed((current) => [...current, index])
-                  if (index !== active && index !== pending) {
+                  if (index !== active && index !== pendingIndex) {
                     return
                   }
 
-                  if (index === pending && activeReady) {
+                  if (index === pendingIndex && activeReady) {
                     setPending(undefined)
                   } else {
-                    setPending(available.find((candidate) => candidate !== index))
+                    const fallback = available.find((candidate) => candidate !== index)
+                    setPending(
+                      fallback === undefined ? undefined : { index: fallback, automatic: false },
+                    )
                   }
                 }}
               />
             </picture>
           )
         })}
-        <div
-          className={styles.cloudWash}
-          data-cloudy={cloudy || undefined}
-          style={cloudy ? { transitionDuration: `${String(CLOUD_COVER_MS)}ms` } : undefined}
-        />
+        <div className={styles.cloudWash} ref={cloudWash} />
       </div>
       {available.length > 1 && (
         <div className={styles.photoControls} role="group" aria-label={t('label')}>
@@ -180,6 +236,9 @@ export function HeroPhotoSlideshow() {
               aria-label={t(playing ? 'pause' : 'play')}
               onClick={() => {
                 setPaused(playing)
+                if (playing && pending?.automatic) {
+                  setPending(undefined)
+                }
               }}
             >
               {playing ? (
@@ -192,7 +251,7 @@ export function HeroPhotoSlideshow() {
           <button
             type="button"
             aria-label={t('previous')}
-            aria-disabled={pending !== undefined || undefined}
+            aria-disabled={manualChangePending || undefined}
             onClick={() => {
               browse(-1)
             }}
@@ -205,7 +264,7 @@ export function HeroPhotoSlideshow() {
           <button
             type="button"
             aria-label={t('next')}
-            aria-disabled={pending !== undefined || undefined}
+            aria-disabled={manualChangePending || undefined}
             onClick={() => {
               browse(1)
             }}
