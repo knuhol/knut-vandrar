@@ -186,7 +186,7 @@ test('switches the whole results grid and remembers a manual view with distinct 
   window.localStorage.clear()
 })
 
-test('Automatic counts down through card hover and scrolling and pauses for keyboard focus', async () => {
+test('Automatic counts down during card hover and restarts after interacting with controls', async () => {
   jest.useFakeTimers()
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
@@ -201,31 +201,15 @@ test('Automatic counts down through card hover and scrolling and pauses for keyb
     const grid = card.parentElement as HTMLDivElement
     const body = card.querySelector('[data-location-body]')
     const animate = jest.fn((_frames: Keyframe[], { duration }: { duration: number }) => {
-      let remaining = duration
-      let startedAt: number
-      let timer: number
       const animation = {
         onfinish: null as (() => void) | null,
-        playState: 'idle',
-        play() {
-          startedAt = Date.now()
-          animation.playState = 'running'
-          timer = window.setTimeout(() => {
-            animation.playState = 'finished'
-            animation.onfinish?.()
-          }, remaining)
-        },
-        pause() {
-          window.clearTimeout(timer)
-          remaining -= Date.now() - startedAt
-          animation.playState = 'paused'
-        },
         cancel() {
           window.clearTimeout(timer)
-          animation.playState = 'idle'
         },
       }
-      animation.play()
+      const timer = window.setTimeout(() => {
+        animation.onfinish?.()
+      }, duration)
 
       return animation
     })
@@ -278,6 +262,17 @@ test('Automatic counts down through card hover and scrolling and pauses for keyb
     expect(body).toHaveAttribute('data-location-body', 'ratings')
     await wait(1)
     expect(body).toHaveAttribute('data-location-body', 'practical')
+
+    await wait(11_900)
+    movePointer(automatic)
+    await wait(250)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    movePointer(card)
+    await wait(11_999)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    await wait(1)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+
     fireEvent.click(screen.getByRole('radio', { name: 'Ratings' }))
     expect(grid).not.toHaveAttribute('data-card-view-automatic')
   } finally {

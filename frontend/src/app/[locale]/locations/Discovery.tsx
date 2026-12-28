@@ -1,14 +1,6 @@
 'use client'
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { LocationMap, type MappedLocation } from './LocationMap'
 import { Filters, Exclusion, useFilterLabels, type Criteria } from './Filters'
@@ -259,7 +251,6 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
             aria-busy={pending}
             data-location-results=""
             data-card-view-automatic={cardView.mode === 'automatic' || undefined}
-            style={{ '--location-card-turn': cardView.angle } as CSSProperties}
           >
             {ordered.map((item) => {
               const { id } = item.location

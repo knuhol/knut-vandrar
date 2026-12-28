@@ -1,4 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
 import { responsiveMedia } from '@/config/breakpoints'
 import type { LocationCardBody } from '@/components/LocationCard/LocationCard'
 
@@ -71,10 +78,23 @@ export function useCardView(
   const preferred = chosen ?? stored ?? (reduced ? 'practical' : 'automatic')
   const mode = width !== 'desktop' && preferred === 'automatic' ? 'practical' : preferred
   const body = mode === 'automatic' ? automaticBody : mode
-  const [turn, setTurn] = useState({ body, angle: body === 'ratings' ? 180 : 0 })
-  if (turn.body !== body) {
-    setTurn({ body, angle: turn.angle + 180 })
-  }
+  const turn = useRef<{ body: LocationCardBody; angle: number }>({ body: 'practical', angle: 0 })
+
+  useLayoutEffect(() => {
+    const grid = results.current
+    const previous = turn.current
+    if (!grid || previous.body === body) {
+      return
+    }
+
+    const current = Number.parseFloat(
+      getComputedStyle(grid).getPropertyValue('--location-card-turn'),
+    )
+    // If the card is still approaching its target, return to the previous face.
+    const angle = previous.angle + (current < previous.angle ? -180 : 180)
+    turn.current = { body, angle }
+    grid.style.setProperty('--location-card-turn', String(angle) + 'deg')
+  }, [body, results])
 
   function choose(next: CardViewMode) {
     if (next === 'automatic') {
@@ -115,15 +135,9 @@ export function useCardView(
     }
 
     const syncDwell = () => {
-      if (focused || document.hidden) {
+      if (hovering || focused || document.hidden) {
         stopDwell()
-      } else if (dwell) {
-        if (hovering && dwell.playState === 'running') {
-          dwell.pause()
-        } else if (!hovering && dwell.playState === 'paused') {
-          dwell.play()
-        }
-      } else if (!hovering) {
+      } else if (!dwell) {
         // The animation drives both the visible countdown and the next flip.
         dwell = grid.animate(
           [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
@@ -197,5 +211,5 @@ export function useCardView(
     }
   }, [blocked, collection, enabled, mode, reduced, results])
 
-  return { width, body, mode, choose, angle: String(turn.angle) + 'deg' }
+  return { width, body, mode, choose }
 }

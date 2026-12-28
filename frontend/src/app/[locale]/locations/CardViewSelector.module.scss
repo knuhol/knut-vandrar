@@ -87,17 +87,25 @@
     }
   }
   .label {
+    --tooltip-gap: 8px;
     display: none;
     position: absolute;
     z-index: 1;
     inset-inline-end: 0;
-    inset-block-end: calc(100% + 8px);
+    inset-block-end: calc(100% + var(--tooltip-gap));
     padding: 6px 10px;
     border-radius: var(--radius-sm);
     color: var(--color-cream);
     background: var(--color-forest);
     box-shadow: var(--shadow-sm);
     white-space: nowrap;
+    &::after {
+      position: absolute;
+      inset-block-start: 100%;
+      inset-inline: 0;
+      block-size: var(--tooltip-gap);
+      content: '';
+    }
   }
   .option:has(:focus-visible) .label {
     display: block;
@@ -106,6 +114,9 @@
     .option:hover .label {
       display: block;
     }
+  }
+  .pill[data-tooltip-dismissed] .label {
+    display: none;
   }
 }
 

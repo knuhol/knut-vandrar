@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { IconRefresh, IconStar, IconTent } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 import type { CardViewMode, useCardView } from './useCardView'
@@ -15,14 +15,35 @@ function Selector({
   mode,
   choose,
   active,
+  compact,
 }: {
   mode: CardViewMode
   choose: (mode: CardViewMode) => void
   active: boolean
+  compact: boolean
 }) {
   const t = useTranslations('Site.locations')
   const name = useId()
   const group = useRef<HTMLDivElement>(null)
+  const [tooltipDismissed, setTooltipDismissed] = useState(false)
+
+  useEffect(() => {
+    const element = group.current
+    if (!active || !compact || !element) {
+      return
+    }
+
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === 'Escape' && element?.querySelector('label:hover, input:focus-visible')) {
+        setTooltipDismissed(true)
+      }
+    }
+
+    document.addEventListener('keydown', dismiss)
+
+    return () => document.removeEventListener('keydown', dismiss)
+  }, [active, compact])
+
   useLayoutEffect(() => {
     const element = group.current
     if (!element) {
@@ -60,6 +81,7 @@ function Selector({
       aria-label={t('cardView')}
       className={styles.pill}
       data-card-view-active={active || undefined}
+      data-tooltip-dismissed={tooltipDismissed || undefined}
       aria-hidden={!active || undefined}
       inert={!active}
     >
@@ -71,6 +93,7 @@ function Selector({
           key={value}
           className={styles.option}
           data-automatic={value === 'automatic' || undefined}
+          onPointerEnter={() => setTooltipDismissed(false)}
         >
           <input
             className="visually-hidden"
@@ -79,6 +102,7 @@ function Selector({
             value={value}
             aria-label={t(label)}
             checked={mode === value}
+            onFocus={() => setTooltipDismissed(false)}
             onClick={() => {
               if (mode === value) {
                 choose(value)
@@ -228,10 +252,15 @@ export function CardViewSelector({
       }}
     >
       <div ref={inline} className={styles.inline} data-inactive={showFloating || undefined}>
-        <Selector mode={mode} choose={choose} active={!showFloating} />
+        <Selector
+          mode={mode}
+          choose={choose}
+          active={!showFloating}
+          compact={width !== 'desktop'}
+        />
       </div>
       <div ref={floating} className={styles.floating} data-visible={showFloating || undefined}>
-        <Selector mode={mode} choose={choose} active={showFloating} />
+        <Selector mode={mode} choose={choose} active={showFloating} compact />
       </div>
     </div>
   )
