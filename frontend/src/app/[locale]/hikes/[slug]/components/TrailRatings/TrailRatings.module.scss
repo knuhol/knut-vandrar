@@ -89,11 +89,11 @@
   }
   .summary {
     min-height: 41px;
-    font-size: var(--text-base);
     overflow-wrap: anywhere;
   }
   .label {
-    font-weight: inherit;
+    font-size: var(--text-lg);
+    font-weight: 500;
   }
   li > span {
     font-size: var(--text-sm);
