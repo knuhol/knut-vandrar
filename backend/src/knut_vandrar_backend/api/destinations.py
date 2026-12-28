@@ -2,12 +2,12 @@
 
 import logging
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.orm import Session, defer, joinedload, selectinload
 
 from knut_vandrar_backend.api.auth import require_admin_auth
@@ -20,6 +20,7 @@ from knut_vandrar_backend.api.schemas.destination import (
     Destination,
     Locale,
     LocationAvailability,
+    LocationCollectionFilters,
     LocationFilters,
     Recommendations,
     TrailGeometry,
@@ -45,6 +46,19 @@ from knut_vandrar_backend.translations.public import location_missing, public_hi
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 
 
+def visible_locations(db: Session, locale: Locale) -> ColumnElement[bool]:
+    enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
+    return and_(HikingLocation.published, enabled, ~location_missing(db, HikingLocation.id, locale))
+
+
+def attach_covers(
+    db: Session, items: dict[UUID, Destination], locale: str, *, preview: bool = False
+) -> None:
+    for key, photo_id in available_covers(db, items.keys(), allow_drafts=preview).items():
+        items[key].cover_id = photo_id
+        items[key].cover_url = f"/api/locations/{key}/cover-image?locale={locale}"
+
+
 def attach_photos(
     db: Session, items: dict[UUID, Destination], locale: str, *, preview: bool = False
 ) -> None:
@@ -56,9 +70,7 @@ def attach_photos(
     )
     for key, count in db.execute(counts):
         items[key].gallery_count = count
-    for key, photo_id in available_covers(db, items.keys(), allow_drafts=preview).items():
-        items[key].cover_id = photo_id
-        items[key].cover_url = f"/api/locations/{key}/cover-image?locale={locale}"
+    attach_covers(db, items, locale, preview=preview)
     featured = (
         select(LocationPhoto, LocationPhotoTranslation)
         .outerjoin(
@@ -121,13 +133,13 @@ def attach_routes(db: Session, items: dict[UUID, Destination]) -> None:
         for item in items.values()
         if item.location.main_template_id
     }
-    if not routes:
-        return
     for key, geometry in trail_geometries(db, set(routes)).items():
         routes[key].geometry = geometry
 
 
 def trail_geometries(db: Session, template_ids: set[UUID]) -> dict[UUID, TrailGeometry]:
+    if not template_ids:
+        return {}
     lines: dict[UUID, list[TrackSegment]] = {}
     stages = (
         select(TrackRoute)
@@ -167,19 +179,16 @@ def destinations(
     location_id: UUID | None = None,
     *,
     preview: bool = False,
-    seasonal: bool = False,
+    view: Literal["full", "cards", "seasonal"] = "full",
 ) -> list[Destination]:
     locale = criteria.locale
     query = select(HikingLocation)
-    if seasonal:
+    if view != "full":
         query = query.options(defer(HikingLocation.polygon, raiseload=True))
     if location_id:
         query = query.where(HikingLocation.id == location_id)
     if not preview:
-        enabled = select(Language.code).where(Language.code == locale, Language.enabled).exists()
-        query = query.where(
-            HikingLocation.published, enabled, ~location_missing(db, HikingLocation.id, locale)
-        )
+        query = query.where(visible_locations(db, locale))
     entities = db.scalars(query).all()
     if not entities:
         if location_id:
@@ -203,15 +212,17 @@ def destinations(
             cover_url=f"/api/hikes/fallback/cover-image?terrain={fallback}",
             area_m2=entity.area_m2,
         )
-        if not seasonal and entity.polygon:
+        if view == "full" and entity.polygon:
             item.geometry = AreaGeometry.model_validate(entity.polygon)
         item.failures = failures(item, criteria)
         item.matches = not item.failures
         items[key] = item
-    if not seasonal:
+    if view == "full":
         attach_photos(db, items, locale, preview=preview)
         attach_hikes(db, items, locale)
         attach_routes(db, items)
+    elif view == "cards":
+        attach_covers(db, items, locale)
 
     return sorted(
         items.values(), key=lambda item: (item.location.name.casefold(), item.location.id)
@@ -220,16 +231,40 @@ def destinations(
 
 @router.get("/collection")
 def collection(
-    request: Request, db: DatabaseSession, criteria: Annotated[LocationFilters, Query()]
+    request: Request, db: DatabaseSession, criteria: Annotated[LocationCollectionFilters, Query()]
 ) -> list[Destination]:
+    if criteria.cards_only:
+        return destinations(db, request, criteria, view="cards")
+
     return destinations(db, request, criteria)
+
+
+@router.get("/collection-geometry")
+def collection_geometry(
+    db: DatabaseSession, locale: Locale = "en"
+) -> dict[UUID, AreaGeometry | TrailGeometry]:
+    rows = db.execute(
+        select(HikingLocation.id, HikingLocation.polygon, HikingLocation.main_template_id).where(
+            visible_locations(db, locale)
+        )
+    ).all()
+    templates = {row.main_template_id for row in rows if row.main_template_id is not None}
+    trails = trail_geometries(db, templates)
+    geometries: dict[UUID, AreaGeometry | TrailGeometry] = {}
+    for key, polygon, template_id in rows:
+        if template_id is not None and template_id in trails:
+            geometries[key] = trails[template_id]
+        elif polygon:
+            geometries[key] = AreaGeometry.model_validate(polygon)
+
+    return geometries
 
 
 @router.get("/recommendations")
 def recommended_locations(
     request: Request, db: DatabaseSession, locale: Locale = "en"
 ) -> Recommendations:
-    items = destinations(db, request, LocationFilters(locale=locale), seasonal=True)
+    items = destinations(db, request, LocationFilters(locale=locale), view="seasonal")
     titles = {
         key: name
         for key, name in db.execute(

@@ -38,6 +38,10 @@ class LocationFilters(BaseModel):
     hiking_months: list[Annotated[int, Field(ge=1, le=12)]] = []
 
 
+class LocationCollectionFilters(LocationFilters):
+    cards_only: bool = False
+
+
 class FailedCriterion(BaseModel):
     criterion: Literal[
         "country",

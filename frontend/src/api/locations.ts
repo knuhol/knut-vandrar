@@ -14,8 +14,10 @@ const reader = createClient<Api>({
   globalParams: { cache: 'no-store' },
 })
 
-export const getLocations = cache(async (locale: Locale) => {
-  const response = await reader['/api/locations/collection'].get({ query: { locale } })
+export const getLocationCards = cache(async (locale: Locale) => {
+  const response = await reader['/api/locations/collection'].get({
+    query: { locale, cards_only: true },
+  })
   if (!response.ok) {
     throw new Error('Could not load locations')
   }

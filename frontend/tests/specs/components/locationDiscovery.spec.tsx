@@ -1,18 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { Discovery } from '@/app/[locale]/locations/Discovery'
-import type { MappedLocation } from '@/app/[locale]/locations/LocationMap'
+import type { CollectionLocation } from '@/app/[locale]/locations/LocationMap'
 import { FocusIndicator } from '@/components/FocusIndicator'
 import { LocationPhoto } from '@/components/LocationCard/LocationCard'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/app/[locale]/locations/LocationMap', () => ({
-  LocationMap: ({ excluded }: { excluded: Set<string> }) => (
+  LocationCollectionMap: ({ excluded }: { excluded: Set<string> }) => (
     <output>{[...excluded].join(',')}</output>
   ),
 }))
 
-function exampleLocation(id: string): MappedLocation {
+function exampleLocation(id: string): CollectionLocation {
   return {
     terrain: null,
     waymarking: null,

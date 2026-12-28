@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useState, useRef, useEffect } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { HikeOverviewMap, type MapHike } from '../hikes/components/HikeOverviewMap/HikeOverviewMap'
 import styles from './Locations.module.scss'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
@@ -9,18 +9,22 @@ import { locationCover, type CardData } from '@/locations/presentation'
 import { geometryBounds, labelPoint } from '@/locations/geometry'
 import type { Destination } from '@/api/locations'
 
-export type MappedLocation = CardData & Pick<Destination, 'geometry' | 'area_m2'>
+export type CollectionLocation = CardData & Pick<Destination, 'area_m2'>
+type MappedLocation = CollectionLocation & Pick<Destination, 'geometry'>
+type Geometries = Record<string, NonNullable<Destination['geometry']>>
 
-export function LocationMap({
+function LocationMap({
   items,
   excluded,
   detail = false,
+  geometryPending = false,
   onMovingChange,
   onPopupChange,
 }: {
   items: MappedLocation[]
   excluded?: ReadonlySet<string>
   detail?: boolean
+  geometryPending?: boolean
   onMovingChange?: (moving: boolean) => void
   onPopupChange?: (open: boolean) => void
 }) {
@@ -77,6 +81,67 @@ export function LocationMap({
       locations
       excluded={excluded}
       detail={detail}
+      geometryPending={geometryPending}
+      onMovingChange={onMovingChange}
+      onPopupChange={onPopupChange}
+    />
+  )
+}
+
+export function LocationCollectionMap({
+  items,
+  excluded,
+  onMovingChange,
+  onPopupChange,
+}: {
+  items: CollectionLocation[]
+  excluded: ReadonlySet<string>
+  onMovingChange: (moving: boolean) => void
+  onPopupChange: (open: boolean) => void
+}) {
+  const locale = useLocale()
+  const [geometries, setGeometries] = useState<Geometries>()
+  useEffect(() => {
+    if (items.length === 0) {
+      return
+    }
+    const controller = new AbortController()
+    async function loadGeometry() {
+      try {
+        const query = new URLSearchParams({ locale })
+        const response = await fetch(`/locationGeometry.json?${query}`, {
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          throw new Error('Could not load location geometry')
+        }
+        const data = (await response.json()) as Geometries
+        if (!controller.signal.aborted) {
+          setGeometries(data)
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setGeometries({})
+        }
+      }
+    }
+    void loadGeometry()
+
+    return () => {
+      controller.abort()
+    }
+  }, [items, locale])
+
+  const mapped = useMemo(
+    () => items.map((item) => ({ ...item, geometry: geometries?.[item.location.id] ?? null })),
+    [items, geometries],
+  )
+
+  return (
+    <LocationMap
+      items={mapped}
+      excluded={excluded}
+      geometryPending={items.length > 0 && !geometries}
       onMovingChange={onMovingChange}
       onPopupChange={onPopupChange}
     />

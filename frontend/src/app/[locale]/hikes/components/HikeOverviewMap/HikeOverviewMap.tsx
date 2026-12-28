@@ -128,6 +128,7 @@ export function HikeOverviewMap({
   locations = false,
   excluded = NONE,
   detail = false,
+  geometryPending = false,
   onMovingChange,
   onPopupChange,
 }: {
@@ -136,6 +137,7 @@ export function HikeOverviewMap({
   browseTarget: string
   locations?: boolean
   detail?: boolean
+  geometryPending?: boolean
   onMovingChange?: (moving: boolean) => void
   onPopupChange?: (open: boolean) => void
   excluded?: ReadonlySet<string>
@@ -529,7 +531,7 @@ export function HikeOverviewMap({
             panel={panel}
           />
         )}
-        {(failed || hikes.length === 0) && (
+        {(failed || (hikes.length === 0 && !geometryPending)) && (
           <p role="status" className={styles.unavailable}>
             {t('mapUnavailable')}
           </p>
@@ -556,7 +558,7 @@ export function HikeOverviewMap({
           inert={!interactive}
           hidden={failed}
         />
-        {!failed && hikes.length > 0 && (
+        {!failed && (hikes.length > 0 || geometryPending) && (
           <MapLoading ready={baseReady} beneathHeader={!detail} onRevealed={mapRevealed} />
         )}
         {!fullscreen && renderOverlay()}
