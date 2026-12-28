@@ -37,6 +37,10 @@
   overflow: hidden;
   container-type: inline-size;
   grid-row: 1 / -1;
+  > .body,
+  .bodySlot {
+    background: var(--surface);
+  }
   .cover,
   > .body,
   .bodySlot,
@@ -143,11 +147,6 @@
   z-index: 0;
   padding: 24px 16px 16px;
   overflow-wrap: anywhere;
-  font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 1.4375rem;
-  line-height: 1.12;
-  letter-spacing: -0.35px;
 
   // The stationary picture clips the zoom. Let the shade reach behind the body so
   // fractional positions during the lift cannot expose an unshaded row of the photo.
@@ -160,17 +159,20 @@
     background: linear-gradient(#151b1800, #151b1854 44%, #151b18f0 calc(100% - 2px));
   }
 }
-.body {
+.body,
+.ratings {
   display: grid;
-  background: var(--surface);
-  gap: 5px;
   min-height: 137px;
   padding: 8px 16px;
   align-content: space-between;
+  font-size: 0.9375rem;
+  font-weight: 375;
+  line-height: var(--leading-tight);
+}
+.body {
+  gap: 5px;
   strong {
-    font-size: 1.0625rem;
-    font-weight: 600;
-    line-height: 1.25rem;
+    font-weight: inherit;
     display: block;
   }
 }
@@ -222,15 +224,8 @@
   --rating-difficulty: #dfc98d;
   --rating-gap: 4px;
   --rating-compact-size: 18px;
-  display: grid;
-  align-content: space-between;
   gap: 4px;
-  min-height: 137px;
   margin: 0;
-  padding: 8px 16px;
-  font-size: 0.9375rem;
-  font-weight: 375;
-  line-height: 1.2;
 }
 .rating {
   display: flex;
@@ -255,8 +250,6 @@
 .options {
   display: flex;
   gap: 8px;
-  font-size: 1rem;
-  line-height: 1.16;
   color: #faf4e5b8;
   min-height: 34px;
   margin-top: 2px;
@@ -298,9 +291,9 @@
   gap: 7px;
   flex: 1;
   font-family: var(--font-statistic);
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.08;
   overflow-wrap: anywhere;
   > span {
     gap: inherit;
@@ -353,28 +346,23 @@
   .badges[data-long] {
     padding-inline: 8px 4px;
   }
-  .body {
+  .body,
+  .ratings {
     padding-inline: 14px;
-    strong {
-      font-size: 1rem;
-    }
+    font-size: var(--text-sm);
   }
   .ratings {
     --rating-compact-size: 16px;
-    padding-inline: 14px;
-    font-size: 0.875rem;
   }
   .rating dd {
     font-size: 0.8125rem;
   }
   .name {
-    font-size: 1.3125rem;
     padding-inline: 14px;
   }
   .options {
     margin-top: 3px;
     min-height: 32px;
-    font-size: 0.9375rem;
     > span {
       width: 32px;
     }
@@ -384,7 +372,6 @@
     padding-left: 12px;
   }
   .region {
-    font-size: 1rem;
     gap: 5px;
   }
 }

@@ -296,9 +296,11 @@ export function LocationCard({
           </div>
         )}
         {!preview && (
-          <h3 id={titleId} className={styles.name}>
-            {location.name || t('untitled')}
-          </h3>
+          <div className={styles.name}>
+            <Heading as="h3" id={titleId} tone="inverse">
+              {location.name || t('untitled')}
+            </Heading>
+          </div>
         )}
       </div>
       {preview ? (

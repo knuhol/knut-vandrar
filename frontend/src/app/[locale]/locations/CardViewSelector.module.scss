@@ -41,9 +41,9 @@
   padding: 4px 12px;
   cursor: pointer;
   border-radius: var(--radius-full);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-tight);
   svg {
     flex-shrink: 0;
   }
