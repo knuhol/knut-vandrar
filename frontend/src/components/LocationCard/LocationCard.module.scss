@@ -12,6 +12,7 @@
   --muted: #909995;
   --water: #cfcec6;
   --glyph: #192120;
+  --countdown-fill: #8da49a;
   &[data-terrain='lowland'] {
     --surface: var(--color-eucalyptus);
     --base: #49635d;
@@ -19,6 +20,7 @@
     --muted: #7b8980;
     --water: #cfd0c3;
     --glyph: #17221f;
+    --countdown-fill: #80ae96;
   }
   &[data-terrain='mountain'] {
     --surface: var(--color-lake);
@@ -27,6 +29,7 @@
     --muted: #798484;
     --water: #cecec4;
     --glyph: #172023;
+    --countdown-fill: #7dacc8;
   }
   color: var(--color-cream);
   background: var(--surface);
@@ -177,6 +180,19 @@
   &::after {
     z-index: 1;
   }
+}
+// Every card in the Automatic results grid uses its shared countdown.
+:global([data-card-view-automatic]) .bodySlot::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 2px;
+  content: '';
+  pointer-events: none;
+  background:
+    linear-gradient(var(--countdown-fill) 0 0) left / calc(var(--location-card-progress, 0) * 100%)
+      100% no-repeat,
+    color-mix(in srgb, var(--countdown-fill) 22%, var(--surface));
 }
 .face {
   grid-area: 1 / 1;

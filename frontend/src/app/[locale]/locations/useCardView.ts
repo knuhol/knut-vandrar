@@ -5,7 +5,7 @@ import type { LocationCardBody } from '@/components/LocationCard/LocationCard'
 export type CardViewMode = 'automatic' | LocationCardBody
 
 const STORAGE_KEY = 'locations-card-view'
-const DWELL_MS = 12_000
+const DWELL_SECONDS = 12
 const SCROLL_SETTLE_MS = 180
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 const HOVER_TARGETS = '[data-location-id], [data-card-view-active], [data-location-filters]'
@@ -56,6 +56,7 @@ function subscribeToStorage(change: () => void) {
 
 export function useCardView(
   collection: RefObject<HTMLElement | null>,
+  results: RefObject<HTMLDivElement | null>,
   enabled: boolean,
   blocked: boolean,
 ) {
@@ -90,7 +91,8 @@ export function useCardView(
 
   useEffect(() => {
     const root = collection.current
-    if (!root || !enabled || blocked || mode !== 'automatic') {
+    const grid = results.current
+    if (!root || !grid || !enabled || blocked || mode !== 'automatic') {
       return
     }
     function inside(target: EventTarget | null, selector: string) {
@@ -104,15 +106,32 @@ export function useCardView(
     let hovering = Boolean(root.querySelector(':is(' + HOVER_TARGETS + '):hover'))
     let focused = keyboardFocus(document.activeElement)
     let scrollTimer: number | undefined
-    let dwell: number | undefined
+    let dwell: Animation | undefined
 
-    function schedule() {
-      window.clearTimeout(dwell)
+    function stopDwell() {
+      if (dwell) {
+        dwell.onfinish = null
+        dwell.cancel()
+        dwell = undefined
+      }
+    }
+
+    const schedule = () => {
+      stopDwell()
       if (!hovering && !focused && scrollTimer === undefined && !document.hidden) {
-        dwell = window.setTimeout(() => {
+        // The animation drives both the visible countdown and the next flip.
+        dwell = grid.animate(
+          [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
+          {
+            duration: DWELL_SECONDS * 1000,
+            fill: 'forwards',
+            easing: reduced ? `steps(${String(DWELL_SECONDS)}, end)` : 'linear',
+          },
+        )
+        dwell.onfinish = () => {
           setAutomaticBody((current) => (current === 'practical' ? 'ratings' : 'practical'))
           schedule()
-        }, DWELL_MS)
+        }
       }
     }
 
@@ -173,10 +192,10 @@ export function useCardView(
       root.removeEventListener('focusout', focus)
       document.removeEventListener('scroll', scroll, true)
       document.removeEventListener('visibilitychange', schedule)
-      window.clearTimeout(dwell)
+      stopDwell()
       window.clearTimeout(scrollTimer)
     }
-  }, [blocked, collection, enabled, mode])
+  }, [blocked, collection, enabled, mode, reduced, results])
 
   return { width, body, mode, choose, angle: String(turn.angle) + 'deg' }
 }

@@ -3,6 +3,11 @@
   inherits: true;
   initial-value: 0deg;
 }
+@property --location-card-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 
 .collection {
   background: #fbf7ec;

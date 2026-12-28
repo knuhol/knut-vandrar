@@ -55,9 +55,14 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
   const [mapMoving, setMapMoving] = useState(false)
   const pending = !sameCriteria(criteria, result.criteria)
   const collection = useRef<HTMLElement>(null)
-  const popupOpen = filterPopup || mapPopup
-  const cardView = useCardView(collection, items.length > 0, pending || popupOpen || mapMoving)
   const cards = useRef<HTMLDivElement>(null)
+  const popupOpen = filterPopup || mapPopup
+  const cardView = useCardView(
+    collection,
+    cards,
+    items.length > 0,
+    pending || popupOpen || mapMoving,
+  )
   const previous = useRef(
     new Map<string, { bounds: DOMRect; progress: string; excluded: boolean }>(),
   )
@@ -253,6 +258,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
             className={grid.grid}
             aria-busy={pending}
             data-location-results=""
+            data-card-view-automatic={cardView.mode === 'automatic' || undefined}
             style={{ '--location-card-turn': cardView.angle } as CSSProperties}
           >
             {ordered.map((item) => {

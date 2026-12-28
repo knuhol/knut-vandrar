@@ -197,7 +197,23 @@ test('Automatic resumes after pointer selection and pauses when the same radio i
 
   try {
     const automatic = screen.getByRole('radio', { name: 'Automatic' })
-    const body = screen.getByRole('link', { name: 'A' }).querySelector('[data-location-body]')
+    const card = screen.getByRole('link', { name: 'A' })
+    const grid = card.parentElement as HTMLDivElement
+    const body = card.querySelector('[data-location-body]')
+    const animate = jest.fn((_frames: Keyframe[], { duration }: { duration: number }) => {
+      const animation = {
+        onfinish: null as (() => void) | null,
+        cancel() {
+          window.clearTimeout(timer)
+        },
+      }
+      const timer = window.setTimeout(() => {
+        animation.onfinish?.()
+      }, duration)
+
+      return animation
+    })
+    Object.defineProperty(grid, 'animate', { value: animate })
     async function wait(milliseconds: number) {
       await act(async () => {
         await jest.advanceTimersByTimeAsync(milliseconds)
@@ -209,6 +225,11 @@ test('Automatic resumes after pointer selection and pauses when the same radio i
       automatic.focus()
     })
     fireEvent.click(automatic)
+    expect(grid).toHaveAttribute('data-card-view-automatic', 'true')
+    expect(animate).toHaveBeenCalledWith(
+      [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
+      { duration: 12_000, fill: 'forwards', easing: 'steps(12, end)' },
+    )
     await wait(12_000)
     expect(automatic).toHaveFocus()
     expect(body).toHaveAttribute('data-location-body', 'ratings')
@@ -223,6 +244,8 @@ test('Automatic resumes after pointer selection and pauses when the same radio i
     expect(body).toHaveAttribute('data-location-body', 'ratings')
     await wait(1)
     expect(body).toHaveAttribute('data-location-body', 'practical')
+    fireEvent.click(screen.getByRole('radio', { name: 'Ratings' }))
+    expect(grid).not.toHaveAttribute('data-card-view-automatic')
   } finally {
     unmount()
     jest.useRealTimers()
