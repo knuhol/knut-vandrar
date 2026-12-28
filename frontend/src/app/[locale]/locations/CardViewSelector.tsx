@@ -147,7 +147,8 @@ export function CardViewSelector({
   const [pastInline, setPastInline] = useState(false)
   const showFloating = width === 'phone' && pastInline && !popupOpen
 
-  useLayoutEffect(() => {
+  // The parent collection ref is attached after child layout effects on a client-side mount.
+  useEffect(() => {
     const section = collection.current
     const position = anchor.current
     if (width !== 'phone' || !section || !position) {
