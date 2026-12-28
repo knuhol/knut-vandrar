@@ -61,5 +61,9 @@ export function HeroLandscape() {
     }
   }, [])
 
-  return <div aria-hidden="true" className={styles.landscape} ref={hero} />
+  return (
+    <div aria-hidden="true" className={styles.landscape} ref={hero}>
+      <div className={styles.forest} />
+    </div>
+  )
 }

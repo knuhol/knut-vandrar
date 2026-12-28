@@ -128,28 +128,42 @@
   position: absolute;
   inset: 0;
   overflow: clip;
-  opacity: 0.62;
   pointer-events: none;
+}
+
+.forest {
+  position: absolute;
+  inset: 0;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
+
+    @include viewport.from(desktop) {
+      translate: 0 var(--poster-offset, 0);
+    }
+  }
+}
+
+.forest::before,
+.forest::after {
+  position: absolute;
+  inset: 0;
+  background: url('/brand/forest.svg#transparent-sky') center bottom /
+    max(calc(var(--spacing) * 224), 100%) auto no-repeat;
+  content: '';
+}
+
+.forest::before {
+  opacity: 0.62;
 
   @media (prefers-reduced-motion: no-preference) {
     animation: landscape-pulse 3.8s ease-in-out var(--duration-entrance) infinite;
   }
 }
 
-.landscape::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: url('/brand/forest.svg#transparent-sky') center bottom /
-    max(calc(var(--spacing) * 224), 100%) auto no-repeat;
-
-  @include viewport.from(desktop) {
-    translate: 0 var(--poster-offset, 0);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    translate: none;
-  }
+.forest::after {
+  opacity: 0.58;
+  mask-image: linear-gradient(transparent 51%, #000);
 }
 
 .copy {
@@ -217,12 +231,6 @@
   --signature-photo-ink: var(--color-beige);
   /* The signature extends below the photograph, so reserve that space in the grid. */
   padding-block-end: calc(var(--signature-width) * 0.18);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .landscape::before {
-    animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
-  }
 }
 
 @keyframes landscape-pulse {
