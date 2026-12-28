@@ -84,7 +84,9 @@ export function HeroPhotoSlideshow({
       return
     }
 
-    const observer = new IntersectionObserver(([entry]) => setHeroVisible(entry.isIntersecting))
+    const observer = new IntersectionObserver(([entry]) => {
+      setHeroVisible(entry.isIntersecting)
+    })
     observer.observe(element)
 
     return () => {
@@ -189,7 +191,7 @@ export function HeroPhotoSlideshow({
       {slides.map((index) => {
         const photo = heroPhotos[index]
         const [small, medium, large] = photo.sources
-        const srcSet = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
+        const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
 
         return (
           <picture
@@ -197,7 +199,7 @@ export function HeroPhotoSlideshow({
             className={styles.slide}
             data-slide={index === active ? 'active' : 'inactive'}
           >
-            <source media={responsiveMedia.tablet} srcSet={srcSet} sizes="100vw" />
+            <source media={responsiveMedia.tablet} srcSet={desktopSources} sizes="100vw" />
             <source srcSet={`${small.src} 1x, ${medium.src} 2x`} />
             <Image
               src={medium.src}
