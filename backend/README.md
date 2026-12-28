@@ -72,8 +72,20 @@ assignment use the lowland artwork. Admin can save visibility, cover and up to t
 together at `PUT /api/locations/{id}/photos/selection`. When hiding a photo, send its observed
 `was_cover` and `was_featured` flags (both default to false). A mismatch returns 412 without
 changing the gallery. Upload requests accept the same raster formats as hikes. Keep a request
-UUID across retries. A stale selection or candidate requires a fresh read. Only direct uploads
-can be reordered or deleted here.
+UUID across retries. A stale selection or candidate requires a fresh read. Only direct uploads can be deleted here.
+
+The gallery lists uploads and linked photos in one Location order. The public endpoint filters
+hidden and ineligible entries before paging. Admin includes hidden entries and unedited candidates.
+In Admin send the complete observed `expected` ID list, the saved visible and available IDs
+in gallery order as `expected_visible` (before pending visibility edits), and a permutation in `ids` to
+`PUT /api/locations/{id}/photos/order`. Use the Location entry ID even for a linked photo.
+The Editorial API uses the same order within the credential’s scope and also requires the
+collection ETag. [Location delivery](../tools/editorial/deliver-location/operations.md)
+
+Apply `beta_012_gallery_order` after `beta_011_location_access` before starting the matching
+application. It preserves the previous linked-first display order, including hidden candidates,
+without copying photo text or media. New uploads and newly linked photos append to the sequence.
+No new environment settings are required.
 
 ## Backend write authentication
 

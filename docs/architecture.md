@@ -24,6 +24,12 @@ ratings have distinct meanings. Only the publication state and existing locale a
 determine public access. Normal hike publication depends on the associated location being
 published. Automatic Garmin discovery retains its existing exception.
 
+Each location orders direct uploads and linked hike photos together. Uploads use their own
+`sort_order`. A linked photo has a Location position keyed by source ID even before its first
+local text or visibility edit. Source gallery edits do not move these positions. New links append
+in hike order. Moving a hike, replacing an image or withdrawing a hike individually retires the
+old usage. A joint withdrawal preserves the prepared gallery.
+
 An area has one WGS84 GeoJSON Polygon with optional holes, a filename, revision and geographic
 area. A replacement must match the current revision. Opt-in simplification uses a local metric
 projection and a topology-preserving 10 m tolerance. Only the validated final ring coordinates

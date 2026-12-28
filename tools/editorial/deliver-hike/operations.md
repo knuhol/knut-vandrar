@@ -45,6 +45,10 @@ Use GET /hikes with `q`, `published`, `year`, `offset` and `limit` for discovery
 | Achievements | GET or POST /achievements. GET, PATCH or DELETE /achievements/{item_id} |
 | Hike metadata, information cards, routes and images | GET /context, /tracks/{kind}/{part} or /photos/{photo_id}/images/{variant} |
 
+For a hike reorder, GET `/photos/order` and keep its ETag. PUT only `{"ids":[…]}` with every hike photo ID exactly once in the approved order. Use the same path, If-Match and a fresh Idempotency-Key. Read back `ids`, `cover` and `featured`.
+
+New hike photos append as hidden candidates in the linked Location. Replacing a source retires its previous Location entry and appends a new hidden candidate. Deleting a source removes its entry. Reordering the hike leaves the Location sequence intact. For a requested Location reorder, follow the [Location operations guide](../deliver-location/operations.md). Read all pages of `/locations/{id}/photos` from the API root and use the Location entry IDs for both linked photos and uploads, including hidden entries. Never substitute hike photo IDs.
+
 Before adding an achievement read GET /achievements. Its `configuration.title` and `configuration.description` apply even to an empty list. Use the collection ETag for POST. A draft can start with Czech alone. For a published hike, include cs, en and sv in `title.values` together and do the same for any supplied description. Only include target editions for Manual fields. If the title is Automatic or the approved translations are incomplete, stop before creating the achievement.
 
 Use caller-owned private temporary files (umask 077). Read the exact item or create collection first. Capture the response ETag including its quotes. For example, with the selected UUID, read the current tagline and save the response headers. Include the DEV cookie option when applicable.

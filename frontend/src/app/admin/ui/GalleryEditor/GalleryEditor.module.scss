@@ -38,3 +38,8 @@
   max-width: 18rem;
   min-width: 0;
 }
+
+.viewSwitch {
+  // Follow the featured count, wrapping to the start of the next line when space is tight.
+  order: 1;
+}

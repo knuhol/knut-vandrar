@@ -31,7 +31,7 @@ from knut_vandrar_backend.editorial.operations import (
 )
 from knut_vandrar_backend.editorial.schemas import DeliveryReceipt, FieldRead, Page
 from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item
-from knut_vandrar_backend.locations.photos import candidate_id
+from knut_vandrar_backend.locations.photos import candidate_id, candidate_key, gallery_entries
 from knut_vandrar_backend.media.photos import GALLERY_VARIANTS
 from knut_vandrar_backend.media.storage import file_key, media_path
 from knut_vandrar_backend.models.editorial import EditorialCredential
@@ -65,6 +65,12 @@ class Gallery(Page[Entry]):
 
 
 class GalleryOrder(PhotoOrder):
+    """Use every Location entry ID returned across all pages, including hidden photos.
+
+    Supply the observed sequence in expected and its complete permutation in ids.
+    Inaccessible entries retain their slots. Reordering never edits the linked hike.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
 
@@ -74,29 +80,16 @@ def reads_hikes(db: Session, request: Request) -> bool:
 
 def gallery_state(db: Session, request: Request, location: HikingLocation) -> dict[str, Any]:
     include_unavailable = reads_hikes(db, request)
-    query = (
-        select(
-            LocationPhoto.id,
-            LocationPhoto.source_id,
-            LocationPhoto.visible,
-            LocationPhoto.digest,
-            Hike.published,
-            Hike.private,
+    query = gallery_entries(location.id, include_unavailable=include_unavailable)
+    photos = []
+    for row in db.execute(query):
+        key = row.id or candidate_key(
+            location.id, row.hike_id, row.hike_updated, row.source_id, row.digest, row.photo_updated
         )
-        .select_from(LocationPhoto)
-        .outerjoin(Photo, Photo.id == LocationPhoto.source_id)
-        .outerjoin(Hike, Hike.id == Photo.hike_id)
-        .where(LocationPhoto.location_id == location.id)
-        .order_by(LocationPhoto.sort_order, LocationPhoto.id)
-    )
-    if not include_unavailable:
-        query = query.where(
-            LocationPhoto.source_id.is_(None)
-            | ((Hike.location_id == location.id) & Hike.published & ~Hike.private)
-        )
+        photos.append((key, row.source_id, row.visible, row.digest, row.published, row.private))
     cover, featured = selection(db, location.id, include_unavailable=include_unavailable)
 
-    return dict(photos=[tuple(row) for row in db.execute(query)], cover=cover, featured=featured)
+    return dict(photos=photos, cover=cover, featured=featured)
 
 
 @router.get("", response_model=Gallery)
@@ -300,7 +293,9 @@ def reorder(
         operation="order_location_photos",
         payload=body,
         inspect=lambda location: gallery_state(db, condition.request, location),
-        apply=lambda location: apply_location_order(db, location.id, body),
+        apply=lambda location: apply_location_order(
+            db, location.id, body, include_unavailable=reads_hikes(db, condition.request)
+        ),
     )
 
 

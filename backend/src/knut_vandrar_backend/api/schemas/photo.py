@@ -57,6 +57,10 @@ class PhotoOrder(BaseModel):
     ids: list[UUID] = Field(min_length=1, max_length=10000)
 
 
+class LocationPhotoOrder(PhotoOrder):
+    expected_visible: list[UUID] = Field(max_length=10000)
+
+
 class PhotoCoverRead(BaseModel):
     photo_id: UUID | None
 

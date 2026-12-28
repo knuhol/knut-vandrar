@@ -36,7 +36,7 @@ from knut_vandrar_backend.hikes.publication import (
     validate_final_publication,
 )
 from knut_vandrar_backend.hikes.reconcile import reconcile_hike, selected_route
-from knut_vandrar_backend.locations.photos import retire_photos
+from knut_vandrar_backend.locations.photos import relink_photos
 from knut_vandrar_backend.media.transactions import protect_transaction
 from knut_vandrar_backend.models.enums import HikeStatus, RouteDirection
 from knut_vandrar_backend.models.hike import Hike, HikeTranslation
@@ -696,5 +696,5 @@ def withdraw_hike(db: Session, hike: Hike, *, with_location: bool = False) -> No
 
         # A joint withdrawal keeps the draft gallery, including its prepared cover.
         if not with_location:
-            retire_photos(db, hike_id=hike.id)
+            relink_photos(db, hike.id, hike.location_id)
         hike.published = False

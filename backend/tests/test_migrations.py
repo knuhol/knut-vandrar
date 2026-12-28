@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_011_location_access"]
+    assert scripts.get_heads() == ["beta_012_gallery_order"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_012_gallery_order", "beta_011_location_access"),
         ("beta_011_location_access", "beta_010_polygon"),
         ("beta_010_polygon", "beta_009_locations"),
         ("beta_009_locations", "beta_008_hiking_locality"),
@@ -48,6 +49,54 @@ def test_single_beta_origin() -> None:
         ("beta_005_about_copy", "beta_001"),
         ("beta_001", None),
     ]
+
+
+def test_gallery_migration_keeps_linked_then_uploaded_order(empty_postgres: Engine) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_011_location_access")
+        location, hike = uuid4(), uuid4()
+        db.execute(text("INSERT INTO hiking_locations(id) VALUES (:id)"), {"id": location})
+        db.execute(
+            text("""
+            INSERT INTO hikes(id, status, initial_status, location_id)
+            VALUES (:id, 'planned', 'planned', :location)
+        """),
+            {"id": hike, "location": location},
+        )
+        first, second, upload = uuid4(), uuid4(), uuid4()
+        db.execute(
+            text("""
+            INSERT INTO hike_photos(id, hike_id, sort_order, digest, width, height, original_type)
+            VALUES (:id, :hike, :position, 'digest', 80, 60, 'image/png')
+        """),
+            [
+                {"id": second, "hike": hike, "position": 5},
+                {"id": first, "hike": hike, "position": 1},
+            ],
+        )
+        db.execute(
+            text("""
+            INSERT INTO location_photos(id, location_id, visible, sort_order, digest, width, height, original_type)
+            VALUES (:id, :location, false, 0, 'digest', 80, 60, 'image/png')
+        """),
+            {"id": upload, "location": location},
+        )
+        command.upgrade(config, "head")
+        assert db.execute(
+            text("""
+            SELECT source_id, sort_order FROM location_photo_positions ORDER BY sort_order
+        """)
+        ).all() == [(first, 0), (second, 1)]
+        assert db.execute(text("SELECT id, visible, sort_order FROM location_photos")).one() == (
+            upload,
+            False,
+            2,
+        )
+        assert db.execute(
+            text("SELECT sort_order FROM hike_photos ORDER BY sort_order")
+        ).scalars().all() == [1, 5]
 
 
 def test_location_grants_start_disabled(empty_postgres: Engine) -> None:
@@ -641,6 +690,7 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         "beta_009_locations",
         "beta_010_polygon",
         "beta_011_location_access",
+        "beta_012_gallery_order",
     ],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
@@ -658,6 +708,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_009_locations",
             "beta_010_polygon",
             "beta_011_location_access",
+            "beta_012_gallery_order",
         ):
             credential = uuid4()
             db.execute(
@@ -737,6 +788,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_009_locations",
             "beta_010_polygon",
             "beta_011_location_access",
+            "beta_012_gallery_order",
         ):
             assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
             assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0
