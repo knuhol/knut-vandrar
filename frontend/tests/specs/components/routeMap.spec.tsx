@@ -18,6 +18,7 @@ const mockCreateMap = jest.fn((_library: unknown, { container }: { container: HT
 )
 
 jest.mock('@/maps/publicMap', () => ({
+  mapAttribution: () => 'Map credits',
   loadMapLibre: () => mockLibrary(),
   createPublicMap: (...args: Parameters<typeof mockCreateMap>) => mockCreateMap(...args),
   moveMapSurface: (...args: unknown[]) => {

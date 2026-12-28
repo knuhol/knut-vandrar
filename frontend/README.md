@@ -43,7 +43,7 @@ Selections and chips change immediately, including while a popover remains open.
 
 Rating filters offer half stars from 0.5 through 5. Difficulty is an upper bound and the other four ratings are lower bounds. Any clears the criterion, including when a keyboard user moves to the start of the scale. Recorded zeroes are still ratings and remain distinct from missing values.
 
-Align the All locations and Draft locations anchors directly below the sticky header. The overview author banner has one full-banner link to the localized About page. On desktop center the button independently of the copy and fit the signature beside the final line only when it has room. On mobile keep the button and signature beside each other.
+Align the All locations and Draft locations anchors directly below the sticky header. Only the portrait and button link to the localized About page, with separate focus and hover states. From 641 px, keep the portrait, copy and centered button side by side. The signature and associated-hikes sign-off share a rule. If the last line leaves the mark’s width plus 16 px clear, start the mark 8 px above the paragraph bottom. Otherwise leave 16 px below the paragraph. On phones keep the button and signature beside each other.
 
 Drafts and published locations share cover fallbacks. Mountains use the mountain engraving with the lake palette, lowlands use the lowland engraving with eucalyptus, and unassigned terrain uses the lowland engraving with the neutral palette. Missing or failed photos never change the draft badge or access rules.
 

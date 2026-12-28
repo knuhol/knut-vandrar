@@ -39,6 +39,15 @@
     gap: 17px;
   }
 }
+.areaLabel {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spacing-status-gap);
+  svg {
+    flex-shrink: 0;
+    margin-top: calc(0.5lh - 8px);
+  }
+}
 .tags {
   margin-top: 1px;
   @include viewport.below(tablet) {

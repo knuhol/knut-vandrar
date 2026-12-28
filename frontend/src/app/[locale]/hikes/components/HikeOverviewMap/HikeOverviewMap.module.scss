@@ -253,6 +253,24 @@
   pointer-events: none;
 }
 
+// The phone preview occupies the bottom of the map. Dock the shared layer controls
+// above it and the translated attribution, including when the panel is collapsed.
+.panelRail[data-places] {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  .places {
+    grid-area: 1/1/2/2;
+  }
+  .creditReserve {
+    display: block;
+    grid-row: 3;
+  }
+  @include viewport.below(tablet) {
+    .panel:not([data-minimised]) {
+      grid-row: 2;
+    }
+  }
+}
+
 .creditReserve {
   min-block-size: max(0px, calc(env(safe-area-inset-bottom) - var(--spacing-hike-panel-inset)));
 
@@ -612,7 +630,7 @@
     0 0 0 var(--outline-width) var(--color-cream),
     var(--shadow-sm);
   border-radius: 5px;
-  font: 500 1rem/1.2 var(--font-body);
+  font: 600 1rem/1.2 var(--font-body);
   padding: 3px 9px;
   min-height: 29px;
   width: max-content;
@@ -625,7 +643,6 @@
   }
   > svg:first-child {
     color: #c8c5bc;
-    stroke-width: 1.75;
   }
   &:not(:disabled) {
     cursor: pointer;

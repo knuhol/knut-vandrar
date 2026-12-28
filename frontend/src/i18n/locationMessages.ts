@@ -4,6 +4,8 @@ export const locationMessages = {
     title: 'Locations',
     mapTitle: 'Trails & hiking areas',
     heading: 'Trails and hiking areas',
+    metaDescription:
+      'Explore trails and hiking areas on the map. Compare difficulty, hiking seasons, water sources and overnight options.',
     browseAll: 'Browse all locations',
     introduction: 'Explore the trails and hiking areas on the map, or browse the list below.',
     zoomHint: 'Zoom in to see more trails and hiking areas',
@@ -109,6 +111,8 @@ export const locationMessages = {
     title: 'Vandringsmål',
     mapTitle: 'Leder och vandrings\u{AD}områden',
     heading: 'Leder och vandringsområden',
+    metaDescription:
+      'Utforska leder och vandringsområden på kartan. Jämför svårighetsgrad, vandringssäsong, vattentillgång och övernattningsmöjligheter.',
     browseAll: 'Visa alla vandringsmål',
     introduction: 'Utforska leder och vandringsområden på kartan eller bläddra i listan nedan.',
     zoomHint: 'Zooma in för att se fler leder och vandringsområden',
@@ -214,6 +218,8 @@ export const locationMessages = {
     title: 'Lokality',
     mapTitle: 'Traily a turistické oblasti',
     heading: 'Traily a turistické oblasti',
+    metaDescription:
+      'Prozkoumej traily a turistické oblasti na mapě. Porovnej náročnost, vhodné měsíce pro pěší túry, zdroje vody a možnosti přenocování.',
     browseAll: 'Zobrazit všechny lokality',
     introduction:
       'Na mapě si můžeš prohlédnout traily a turistické oblasti. Níž najdeš seznam všech lokalit.',

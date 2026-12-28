@@ -1,5 +1,3 @@
-@use 'public-interactions' as interaction;
-
 .paper {
   background: var(--color-paper);
   padding-block: var(--spacing-content-gutter);
@@ -23,29 +21,18 @@
   isolation: isolate;
 }
 .paper .light {
-  padding-top: 20px;
   grid-template-columns: minmax(0, 1fr) 88px;
   gap: 12px;
-  .about {
+  @include viewport.below(tablet) {
+    padding-top: 20px;
+  }
+  // Follow the circular portrait edge as the photo grows beyond the 64px experience avatar.
+  .about svg {
+    right: calc(15% - 14px);
+    bottom: calc(15% - 14px);
+  }
+  .identity {
     grid-area: 1/2;
-    border-radius: 50%;
-  }
-  &:has(a:focus-visible) {
-    outline: var(--focus-outline-width) solid var(--color-orange);
-    outline-offset: var(--focus-outline-width);
-  }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .about {
-      transition:
-        transform var(--duration-fast) ease,
-        box-shadow var(--duration-fast) ease;
-    }
-    &:hover .about {
-      @include interaction.card-lift;
-    }
-    &:hover .portrait {
-      scale: var(--scale-hike-cover-hover);
-    }
   }
   .portrait {
     width: 88px;
@@ -78,24 +65,26 @@
     flex-shrink: 0;
     max-width: 100%;
   }
-  @include viewport.from(desktop) {
-    grid-template-columns: 136px minmax(0, 1fr) fit-content(32%);
-    gap: 8px 24px;
-    padding-block: 40px;
+  @include viewport.from(tablet) {
+    grid-template-columns: clamp(88px, 12vw, 136px) minmax(0, 1fr) max-content;
+    gap: 0 24px;
     grid-template-rows: auto auto auto;
+    @include viewport.below(desktop) {
+      padding: 24px;
+      column-gap: 16px;
+    }
     h2 {
-      margin-top: 0;
+      margin: 0 0 8px;
       align-self: end;
     }
-    .about {
+    .identity {
       grid-area: 1/1/-1/2;
     }
     .portrait {
-      width: 136px;
-      height: 136px;
+      width: 100%;
+      height: auto;
     }
     p {
-      align-self: end;
       margin-bottom: 0;
       grid-area: 2/2;
     }
@@ -104,16 +93,9 @@
     }
     .signature {
       grid-area: 3/2;
-      justify-self: start;
-      width: 80px;
-      margin-left: max(0px, var(--text-end, 100%) - 80px);
-    }
-    &[data-fit] .signature {
-      // Start at the final line and reserve the part of the mark taller than that line.
-      align-self: start;
       justify-self: end;
-      margin-left: 0;
-      margin-top: calc(-1.55 * var(--text-base) - 8px);
+      align-self: start;
+      width: var(--spacing-signature-signoff);
     }
     .action {
       grid-area: 1/3/-1/4;
@@ -215,13 +197,22 @@
   font-size: 1rem;
   margin-block: 12px 24px;
   line-height: 1.55;
-  > div {
-    display: flex;
-    justify-content: end;
-    margin-top: 16px;
-  }
-  &[data-fit] > div {
-    margin-top: -8px;
+}
+.intro .signOff {
+  display: flex;
+  justify-content: end;
+}
+.intro .signOff,
+.light .signature {
+  margin-top: 16px;
+}
+.intro[data-fit] .signOff,
+.light[data-fit] .signature {
+  margin-top: -8px;
+}
+@include viewport.below(tablet) {
+  .paper .light .signature {
+    margin-top: 0;
   }
 }
 .light p {

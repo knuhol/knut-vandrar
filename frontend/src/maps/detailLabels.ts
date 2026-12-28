@@ -740,11 +740,60 @@ function addFacilityLayer(map: MapInstance, tokens: Record<string, string>) {
   })
 }
 
+type Facility = GeoJSON.Feature<GeoJSON.Point>
+type MappedGeometry = { bounds: Bounds; geometry: Geometry }
+
+function routeFacilityFilter(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
+  const near = routeProximity(route)
+  return ({ geometry, properties }: Facility) => {
+    const immediate =
+      properties?.genericShelter === true ||
+      [properties?.class, properties?.subclass].some(
+        (type) => typeof type === 'string' && picnicTypes.includes(type),
+      )
+    return near(
+      geometry.coordinates,
+      immediate ? IMMEDIATE_TRAIL_DISTANCE_METRES : FACILITY_DISTANCE_METRES,
+    )
+  }
+}
+
+export function locationFacilityFilter(locations: MappedGeometry[]) {
+  const filters = locations.map(({ geometry, bounds }) => {
+    if (geometry.type === 'MultiLineString') {
+      return routeFacilityFilter({ bounds, lines: geometry.coordinates })
+    }
+    const [[west, south], [east, north]] = bounds
+
+    return (feature: Facility) => {
+      const [x, y] = feature.geometry.coordinates
+      if (x < west || x > east || y < south || y > north) {
+        return false
+      }
+      // Count crossings of the original closed rings. Crossing a hole cancels the outer ring.
+      let inside = false
+      for (const ring of geometry.coordinates) {
+        for (let index = 1; index < ring.length; index++) {
+          const [ax, ay] = ring[index - 1]
+          const [bx, by] = ring[index]
+          if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) {
+            inside = !inside
+          }
+        }
+      }
+
+      return inside
+    }
+  })
+  // readTiles deduplicates buffered features. Accept each feature only once, even in overlaps.
+  return (feature: Facility) => filters.some((matches) => matches(feature))
+}
+
 // A location map can span whole regions. Read only the visible tiles while Places is on.
 export function showLocationFacilities(
   map: MapInstance,
   tokens: Record<string, string>,
-  locations: { bounds: Bounds; geometry: Geometry }[],
+  locations: MappedGeometry[],
   setVisible: ReturnType<typeof prepareOutdoorFacilities>,
   signal: AbortSignal,
 ) {
@@ -752,7 +801,11 @@ export function showLocationFacilities(
   if (!map.getLayer(source)) {
     addFacilityLayer(map, tokens)
   }
+  const sourceData = map.getSource<GeoJSONSource>(source)
+  // A new filter selection may exclude every previously visible place.
+  void sourceData?.setData({ type: 'FeatureCollection', features: [] })
   setVisible(map, true)
+  const relevant = locationFacilityFilter(locations)
   let request: AbortController | undefined
   let previous: string | undefined
   const trailTiles = new Set<string>()
@@ -798,9 +851,7 @@ export function showLocationFacilities(
     previous = key
     request?.abort()
     if (tiles.length === 0) {
-      void map
-        .getSource<GeoJSONSource>(source)
-        ?.setData({ type: 'FeatureCollection', features: [] })
+      void sourceData?.setData({ type: 'FeatureCollection', features: [] })
       return
     }
     const controller = new AbortController()
@@ -808,10 +859,12 @@ export function showLocationFacilities(
     const features: GeoJSON.Feature<GeoJSON.Point>[] = []
     void readTiles(basemap.template, tiles, controller.signal, ['poi'], (batch) => {
       if (!controller.signal.aborted && !signal.aborted) {
-        features.push(...batch)
-        void map
-          .getSource<GeoJSONSource>(source)
-          ?.setData({ type: 'FeatureCollection', features: [...features] })
+        const nearby = batch.filter((feature) => relevant(feature))
+        if (nearby.length === 0) {
+          return
+        }
+        features.push(...nearby)
+        void sourceData?.setData({ type: 'FeatureCollection', features: [...features] })
       }
     })
   }
@@ -829,7 +882,7 @@ export function showLocationFacilities(
 
 export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
   const source = OUTDOOR_FACILITY_LAYER
-  const nearRoute = routeProximity(route)
+  const nearRoute = routeFacilityFilter(route)
   addFacilityLayer(map, route.tokens)
   const request = new AbortController()
   let started = false
@@ -844,19 +897,7 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     const tiles = facilityRouteTiles(route, z, map.getBounds().toArray())
     const facilities: GeoJSON.Feature<GeoJSON.Point>[] = []
     void readTiles(basemap.template, tiles, request.signal, ['poi'], (features) => {
-      const nearby = features.filter(({ geometry, properties }) => {
-        const types = [properties?.class, properties?.subclass].filter(
-          (type): type is string => typeof type === 'string',
-        )
-        const isPicnic = types.some((type) => picnicTypes.includes(type))
-
-        return nearRoute(
-          geometry.coordinates,
-          isPicnic || properties?.genericShelter === true
-            ? IMMEDIATE_TRAIL_DISTANCE_METRES
-            : FACILITY_DISTANCE_METRES,
-        )
-      })
+      const nearby = features.filter((feature) => nearRoute(feature))
       if (!request.signal.aborted && nearby.length > 0) {
         facilities.push(...nearby)
         void map.getSource<GeoJSONSource>(source)?.setData({

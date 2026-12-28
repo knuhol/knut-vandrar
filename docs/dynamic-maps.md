@@ -20,7 +20,7 @@ release that state and leave the collection usable.
 
 ## Location maps
 
-The overview and detail maps use the same single-line labels at weight 500. On the overview,
+The overview and detail maps use the same single-line labels at weight 600. On the overview,
 the label and its geometry share hover feedback. A selectable trail wins an overlap, followed
 by the largest eligible area. Excluded locations remain visible at 45% opacity and cannot be
 selected. The selection checkmark expands and collapses with the map overlay timing unless
@@ -33,10 +33,12 @@ the visitor zooms in. The fill, outline and casing use the same tiles. Clipping 
 rounding can obscure tiny inlets, so never use rendered tiles for geographic inclusion tests.
 Trails retain the standard MapLibre tolerance. No polygon rewrite or migration is needed.
 
-Both location maps start with **Places** off. The toggle uses the hike map's outdoor facility
-symbols and labels from zoom 11. Locations load visible tiles along the same trail corridors
-as hike maps and around hiking areas, including their interiors. Hike maps retain their own
-route proximity rules and initial layer settings.
+Both location maps start with **Places** off. The toggle sits above the credits at the
+bottom right, clear of the mobile preview panel. It uses the hike map’s symbols from zoom 11.
+Visible tiles only supply candidates. Trails use the Hike map’s 500 m route limit, reduced
+to 100 m for picnic sites, picnic tables and generic shelters. Areas use their stored polygon
+including holes. The overview includes each place once if any unfiltered geometry qualifies.
+Locations without geometry contribute no places.
 
 ## Live tracking
 

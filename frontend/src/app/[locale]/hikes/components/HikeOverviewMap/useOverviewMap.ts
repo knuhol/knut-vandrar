@@ -17,7 +17,11 @@ import { initialMapLoad } from '@/maps/initialMapLoad'
 import { prepareOutdoorFacilities, showLocationFacilities } from '@/maps/detailLabels'
 import { motionDuration } from '@/navigation/motion'
 
-type RunningMap = { map: MapInstance; signal: AbortSignal; showPlaces?: () => () => void }
+type RunningMap = {
+  map: MapInstance
+  signal: AbortSignal
+  showPlaces?: (excluded: ReadonlySet<string>) => () => void
+}
 
 type OverviewStyle = {
   style: StyleSpecification
@@ -39,7 +43,12 @@ async function loadOverviewResources(signal: AbortSignal) {
   return { maplibre, style, tokens }
 }
 
-export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = false) {
+export function useOverviewMap(
+  hikes: MapHike[],
+  fullscreen: boolean,
+  detail: boolean,
+  excluded: ReadonlySet<string>,
+) {
   const t = useTranslations('Site.map')
   const labels = useTranslations('Site.hikeCollection')
   const host = useRef<HTMLDivElement>(null)
@@ -242,11 +251,13 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         map: instance,
         signal: loading.signal,
         showPlaces: setVisible
-          ? () =>
+          ? (hidden) =>
               showLocationFacilities(
                 instance,
                 tokens,
-                hikes.flatMap((item) => (item.feature ? [item.feature] : [])),
+                hikes.flatMap((item) =>
+                  item.feature && !hidden.has(item.id) ? [item.feature] : [],
+                ),
                 setVisible,
                 loading.signal,
               )
@@ -340,9 +351,9 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
   const baseReady = Boolean(loadedMap && loadedMap === running?.map)
   useEffect(() => {
     if (places && baseReady && running && !running.signal.aborted) {
-      return running.showPlaces?.()
+      return running.showPlaces?.(excluded)
     }
-  }, [places, baseReady, running])
+  }, [places, baseReady, running, excluded])
 
   return {
     host,

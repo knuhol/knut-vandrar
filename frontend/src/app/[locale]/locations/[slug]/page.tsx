@@ -26,7 +26,11 @@ import { cardData } from '@/locations/cardData'
 import { locationCover } from '@/locations/presentation'
 import { Heading } from '@/components/Heading/Heading'
 import { Container } from '@/components/Container/Container'
-import { LocationPhoto, WaymarkingBadge } from '@/components/LocationCard/LocationCard'
+import {
+  LocationPhoto,
+  LocationSymbol,
+  WaymarkingBadge,
+} from '@/components/LocationCard/LocationCard'
 import { ExternalButtonLink } from '@/components/Button/Button'
 import { HikeCardGrid } from '@/components/HikeCard/HikeCard'
 import { Markdown } from '@/components/Markdown/Markdown'
@@ -179,7 +183,19 @@ export default async function LocationPage(props: Props) {
           <div className={`${masthead.content} ${styles.identity} content-enter`}>
             {draft && <PublicHikeStatus status="draft" appearance="inverted" />}
             <WaymarkingBadge kind={location.kind} value={item.waymarking} />
-            <Heading tone="inverse" eyebrow={eyebrow}>
+            <Heading
+              tone="inverse"
+              eyebrow={
+                location.kind === 'area' ? (
+                  <span className={styles.areaLabel}>
+                    <LocationSymbol trail={false} />
+                    {eyebrow}
+                  </span>
+                ) : (
+                  eyebrow
+                )
+              }
+            >
               {name}
             </Heading>
             {tags?.length ? (

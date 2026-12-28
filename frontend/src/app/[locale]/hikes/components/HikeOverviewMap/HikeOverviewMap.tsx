@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl'
 import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
+import route from '../../[slug]/components/DynamicHikeMap/RouteMap.module.scss'
 import { bindLocations, locationSource } from './locationLayers'
 import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
@@ -165,7 +166,7 @@ export function HikeOverviewMap({
     places,
     setPlaces,
     zoomed,
-  } = useOverviewMap(hikes, fullscreen, detail)
+  } = useOverviewMap(hikes, fullscreen, detail, excluded)
   const selected = hikes.find((hike) => hike.id === id)
   const interactive = baseReady && revealed
   const panelTransition = useMapPanelTransition(panel, panelControl, expanded, id, fullscreen)
@@ -361,105 +362,115 @@ export function HikeOverviewMap({
               )
             })}
         </div>
-        <div className={styles.controls} ref={controls} inert={!interactive}>
-          <MediaControl
-            presentation="map"
-            action={close ? 'close' : 'expand'}
-            label={mapText(close ? 'close' : 'open')}
-            disabled={!interactive && !close}
-            onClick={
-              close ??
-              (() => {
-                setChooser(null)
-                setInitialEntrance(false)
-                setFullscreen(true)
-              })
-            }
-          />
-          <MapCameraControls map={interactive ? running?.map : undefined} />
-          {locations && (
+        <div className={close && locations ? route.fullscreenControls : undefined}>
+          <div
+            className={locations ? route.actions : styles.controls}
+            ref={controls}
+            inert={!interactive}
+          >
             <MediaControl
               presentation="map"
-              action="outdoorFacilities"
-              label={mapText('outdoorFacilities')}
-              caption={mapText('toggleLabels.places')}
-              pressed={places}
-              disabled={!interactive}
-              onClick={() => {
-                setPlaces((current) => !current)
-              }}
-            />
-          )}
-        </div>
-        {!detail && (
-          <div className={styles.panelRail}>
-            <div
-              ref={panel}
-              className={styles.panel}
-              data-minimised={!expanded || undefined}
-              data-preview={selected ? '' : undefined}
-              inert={!interactive && !failed && hikes.length > 0}
-            >
-              <div
-                ref={panelTransition.content}
-                className={styles.panelContent}
-                id={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
-                hidden={!expanded}
-              >
-                {selected ? (
-                  selected.preview
-                ) : (
-                  <div
-                    className={initialEntrance ? 'content-enter' : undefined}
-                    onAnimationEnd={() => {
-                      setInitialEntrance(false)
-                    }}
-                  >
-                    <CollageHero placement="map">
-                      {introduction}
-                      <div className={styles.browseAction}>
-                        {fullscreen ? (
-                          <>
-                            <Button disabled size="small">
-                              {copy('browseAll')}
-                            </Button>
-                            <p className={styles.browseHint}>{t('exitFullscreenFirst')}</p>
-                          </>
-                        ) : (
-                          <ButtonLink
-                            href={{
-                              pathname: locations ? '/locations' : '/hikes',
-                              hash: browseTarget,
-                            }}
-                            prefetch={false}
-                            size="small"
-                          >
-                            {copy('browseAll')}
-                            <IconArrowDown className={styles.browseIcon} aria-hidden="true" />
-                          </ButtonLink>
-                        )}
-                      </div>
-                    </CollageHero>
-                  </div>
-                )}
-              </div>
-              <button
-                className={`focus-inset ${styles.panelControl}`}
-                ref={panelControl}
-                type="button"
-                aria-label={t(expanded ? 'collapsePanel' : 'expandPanel')}
-                aria-expanded={expanded}
-                aria-controls={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
-                data-keyboard-focus-only=""
-                onClick={() => {
-                  panelTransition.capture()
+              action={close ? 'close' : 'expand'}
+              label={mapText(close ? 'close' : 'open')}
+              disabled={!interactive && !close}
+              onClick={
+                close ??
+                (() => {
+                  setChooser(null)
                   setInitialEntrance(false)
-                  setExpanded(!expanded)
-                }}
+                  setFullscreen(true)
+                })
+              }
+            />
+            <MapCameraControls map={interactive ? running?.map : undefined} />
+          </div>
+          <div className={styles.panelRail} data-places={locations || undefined}>
+            {locations && (
+              <div className={`${route.toggles} ${styles.places}`} inert={!interactive}>
+                <div className={route.layerControls}>
+                  <MediaControl
+                    presentation="map"
+                    action="outdoorFacilities"
+                    label={mapText('outdoorFacilities')}
+                    caption={mapText('toggleLabels.places')}
+                    pressed={places}
+                    disabled={!interactive}
+                    onClick={() => {
+                      setPlaces((current) => !current)
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            {!detail && (
+              <div
+                ref={panel}
+                className={styles.panel}
+                data-minimised={!expanded || undefined}
+                data-preview={selected ? '' : undefined}
+                inert={!interactive && !failed && hikes.length > 0}
               >
-                <IconInfoCircle aria-hidden="true" />
-              </button>
-            </div>
+                <div
+                  ref={panelTransition.content}
+                  className={styles.panelContent}
+                  id={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
+                  hidden={!expanded}
+                >
+                  {selected ? (
+                    selected.preview
+                  ) : (
+                    <div
+                      className={initialEntrance ? 'content-enter' : undefined}
+                      onAnimationEnd={() => {
+                        setInitialEntrance(false)
+                      }}
+                    >
+                      <CollageHero placement="map">
+                        {introduction}
+                        <div className={styles.browseAction}>
+                          {fullscreen ? (
+                            <>
+                              <Button disabled size="small">
+                                {copy('browseAll')}
+                              </Button>
+                              <p className={styles.browseHint}>{t('exitFullscreenFirst')}</p>
+                            </>
+                          ) : (
+                            <ButtonLink
+                              href={{
+                                pathname: locations ? '/locations' : '/hikes',
+                                hash: browseTarget,
+                              }}
+                              prefetch={false}
+                              size="small"
+                            >
+                              {copy('browseAll')}
+                              <IconArrowDown className={styles.browseIcon} aria-hidden="true" />
+                            </ButtonLink>
+                          )}
+                        </div>
+                      </CollageHero>
+                    </div>
+                  )}
+                </div>
+                <button
+                  className={`focus-inset ${styles.panelControl}`}
+                  ref={panelControl}
+                  type="button"
+                  aria-label={t(expanded ? 'collapsePanel' : 'expandPanel')}
+                  aria-expanded={expanded}
+                  aria-controls={close ? 'overview-fullscreen-panel' : 'overview-inline-panel'}
+                  data-keyboard-focus-only=""
+                  onClick={() => {
+                    panelTransition.capture()
+                    setInitialEntrance(false)
+                    setExpanded(!expanded)
+                  }}
+                >
+                  <IconInfoCircle aria-hidden="true" />
+                </button>
+              </div>
+            )}
             <div
               aria-hidden="true"
               inert
@@ -469,7 +480,7 @@ export function HikeOverviewMap({
               }}
             />
           </div>
-        )}
+        </div>
         {!detail && (
           <MapZoomHint
             text={copy('zoomHint')}

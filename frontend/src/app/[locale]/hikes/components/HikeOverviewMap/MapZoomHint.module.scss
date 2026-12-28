@@ -98,14 +98,16 @@
   }
 }
 
-// On narrow phones the north-up control shares the vertical space used by the cue.
+// The zoom cue can move alongside the Places toggle above the phone preview.
+@include viewport.below(tablet) {
+  .hint[data-locations] .message {
+    max-width: calc(100vw - 2 * (var(--spacing-map-control) + 2 * var(--spacing-hike-panel-inset)));
+    text-wrap: balance;
+  }
+}
 @media (width < 375px), (height < 680px) {
   .hint[data-locations] {
     .message {
-      max-width: calc(
-        100vw - 2 * (var(--spacing-map-control) + 2 * var(--spacing-hike-panel-inset))
-      );
-      text-wrap: balance;
       font-size: var(--text-base);
       line-height: 1.25;
     }

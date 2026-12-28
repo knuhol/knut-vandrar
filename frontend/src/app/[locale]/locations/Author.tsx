@@ -15,7 +15,7 @@ import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 import collage from '@/components/CollageHero/CollageHero.module.scss'
 import { authorPortrait } from '@/config/authorPortrait'
 
-function useTextBounds(signatureSpace = 150) {
+function useTextBounds(copy: string) {
   const paragraph = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     const element = paragraph.current
@@ -23,6 +23,7 @@ function useTextBounds(signatureSpace = 150) {
     if (!element || !parent) {
       return
     }
+    const signature = parent.querySelector('[data-sign-off] > :last-child')
     const range = document.createRange()
     range.selectNodeContents(element)
     function measure() {
@@ -33,10 +34,13 @@ function useTextBounds(signatureSpace = 150) {
       const bounds = element.getBoundingClientRect()
       const right = Math.max(...lines.map((rect) => rect.right)) - bounds.left
       parent.style.setProperty('--text-end', `${String(Math.ceil(right))}px`)
-      parent.toggleAttribute(
-        'data-fit',
-        bounds.right - (lines.at(-1)?.right ?? bounds.right) >= signatureSpace,
-      )
+      if (signature) {
+        const remaining = bounds.right - (lines.at(-1)?.right ?? bounds.right)
+        parent.toggleAttribute(
+          'data-fit',
+          remaining >= signature.getBoundingClientRect().width + 16,
+        )
+      }
       const action = parent.querySelector('a[data-link-kind="button"]')
       parent.toggleAttribute(
         'data-room',
@@ -46,6 +50,9 @@ function useTextBounds(signatureSpace = 150) {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    if (signature) {
+      observer.observe(signature)
+    }
     const button = parent.querySelector('a[data-link-kind="button"]')
     if (button) {
       observer.observe(button)
@@ -55,7 +62,7 @@ function useTextBounds(signatureSpace = 150) {
     return () => {
       observer.disconnect()
     }
-  }, [signatureSpace])
+  }, [copy])
 
   return paragraph
 }
@@ -77,21 +84,26 @@ function AuthorPortrait({ size }: { size: number }) {
 
 export function OverviewAuthor() {
   const t = useTranslations('Site.locations')
-  const text = useTextBounds(96)
+  const site = useTranslations('Site')
+  const text = useTextBounds(t('authorText'))
 
   return (
     <div className={styles.paper}>
       <Container>
         <section className={`${collage.promotion} ${styles.light}`} data-tone="light">
           <CollageArtwork tone="light" />
-          <AuthorPortrait size={136} />
+          <div className={styles.identity}>
+            <HomePortraitLink label={site('aboutAuthor')}>
+              <AuthorPortrait size={136} />
+            </HomePortraitLink>
+          </div>
           <Heading as="h2" tone="brand">
             {t('authorHeading')}
           </Heading>
           <p ref={text}>{t('authorText')}</p>
-          <div className={styles.signOff}>
+          <div className={styles.signOff} data-sign-off="">
             <div className={styles.action}>
-              <ButtonLink href="/about" stretched>
+              <ButtonLink href="/about">
                 {t('moreAbout')}
                 <IconArrowRight size={18} aria-hidden="true" />
               </ButtonLink>
@@ -116,7 +128,7 @@ export function Experience({
   associated: boolean
 }) {
   const t = useTranslations('Site')
-  const text = useTextBounds()
+  const text = useTextBounds(statement)
 
   return (
     <div className={styles.experience}>
@@ -150,13 +162,13 @@ export function Experience({
 }
 
 export function Introduction() {
-  const text = useTextBounds()
   const t = useTranslations('Site.locations')
+  const text = useTextBounds(t('intro'))
 
   return (
     <div className={styles.intro}>
       <p ref={text}>{t('intro')}</p>
-      <div>
+      <div className={styles.signOff} data-sign-off="">
         <AuthorSignOff />
       </div>
     </div>

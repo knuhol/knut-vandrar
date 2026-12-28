@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PbfWriter } from "pbf";
-import { addDetailLabelLayer, addOutdoorFacilities, loadDetailLabels, routeProximity, prepareOutdoorFacilities, selectOverviewLabels } from "../../frontend/src/maps/detailLabels.ts";
+import { addDetailLabelLayer, addOutdoorFacilities, loadDetailLabels, locationFacilityFilter, routeProximity, prepareOutdoorFacilities, selectOverviewLabels } from "../../frontend/src/maps/detailLabels.ts";
 import { illustrationPaint } from "../../frontend/src/maps/illustrationPaint.mjs";
 import {
   addTopography,
@@ -271,6 +271,39 @@ test("outdoor facilities preload along the route before zooming in", async (t) =
   assert.deepEqual(unnamed.map((feature) => feature.properties.subclass), ["shelter"]);
   assert.match(fetchTile.mock.calls[0].arguments[0], /\/14\//);
   cleanup();
+});
+
+test("Places uses stored rings, route-specific distances and a union across locations", () => {
+  const point = (x, y, properties = {}) => ({ geometry: { coordinates: [x, y] }, properties });
+  const area = {
+    bounds: [[0, 0], [3, 3]],
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3], [0, 0]],
+        [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6], [0.2, 0.2]],
+      ],
+    },
+  };
+  const trail = {
+    bounds: [[0, 2], [3, 2]],
+    geometry: { type: "MultiLineString", coordinates: [[[0, 2], [3, 2]]] },
+  };
+  const inside = locationFacilityFilter([area]);
+  assert.ok(inside(point(0.5, 2)));
+  assert.ok(!inside(point(2, 2))); // concavity
+  assert.ok(!inside(point(0.4, 0.4))); // hole
+  assert.ok(!inside(point(4, 0.5)));
+  const near = locationFacilityFilter([trail]);
+  assert.ok(near(point(2, 2.004)));
+  assert.ok(!near(point(2, 2.005)));
+  for (const props of [{ class: "picnic_site" }, { subclass: "picnic_table" }, { genericShelter: true }]) {
+    assert.ok(near(point(2, 2.0008, props)));
+    assert.ok(!near(point(2, 2.001, props)));
+  }
+  const places = [point(0.5, 2), point(2, 2), point(0.8, 0.8), point(2, 2.2)];
+  assert.deepEqual(places.filter(locationFacilityFilter([trail, area])), places.slice(0, 3));
+  assert.deepEqual(places.filter(locationFacilityFilter([])), []);
 });
 
 test("outdoor facilities are filtered by distance to GPX segments", () => {

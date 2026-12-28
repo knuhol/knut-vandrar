@@ -24,19 +24,18 @@ export async function generateMetadata({ params }: Props) {
   if (!hasLocale(routing.locales, locale)) {
     return {}
   }
-  if (await hasSession()) {
-    return { robots: { index: false, follow: false } }
-  }
   const t = await getTranslations({ locale, namespace: 'Site' })
 
-  return pageMetadata({
+  const metadata = pageMetadata({
     locale,
     title: t('locations.heading'),
     path: locationsPath(locale),
     languages: locationsLanguages(),
-    description: t('locations.introduction'),
+    description: t('locations.metaDescription'),
     imageAlt: t('sharingImageAlt'),
   })
+
+  return (await hasSession()) ? { ...metadata, robots: { index: false, follow: false } } : metadata
 }
 
 export default async function Locations({ params }: Props) {
