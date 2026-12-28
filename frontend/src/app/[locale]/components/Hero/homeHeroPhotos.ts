@@ -45,14 +45,14 @@ export const heroPhotos = [
     fullscreen: '81953f73d735220d759fab86b56f0484eb7f80cd27360bca6b9bb04952c74830',
     position: '70% 33%',
   },
-  // Finnhamn strait, Stockholm Archipelago Trail
+  // Rocky cove on Stora Jolpan, Stockholm Archipelago Trail
   {
     location: '94a19c2a-5e4c-4dd8-8f6d-f4aaae996170',
-    id: '54b4cfd3-4476-4a8b-9620-d9e780c9d0b0',
-    gallery960: '4d254af304de4d77e850d8592e931e2ada5570af39e30df551e0811dfe2c1f15',
-    gallery1600: 'dfdf251c5079f0326f15f4938e8d2d5ddeecc9b525ccb792bcb743512d13e225',
-    fullscreen: '9cdedd82dca1094caac678cd535dcbdf94d20453c2ea4aaeb2601d17a2ab2291',
-    position: 'center',
+    id: '142a8ed6-36b6-57a4-a9d1-9d464916e267',
+    gallery960: 'a11a227eb08613e72c14fa79fd6f796aea06b5318aaeaee3726eb3de8334f246',
+    gallery1600: 'a0d2d1678960b882a6d1e9cfb86795c231f2d06dd7d77f6a5a55648279bd16d8',
+    fullscreen: '51513a9aebd08b357b5ee64f452e89b2dc57dc0cc3b779c77aa1347c0c62dd6b',
+    position: '34% 72%',
   },
   // Wetland footbridge, Store Mosse
   {
