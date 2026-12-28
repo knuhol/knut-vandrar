@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.api.location_photo_editing import edit_photo
+from knut_vandrar_backend.api.location_photo_editing import edit_photo, lock_photo_edit
 from knut_vandrar_backend.api.location_photos import (
     apply_location_order,
     apply_location_selection,
@@ -155,7 +155,9 @@ def photo_state(
     if request.method != "GET":
         # Translation workers lock the text owner, not the gallery. Read its revision
         # under that same lock without materializing a candidate before If-Match.
-        db.refresh(local or media, with_for_update=True)
+        if isinstance(media, Photo):
+            source_id = media.id
+        lock_photo_edit(db, location.id, item_id, source_id)
     inherited = None
     if not local:
         inherited = media.id

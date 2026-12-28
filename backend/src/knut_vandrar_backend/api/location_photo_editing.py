@@ -25,9 +25,10 @@ def lock_gallery(db: Session, location_id: UUID, draft_owner: UUID | None) -> No
         raise HTTPException(412, {"code": "context_changed"})
 
 
-def edit_photo(
+def lock_photo_edit(
     db: Session, location_id: UUID, photo_id: UUID, source_id: UUID | None = None
-) -> LocationPhoto:
+) -> LocationPhoto | Photo:
+    """Lock the existing text owner without materializing a lazy candidate."""
     hike = None
     source = None
     if source_id:
@@ -58,5 +59,15 @@ def edit_photo(
         and candidate_id(location_id, hike, source) == photo_id
         and not db.scalar(select(LocationPhoto.id).where(LocationPhoto.source_id == source_id))
     ):
-        return inherit(db, location_id, photo_id, source)
+        return source
     raise HTTPException(412, "The location photo changed. Reload the gallery.")
+
+
+def edit_photo(
+    db: Session, location_id: UUID, photo_id: UUID, source_id: UUID | None = None
+) -> LocationPhoto:
+    owner = lock_photo_edit(db, location_id, photo_id, source_id)
+    if isinstance(owner, Photo):
+        return inherit(db, location_id, photo_id, owner)
+
+    return owner

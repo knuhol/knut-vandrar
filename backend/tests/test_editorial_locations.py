@@ -1,6 +1,6 @@
 """Exercise Locations through deployment-bound credentials and the mounted v1 app."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from time import monotonic, sleep
 from typing import Any
@@ -14,8 +14,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from knut_vandrar_backend.api.locations import require_location
 from knut_vandrar_backend.editorial import operations
 from knut_vandrar_backend.models.editorial import EditorialEvent
+from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikingLocation
 from knut_vandrar_backend.models.location_photo import LocationPhoto, LocationPhotoTranslation
+from knut_vandrar_backend.models.photo import Photo
 from knut_vandrar_backend.models.translation import TranslationFieldPolicy
 from tests.helpers import _png_image, _save_translation
 from tests.test_editorial_delivery import BASE, DRAFT, PUBLISHED, READ, issue, key
@@ -448,6 +450,51 @@ def test_automatic_hike_targets_are_read_only(
     assert client.post(achievements, headers=previous, json=body).status_code == 412
 
 
+def wait_for_writer(worker: Session, request: Future[Any]) -> None:
+    pid = worker.scalar(text("select pg_backend_pid()"))
+    deadline = monotonic() + 10
+    blocked = text(
+        "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
+    )
+    while not worker.scalar(blocked, {"pid": pid}):
+        assert monotonic() < deadline and not request.done()
+        sleep(0.01)
+        worker.execute(text("select pg_stat_clear_snapshot()"))
+
+
+def test_inherited_edit_waits_for_hike_before_locking_source(
+    postgres_editor_client: TestClient,
+    postgres_reader_client: TestClient,
+    postgres_api: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    editor, client = postgres_editor_client, postgres_reader_client
+    hike, _, _ = publishable_plan(editor, publish=False)
+    place = editor.get("/api/hikes/" + hike).json()["location"]["id"]
+    source = editor.post(f"/api/hikes/{hike}/photos", content=_png_image((80, 70))).json()["id"]
+    gallery = f"{BASE}/locations/{place}/photos"
+    auth = issue(editor, monkeypatch, [READ, LOC, PUBLIC_LOC], "local")
+    item = client.get(gallery, headers=auth).json()["items"][0]["id"]
+    request = headers(client, f"{gallery}/{item}?source_id={source}", auth)
+    with ThreadPoolExecutor(max_workers=1) as pool, postgres_api() as admin:
+        admin.get_one(Hike, UUID(hike), with_for_update=True)
+        edit = pool.submit(
+            client.patch,
+            f"{gallery}/{item}/alt?source_id={source}",
+            headers=request,
+            json={"values": {"cs": "Les"}},
+        )
+        try:
+            wait_for_writer(admin, edit)
+            photo = admin.get_one(Photo, UUID(source), with_for_update={"nowait": True})
+            admin.delete(photo)
+            admin.commit()
+        finally:
+            admin.rollback()
+        assert edit.result(timeout=15).status_code in (404, 412)
+        assert admin.get(LocationPhoto, UUID(item)) is None
+
+
 def test_delete_rechecks_location_photo_after_translation(
     postgres_editor_client: TestClient,
     postgres_reader_client: TestClient,
@@ -467,17 +514,9 @@ def test_delete_rechecks_location_photo_after_translation(
     request = headers(client, path, auth)
     with ThreadPoolExecutor(max_workers=1) as pool, postgres_api() as worker:
         worker.get_one(LocationPhoto, photo, with_for_update=True)
-        pid = worker.scalar(text("select pg_backend_pid()"))
         deletion = pool.submit(client.delete, path, headers=request)
         try:
-            deadline = monotonic() + 10
-            blocked = text(
-                "select exists (select 1 from pg_stat_activity where :pid = any(pg_blocking_pids(pid)))"
-            )
-            while not worker.scalar(blocked, {"pid": pid}):
-                assert monotonic() < deadline and not deletion.done()
-                sleep(0.01)
-                worker.execute(text("select pg_stat_clear_snapshot()"))
+            wait_for_writer(worker, deletion)
             worker.merge(
                 LocationPhotoTranslation(photo_id=photo, locale_code="en", alt="New translation")
             )
