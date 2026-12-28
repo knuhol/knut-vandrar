@@ -96,8 +96,14 @@ export function useCardView(
     function inside(target: EventTarget | null, selector: string) {
       return target instanceof Element && Boolean(root?.contains(target.closest(selector)))
     }
+    function keyboardFocus(target: EventTarget | null) {
+      return (
+        !document.documentElement.hasAttribute('data-pointer-input') &&
+        inside(target, FOCUS_TARGETS)
+      )
+    }
     let hovering = Boolean(root.querySelector(':is(' + HOVER_TARGETS + '):hover'))
-    let focused = inside(document.activeElement, FOCUS_TARGETS)
+    let focused = keyboardFocus(document.activeElement)
     let scrollTimer: number | undefined
     let dwell: number | undefined
 
@@ -134,16 +140,23 @@ export function useCardView(
       }
     }
 
-    function focus(event: FocusEvent) {
-      const next = inside(
-        event.type === 'focusin' ? event.target : event.relatedTarget,
-        FOCUS_TARGETS,
-      )
+    function updateFocus(target: EventTarget | null) {
+      const next = keyboardFocus(target)
       if (next !== focused) {
         focused = next
         schedule()
       }
     }
+
+    function focus(event: FocusEvent) {
+      updateFocus(event.type === 'focusin' ? event.target : event.relatedTarget)
+    }
+
+    // FocusIndicator tracks input changes even when the same radio keeps focus.
+    const inputMode = new MutationObserver(() => {
+      updateFocus(document.activeElement)
+    })
+    inputMode.observe(document.documentElement, { attributeFilter: ['data-pointer-input'] })
 
     root.addEventListener('pointerover', pointer)
     root.addEventListener('pointerout', pointer)
@@ -154,6 +167,7 @@ export function useCardView(
     schedule()
 
     return () => {
+      inputMode.disconnect()
       root.removeEventListener('pointerover', pointer)
       root.removeEventListener('pointerout', pointer)
       root.removeEventListener('focusin', focus)

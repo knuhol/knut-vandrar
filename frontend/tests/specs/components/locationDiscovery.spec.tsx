@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { Discovery } from '@/app/[locale]/locations/Discovery'
 import type { MappedLocation } from '@/app/[locale]/locations/LocationMap'
+import { FocusIndicator } from '@/components/FocusIndicator'
 import { LocationPhoto } from '@/components/LocationCard/LocationCard'
 import { messages } from '@/i18n/messages'
 
@@ -183,4 +184,48 @@ test('switches the whole results grid and remembers a manual view with distinct 
     '--location-card-turn: 180deg',
   )
   window.localStorage.clear()
+})
+
+test('Automatic resumes after pointer selection and pauses when the same radio is used by keyboard', async () => {
+  jest.useFakeTimers()
+  const { unmount } = render(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <FocusIndicator />
+      <Discovery items={[exampleLocation('A')]}>{null}</Discovery>
+    </NextIntlClientProvider>,
+  )
+
+  try {
+    const automatic = screen.getByRole('radio', { name: 'Automatic' })
+    const body = screen.getByRole('link', { name: 'A' }).querySelector('[data-location-body]')
+    async function wait(milliseconds: number) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(milliseconds)
+      })
+    }
+
+    fireEvent.pointerDown(automatic)
+    act(() => {
+      automatic.focus()
+    })
+    fireEvent.click(automatic)
+    await wait(12_000)
+    expect(automatic).toHaveFocus()
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+
+    fireEvent.keyDown(automatic, { key: ' ' })
+    await wait(12_000)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+    act(() => {
+      automatic.blur()
+    })
+    await wait(11_999)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+    await wait(1)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+  } finally {
+    unmount()
+    jest.useRealTimers()
+    window.localStorage.clear()
+  }
 })
