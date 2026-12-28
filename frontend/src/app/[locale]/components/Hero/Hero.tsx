@@ -13,7 +13,7 @@ import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
 import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
 import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
 
-export function Hero() {
+export function Hero({ initialPhotoOrder }: { initialPhotoOrder: readonly number[] }) {
   const t = useTranslations('Site')
 
   return (
@@ -54,7 +54,7 @@ export function Hero() {
           </ButtonLink>
         </div>
       </div>
-      <HeroPhotoSlideshow />
+      <HeroPhotoSlideshow initialPhotoOrder={initialPhotoOrder} />
     </section>
   )
 }

@@ -53,19 +53,6 @@
 
   img {
     object-fit: cover;
-    object-position: var(--hero-photo-position, center);
-  }
-
-  &[data-crop='trail'] {
-    --hero-photo-position: 43% 55%;
-  }
-
-  &[data-crop='rainbow'] {
-    --hero-photo-position: 40% 42%;
-  }
-
-  &[data-crop='snow'] {
-    --hero-photo-position: 58% center;
   }
 
   &[data-slide='inactive'] {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import {
@@ -10,7 +10,7 @@ import {
   IconPlayerPlay,
 } from '@tabler/icons-react'
 
-import { heroPhotos } from './homeHeroPhotos'
+import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
 import { imageUrl } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
@@ -38,7 +38,7 @@ function subscribeToVisibility(change: () => void) {
   }
 }
 
-type PhotoRequest = { index: number; automatic: boolean }
+type PhotoRequest = { index: number; automatic: boolean; order?: readonly number[] }
 
 function cloudBuildKeyframes(start: number): Keyframe[] {
   const opacityBetween = (min: number, max: number) =>
@@ -53,7 +53,11 @@ function cloudBuildKeyframes(start: number): Keyframe[] {
   ].map((frame) => ({ ...frame, easing: 'ease-in-out' }))
 }
 
-export function HeroPhotoSlideshow() {
+export function HeroPhotoSlideshow({
+  initialPhotoOrder,
+}: {
+  initialPhotoOrder: readonly number[]
+}) {
   const t = useTranslations('Site.heroPhotos')
   const locale = useLocale()
   const motionAllowed = useSyncExternalStore(
@@ -69,17 +73,17 @@ export function HeroPhotoSlideshow() {
   const cloudWash = useRef<HTMLDivElement>(null)
   const uncoverUntil = useRef(0)
   const [paused, setPaused] = useState(false)
-  const [active, setActive] = useState(0)
+  const [order, setOrder] = useState(initialPhotoOrder)
+  const [active, setActive] = useState(initialPhotoOrder[0])
   const [pending, setPending] = useState<PhotoRequest>()
   const [loaded, setLoaded] = useState<number[]>([])
   const [failed, setFailed] = useState<number[]>([])
-  const available = heroPhotos.map((_, index) => index).filter((index) => !failed.includes(index))
+  const available = useMemo(() => order.filter((index) => !failed.includes(index)), [order, failed])
   const pendingIndex = pending?.index
   const slides = [...new Set([active, ...loaded, pendingIndex])].filter(
     (index): index is number => index !== undefined && !failed.includes(index),
   )
   const currentPosition = available.indexOf(active)
-  const nextAvailable = available[(currentPosition + 1) % available.length]
   const playing = motionAllowed && !paused
   const activeReady = loaded.includes(active) && !failed.includes(active)
   const pendingReady =
@@ -87,19 +91,21 @@ export function HeroPhotoSlideshow() {
   const manualChangePending = pending !== undefined && !pending.automatic
 
   useEffect(() => {
-    if (
-      !playing ||
-      !pageVisible ||
-      !activeReady ||
-      pending !== undefined ||
-      nextAvailable === active
-    ) {
+    if (!playing || !pageVisible || !activeReady || pending !== undefined || available.length < 2) {
       return
     }
 
     const timer = window.setTimeout(
       () => {
-        setPending({ index: nextAvailable, automatic: true })
+        const next = available.at(currentPosition + 1)
+        if (next !== undefined) {
+          setPending({ index: next, automatic: true })
+
+          return
+        }
+
+        const nextOrder = shuffleHeroPhotos(available, active)
+        setPending({ index: nextOrder[0], automatic: true, order: nextOrder })
       },
       Math.max(0, uncoverUntil.current - performance.now()),
     )
@@ -107,7 +113,7 @@ export function HeroPhotoSlideshow() {
     return () => {
       window.clearTimeout(timer)
     }
-  }, [active, activeReady, nextAvailable, pageVisible, pending, playing])
+  }, [active, activeReady, available, currentPosition, pageVisible, pending, playing])
 
   useEffect(() => {
     const wash = cloudWash.current
@@ -118,9 +124,12 @@ export function HeroPhotoSlideshow() {
     const next = pendingReady ? pending : undefined
     const startOpacity = Number(getComputedStyle(wash).opacity)
 
-    function showNext(index: number, revealDuration: number) {
+    function showNext(photo: PhotoRequest, revealDuration: number) {
       uncoverUntil.current = performance.now() + revealDuration
-      setActive(index)
+      if (photo.order) {
+        setOrder(photo.order)
+      }
+      setActive(photo.index)
       setPending(undefined)
     }
 
@@ -131,7 +140,7 @@ export function HeroPhotoSlideshow() {
       }
 
       const timer = window.setTimeout(() => {
-        showNext(next.index, 0)
+        showNext(next, 0)
       }, 0)
 
       return () => {
@@ -150,7 +159,7 @@ export function HeroPhotoSlideshow() {
     const animation = wash.animate(keyframes, { duration, fill: 'forwards' })
     if (next) {
       animation.onfinish = () => {
-        showNext(next.index, UNCOVER_MS)
+        showNext(next, UNCOVER_MS)
       }
     }
 
@@ -189,7 +198,6 @@ export function HeroPhotoSlideshow() {
               key={photo.id}
               className={styles.slide}
               data-slide={index === active ? 'active' : 'inactive'}
-              data-crop={photo.crop}
             >
               <source
                 media={responsiveMedia.tablet}
@@ -203,7 +211,10 @@ export function HeroPhotoSlideshow() {
                 fill
                 unoptimized
                 loading="eager"
-                fetchPriority={index === 0 && active === 0 ? 'high' : undefined}
+                fetchPriority={
+                  index === initialPhotoOrder[0] && index === active ? 'high' : undefined
+                }
+                style={{ objectPosition: photo.position }}
                 onLoad={() => {
                   setLoaded((current) => (current.includes(index) ? current : [...current, index]))
                 }}
