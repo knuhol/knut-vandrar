@@ -45,14 +45,14 @@ export const heroPhotos = [
     fullscreen: '81953f73d735220d759fab86b56f0484eb7f80cd27360bca6b9bb04952c74830',
     position: '70% 33%',
   },
-  // Stegesund waterfront, Stockholm Archipelago Trail
+  // Finnhamn strait, Stockholm Archipelago Trail
   {
     location: '94a19c2a-5e4c-4dd8-8f6d-f4aaae996170',
-    id: '54439607-dcee-535a-a679-691ee86f8456',
-    gallery960: 'c574172cf11ced23d312862a7aac50c408f53469865b8c0f3144fa00b104752b',
-    gallery1600: '62439089b00b4dddc4296a2e0d7fe1fc096a6131bfbcf39c464cfa2592e39c0b',
-    fullscreen: 'adcc275368b51a8eed763ab0f18436d31669dfefd34ccfdc5f3e9c4cdd0e3a1c',
-    position: '30% center',
+    id: '54b4cfd3-4476-4a8b-9620-d9e780c9d0b0',
+    gallery960: '4d254af304de4d77e850d8592e931e2ada5570af39e30df551e0811dfe2c1f15',
+    gallery1600: 'dfdf251c5079f0326f15f4938e8d2d5ddeecc9b525ccb792bcb743512d13e225',
+    fullscreen: '9cdedd82dca1094caac678cd535dcbdf94d20453c2ea4aaeb2601d17a2ab2291',
+    position: 'center',
   },
   // Wetland footbridge, Store Mosse
   {
