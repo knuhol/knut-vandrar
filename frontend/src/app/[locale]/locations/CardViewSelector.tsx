@@ -41,7 +41,9 @@ function Selector({
 
     document.addEventListener('keydown', dismiss)
 
-    return () => document.removeEventListener('keydown', dismiss)
+    return () => {
+      document.removeEventListener('keydown', dismiss)
+    }
   }, [active, compact])
 
   useLayoutEffect(() => {
@@ -93,7 +95,9 @@ function Selector({
           key={value}
           className={styles.option}
           data-automatic={value === 'automatic' || undefined}
-          onPointerEnter={() => setTooltipDismissed(false)}
+          onPointerEnter={() => {
+            setTooltipDismissed(false)
+          }}
         >
           <input
             className="visually-hidden"
@@ -102,7 +106,9 @@ function Selector({
             value={value}
             aria-label={t(label)}
             checked={mode === value}
-            onFocus={() => setTooltipDismissed(false)}
+            onFocus={() => {
+              setTooltipDismissed(false)
+            }}
             onClick={() => {
               if (mode === value) {
                 choose(value)
