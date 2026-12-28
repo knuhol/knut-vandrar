@@ -51,6 +51,7 @@ class Entry(BaseModel):
     candidate: bool
     visible: bool
     available: bool
+    pending_publication: bool
     width: int
     height: int
     sort_order: int
@@ -279,6 +280,16 @@ def select_photos(
     def apply(location: HikingLocation) -> None:
         for change in body.visibility:
             resolve(db, condition.request, location.id, change.id, change.source_id)
+        if not reads_hikes(db, condition.request):
+            # A Locations-only grant cannot replace a hidden selection or guess a draft photo ID.
+            cover, featured = selection(db, location.id)
+            keys: set[UUID] = set()
+            if body.cover:
+                keys.update(key for key in (cover, body.cover.photo_id) if key)
+            if body.featured:
+                keys.update(featured + body.featured.ids)
+            for key in keys.difference(change.id for change in body.visibility):
+                resolve(db, condition.request, location.id, key, None)
         apply_location_selection(db, location.id, body)
 
     return mutate(

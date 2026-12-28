@@ -19374,6 +19374,11 @@ export const openapi = {
             "type": "boolean",
             "title": "Available",
             "default": true
+          },
+          "pending_publication": {
+            "type": "boolean",
+            "title": "Pending Publication",
+            "default": false
           }
         },
         "type": "object",

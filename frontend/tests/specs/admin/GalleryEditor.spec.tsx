@@ -455,6 +455,8 @@ test('location groups share selections while hidden hike photos retain their sou
     source_id: 'original',
     hike_id: 'h',
     hike_title: 'Lake walk',
+    pending_publication: true,
+    available: true,
   }
   const mock = jest
     .mocked(api)
@@ -476,6 +478,7 @@ test('location groups share selections while hidden hike photos retain their sou
     </EditorSections>,
   )
   await screen.findByText('Lake walk')
+  expect(screen.getByText(messages.locationGallery.pendingPublication)).toBeVisible()
   expect(screen.getByText('From linked hikes')).toBeVisible()
   expect(screen.getByText('Uploaded to this location')).toBeVisible()
   expect(screen.queryByText(messages.hikeEditor.deletePhoto)).toBeNull()
@@ -521,12 +524,15 @@ test('a collapsed location gallery requests only its summary until opened', asyn
     .mockResolvedValue({ items: [], total: 125, cover_id: null })
   render(
     <EditorSections structure={[{ id: 'gallery', title: 'Photos', progress: 'unknown' }]}>
-      <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+      <DraftOwner.Provider value="l">
+        <GalleryEditor location hikeId="l" savedCover={null} onDirtyChange={jest.fn()} />
+      </DraftOwner.Provider>
     </EditorSections>,
   )
   const button = screen.getByRole('button', { name: 'Photos' })
   await waitFor(() => {
     expect(button).toHaveAccessibleDescription(/125 photos/)
+    expect(button).not.toHaveAccessibleDescription(/Missing/)
   })
   expect(mock.mock.calls.map(([path]) => path)).toEqual([
     'locations/l/photos?locale=cs&limit=1&offset=0',

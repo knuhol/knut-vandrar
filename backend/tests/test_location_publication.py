@@ -17,7 +17,7 @@ def test_transition_only_requirements(editor_client: TestClient, reader_client: 
     publish = path + "/publication"
     response = editor_client.post(publish, json={"published": True})
     assert response.status_code == 422
-    assert {problem["loc"][0] for problem in response.json()["detail"]} == {"cover", "tag_ids"}
+    assert {problem["loc"][0] for problem in response.json()["detail"]} == {"tag_ids"}
     for locale in ("en", "sv"):
         assert _save_translation(
             editor_client, "location", "name", place, locale, "Test"
@@ -38,11 +38,13 @@ def test_transition_only_requirements(editor_client: TestClient, reader_client: 
     assert reader_client.get(path + "?locale=cs").json()["description_markdown"] == "**Les**"
     assert reader_client.get(path + "?locale=en").json()["description_markdown"] is None
     assert editor_client.post(publish, json={"published": False}).is_success
-    assert editor_client.post(publish, json={"published": True}).status_code == 422
+    assert editor_client.post(publish, json={"published": True}).is_success
+    public = reader_client.get(path + "/destination").json()
+    assert public["cover_id"] is None and public["cover_url"].endswith("terrain=lowland")
 
 
 @pytest.mark.parametrize("variant", ["image", "wide", "thumbnail"])
-def test_missing_cover_blocks_publication_and_falls_back_afterwards(
+def test_missing_cover_uses_fallback_without_blocking_publication(
     postgres_editor_client: TestClient,
     postgres_reader_client: TestClient,
     tmp_path: Path,
@@ -75,11 +77,8 @@ def test_missing_cover_blocks_publication_and_falls_back_afterwards(
     content = asset.read_bytes()
     asset.unlink()
     publication = path + "/publication"
-    assert editor.post(publication, json={"published": True}).status_code == 422
-    asset.write_bytes(b"corrupt")
-    assert editor.post(publication, json={"published": True}).status_code == 422
-    asset.write_bytes(content)
     assert editor.post(publication, json={"published": True}).is_success
+    asset.write_bytes(content)
     destination = reader.get(path + "/destination").json()
     asset.unlink()
     caplog.clear()

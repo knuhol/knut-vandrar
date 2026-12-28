@@ -3823,6 +3823,10 @@
             "type": "boolean",
             "title": "Available"
           },
+          "pending_publication": {
+            "type": "boolean",
+            "title": "Pending Publication"
+          },
           "width": {
             "type": "integer",
             "title": "Width"
@@ -3859,6 +3863,7 @@
           "candidate",
           "visible",
           "available",
+          "pending_publication",
           "width",
           "height",
           "sort_order",

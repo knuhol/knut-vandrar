@@ -360,13 +360,13 @@ def set_location_publication(
         )
 
     if payload.published and not entity.published:
-        gaps = publication_gaps(db, entity, verify=True)
+        gaps = publication_gaps(db, entity)
         if gaps:
             raise HTTPException(422, [{"loc": [key], "msg": msg} for key, msg in gaps.items()])
 
     if not payload.published:
         for hike_id in selected:
-            withdraw_hike(db, hikes[hike_id])
+            withdraw_hike(db, hikes[hike_id], with_location=True)
     entity.published = payload.published
     db.flush()
     if entity.published:

@@ -194,8 +194,8 @@ keeps the optimization choice for Retry. Cancel discards the pending file and re
 Draft changes autosave. Published locations use explicit section saves.
 
 **Convert to draft** lists all linked published hikes. Confirm to convert them and the location
-together, preserving their links. As with individual withdrawal, the original hike photos remain
-and their inherited location uses retire. An ongoing hike must finish before it can become a draft.
+together, preserving their links and the prepared location gallery. An ongoing hike must finish
+before it can become a draft.
 When publishing a location, select any eligible linked draft hikes to publish with it. All start
 unchecked. If there are no eligible drafts, only the location is offered. Cancel leaves everything
 unchanged. If the selection becomes stale, reopen the dialog and review the current list.
@@ -203,10 +203,12 @@ unchanged. If the selection becomes stale, reopen the dialog and review the curr
 Photos separates linked hike candidates from direct uploads. Linked candidates start hidden.
 Showing a candidate or editing its text creates an independent localized copy of the text.
 The image files remain shared. Select a maximum of three featured photos across both groups.
+You can prepare a gallery, cover and featured photos from a linked draft hike. They stay hidden
+on the public site until the hike is published. Private hikes are excluded. Locations can publish
+without photos. The public site uses terrain artwork if the selected cover is missing or unavailable.
 Hiding a selected photo clears its selections. Removing or replacing the original, withdrawing
-the hike or moving it to another location retires inherited usage. The hike editor keeps its
-usual deletion confirmation. A location that loses its cover uses terrain artwork until another
-visible photo is explicitly selected.
+the hike individually or moving it to another location retires inherited usage. The hike editor
+keeps its usual deletion confirmation.
 
 ## Global search and keyboard shortcuts
 

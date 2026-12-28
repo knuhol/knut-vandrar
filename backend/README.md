@@ -60,7 +60,9 @@ then fills vacancies by mean numeric service rating. Ties use the Czech name and
 An empty list means the homepage can omit the section.
 
 `GET /api/locations/{id}/photos` pages through the gallery. Use the returned cover URL, including
-the terrain artwork URL when the selection or its files are missing. Locations without a terrain
+the terrain artwork URL when the selection or its files are missing or the source hike is a draft.
+A cover is optional. Admin can prepare linked photos with `pending_publication` set. Public
+gallery counts, selections and image responses exclude them until the hike is published. Locations without a terrain
 assignment use the lowland artwork. Admin can save visibility, cover and up to three featured IDs
 together at `PUT /api/locations/{id}/photos/selection`. When hiding a photo, send its observed
 `was_cover` and `was_featured` flags (both default to false). A mismatch returns 412 without

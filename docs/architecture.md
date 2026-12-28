@@ -17,9 +17,9 @@ identifiers are display values and can repeat. [Route templates and scope](track
 
 ## Locations
 
-A location needs a usable selected cover and a Lowlands or Mountains assignment to move from
-draft to published, in addition to the existing country and translation checks. A published
-location stays public after cover loss. Draft, missing geometry, missing description and missing
+A location needs a Lowlands or Mountains assignment to move from draft to published, alongside
+the country and translation checks. A cover is optional. Public reads use terrain artwork when
+a cover is absent, unavailable or selected from a draft hike. Draft, missing geometry, missing description and missing
 ratings have distinct meanings. Only the publication state and existing locale access policy
 determine public access. Normal hike publication depends on the associated location being
 published. Automatic Garmin discovery retains its existing exception.

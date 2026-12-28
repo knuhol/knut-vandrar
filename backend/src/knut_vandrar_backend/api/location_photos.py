@@ -119,7 +119,8 @@ def photo_read(
         result.hike_id = hike.id
         result.hike_title = title
         result.candidate = photo is None
-        result.available = hike.published and not hike.private
+        result.available = not hike.private
+        result.pending_publication = not hike.private and not hike.published
 
     return result
 
@@ -141,10 +142,10 @@ def read_one(db: Session, photo: LocationPhoto) -> LocationPhotoRead:
 
 
 def selection(
-    db: Session, location_id: UUID, *, public: bool = False
+    db: Session, location_id: UUID, *, public: bool = False, include_unavailable: bool = True
 ) -> tuple[UUID | None, list[UUID]]:
     query = select(LocationPhoto.id).where(LocationPhoto.location_id == location_id)
-    if public:
+    if public or not include_unavailable:
         query = query.where(usable_photo())
     if public:
         cover = available_covers(db, [location_id]).get(location_id)
@@ -259,7 +260,9 @@ def gallery_page(
         )
         for upload, translation in db.execute(uploads):
             items.append(photo_read(location_id, upload, upload, translation, locale))
-    cover, featured = selection(db, location_id, public=not admin)
+    cover, featured = selection(
+        db, location_id, public=not admin, include_unavailable=include_unavailable
+    )
 
     return LocationGallery(
         items=items,
@@ -449,8 +452,8 @@ def apply_location_selection(db: Session, location_id: UUID, payload: LocationSe
             if not photo.source:
                 raise HTTPException(412, "The source changed.")
             hike = db.get_one(Hike, photo.source.hike_id)
-            if hike.private or not hike.published or hike.location_id != location_id:
-                raise HTTPException(422, "Only photos from a public linked hike can be shown.")
+            if hike.private or hike.location_id != location_id:
+                raise HTTPException(422, "Choose a photo from a linked, non-private hike.")
         if not change.visible:
             if photo.visible and (
                 change.was_cover != (photo.id == cover)
@@ -497,7 +500,7 @@ def apply_location_selection(db: Session, location_id: UUID, payload: LocationSe
             .where(
                 LocationPhoto.location_id == location_id,
                 LocationPhoto.id.in_(requested),
-                usable_photo(),
+                usable_photo(allow_drafts=True),
             )
             .order_by(LocationPhoto.id)
             .with_for_update()
@@ -626,7 +629,9 @@ def location_cover(
     cover = db.get(LocationCover, location_id)
     if not cover:
         raise HTTPException(404, "Location cover not found")
-    if location_id not in available_covers(db, [location_id], requested=variant or "image"):
+    if location_id not in available_covers(
+        db, [location_id], requested=variant or "image", allow_drafts=admin
+    ):
         location = require_location(db, location_id)
         terrain = "lowland"
         if MOUNTAIN_LOCATION_TAG_ID in assignments(db, location):

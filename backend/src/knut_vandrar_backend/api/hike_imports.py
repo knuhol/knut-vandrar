@@ -687,12 +687,14 @@ def unpublish(hike_id: UUID, db: DatabaseSession, expected: str | None = None) -
     return ImportedHike(id=hike.id, template_id=hike.track_collection_id)
 
 
-def withdraw_hike(db: Session, hike: Hike) -> None:
+def withdraw_hike(db: Session, hike: Hike, *, with_location: bool = False) -> None:
     if hike.status == HikeStatus.ONGOING:
         raise HTTPException(409, "Change the lifecycle before unpublishing an ongoing hike.")
     if hike.published:
         for translation in hike.translations:
             preserve_public_slug(db, translation)
 
-        retire_photos(db, hike_id=hike.id)
+        # A joint withdrawal keeps the draft gallery, including its prepared cover.
+        if not with_location:
+            retire_photos(db, hike_id=hike.id)
         hike.published = False

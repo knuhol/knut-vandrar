@@ -45,8 +45,10 @@ from knut_vandrar_backend.translations.public import location_missing, public_hi
 router = APIRouter(prefix="/api/locations", tags=["locations"])
 
 
-def attach_photos(db: Session, items: dict[UUID, Destination], locale: str) -> None:
-    visible = LocationPhoto.location_id.in_(items.keys()) & usable_photo()
+def attach_photos(
+    db: Session, items: dict[UUID, Destination], locale: str, *, preview: bool = False
+) -> None:
+    visible = LocationPhoto.location_id.in_(items.keys()) & usable_photo(allow_drafts=preview)
     counts = (
         select(LocationPhoto.location_id, func.count())
         .where(visible)
@@ -54,7 +56,7 @@ def attach_photos(db: Session, items: dict[UUID, Destination], locale: str) -> N
     )
     for key, count in db.execute(counts):
         items[key].gallery_count = count
-    for key, photo_id in available_covers(db, items.keys()).items():
+    for key, photo_id in available_covers(db, items.keys(), allow_drafts=preview).items():
         items[key].cover_id = photo_id
         items[key].cover_url = f"/api/locations/{key}/cover-image?locale={locale}"
     featured = (
@@ -207,7 +209,7 @@ def destinations(
         item.matches = not item.failures
         items[key] = item
     if not seasonal:
-        attach_photos(db, items, locale)
+        attach_photos(db, items, locale, preview=preview)
         attach_hikes(db, items, locale)
         attach_routes(db, items)
 

@@ -84,6 +84,7 @@ class LocationPhotoRead(TranslatedSectionRead):
     hike_title: str | None = None
     candidate: bool = False
     available: bool = True
+    pending_publication: bool = False
 
 
 class LocationGallery(Page[LocationPhotoRead]):

@@ -460,3 +460,44 @@ def test_waiting_location_writer_rechecks_publication(
     assert (
         postgres_reader_client.get(path, headers=auth).json()["values"]["cs"] != "Never committed"
     )
+
+
+def test_prepared_selections_require_hike_read_while_source_is_draft(
+    editor_client: TestClient, reader_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hike, _, _ = publishable_plan(editor_client, publish=False)
+    place = editor_client.get("/api/hikes/" + hike).json()["location"]["id"]
+    source = editor_client.post(f"/api/hikes/{hike}/photos", content=_png_image((90, 50))).json()[
+        "id"
+    ]
+    gallery = f"{BASE}/locations/{place}/photos"
+    client = reader_client
+    both = issue(editor_client, monkeypatch, [READ, LOC, PUBLIC_LOC], "local")
+    page = client.get(gallery, headers=both).json()
+    candidate = page["items"][0]
+    assert candidate["pending_publication"]
+    item = candidate["id"]
+    payload = {
+        "visibility": [{"id": item, "source_id": source, "visible": True}],
+        "cover": {"photo_id": item, "expected": page["cover_id"]},
+        "featured": {"ids": [item], "expected": []},
+    }
+    assert client.put(
+        gallery + "/selection", headers=headers(client, gallery, both), json=payload
+    ).is_success
+    scoped = issue(editor_client, monkeypatch, [LOC, PUBLIC_LOC], "local")
+    limited = client.get(gallery, headers=scoped).json()
+    assert limited["cover_id"] is None and limited["featured_ids"] == []
+    assert all(row["id"] != item for row in limited["items"])
+    for change in (
+        {"cover": {"photo_id": None, "expected": item}},
+        {"featured": {"ids": [], "expected": [item]}},
+    ):
+        assert (
+            client.put(
+                gallery + "/selection", headers=headers(client, gallery, scoped), json=change
+            ).status_code
+            == 404
+        )
+    assert editor_client.post(f"/api/hike-imports/{hike}/publish").is_success
+    assert client.get(gallery, headers=scoped).json()["cover_id"] == item
