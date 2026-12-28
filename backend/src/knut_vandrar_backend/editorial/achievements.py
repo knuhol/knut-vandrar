@@ -8,13 +8,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knut_vandrar_backend.editorial.operations import Condition, Db, hike_record, mutate, read_item
-from knut_vandrar_backend.editorial.schemas import AchievementItem, DeliveryReceipt, Page
-from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item
+from knut_vandrar_backend.editorial.operations import (
+    Condition,
+    Db,
+    hike_record,
+    lock_hike,
+    mutate,
+    read_item,
+)
+from knut_vandrar_backend.editorial.schemas import AchievementItem, AchievementPage, DeliveryReceipt
+from knut_vandrar_backend.editorial.text import TextChange, change_text, text_item, translation_mode
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.location import HikeAchievement
 from knut_vandrar_backend.tags.icons import IconReference
-from knut_vandrar_backend.translations.fields import present
+from knut_vandrar_backend.translations.fields import FIELDS_BY_OWNER, present
 from knut_vandrar_backend.translations.lifecycle import retire_units
 
 router = APIRouter(prefix="/hikes/{hike_id}/achievements")
@@ -61,10 +68,14 @@ def members(db: Session, hike: Hike) -> dict[str, Any]:
         .where(HikeAchievement.hike_id == hike.id)
         .order_by(HikeAchievement.sort_order, HikeAchievement.id)
     )
-    return {"ids": list(ids)}
+    configuration = {
+        field.name: translation_mode(db, field) for field in FIELDS_BY_OWNER["achievement"]
+    }
+
+    return {"ids": list(ids), "configuration": configuration}
 
 
-@router.get("", response_model=Page[AchievementItem])
+@router.get("", response_model=AchievementPage)
 def list_achievements(
     db: Db,
     hike_id: UUID,
@@ -80,6 +91,7 @@ def list_achievements(
             detail(db, owned(db, hike, identity))
             for identity in state["ids"][offset : offset + limit]
         ],
+        configuration=state["configuration"],
         total=len(state["ids"]),
         offset=offset,
         limit=limit,
@@ -141,6 +153,7 @@ def add_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="add_achievement",
         payload=body,
         inspect=lambda hike: members(db, hike),
@@ -157,6 +170,7 @@ def edit_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="update_achievement",
         payload=body,
         inspect=lambda hike: detail(db, owned(db, hike, item_id)),
@@ -180,6 +194,7 @@ def delete_achievement(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="delete_achievement",
         payload=None,
         inspect=lambda hike: detail(db, owned(db, hike, item_id)),

@@ -134,7 +134,7 @@ help/data:
 		'' \
 		'Editorial access' \
 		'  make data/content/config  Configure an existing editorial credential' \
-		'  make data/content/skill   Install or update the deliver-hike skill'
+		'  make data/content/skill   Install or update deliver-hike and deliver-location'
 
 dev/setup:
 	$(COMPOSE) setup

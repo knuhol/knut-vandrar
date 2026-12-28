@@ -61,6 +61,7 @@ type Photo = Omit<HikePage['items'][number], 'hike_id'> & {
   hike_title?: string | null
   source_id?: string | null
   available?: boolean
+  pending_publication?: boolean
   visible?: boolean
 }
 type PhotoPage = Omit<HikePage, 'items'> & { items: Photo[]; cover_id?: string | null }
@@ -361,7 +362,7 @@ export function GalleryEditor({
     return () => {
       controller.abort()
     }
-  }, [basePath, location, readRevision, setInitialError, summaryOnly])
+  }, [basePath, location, owner, readRevision, setInitialError, summaryOnly])
 
   function savePhoto(photo: Photo, explicit: boolean) {
     return run(photo.id, async () => {
@@ -772,7 +773,7 @@ export function GalleryEditor({
 
   let galleryProgress
   if (location && (summaryKnown || countKnown)) {
-    galleryProgress = owner && !coverId ? ('missing' as const) : ('ready' as const)
+    galleryProgress = countState.progress
   } else if (sourceMissing) {
     galleryProgress = 'missing' as const
   } else if (countKnown && (total === 0 || translationsMissing !== undefined)) {
@@ -1167,6 +1168,11 @@ export function GalleryEditor({
                               ? messages.galleryFeatured.remove
                               : messages.galleryFeatured.set}
                           </Button>
+                          {photo.pending_publication && (
+                            <Typography variant="caption">
+                              {messages.locationGallery.pendingPublication}
+                            </Typography>
+                          )}
                           {photo.available === false && (
                             <Typography variant="caption">
                               {messages.locationGallery.unavailable}

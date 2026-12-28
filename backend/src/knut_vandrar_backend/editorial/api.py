@@ -14,10 +14,14 @@ from knut_vandrar_backend.editorial.achievements import router as achievements_r
 from knut_vandrar_backend.editorial.admission import EditorialAdmission
 from knut_vandrar_backend.editorial.context import router as context_router
 from knut_vandrar_backend.editorial.gallery import router as gallery_router
+from knut_vandrar_backend.editorial.location_gallery import router as location_gallery_router
+from knut_vandrar_backend.editorial.locations import router as locations_router
 from knut_vandrar_backend.editorial.operations import (
+    AccessDb,
     Condition,
     Db,
     hike_record,
+    lock_hike,
     mutate,
     read_item,
     receipt,
@@ -115,7 +119,7 @@ def identity() -> dict[str, str]:
 
 
 @editorial.get("/context", response_model=ContextRead)
-def context(request: Request, db: Db) -> dict[str, Any]:
+def context(request: Request, db: AccessDb) -> dict[str, Any]:
     row = db.get(EditorialCredential, request.state.credential_id)
     if row is None:
         raise HTTPException(401, "Credential not found.")
@@ -188,6 +192,7 @@ def write_text(
         db,
         condition,
         hike_id,
+        lock=lock_hike,
         operation="update_hike_text",
         payload=body,
         inspect=lambda hike: text_item(db, "hike", hike.id, field),
@@ -198,7 +203,7 @@ def write_text(
 
 
 @editorial.get("/receipts/{operation_id}", response_model=DeliveryReceipt)
-def read_receipt(db: Db, request: Request, operation_id: str) -> dict[str, object]:
+def read_receipt(db: AccessDb, request: Request, operation_id: str) -> dict[str, object]:
     record = receipt(db, request.state.credential_id, operation_id)
     if not record or not record.receipt:
         raise HTTPException(404, "No committed receipt is available for this operation.")
@@ -206,6 +211,8 @@ def read_receipt(db: Db, request: Request, operation_id: str) -> dict[str, objec
     return record.receipt
 
 
+editorial.include_router(locations_router)
+editorial.include_router(location_gallery_router)
 editorial.include_router(gallery_router)
 
 editorial.include_router(achievements_router)

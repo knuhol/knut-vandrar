@@ -74,10 +74,7 @@ class AchievementRead(AchievementSource, TranslatedSectionRead):
     translation: TranslationMetadata
 
 
-class LocationWrite(BaseModel):
-    kind: LocationKind = LocationKind.TRAIL
-    main_template_id: UUID | None = None
-    source: LocationSource
+class LocationFacts(BaseModel):
     tag_ids: list[UUID] = Field(default_factory=list)
     official_url: HttpUrl | None = None
     information_checked_at: date | None = None
@@ -92,7 +89,7 @@ class LocationWrite(BaseModel):
     ratings: RatingWrite | None = None
 
     @model_validator(mode="after")
-    def validate_collections(self) -> "LocationWrite":
+    def validate_collections(self) -> "LocationFacts":
         self.country_codes = [code.strip().upper() for code in self.country_codes]
         if any(
             len(code) != 2 or not code.isascii() or not code.isalpha()
@@ -125,6 +122,12 @@ class LocationWrite(BaseModel):
                 raise ValueError("Unknown information cannot have recorded options")
 
         return self
+
+
+class LocationWrite(LocationFacts):
+    kind: LocationKind = LocationKind.TRAIL
+    main_template_id: UUID | None = None
+    source: LocationSource
 
 
 class LocationRead(LocationSource, TranslatedSectionRead):

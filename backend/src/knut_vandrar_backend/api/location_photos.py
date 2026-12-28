@@ -119,7 +119,8 @@ def photo_read(
         result.hike_id = hike.id
         result.hike_title = title
         result.candidate = photo is None
-        result.available = hike.published and not hike.private
+        result.available = not hike.private
+        result.pending_publication = not hike.private and not hike.published
 
     return result
 
@@ -141,10 +142,10 @@ def read_one(db: Session, photo: LocationPhoto) -> LocationPhotoRead:
 
 
 def selection(
-    db: Session, location_id: UUID, *, public: bool = False
+    db: Session, location_id: UUID, *, public: bool = False, include_unavailable: bool = True
 ) -> tuple[UUID | None, list[UUID]]:
     query = select(LocationPhoto.id).where(LocationPhoto.location_id == location_id)
-    if public:
+    if public or not include_unavailable:
         query = query.where(usable_photo())
     if public:
         cover = available_covers(db, [location_id]).get(location_id)
@@ -171,6 +172,21 @@ def location_gallery(
     offset: Offset = 0,
 ) -> LocationGallery:
     require_access(db, location_id, locale, admin)
+    return gallery_page(
+        db, location_id, locale, limit, offset, admin=admin, include_unavailable=admin
+    )
+
+
+def gallery_page(
+    db: Session,
+    location_id: UUID,
+    locale: str,
+    limit: int,
+    offset: int,
+    *,
+    admin: bool,
+    include_unavailable: bool,
+) -> LocationGallery:
     inherited = (
         select(
             Photo,
@@ -214,8 +230,10 @@ def location_gallery(
         )
         .where(LocationPhoto.location_id == location_id, LocationPhoto.source_id.is_(None))
     )
+    if not include_unavailable:
+        inherited = inherited.where(Hike.published, ~Hike.private)
     if not admin:
-        inherited = inherited.where(Hike.published, ~Hike.private, LocationPhoto.visible)
+        inherited = inherited.where(LocationPhoto.visible)
         direct = direct.where(LocationPhoto.visible)
     linked_count = db.scalar(select(func.count()).select_from(inherited.subquery())) or 0
     direct_count = db.scalar(select(func.count()).select_from(direct.subquery())) or 0
@@ -242,7 +260,9 @@ def location_gallery(
         )
         for upload, translation in db.execute(uploads):
             items.append(photo_read(location_id, upload, upload, translation, locale))
-    cover, featured = selection(db, location_id, public=not admin)
+    cover, featured = selection(
+        db, location_id, public=not admin, include_unavailable=include_unavailable
+    )
 
     return LocationGallery(
         items=items,
@@ -286,6 +306,16 @@ def upload(
         )
 
         return read_one(db, saved)
+    photo = store_location_photo(db, location_id, content, request_id or uuid4(), digest)
+    result = read_one(db, photo)
+    db.commit()
+
+    return result
+
+
+def store_location_photo(
+    db: Session, location_id: UUID, content: bytes, photo_id: UUID, digest: str
+) -> LocationPhoto:
     try:
         variants, mime, (width, height) = process_photo(content)
         publish_bytes(settings.media_root, content)
@@ -298,7 +328,7 @@ def upload(
         select(func.max(LocationPhoto.sort_order)).where(LocationPhoto.location_id == location_id)
     )
     photo = LocationPhoto(
-        id=request_id or uuid4(),
+        id=photo_id,
         location_id=location_id,
         visible=True,
         sort_order=(last or 0) + 1,
@@ -314,10 +344,8 @@ def upload(
     db.add(photo)
     db.flush()
     set_source(db, "location_photo", photo, {"alt": "", "caption": None})
-    result = read_one(db, photo)
-    db.commit()
 
-    return result
+    return photo
 
 
 @router.patch("/photos/{photo_id}")
@@ -353,6 +381,13 @@ def reorder(
     location_id: UUID, payload: PhotoOrder, db: DatabaseSession, draft_owner: UUID | None = None
 ) -> Response:
     lock_gallery(db, location_id, draft_owner)
+    apply_location_order(db, location_id, payload)
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def apply_location_order(db: Session, location_id: UUID, payload: PhotoOrder) -> None:
     direct = list(
         db.scalars(
             select(LocationPhoto)
@@ -369,9 +404,6 @@ def reorder(
         positions = {key: index for index, key in enumerate(payload.ids)}
         for photo in direct:
             photo.sort_order = positions[photo.id]
-    db.commit()
-
-    return Response(status_code=204)
 
 
 def write_cover(db: Session, location_id: UUID, selected: LocationPhoto | None) -> None:
@@ -405,6 +437,13 @@ def save_selection(
 ) -> Response:
     protect_transaction(db, settings.media_root)
     lock_gallery(db, location_id, draft_owner)
+    apply_location_selection(db, location_id, payload)
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def apply_location_selection(db: Session, location_id: UUID, payload: LocationSelection) -> None:
     cover, featured = selection(db, location_id)
     hidden = set()
     for change in payload.visibility:
@@ -413,8 +452,8 @@ def save_selection(
             if not photo.source:
                 raise HTTPException(412, "The source changed.")
             hike = db.get_one(Hike, photo.source.hike_id)
-            if hike.private or not hike.published or hike.location_id != location_id:
-                raise HTTPException(422, "Only photos from a public linked hike can be shown.")
+            if hike.private or hike.location_id != location_id:
+                raise HTTPException(422, "Choose a photo from a linked, non-private hike.")
         if not change.visible:
             if photo.visible and (
                 change.was_cover != (photo.id == cover)
@@ -461,7 +500,7 @@ def save_selection(
             .where(
                 LocationPhoto.location_id == location_id,
                 LocationPhoto.id.in_(requested),
-                usable_photo(),
+                usable_photo(allow_drafts=True),
             )
             .order_by(LocationPhoto.id)
             .with_for_update()
@@ -480,9 +519,6 @@ def save_selection(
         db.flush()
         for slot, key in enumerate(ids, 1):
             selected[key].featured_slot = slot
-    db.commit()
-
-    return Response(status_code=204)
 
 
 @router.delete("/photos/{photo_id}", status_code=204)
@@ -495,6 +531,13 @@ def delete_upload(
 ) -> Response:
     protect_transaction(db, settings.media_root)
     lock_gallery(db, location_id, draft_owner)
+    remove_location_photo(db, location_id, photo_id, was_cover)
+    db.commit()
+
+    return Response(status_code=204)
+
+
+def remove_location_photo(db: Session, location_id: UUID, photo_id: UUID, was_cover: bool) -> None:
     photo = edit_photo(db, location_id, photo_id)
     if photo.source_id:
         raise HTTPException(422, "Hide linked photos instead of deleting them.")
@@ -503,9 +546,6 @@ def delete_upload(
         raise cover_conflict(current)
     retire_units(db, "location_photo", [photo_id])
     db.delete(photo)
-    db.commit()
-
-    return Response(status_code=204)
 
 
 def image_owner(
@@ -589,7 +629,9 @@ def location_cover(
     cover = db.get(LocationCover, location_id)
     if not cover:
         raise HTTPException(404, "Location cover not found")
-    if location_id not in available_covers(db, [location_id], requested=variant or "image"):
+    if location_id not in available_covers(
+        db, [location_id], requested=variant or "image", allow_drafts=admin
+    ):
         location = require_location(db, location_id)
         terrain = "lowland"
         if MOUNTAIN_LOCATION_TAG_ID in assignments(db, location):

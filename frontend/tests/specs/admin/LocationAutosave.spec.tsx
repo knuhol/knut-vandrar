@@ -158,6 +158,32 @@ test.each([
   expect(screen.getByRole('button', { name: heading })).toHaveAttribute('aria-expanded', 'true')
 })
 
+test('a location publication review keeps the trigger focusable and prevents duplicate reads', async () => {
+  await renderLocation(false, false, {}, jest.fn())
+  const trigger = screen.getByRole('button', { name: 'Publish location' })
+  const review = Promise.withResolvers<Json>()
+  jest.mocked(api).mockReturnValueOnce(review.promise)
+  act(() => {
+    trigger.focus()
+  })
+  fireEvent.click(trigger)
+  expect(trigger).toBeEnabled()
+  expect(trigger).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(trigger)
+  expect(jest.mocked(api).mock.calls.filter(([url]) => url === PATH + '/publication')).toHaveLength(
+    1,
+  )
+  await act(async () => {
+    review.resolve({ published: false, name: 'Trail', revision: 'r', hikes: [] })
+    await review.promise
+  })
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => {
+    expect(trigger).not.toHaveAttribute('aria-disabled')
+    expect(trigger).toHaveFocus()
+  })
+})
+
 test('location arrows guard published edits and never submit them', async () => {
   const navigate = jest.fn()
   await renderLocation(true, false, {}, navigate)

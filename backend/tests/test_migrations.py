@@ -37,8 +37,9 @@ from tests.test_garmin_tracking import _fix, _kml
 def test_single_beta_origin() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     assert scripts.get_bases() == ["beta_001"]
-    assert scripts.get_heads() == ["beta_010_polygon"]
+    assert scripts.get_heads() == ["beta_011_location_access"]
     assert [(step.revision, step.down_revision) for step in scripts.walk_revisions()] == [
+        ("beta_011_location_access", "beta_010_polygon"),
         ("beta_010_polygon", "beta_009_locations"),
         ("beta_009_locations", "beta_008_hiking_locality"),
         ("beta_008_hiking_locality", "beta_007_hike_privacy"),
@@ -47,6 +48,30 @@ def test_single_beta_origin() -> None:
         ("beta_005_about_copy", "beta_001"),
         ("beta_001", None),
     ]
+
+
+def test_location_grants_start_disabled(empty_postgres: Engine) -> None:
+    with empty_postgres.begin() as db:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = db
+        command.upgrade(config, "beta_010_polygon")
+        db.execute(
+            text("""
+            INSERT INTO editorial_credentials
+            (id, name, environment, issuer, verifier, can_read, write_draft, write_published, created_at)
+            VALUES (:id, 'fixture', 'dev', 'fixture-issuer', 'fixture', TRUE, TRUE, FALSE, now())
+        """),
+            {"id": uuid4()},
+        )
+        command.upgrade(config, "head")
+        row = db.execute(
+            text("""
+            SELECT can_read, write_draft, write_published, read_locations,
+                   write_draft_locations, write_published_locations
+            FROM editorial_credentials
+        """)
+        ).one()
+        assert tuple(row) == (True, True, False, False, False, False)
 
 
 def test_hiking_locality_migration_preserves_existing_text(empty_postgres: Engine) -> None:
@@ -615,6 +640,7 @@ def preview_seed_database(postgres_url: str) -> Iterator[Engine]:
         "beta_008_hiking_locality",
         "beta_009_locations",
         "beta_010_polygon",
+        "beta_011_location_access",
     ],
 )
 def test_preview_sanitizer_removes_private_translation_profiles(
@@ -631,6 +657,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_008_hiking_locality",
             "beta_009_locations",
             "beta_010_polygon",
+            "beta_011_location_access",
         ):
             credential = uuid4()
             db.execute(
@@ -709,6 +736,7 @@ def test_preview_sanitizer_removes_private_translation_profiles(
             "beta_008_hiking_locality",
             "beta_009_locations",
             "beta_010_polygon",
+            "beta_011_location_access",
         ):
             assert db.scalar(text("SELECT count(*) FROM editorial_credentials")) == 0
             assert db.scalar(text("SELECT count(*) FROM editorial_access_events")) == 0

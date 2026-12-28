@@ -19,6 +19,9 @@ class ContextRead(BaseModel):
 
 
 class TranslationState(BaseModel):
+    current: bool
+    retranslation_requested: bool
+    source_review_required: bool
     revision: UUID | None
     source_revision: UUID | None
     protected: bool
@@ -26,9 +29,13 @@ class TranslationState(BaseModel):
     article_source: str | None
 
 
+TranslationMode = Literal["manual", "automatic"]
+
+
 class FieldRead(BaseModel):
     id: UUID
     field: str
+    configuration: TranslationMode
     values: dict[str, str | None]
     targets: dict[str, TranslationState]
 
@@ -57,7 +64,8 @@ class HikeDetail(HikeSummary):
 class DeliveryReceipt(BaseModel):
     environment: str
     issuer: str
-    hike_id: UUID
+    hike_id: UUID | None = None
+    location_id: UUID | None = None
     item_id: UUID | None
     field: str | None
     locales: list[str]
@@ -103,6 +111,10 @@ class Page[T](BaseModel):
     total: int
     offset: int
     limit: int
+
+
+class AchievementPage(Page[AchievementItem]):
+    configuration: dict[str, TranslationMode]
 
 
 class TrackPart(BaseModel):

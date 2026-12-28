@@ -60,7 +60,9 @@ then fills vacancies by mean numeric service rating. Ties use the Czech name and
 An empty list means the homepage can omit the section.
 
 `GET /api/locations/{id}/photos` pages through the gallery. Use the returned cover URL, including
-the terrain artwork URL when the selection or its files are missing. Locations without a terrain
+the terrain artwork URL when the selection or its files are missing or the source hike is a draft.
+A cover is optional. Admin can prepare linked photos with `pending_publication` set. Public
+gallery counts, selections and image responses exclude them until the hike is published. Locations without a terrain
 assignment use the lowland artwork. Admin can save visibility, cover and up to three featured IDs
 together at `PUT /api/locations/{id}/photos/selection`. When hiding a photo, send its observed
 `was_cover` and `was_featured` flags (both default to false). A mismatch returns 412 without
@@ -206,4 +208,4 @@ statements for hikes, 18 for locations, and 12 for the compact collection. Growi
 
 ## Editorial REST API
 
-`/api/editorial/v1` serves deployment-bound editorial credentials and the versioned schema. Human credential management is under `/api/admin/api-access` through the authenticated admin proxy. Translation, media, visibility and concurrency checks run in the backend. [API specification and client setup](../tools/editorial/README.md)
+`/api/editorial/v1` serves deployment-bound editorial credentials and the versioned schema. Human credential management is under `/api/admin/api-access` through the authenticated admin proxy. The Hikes and Locations routes enforce independent read and state-specific write grants, Manual translation targets and gallery ownership. Admin alone confirms linked publication changes through GET and POST `/api/locations/{location_id}/publication`. Apply `beta_011_location_access` after `beta_010_polygon` before starting the matching backend. Existing credentials retain only their previous grants. LOCAL, managed previews, DEV and PROD reuse their existing deployment binding and proxy keys. No new configuration is needed. [API specification and client setup](../tools/editorial/README.md)

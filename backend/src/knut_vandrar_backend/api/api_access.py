@@ -55,7 +55,7 @@ Db = Annotated[Session, Depends(get_db)]
 class CredentialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    permissions: list[Permission] = Field(min_length=1, max_length=3)
+    permissions: list[Permission] = Field(min_length=1, max_length=6)
     expires_at: AwareDatetime | None = None
 
     @field_validator("permissions")
@@ -127,7 +127,10 @@ def create_credential(body: CredentialCreate, db: Db) -> IssuedCredential:
         issuer=target.issuer,
         environment=target.environment,
         verifier=token.verifier(target),
-        can_read=True,
+        can_read=Permission.READ in body.permissions,
+        read_locations=Permission.READ_LOCATIONS in body.permissions,
+        write_draft_locations=Permission.DRAFT_LOCATIONS in body.permissions,
+        write_published_locations=Permission.PUBLISHED_LOCATIONS in body.permissions,
         write_draft=Permission.DRAFT in body.permissions,
         write_published=Permission.PUBLISHED in body.permissions,
         created_at=instant,
@@ -166,6 +169,9 @@ class EventRead(BaseModel):
     credential_name: str | None
     hike_id: UUID | None
     hike_name: str | None
+    location_id: UUID | None
+    location_name: str | None
+    location_kind: str | None
     item_id: UUID | None
     operation: str
     operation_id: str | None

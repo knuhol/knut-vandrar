@@ -36,10 +36,10 @@ const eventTime = new Intl.DateTimeFormat(undefined, {
 })
 
 function operationLabel(row: EventRow) {
-  const operation =
-    row.field && (row.operation === 'update_hike_text' || row.operation === 'update_photo_text')
-      ? row.field
-      : row.operation
+  if (row.operation === 'update_location_text' && row.field === 'description_markdown') {
+    return copy.operations.locationDescription
+  }
+  const operation = row.field && row.operation.endsWith('_text') ? row.field : row.operation
   const labels: Record<string, string> = copy.operations
 
   return (
@@ -57,7 +57,16 @@ function EventEntry({
   expanded: boolean
   onToggle: () => void
 }) {
-  const hike = row.hike_name || row.hike_id
+  const name = row.location_name || row.location_id || row.hike_name || row.hike_id
+  let entity: keyof typeof copy.entityTypes = 'hike'
+  if (row.location_id) {
+    entity = 'location'
+    if (row.location_kind === 'area') {
+      entity = 'hikingArea'
+    } else if (row.location_kind === 'trail') {
+      entity = 'trail'
+    }
+  }
 
   return (
     <Accordion
@@ -74,9 +83,10 @@ function EventEntry({
             <span>{copy.credential}</span> {row.credential_name || copy.unknown}
           </span>
           <span className={styles.operation}>{operationLabel(row)}</span>
-          <span className={styles.hike}>
-            {hike && <EntityIcon entity="hike" size={16} />}
-            {hike || '—'}
+          <span className={styles.entity}>
+            {name && entity !== 'location' && <EntityIcon entity={entity} size={16} />}
+            {name && <span className={styles.type}>{copy.entityTypes[entity]} </span>}
+            {name || '—'}
           </span>
           <Chip
             component="span"
@@ -99,7 +109,7 @@ function EventEntry({
             { label: copy.id, value: row.credential_id },
             { label: copy.correlation, value: row.id },
             { label: copy.operationKey, value: row.operation_id },
-            { label: copy.hike, value: row.hike_id },
+            { label: copy.entityId, value: row.location_id || row.hike_id },
             { label: copy.reason, value: row.reason },
           ].filter(({ value }) => value)}
         />
@@ -169,7 +179,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
             </span>
             <span>{copy.credential}</span>
             <span>{copy.operation}</span>
-            <span>{copy.hike}</span>
+            <span>{copy.entity}</span>
             <span>{copy.outcome}</span>
           </Typography>
           {rows.map((row) => (

@@ -24,6 +24,7 @@ import { EditorWorkspace } from '../EditorWorkspace/EditorWorkspace'
 import { HikeAutomation } from '../HikeAutomationIndicator/HikeAutomationIndicator'
 import { HikeFields } from '../HikeWorkspace/HikeFields/HikeFields'
 import { HikeNavigation } from '../HikeWorkspace/HikeNavigation'
+import { confirmLocationPublication } from '../Locations/LocationPublication'
 import { LocationNavigation } from '../Locations/LocationNavigation'
 
 import { DraftOwner, PersistenceControls } from '../PersistenceControls/PersistenceControls'
@@ -123,7 +124,7 @@ const StableAchievements = memo(AchievementsEditor)
 const StableOvernights = memo(OvernightStaysEditor)
 const StableStageCompletions = memo(StageCompletionsEditor)
 const StableRelationships = memo(EditorRelationships)
-type EntityCommand = 'publish' | 'unpublish' | 'delete' | 'recalculate'
+type EntityCommand = 'reviewPublication' | 'publish' | 'unpublish' | 'delete' | 'recalculate'
 type ReadSection = 'stages' | 'stays'
 
 interface SaveAttempt {
@@ -271,13 +272,11 @@ function Editor({
   const isLocation = resource.name === 'locations'
   const [locationDependencies, setLocationDependencies] = useState<{
     linked: boolean
-    publishedHikes: boolean
   }>()
   const pageIdentity = resource.manualLocales
     ? pageLocaleIdentity(source.page_key, source.locale)
     : undefined
   const [published, setPublished] = useState(source.published !== false)
-  const locationUnpublishBlocked = isLocation && published && locationDependencies?.publishedHikes
   const [publicationAttempted, setPublicationAttempted] = useState(false)
   const translationBlockers = useMemo(
     () => readiness.data ?? savedTranslationBlockers(source.translation_blockers),
@@ -477,6 +476,9 @@ function Editor({
   const [command, setCommand] = useState<EntityCommand | ''>('')
   const [actionErrors, setActionErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState('')
+  const locationPublicationPending =
+    isLocation &&
+    (command === 'reviewPublication' || command === 'publish' || command === 'unpublish')
   const writing = Boolean(command || pendingReads?.sections.length)
   const busy =
     image.pending ||
@@ -799,18 +801,19 @@ function Editor({
       }
     } else if (published) {
       confirmation = messages.entityActions.confirmUnpublish.replace('{entity}', resource.kind)
-    } else if (isLocation) {
-      confirmation = messages.entityActions.confirmPublish.replace('{entity}', resource.kind)
     } else {
       confirmation = messages.hikeWorkflow.confirmPublish
     }
 
-    if (!(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation)) || isLocked()) {
+    if (
+      (!isLocation && !(await confirmAdmin(published ? 'unpublish' : 'publish', confirmation))) ||
+      isLocked()
+    ) {
       return
     }
     setLocked(true)
     const action = published ? 'unpublish' : 'publish'
-    setCommand(action)
+    setCommand(isLocation ? 'reviewPublication' : action)
     report('publish', [])
     setPendingReads(undefined)
     setActionErrors([])
@@ -823,9 +826,12 @@ function Editor({
         setPublished(next.published === true)
         edits.accept(writeValue(schema, next))
       } else if (isLocation) {
-        const next = record(
-          await api(`locations/${id}/publication`, 'POST', { published: !published }),
-        )
+        const changes = await confirmLocationPublication(id, published)
+        if (!changes) {
+          return
+        }
+        setCommand(action)
+        const next = record(await api(`locations/${id}/publication`, 'POST', changes))
         acknowledge(next)
         setSource(next)
         setPublished(next.published === true)
@@ -890,6 +896,10 @@ function Editor({
         error.status === 412
       ) {
         refresh?.()
+        if (isLocation) {
+          setActionNotice(messages.entityEditor.locationChanged)
+          return
+        }
         if (hikeEditor) {
           setActionNotice(messages.hikeWorkflow.publicationChanged)
           return
@@ -1511,15 +1521,18 @@ function Editor({
         return (
           <EntityAction
             variant="contained"
+            aria-disabled={locationPublicationPending || undefined}
             disabled={
-              busy ||
+              (busy && !locationPublicationPending) ||
               guardChanges ||
               Boolean(publicationRestriction) ||
               (isLocation && published && !locationDependencies)
             }
             onClick={() => void publish()}
           >
-            {entityActionLabel(actionWasPublished ? 'unpublish' : 'publish', resource.kind)}
+            {isLocation && actionWasPublished
+              ? messages.entityEditor.locationDraft
+              : entityActionLabel(actionWasPublished ? 'unpublish' : 'publish', resource.kind)}
           </EntityAction>
         )
       case 'danger':
@@ -1742,9 +1755,7 @@ function Editor({
   const publication = isLocation || hikeEditor || resource.manualLocales ? { published } : undefined
 
   let publicationRestriction: string | undefined
-  if (locationUnpublishBlocked) {
-    publicationRestriction = messages.entityEditor.locationUnpublishDependencies
-  } else if (hikeEditor && published && hikeStatus === 'ongoing') {
+  if (hikeEditor && published && hikeStatus === 'ongoing') {
     publicationRestriction = messages.hikeImport.unpublishOngoing
   }
 
@@ -1755,6 +1766,7 @@ function Editor({
   const entityProgress =
     activeCommand &&
     {
+      reviewPublication: messages.loading,
       publish: messages.persistence.publishing,
       unpublish: messages.persistence.unpublishing,
       delete: messages.persistence.deleting,
