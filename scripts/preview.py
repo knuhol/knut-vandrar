@@ -38,12 +38,14 @@ DISPOSABLE_PATHS = (
     ".tools",
 )
 
-GENERATED_DIRECTORIES = (
+DISPOSABLE_DIRECTORIES = (
+    ".idea",
     ".ruff_cache",
     "backend/.mypy_cache",
     "backend/.pytest_cache",
     "backend/.ruff_cache",
     "backend/.venv",
+    "backend/build",
     "backend/src/knut_vandrar_backend.egg-info",
     "frontend/.next",
     "node_modules",
@@ -294,10 +296,10 @@ def list_previews(workspace):
 def disposable_ignored_path(checkout, path):
     if path in DISPOSABLE_PATHS or path.endswith("/__pycache__"):
         return True
-    if path == "frontend/next-env.d.ts":
+    if path in {"frontend/next-env.d.ts", "frontend/tsconfig.tsbuildinfo"}:
         artifact = checkout / path
         return not artifact.is_symlink() and artifact.is_file()
-    for directory in GENERATED_DIRECTORIES:
+    for directory in DISPOSABLE_DIRECTORIES:
         if path == directory or path.startswith(f"{directory}/"):
             artifact = checkout / directory
             return not artifact.is_symlink() and artifact.is_dir()
@@ -347,6 +349,12 @@ def removal_ref(checkout):
         details.extend(["Ignored paths outside cleanup policy:", *ignored])
     if details:
         raise ValueError("\n".join(details))
+
+    # Git reports the ignored .idea directory as one entry, hiding any shelved edits.
+    shelf = checkout / ".idea/shelf"
+    if shelf.is_symlink() or (shelf.exists() and (not shelf.is_dir() or any(shelf.iterdir()))):
+        raise ValueError("Shelved edits in .idea/shelf. Move or resolve them before removal.")
+
     for name in (".media-pins", ".media-staging"):
         path = checkout / MEDIA_PATH / name
         if path.exists() and any(path.iterdir()):
@@ -676,7 +684,15 @@ def main():
         parser.error("The preview workspace must be private and owned by the current user.")
 
     with (workspace / ".lock").open("a") as lock, ExitStack() as lifetime:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_mode = fcntl.LOCK_EX
+        if args.action == "cleanup":
+            lock_mode |= fcntl.LOCK_NB
+        try:
+            fcntl.flock(lock, lock_mode)
+        except BlockingIOError:
+            raise ValueError(
+                "Another preview command is using the workspace. Retry cleanup after it exits."
+            ) from None
         if args.action == "codex":
             existing = checkout.exists()
             if args.resume and not existing:
