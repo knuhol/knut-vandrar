@@ -29,7 +29,7 @@ function subscribeToVisibility(change: () => void) {
   }
 }
 
-type PhotoRequest = { index: number; order?: readonly number[] }
+type PhotoRequest = { index: number; order?: readonly number[]; ready?: boolean }
 
 function cloudBuildKeyframes(start: number): Keyframe[] {
   const opacityBetween = (min: number, max: number) =>
@@ -66,17 +66,16 @@ export function HeroPhotoSlideshow({
   const [order, setOrder] = useState(initialPhotoOrder)
   const [active, setActive] = useState(initialPhotoOrder[0])
   const [pending, setPending] = useState<PhotoRequest>()
-  const [loaded, setLoaded] = useState<number[]>([])
+  const [activeLoaded, setActiveLoaded] = useState(false)
   const [failed, setFailed] = useState<number[]>([])
   const available = useMemo(() => order.filter((index) => !failed.includes(index)), [order, failed])
   const pendingIndex = pending?.index
-  const slides = [...new Set([active, ...loaded, pendingIndex])].filter(
+  const slides = [...new Set([active, pendingIndex])].filter(
     (index): index is number => index !== undefined && !failed.includes(index),
   )
   const currentPosition = available.indexOf(active)
-  const activeReady = loaded.includes(active) && !failed.includes(active)
-  const pendingReady =
-    pendingIndex !== undefined && loaded.includes(pendingIndex) && !failed.includes(pendingIndex)
+  const activeReady = activeLoaded && !failed.includes(active)
+  const pendingReady = pending?.ready && !failed.includes(pending.index)
 
   useEffect(() => {
     const element = artwork.current
@@ -150,6 +149,7 @@ export function HeroPhotoSlideshow({
         setOrder(photo.order)
       }
       setActive(photo.index)
+      setActiveLoaded(true)
       setPending(undefined)
     }
 
@@ -212,7 +212,18 @@ export function HeroPhotoSlideshow({
               }
               style={{ objectPosition: photo.position }}
               onLoad={() => {
-                setLoaded((current) => (current.includes(index) ? current : [...current, index]))
+                if (index === active) {
+                  setActiveLoaded(true)
+
+                  return
+                }
+
+                // Only the request that mounted this picture can mark it ready.
+                setPending((request) =>
+                  request && request === pending && !request.ready
+                    ? { ...request, ready: true }
+                    : request,
+                )
               }}
               onError={() => {
                 setFailed((current) => [...current, index])
