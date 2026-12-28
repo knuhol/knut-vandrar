@@ -4,8 +4,8 @@ import { IconArrowRight } from '@tabler/icons-react'
 
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroLandscape } from './HeroLandscape'
+import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
 import styles from './Hero.module.scss'
-import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 
 import { ButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
@@ -13,7 +13,7 @@ import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
 import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
 import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
 
-export function Hero() {
+export function Hero({ initialPhotoOrder }: { initialPhotoOrder: readonly number[] }) {
   const t = useTranslations('Site')
 
   return (
@@ -24,7 +24,6 @@ export function Hero() {
         href="/brand/forest.svg#transparent-sky"
         fetchPriority="high"
       />
-      <CollageArtwork tone="light" beneathHeader />
       <HeroLandscape />
       <div className={styles.copy}>
         <div className={styles.identity}>
@@ -55,6 +54,7 @@ export function Hero() {
           </ButtonLink>
         </div>
       </div>
+      <HeroPhotoSlideshow initialPhotoOrder={initialPhotoOrder} />
     </section>
   )
 }

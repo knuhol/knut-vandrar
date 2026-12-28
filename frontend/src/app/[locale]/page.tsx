@@ -7,6 +7,7 @@ import { SeasonalLocations } from './components/SeasonalLocations'
 import { FeaturedFilm } from './components/FeaturedFilm/FeaturedFilm'
 import { HomeContent } from './components/HomeContent/HomeContent'
 import { Hero } from './components/Hero/Hero'
+import { shuffleHeroPhotos } from './components/Hero/homeHeroPhotos'
 import { LanguageNotice } from './components/LanguageNotice/LanguageNotice'
 
 import { LANGUAGE_NOTICE_PARAMETER, MISSING_HIKE_TRANSLATION } from '@/i18n/languageNotice'
@@ -72,7 +73,7 @@ export default async function Home({ params, searchParams }: Props) {
   return (
     <>
       {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
-      <Hero />
+      <Hero initialPhotoOrder={shuffleHeroPhotos()} />
       <Container gutter="wide">
         <HomeContent
           featured={
