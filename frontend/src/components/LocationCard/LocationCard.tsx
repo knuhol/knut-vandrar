@@ -170,7 +170,7 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
 
                     return (
                       <span key={option} title={name} data-active={active || undefined}>
-                        <Icon aria-hidden="true" size={drinking ? '75%' : '70%'} />
+                        <Icon aria-hidden="true" size={drinking ? '75%' : '70%'} stroke={1.5} />
                         <span className="visually-hidden">{name}</span>
                       </span>
                     )
