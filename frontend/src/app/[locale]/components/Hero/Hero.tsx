@@ -44,10 +44,12 @@ export function Hero({ initialPhotoOrder }: { initialPhotoOrder: readonly number
           </div>
         </div>
         <div className={styles.intro}>
-          <Heading tone="brand" eyebrow={t('heroEyebrow')}>
-            {t('title')}
-          </Heading>
-          <p className={styles.lead}>{t('intro')}</p>
+          <div className={styles.introText}>
+            <Heading tone="brand" eyebrow={t('heroEyebrow')}>
+              {t('title')}
+            </Heading>
+            <p className={styles.lead}>{t('intro')}</p>
+          </div>
           <ButtonLink variant="primary" href="/hikes">
             {t('explore')}
             <IconArrowRight className={styles.actionIcon} aria-hidden="true" />

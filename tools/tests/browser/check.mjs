@@ -232,12 +232,6 @@ async function publicStates(width, locale, enlarged = false) {
   const prefix = 'public-' + locale + '-' + width + '-'
   try {
     if (!enlarged && locale === 'en' && width === 1440) {
-      // The synthetic database has no production Locations gallery photos.
-      const homePhoto = (url) =>
-        url.origin === api && /^\/api\/locations\/[^/]+\/photos\/[^/]+\/images\//.test(url.pathname)
-      await context.route(homePhoto, (route) =>
-        route.fulfill({ contentType: 'image/png', body: landscape }),
-      )
       await checkPage(
         context,
         prefix + 'home',
@@ -251,7 +245,6 @@ async function publicStates(width, locale, enlarged = false) {
       await checkPage(context, film, '/' + locale, filmPanel, false, {
         interact: checkFilmControls,
       })
-      await context.unroute(homePhoto)
     }
     if (!enlarged) {
       await checkPage(

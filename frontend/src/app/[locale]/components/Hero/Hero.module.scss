@@ -169,7 +169,27 @@
 
 .intro {
   min-width: 0;
+  isolation: isolate;
   grid-area: intro;
+}
+
+.introText {
+  @include viewport.below(desktop) {
+    position: relative;
+
+    &::before {
+      position: absolute;
+      inset: calc(var(--spacing) * -10) calc(var(--spacing) * -6) calc(var(--spacing) * -18);
+      z-index: -1;
+      background: color-mix(in srgb, var(--color-cream) 68%, transparent);
+      mask-image:
+        linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent),
+        linear-gradient(transparent, #000 40px, #000 calc(100% - 72px), transparent);
+      mask-composite: intersect;
+      pointer-events: none;
+      content: '';
+    }
+  }
 }
 
 .portrait {

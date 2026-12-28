@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import { useLocale } from 'next-intl'
 
 import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
-import { imageUrl } from '@/api/images'
 import { responsiveMedia } from '@/config/breakpoints'
 
 const COVER_MS = 11_000
@@ -51,7 +49,6 @@ export function HeroPhotoSlideshow({
 }: {
   initialPhotoOrder: readonly number[]
 }) {
-  const locale = useLocale()
   const motionAllowed = useSyncExternalStore(
     subscribeToMotion,
     () => window.matchMedia(MOTION_QUERY).matches,
@@ -62,8 +59,10 @@ export function HeroPhotoSlideshow({
     () => !document.hidden,
     () => false,
   )
+  const artwork = useRef<HTMLDivElement>(null)
   const cloudWash = useRef<HTMLDivElement>(null)
   const uncoverUntil = useRef(0)
+  const [heroVisible, setHeroVisible] = useState(false)
   const [order, setOrder] = useState(initialPhotoOrder)
   const [active, setActive] = useState(initialPhotoOrder[0])
   const [pending, setPending] = useState<PhotoRequest>()
@@ -80,9 +79,24 @@ export function HeroPhotoSlideshow({
     pendingIndex !== undefined && loaded.includes(pendingIndex) && !failed.includes(pendingIndex)
 
   useEffect(() => {
+    const element = artwork.current
+    if (!element) {
+      return
+    }
+
+    const observer = new IntersectionObserver(([entry]) => setHeroVisible(entry.isIntersecting))
+    observer.observe(element)
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  useEffect(() => {
     if (
       !motionAllowed ||
       !pageVisible ||
+      !heroVisible ||
       !activeReady ||
       pending !== undefined ||
       available.length < 2
@@ -108,7 +122,16 @@ export function HeroPhotoSlideshow({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [active, activeReady, available, currentPosition, motionAllowed, pageVisible, pending])
+  }, [
+    active,
+    activeReady,
+    available,
+    currentPosition,
+    heroVisible,
+    motionAllowed,
+    pageVisible,
+    pending,
+  ])
 
   useEffect(() => {
     const wash = cloudWash.current
@@ -162,31 +185,22 @@ export function HeroPhotoSlideshow({
   }, [activeReady, motionAllowed, pending, pendingReady])
 
   return (
-    <div className={styles.artwork} aria-hidden="true">
+    <div className={styles.artwork} ref={artwork} aria-hidden="true">
       {slides.map((index) => {
         const photo = heroPhotos[index]
-        const url = (variant: string, digest: string) =>
-          imageUrl(
-            `/api/locations/${photo.location}/photos/${photo.id}/images/${variant}/${digest}?locale=${locale}`,
-          )
-        const gallery = url('gallery-960', photo.gallery960)
-        const large = url('gallery-1600', photo.gallery1600)
-        const full = url('fullscreen', photo.fullscreen)
+        const [small, medium, large] = photo.sources
+        const srcSet = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
 
         return (
           <picture
-            key={photo.id}
+            key={medium.src}
             className={styles.slide}
             data-slide={index === active ? 'active' : 'inactive'}
           >
-            <source
-              media={responsiveMedia.tablet}
-              srcSet={`${gallery} 960w, ${large} 1600w, ${full} 2560w`}
-              sizes="100vw"
-            />
-            <source srcSet={`${gallery} 1x, ${large} 2x`} />
+            <source media={responsiveMedia.tablet} srcSet={srcSet} sizes="100vw" />
+            <source srcSet={`${small.src} 1x, ${medium.src} 2x`} />
             <Image
-              src={large}
+              src={medium.src}
               alt=""
               fill
               unoptimized
