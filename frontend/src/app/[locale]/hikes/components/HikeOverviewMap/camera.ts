@@ -151,8 +151,7 @@ export function fitCollection(
   items: MapHike[],
   viewportRect: DOMRect,
   panel: DOMRect | undefined,
-  controls: DOMRect | undefined,
-  credits: DOMRect | undefined,
+  controls: (DOMRect | undefined)[],
   size: MarkerSize,
   bottomDocked: boolean,
 ) {
@@ -169,7 +168,7 @@ export function fitCollection(
     viewport.bottom = Math.min(viewport.bottom, panel.top - canvas.top - clearance)
   }
 
-  const obstacles = [bottomDocked ? undefined : panel, controls, credits].flatMap((element) =>
+  const obstacles = [bottomDocked ? undefined : panel, ...controls].flatMap((element) =>
     element && element.width && element.height ? [inset(element, clearance)] : [],
   )
   const regions = freeRegions(viewport, obstacles)

@@ -55,6 +55,7 @@ export function useOverviewMap(
   const fullHost = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const controls = useRef<HTMLDivElement>(null)
+  const layerControls = useRef<HTMLDivElement>(null)
   const markerLayer = useRef<HTMLDivElement>(null)
   const fitViewport = useRef<HTMLDivElement>(null)
   const initialMarkers = useRef<VisibleMarker<MapHike>[] | undefined>(undefined)
@@ -185,9 +186,13 @@ export function useOverviewMap(
         const credit = attribution?.getBoundingClientRect()
         const usable = viewport.getBoundingClientRect()
         const info = panel.current?.getBoundingClientRect()
-        const actions = controls.current?.getBoundingClientRect()
+        const obstacles = [
+          controls.current?.getBoundingClientRect(),
+          layerControls.current?.getBoundingClientRect(),
+          credit,
+        ]
         const dock = getComputedStyle(container).getPropertyValue('--panel-dock').trim()
-        const key = JSON.stringify([usable, info, actions, credit, dock])
+        const key = JSON.stringify([usable, info, obstacles, dock])
 
         if (key === fittedLayout) {
           return
@@ -209,8 +214,7 @@ export function useOverviewMap(
           hikes,
           usable,
           info,
-          actions,
-          credit,
+          obstacles,
           markerSize(container),
           dock === 'bottom',
         )
@@ -225,7 +229,13 @@ export function useOverviewMap(
         fitFrame ||= requestAnimationFrame(reconcile)
       }
       layoutObserver = new ResizeObserver(scheduleFit)
-      for (const element of [viewport, panel.current, controls.current, attribution]) {
+      for (const element of [
+        viewport,
+        panel.current,
+        controls.current,
+        layerControls.current,
+        attribution,
+      ]) {
         if (element) {
           layoutObserver.observe(element)
         }
@@ -360,6 +370,7 @@ export function useOverviewMap(
     fullHost,
     panel,
     controls,
+    layerControls,
     markerLayer,
     fitViewport,
     running,

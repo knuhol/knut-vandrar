@@ -1,4 +1,5 @@
-import type { StyleSpecification } from 'maplibre-gl'
+import type { Map as MapInstance, StyleSpecification } from 'maplibre-gl'
+import { fitCollection } from '@/app/[locale]/hikes/components/HikeOverviewMap/camera'
 import { labelSide, markerClusters } from '@/app/[locale]/hikes/components/HikeOverviewMap/clusters'
 import { geometryBounds, labelPoint, type Geometry } from '@/locations/geometry'
 import { locationId, locationSlug } from '@/locations/routes'
@@ -82,6 +83,38 @@ test('isolates screen-space polygon simplification from trails and keeps hit IDs
   })
   expect(routes).not.toHaveProperty('tolerance')
   expect(routes).toMatchObject({ data: { features: [{ id: 0, geometry: trail }] } })
+})
+
+test('the initial phone fit keeps clusters clear of the separate Places control', () => {
+  const canvas = new DOMRect(0, 0, 375, 812)
+  const places = new DOMRect(323, 488, 44, 66)
+  const jumpTo = jest.fn()
+  // At the wider fit a cluster projects onto Places. A larger right inset shifts it left.
+  const map = {
+    getContainer: () => ({ getBoundingClientRect: () => canvas }),
+    getZoom: () => 0,
+    project: ([x, y]: number[]) => ({ x, y }),
+    cameraForBounds: (_bounds: unknown, { padding }: { padding: { right: number } }) => ({
+      center: [padding.right > 60 ? 65 : 0, 0],
+      zoom: padding.right > 60 ? -0.1 : 0,
+    }),
+    jumpTo,
+  } as unknown as MapInstance
+  const items = ['a', 'b'].map((id): MapHike => ({ ...marker(id, trail), start: [155, 102] }))
+  const fit = (toggle?: DOMRect) =>
+    fitCollection(
+      map,
+      items,
+      new DOMRect(0, 69, 375, 743),
+      new DOMRect(8, 566, 359, 198),
+      [new DOMRect(323, 77, 44, 148), toggle, new DOMRect(0, 772, 375, 40)],
+      { width: 96, height: 29, gap: 6, cluster: 44 },
+      true,
+    )
+  expect(fit()).toBe(true)
+  expect(jumpTo).toHaveBeenLastCalledWith({ center: [0, 0], zoom: 0 })
+  expect(fit(places)).toBe(true)
+  expect(jumpTo).toHaveBeenLastCalledWith({ center: [65, 0], zoom: -0.1 })
 })
 
 test('overlap selection prioritizes eligible trails, then the greatest geographic area', () => {

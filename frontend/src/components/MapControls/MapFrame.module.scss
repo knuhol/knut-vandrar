@@ -5,6 +5,14 @@
 }
 .viewport {
   height: calc(100svh - var(--header-height));
+  // Keep the controls clear of the credits on short landscape screens.
+  &:has(> [data-locations]) {
+    min-height: 18rem;
+    @include viewport.below(tablet) {
+      // The bottom preview also needs space for a scrollable card.
+      min-height: 27rem;
+    }
+  }
 }
 .route {
   aspect-ratio: 1;

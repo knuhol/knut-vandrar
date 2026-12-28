@@ -156,6 +156,7 @@ export function HikeOverviewMap({
     fullHost,
     panel,
     controls,
+    layerControls,
     markerLayer,
     fitViewport,
     running,
@@ -387,7 +388,7 @@ export function HikeOverviewMap({
           <div className={styles.panelRail} data-places={locations || undefined}>
             {locations && (
               <div className={`${route.toggles} ${styles.places}`} inert={!interactive}>
-                <div className={route.layerControls}>
+                <div ref={layerControls} className={route.layerControls}>
                   <MediaControl
                     presentation="map"
                     action="outdoorFacilities"

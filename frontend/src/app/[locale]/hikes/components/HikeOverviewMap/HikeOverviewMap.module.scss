@@ -265,8 +265,16 @@
     grid-row: 3;
   }
   @include viewport.below(tablet) {
+    // Four buttons plus their gaps, the Places caption and the outer insets.
+    grid-template-rows: minmax(
+        calc(4 * var(--map-control-size, var(--spacing-map-control)) + 4rem),
+        1fr
+      ) minmax(0, auto) auto;
     .panel:not([data-minimised]) {
       grid-row: 2;
+      max-height: calc(100% - var(--spacing-hike-panel-inset));
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
     }
   }
 }
