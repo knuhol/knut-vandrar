@@ -235,7 +235,9 @@ export function HeroPhotoSlideshow({
                   setPending(undefined)
                 } else {
                   const fallback = available.find((candidate) => candidate !== index)
-                  setPending(fallback === undefined ? undefined : { index: fallback })
+                  if (fallback !== pendingIndex) {
+                    setPending(fallback === undefined ? undefined : { index: fallback })
+                  }
                 }
               }}
             />
