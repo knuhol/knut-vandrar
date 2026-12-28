@@ -98,8 +98,7 @@ export function useCardView(
     }
     function keyboardFocus(target: EventTarget | null) {
       return (
-        !document.documentElement.hasAttribute('data-pointer-input') &&
-        inside(target, FOCUS_TARGETS)
+        document.documentElement.dataset.pointerInput === undefined && inside(target, FOCUS_TARGETS)
       )
     }
     let hovering = Boolean(root.querySelector(':is(' + HOVER_TARGETS + '):hover'))
