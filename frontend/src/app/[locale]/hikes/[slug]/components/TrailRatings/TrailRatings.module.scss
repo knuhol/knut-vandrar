@@ -48,6 +48,7 @@
 }
 .destination {
   --rating-copy: var(--color-cream);
+  --rating-score-opacity: 0.72;
   --rating-stars: var(--color-cream);
   --rating-difficulty: #dfc98d;
   --rating-value-width: 3rem;
@@ -86,6 +87,7 @@
     &[data-category='difficulty'] {
       color: var(--rating-difficulty);
       --rating-copy: var(--rating-difficulty);
+      --rating-score-opacity: 0.9;
     }
   }
   .summary {
