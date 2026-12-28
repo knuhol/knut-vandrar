@@ -14,9 +14,10 @@ import type { MapHike } from './HikeOverviewMap'
 import { publicConfig } from '@/config/public'
 import { createPublicMap, loadMapLibre, moveMapSurface } from '@/maps/publicMap'
 import { initialMapLoad } from '@/maps/initialMapLoad'
+import { prepareOutdoorFacilities, showLocationFacilities } from '@/maps/detailLabels'
 import { motionDuration } from '@/navigation/motion'
 
-type RunningMap = { map: MapInstance; signal: AbortSignal }
+type RunningMap = { map: MapInstance; signal: AbortSignal; showPlaces?: () => () => void }
 
 type OverviewStyle = {
   style: StyleSpecification
@@ -51,6 +52,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
   const paintedMarkers = useRef<VisibleMarker<MapHike>[] | undefined>(undefined)
 
   const [running, setRunning] = useState<RunningMap>()
+  const [places, setPlaces] = useState(false)
   const [clusters, setClusters] = useState<VisibleMarker<MapHike>[]>([])
   const [failed, setFailed] = useState(false)
   const [loadedMap, setLoadedMap] = useState<MapInstance>()
@@ -116,6 +118,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         sample.remove()
       }
 
+      let facilities: ReturnType<typeof prepareOutdoorFacilities> | undefined
       const instance = createPublicMap(
         maplibre,
         {
@@ -137,6 +140,7 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
         hikes[0].feature
           ? (style) => {
               addLocationLayers(style, hikes)
+              facilities = prepareOutdoorFacilities(style, false)
             }
           : undefined,
       )
@@ -233,8 +237,22 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
 
       reconcile()
       setFailed(false)
-      setRunning({ map: instance, signal: loading.signal })
-      loading.watch(instance, hikes[0].feature ? ['locations'] : [], () => {
+      const setVisible = facilities
+      setRunning({
+        map: instance,
+        signal: loading.signal,
+        showPlaces: setVisible
+          ? () =>
+              showLocationFacilities(
+                instance,
+                tokens,
+                hikes.flatMap((item) => (item.feature ? [item.feature] : [])),
+                setVisible,
+                loading.signal,
+              )
+          : undefined,
+      })
+      loading.watch(instance, hikes[0].feature ? ['locations', 'location-polygons'] : [], () => {
         if (
           fitFrame ||
           !initialMarkers.current ||
@@ -320,6 +338,11 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
   }, [])
 
   const baseReady = Boolean(loadedMap && loadedMap === running?.map)
+  useEffect(() => {
+    if (places && baseReady && running && !running.signal.aborted) {
+      return running.showPlaces?.()
+    }
+  }, [places, baseReady, running])
 
   return {
     host,
@@ -333,6 +356,8 @@ export function useOverviewMap(hikes: MapHike[], fullscreen: boolean, detail = f
     finishMotion,
     failed,
     baseReady,
+    places,
+    setPlaces,
     zoomed,
   }
 }

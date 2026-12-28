@@ -1,8 +1,13 @@
+import type { StyleSpecification } from 'maplibre-gl'
 import { labelSide, markerClusters } from '@/app/[locale]/hikes/components/HikeOverviewMap/clusters'
 import { geometryBounds, labelPoint, type Geometry } from '@/locations/geometry'
 import { locationId, locationSlug } from '@/locations/routes'
 import type { MapHike } from '@/app/[locale]/hikes/components/HikeOverviewMap/HikeOverviewMap'
-import { hitLocation } from '@/app/[locale]/hikes/components/HikeOverviewMap/locationLayers'
+import {
+  hitLocation,
+  addLocationLayers,
+  locationSource,
+} from '@/app/[locale]/hikes/components/HikeOverviewMap/locationLayers'
 import { clusterPaint } from '@/app/[locale]/hikes/components/HikeOverviewMap/overviewMarkers'
 
 const area: Geometry = {
@@ -64,6 +69,21 @@ test('uses the entire trail and places an area label outside its interior hole',
   expect(labelPoint(area, geometryBounds(area))).toEqual([1, 5])
   expect(labelPoint(trail, geometryBounds(trail))).toEqual([2, 2])
 })
+test('isolates screen-space polygon simplification from trails and keeps hit IDs aligned', () => {
+  const style: StyleSpecification = { version: 8, sources: {}, layers: [] }
+  const path = marker('path', trail)
+  const park = marker('area', area)
+  addLocationLayers(style, [path, park])
+  const polygons = style.sources[locationSource(park)]
+  const routes = style.sources[locationSource(path)]
+  expect(polygons).toMatchObject({
+    tolerance: 1.1,
+    data: { features: [{ id: 1, geometry: area }] },
+  })
+  expect(routes).not.toHaveProperty('tolerance')
+  expect(routes).toMatchObject({ data: { features: [{ id: 0, geometry: trail }] } })
+})
+
 test('overlap selection prioritizes eligible trails, then the greatest geographic area', () => {
   const large = marker('large', area, 10),
     small = marker('small', area, 5),

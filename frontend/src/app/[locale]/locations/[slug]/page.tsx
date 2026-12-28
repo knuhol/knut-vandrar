@@ -94,7 +94,7 @@ export async function generateMetadata(props: Props) {
     ),
     path: locationPath(locale, location),
     languages,
-    image: locationCover(cardData(item), 'desktop') ?? undefined,
+    image: locationCover(cardData(item), 'desktop'),
     imageAlt: location.name,
   })
 }

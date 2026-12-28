@@ -193,7 +193,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
         id="locations"
         tabIndex={-1}
         aria-labelledby="locations-heading"
-        className={styles.collection}
+        className={`section-anchor-flush ${styles.collection}`}
       >
         <Container>
           <Heading as="h2" id="locations-heading" eyebrow={t('explore')}>

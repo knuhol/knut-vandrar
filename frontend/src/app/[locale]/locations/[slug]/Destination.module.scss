@@ -1,5 +1,8 @@
 .hero[data-header-backdrop] {
-  --engraving-ground: var(--color-eucalyptus);
+  --engraving-ground: var(--color-neutral-base);
+  &[data-terrain='lowland'] {
+    --engraving-ground: var(--color-eucalyptus);
+  }
   --engraving-ink: color-mix(in srgb, var(--engraving-ground), var(--color-cream));
   &[data-terrain='mountain'] {
     --engraving-ground: var(--color-lake);

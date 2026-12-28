@@ -39,7 +39,7 @@ export function locationCover(
   variant: 'thumbnail' | 'card' | 'desktop' | 'mobile' | 'wide',
 ) {
   if (!item.cover_id) {
-    return item.location.published ? fallbackCoverFor(item.terrain === 'mountain')[variant] : null
+    return fallbackCoverFor(item.terrain === 'mountain')[variant]
   }
   const url = new URL(item.cover_url, 'http://internal')
   url.searchParams.set('variant', variant)

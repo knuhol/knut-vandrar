@@ -9,6 +9,7 @@ import type {
   VectorTileSource,
 } from 'maplibre-gl'
 
+import type { Geometry } from '@/locations/geometry'
 import type { PlannedMap } from '@/api/tracking'
 
 const DETAIL_ZOOM = 11
@@ -141,7 +142,7 @@ function routeLongitude(bounds: Bounds) {
   return (lon: number) => center + ((((lon - center + 180) % 360) + 360) % 360) - 180
 }
 
-function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
+function indexRouteTiles(route: Pick<PlannedMap, 'bounds' | 'lines'>, z: number) {
   const normalizeLongitude = routeLongitude(route.bounds)
   const world = 2 ** z
   const tiles = new Map<string, Tile>()
@@ -193,6 +194,12 @@ function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
     }
   }
 
+  return tiles
+}
+
+function facilityRouteTiles(route: PlannedMap, z: number, viewport: Bounds) {
+  const tiles = indexRouteTiles(route, z)
+  const world = 2 ** z
   const view = tileRange(viewport, z, false)
   const centerX = (view.left + view.right) / 2
   const centerY = (view.top + view.bottom) / 2
@@ -571,7 +578,7 @@ export function addDetailLabelLayer(
 
 export const OUTDOOR_POI_LABEL_SIZE = 14
 
-export function prepareOutdoorFacilities(style: StyleSpecification) {
+export function prepareOutdoorFacilities(style: StyleSpecification, initiallyVisible = true) {
   // The separate facility layer replaces these categories, with a distance filter.
   const facilityFilter: FilterSpecification = [
     'all',
@@ -603,7 +610,9 @@ export function prepareOutdoorFacilities(style: StyleSpecification) {
         ? (['all', original, exclude] as FilterSpecification)
         : exclude
       poiFilters.push({ id: layer.id, original, withEarlyFacilities })
-      layer.filter = withEarlyFacilities
+      if (initiallyVisible) {
+        layer.filter = withEarlyFacilities
+      }
     }
   }
 
@@ -676,9 +685,8 @@ export function routeProximity(route: Pick<PlannedMap, 'bounds' | 'lines'>) {
 
 const OUTDOOR_FACILITY_LAYER = 'hike-outdoor-facilities'
 
-export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
+function addFacilityLayer(map: MapInstance, tokens: Record<string, string>) {
   const source = OUTDOOR_FACILITY_LAYER
-  const nearRoute = routeProximity(route)
   const layout: SymbolLayerSpecification['layout'] = {
     'icon-image': [
       'coalesce',
@@ -717,8 +725,8 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     'text-offset': [0, 1],
   }
   const paint = {
-    'text-color': route.tokens.forest,
-    'text-halo-color': route.tokens.cream,
+    'text-color': tokens.forest,
+    'text-halo-color': tokens.cream,
     'text-halo-width': 2,
   }
   map.addSource(source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -730,6 +738,99 @@ export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
     layout,
     paint,
   })
+}
+
+// A location map can span whole regions. Read only the visible tiles while Places is on.
+export function showLocationFacilities(
+  map: MapInstance,
+  tokens: Record<string, string>,
+  locations: { bounds: Bounds; geometry: Geometry }[],
+  setVisible: ReturnType<typeof prepareOutdoorFacilities>,
+  signal: AbortSignal,
+) {
+  const source = OUTDOOR_FACILITY_LAYER
+  if (!map.getLayer(source)) {
+    addFacilityLayer(map, tokens)
+  }
+  setVisible(map, true)
+  let request: AbortController | undefined
+  let previous: string | undefined
+  const trailTiles = new Set<string>()
+  function refresh() {
+    const basemap = tileMetadata(map)
+    if (!basemap || map.getZoom() < FACILITY_OVERVIEW_ZOOM) {
+      request?.abort()
+      previous = undefined
+
+      return
+    }
+    const z = Math.min(FACILITY_TILE_ZOOM, basemap.maxZoom)
+    const range = tileRange(map.getBounds().toArray(), z, false)
+    // A long trail's bounding box can include hundreds of unrelated tiles.
+    // Index the same corridor as the hike map, only once the layer can be seen.
+    if (trailTiles.size === 0) {
+      for (const { bounds, geometry } of locations) {
+        if (geometry.type === 'MultiLineString') {
+          const tiles = indexRouteTiles({ bounds, lines: geometry.coordinates }, z)
+          for (const key of tiles.keys()) {
+            trailTiles.add(key)
+          }
+        }
+      }
+    }
+    const areas = locations.flatMap(({ bounds, geometry }) =>
+      geometry.type === 'Polygon' ? [tileRange(bounds, z, true)] : [],
+    )
+    const tiles = tilesInRange(range, z, Infinity).filter(
+      ({ x, y }) =>
+        trailTiles.has([x, y].join(',')) ||
+        areas.some(
+          ({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom,
+        ),
+    )
+    const key = tiles
+      .map(({ x, y }) => [x, y].join(','))
+      .sort()
+      .join(';')
+    if (key === previous) {
+      return
+    }
+    previous = key
+    request?.abort()
+    if (tiles.length === 0) {
+      void map
+        .getSource<GeoJSONSource>(source)
+        ?.setData({ type: 'FeatureCollection', features: [] })
+      return
+    }
+    const controller = new AbortController()
+    request = controller
+    const features: GeoJSON.Feature<GeoJSON.Point>[] = []
+    void readTiles(basemap.template, tiles, controller.signal, ['poi'], (batch) => {
+      if (!controller.signal.aborted && !signal.aborted) {
+        features.push(...batch)
+        void map
+          .getSource<GeoJSONSource>(source)
+          ?.setData({ type: 'FeatureCollection', features: [...features] })
+      }
+    })
+  }
+  refresh()
+  const move = map.on('moveend', refresh)
+
+  return () => {
+    request?.abort()
+    move.unsubscribe()
+    if (!signal.aborted) {
+      setVisible(map, false)
+    }
+  }
+}
+
+export function addOutdoorFacilities(map: MapInstance, route: PlannedMap) {
+  const source = OUTDOOR_FACILITY_LAYER
+  const nearRoute = routeProximity(route)
+  addFacilityLayer(map, route.tokens)
   const request = new AbortController()
   let started = false
   function preload() {

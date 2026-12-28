@@ -2,7 +2,6 @@
 
 import { useState, useId, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { IconPhotoQuestion } from '@tabler/icons-react'
 import { Seasons } from './Seasons'
 import styles from './LocationCard.module.scss'
 import { locationCover, markings, nights, type CardData } from '@/locations/presentation'
@@ -27,38 +26,28 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
   const t = useTranslations('Site.locations')
   const [failed, setFailed] = useState(false)
   const mountain = item.terrain === 'mountain'
-  if (hero && item.location.published && (!item.cover_id || failed)) {
+  if (hero && (!item.cover_id || failed)) {
     return <HikeCoverPicture covers={null} mountainLocation={mountain} title="" />
   }
-  const fallback = fallbackCoverFor(mountain)
   const variant = hero ? 'desktop' : 'card'
-  const source =
-    failed && item.location.published ? fallback[variant] : locationCover(item, variant)
-  const picture =
-    !source || (failed && !item.location.published) ? (
-      <span className={styles.missing}>
-        <IconPhotoQuestion size={24} aria-hidden="true" />
-        {t('noPhoto')}
-      </span>
-    ) : (
-      <picture className={hero ? undefined : hikeCard.photo}>
-        {hero && !failed && (
-          <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile') ?? undefined} />
-        )}
-        <RevealImage
-          src={source}
-          alt={hero ? item.location.name || t('untitled') : ''}
-          fill
-          unoptimized
-          fit="cover"
-          loading={hero ? 'eager' : 'lazy'}
-          fetchPriority={hero ? 'high' : 'auto'}
-          onError={() => {
-            setFailed(true)
-          }}
-        />
-      </picture>
-    )
+  const source = failed ? fallbackCoverFor(mountain).card : locationCover(item, variant)
+  const picture = (
+    <picture className={hero ? undefined : hikeCard.photo}>
+      {hero && <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile')} />}
+      <RevealImage
+        src={source}
+        alt={hero ? item.location.name || t('untitled') : ''}
+        fill
+        unoptimized
+        fit="cover"
+        loading={hero ? 'eager' : 'lazy'}
+        fetchPriority={hero ? 'high' : 'auto'}
+        onError={() => {
+          setFailed(true)
+        }}
+      />
+    </picture>
+  )
 
   return hero ? (
     <>

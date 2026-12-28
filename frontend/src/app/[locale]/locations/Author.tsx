@@ -15,7 +15,7 @@ import { CollageArtwork } from '@/components/CollageHero/CollageArtwork'
 import collage from '@/components/CollageHero/CollageHero.module.scss'
 import { authorPortrait } from '@/config/authorPortrait'
 
-function useTextBounds() {
+function useTextBounds(signatureSpace = 150) {
   const paragraph = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     const element = paragraph.current
@@ -35,7 +35,7 @@ function useTextBounds() {
       parent.style.setProperty('--text-end', `${String(Math.ceil(right))}px`)
       parent.toggleAttribute(
         'data-fit',
-        bounds.right - (lines.at(-1)?.right ?? bounds.right) >= 150,
+        bounds.right - (lines.at(-1)?.right ?? bounds.right) >= signatureSpace,
       )
       const action = parent.querySelector('a[data-link-kind="button"]')
       parent.toggleAttribute(
@@ -55,34 +55,43 @@ function useTextBounds() {
     return () => {
       observer.disconnect()
     }
-  }, [])
+  }, [signatureSpace])
 
   return paragraph
 }
 
+function AuthorPortrait({ size }: { size: number }) {
+  return (
+    <span className={styles.about}>
+      <Image
+        className={`${styles.portrait} ${hero.photo}`}
+        src={authorPortrait.src}
+        width={size}
+        height={size}
+        alt=""
+      />
+      <IconArrowRight size={21} aria-hidden="true" />
+    </span>
+  )
+}
+
 export function OverviewAuthor() {
   const t = useTranslations('Site.locations')
-  const text = useTextBounds()
+  const text = useTextBounds(96)
 
   return (
     <div className={styles.paper}>
       <Container>
         <section className={`${collage.promotion} ${styles.light}`} data-tone="light">
           <CollageArtwork tone="light" />
-          <Image
-            src={authorPortrait.src}
-            className={styles.portrait}
-            alt=""
-            width={136}
-            height={136}
-          />
+          <AuthorPortrait size={136} />
           <Heading as="h2" tone="brand">
             {t('authorHeading')}
           </Heading>
           <p ref={text}>{t('authorText')}</p>
           <div className={styles.signOff}>
             <div className={styles.action}>
-              <ButtonLink href="/about">
+              <ButtonLink href="/about" stretched>
                 {t('moreAbout')}
                 <IconArrowRight size={18} aria-hidden="true" />
               </ButtonLink>
@@ -114,16 +123,7 @@ export function Experience({
       <CollageArtwork tone="green" />
       <div className={styles.identity}>
         <HomePortraitLink label={t('aboutAuthor')}>
-          <span className={styles.about}>
-            <Image
-              className={`${styles.portrait} ${hero.photo}`}
-              src={authorPortrait.src}
-              width={64}
-              height={64}
-              alt=""
-            />
-            <IconArrowRight size={21} aria-hidden="true" />
-          </span>
+          <AuthorPortrait size={64} />
         </HomePortraitLink>
         <div className={styles.mobileSignature}>
           <Signature variant="firstName" />

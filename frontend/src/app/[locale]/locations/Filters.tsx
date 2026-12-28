@@ -186,27 +186,11 @@ function RatingInput({
                 : t('locations.stars', { value: Number(value) / 2 })
             }
             value={Number(value ?? 0) / 2}
-            onKeyDown={(event) => {
-              if (value === undefined && ['Home', 'ArrowDown', 'ArrowLeft'].includes(event.key)) {
-                event.preventDefault()
-                change('0')
-              }
-            }}
             onChange={(event) => {
-              change(String(event.target.valueAsNumber * 2))
+              change(event.target.valueAsNumber === 0 ? '' : String(event.target.valueAsNumber * 2))
             }}
           />
         </span>
-        <button
-          type="button"
-          aria-pressed={value === '0'}
-          aria-label={t('locations.zeroRating', { label })}
-          onClick={() => {
-            change('0')
-          }}
-        >
-          0
-        </button>
         <button
           type="button"
           aria-pressed={value === undefined}

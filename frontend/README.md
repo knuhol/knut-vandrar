@@ -41,6 +41,12 @@ Support the public Locations interface from 375 CSS pixels. Keep the standard au
 
 Selections and chips change immediately, including while a popover remains open. Collapse only hides the categories. After 150 ms without another edit, request matches from the backend. Cancel superseded work and apply a single result to the map, cards and reasons. On failure restore the last successful selection. Clearing all criteria needs no request. Keep locale-alphabetical order within matches and exclusions. Use disclosure timing for the filter section and card movement, and skip motion when requested.
 
+Rating filters offer half stars from 0.5 through 5. Difficulty is an upper bound and the other four ratings are lower bounds. Any clears the criterion, including when a keyboard user moves to the start of the scale. Recorded zeroes are still ratings and remain distinct from missing values.
+
+Align the All locations and Draft locations anchors directly below the sticky header. The overview author banner has one full-banner link to the localized About page. On desktop center the button independently of the copy and fit the signature beside the final line only when it has room. On mobile keep the button and signature beside each other.
+
+Drafts and published locations share cover fallbacks. Mountains use the mountain engraving with the lake palette, lowlands use the lowland engraving with eucalyptus, and unassigned terrain uses the lowland engraving with the neutral palette. Missing or failed photos never change the draft badge or access rules.
+
 Show natural water first, followed by tap water and bottled water, including in filters and exclusion reasons. Public and Admin water sources share [Tabler artwork](src/icons/hiking.ts). Tap water uses `IconFaucet`, bottled water uses `IconBottle`, and natural water uses `IconRipple`. The stored value `shop` appears as “Balená voda (za poplatek)”, “Bottled water (paid)” or “Flaskvatten (mot avgift)”. General resupply ratings remain separate.
 
 ### Hiking location logos

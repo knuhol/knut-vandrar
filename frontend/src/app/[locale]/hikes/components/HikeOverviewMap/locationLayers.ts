@@ -1,26 +1,38 @@
 import type { StyleSpecification, ExpressionSpecification, Map as MapInstance } from 'maplibre-gl'
 import type { MapHike } from './HikeOverviewMap'
 
+export function locationSource(item: MapHike) {
+  return item.feature?.geometry.type === 'Polygon' ? 'location-polygons' : 'locations'
+}
+
 export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
-  style.sources.locations = {
-    type: 'geojson',
-    data: {
-      type: 'FeatureCollection',
-      features: items.flatMap(({ feature }, id) =>
-        feature
-          ? [
-              {
-                type: 'Feature' as const,
-                id,
-                properties: {
-                  color: feature.geometry.type === 'Polygon' ? feature.surface : '#D97A00',
-                },
-                geometry: feature.geometry,
+  // MapLibre simplifies per zoom in tile pixels. Keep route precision and stored boundaries intact.
+  const sources = ['location-polygons', 'locations']
+  for (const source of sources) {
+    style.sources[source] = {
+      type: 'geojson',
+      ...(source === 'location-polygons' ? { tolerance: 1.1 } : {}),
+      data: {
+        type: 'FeatureCollection',
+        features: items.flatMap((item, id) => {
+          const { feature } = item
+          if (!feature || locationSource(item) !== source) {
+            return []
+          }
+
+          return [
+            {
+              type: 'Feature' as const,
+              id,
+              properties: {
+                color: feature.geometry.type === 'Polygon' ? feature.surface : '#D97A00',
               },
-            ]
-          : [],
-      ),
-    },
+              geometry: feature.geometry,
+            },
+          ]
+        }),
+      },
+    }
   }
   const opacity: ExpressionSpecification = [
     'case',
@@ -28,49 +40,50 @@ export function addLocationLayers(style: StyleSpecification, items: MapHike[]) {
     ['case', ['boolean', ['feature-state', 'excluded'], false], 0.45, 1],
     0,
   ]
-  const trail: ExpressionSpecification = ['==', ['geometry-type'], 'LineString']
-  style.layers.push(
-    {
-      id: 'location-areas',
-      type: 'fill',
-      source: 'locations',
-      filter: ['==', ['geometry-type'], 'Polygon'],
-      paint: {
-        'fill-color': ['get', 'color'],
-        'fill-opacity': ['*', opacity, 0.1],
+  const hover: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false]
+  style.layers.push({
+    id: 'location-areas',
+    type: 'fill',
+    source: 'location-polygons',
+    paint: {
+      'fill-color': ['get', 'color'],
+      'fill-opacity': ['*', opacity, ['case', hover, 0.18, 0.1]],
+    },
+  })
+  for (const source of sources) {
+    const trail = source === 'locations'
+    style.layers.push(
+      {
+        id: source + '-casing',
+        type: 'line',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        source,
+        paint: {
+          'line-color': '#FAF4E5',
+          'line-width': ['+', trail ? 7 : 4, ['case', hover, 1, 0]],
+          'line-opacity': opacity,
+        },
       },
-    },
-    {
-      id: 'location-casing',
-      type: 'line',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      source: 'locations',
-      paint: {
-        'line-color': '#FAF4E5',
-        'line-width': ['case', trail, 7, 4],
-        'line-opacity': opacity,
+      {
+        id: source + '-boundaries',
+        type: 'line',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        source,
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': ['+', trail ? 4 : 2, ['case', hover, 1, 0]],
+          'line-opacity': opacity,
+        },
       },
-    },
-    {
-      id: 'location-boundaries',
-      type: 'line',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      source: 'locations',
-      paint: {
-        'line-color': ['get', 'color'],
-        'line-width': ['case', trail, 4, 2],
-        'line-opacity': opacity,
-      },
-    },
-    {
-      id: 'location-trails',
-      type: 'line',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      source: 'locations',
-      filter: ['==', ['geometry-type'], 'LineString'],
-      paint: { 'line-width': 16, 'line-opacity': 0 },
-    },
-  )
+    )
+  }
+  style.layers.push({
+    id: 'location-trails',
+    type: 'line',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    source: 'locations',
+    paint: { 'line-width': 16, 'line-opacity': 0 },
+  })
 }
 
 export function hitLocation(candidates: MapHike[], excluded: ReadonlySet<string>) {
@@ -96,6 +109,7 @@ export function bindLocations(
   visible: Set<string>,
   excluded: ReadonlySet<string>,
   select: (item: MapHike) => void,
+  hover: (item?: MapHike) => void,
 ) {
   function target(point: { x: number; y: number }) {
     const hits = map.queryRenderedFeatures([point.x, point.y], {
@@ -115,11 +129,21 @@ export function bindLocations(
       select(item)
     }
   })
+  const canvas = map.getCanvas()
+  function highlight(item?: MapHike) {
+    canvas.style.cursor = item ? 'pointer' : ''
+    hover(item)
+  }
   const move = map.on('mousemove', ({ point }) => {
-    map.getCanvas().style.cursor = target(point) ? 'pointer' : ''
+    highlight(target(point))
+  })
+  const leave = map.on('mouseout', () => {
+    highlight()
   })
 
   return () => {
+    highlight()
+    leave.unsubscribe()
     click.unsubscribe()
     move.unsubscribe()
   }

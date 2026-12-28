@@ -290,6 +290,13 @@ test('a location data refresh retires the ready map before applying new feature 
   await act(() => Promise.resolve())
   const first = mockCreateMap.mock.results[0].value as ReturnType<typeof mapDouble>
   reveal(first)
+  await act(() => Promise.resolve())
+  const places = screen.getByRole('button', { name: 'Places' })
+  expect(places).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(places)
+  expect(places).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(places)
+  expect(places).toHaveAttribute('aria-pressed', 'false')
   expect(first.setFeatureState).toHaveBeenCalledWith(
     { source: 'locations', id: 0 },
     { visible: true, excluded: false },
@@ -304,6 +311,7 @@ test('a location data refresh retires the ready map before applying new feature 
   const second = mockCreateMap.mock.results[1].value as ReturnType<typeof mapDouble>
   expect(second.setFeatureState).not.toHaveBeenCalled()
   reveal(second)
+  await act(() => Promise.resolve())
   expect(second.setFeatureState).toHaveBeenCalledWith(
     { source: 'locations', id: 0 },
     { visible: true, excluded: true },

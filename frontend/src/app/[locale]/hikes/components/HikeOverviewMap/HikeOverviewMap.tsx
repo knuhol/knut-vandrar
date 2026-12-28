@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl'
 import { IconArrowDown, IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import Image from 'next/image'
 
-import { bindLocations } from './locationLayers'
+import { bindLocations, locationSource } from './locationLayers'
 import styles from './HikeOverviewMap.module.scss'
 import { ClusterChooser } from './ClusterChooser'
 import { MarkerPosition } from './MarkerPosition'
@@ -140,6 +140,7 @@ export function HikeOverviewMap({
   const mapText = useTranslations('Site.map')
   const kind = useTranslations('Site.locationKind')
   const { id, select } = useHikeSelection()
+  const [hovered, setHovered] = useState<MapHike>()
   const [expanded, setExpanded] = useState(true)
   const [initialEntrance, setInitialEntrance] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
@@ -161,6 +162,8 @@ export function HikeOverviewMap({
     finishMotion,
     failed,
     baseReady,
+    places,
+    setPlaces,
     zoomed,
   } = useOverviewMap(hikes, fullscreen, detail)
   const selected = hikes.find((hike) => hike.id === id)
@@ -194,7 +197,7 @@ export function HikeOverviewMap({
     )
     for (const [index, item] of hikes.entries()) {
       running.map.setFeatureState(
-        { source: 'locations', id: index },
+        { source: locationSource(item), id: index },
         {
           visible: visible.has(item.id),
           excluded: excluded.has(item.id),
@@ -202,11 +205,36 @@ export function HikeOverviewMap({
       )
     }
     if (!detail) {
-      return bindLocations(running.map, hikes, visible, excluded, (item) => {
-        selectFeature(item)
-      })
+      return bindLocations(
+        running.map,
+        hikes,
+        visible,
+        excluded,
+        (item) => {
+          selectFeature(item)
+        },
+        setHovered,
+      )
     }
-  }, [locations, running, baseReady, clusters, hikes, excluded, detail])
+  }, [locations, running, baseReady, clusters, hikes, excluded, detail, fullscreen])
+
+  useEffect(() => {
+    if (!hovered || !running || running.signal.aborted) {
+      return
+    }
+    const index = hikes.indexOf(hovered)
+    if (index < 0 || excluded.has(hovered.id)) {
+      return
+    }
+    const feature = { source: locationSource(hovered), id: index }
+    running.map.setFeatureState(feature, { hover: true })
+
+    return () => {
+      if (!running.signal.aborted) {
+        running.map.setFeatureState(feature, { hover: false })
+      }
+    }
+  }, [hovered, running, hikes, excluded])
 
   const dismissChooser = useCallback(
     (restoreFocus: boolean) => {
@@ -289,6 +317,18 @@ export function HikeOverviewMap({
                         } as CSSProperties
                       }
                       aria-pressed={detail ? undefined : id === hike.id}
+                      data-hover={hovered === hike || undefined}
+                      onMouseEnter={(event) => {
+                        if (
+                          window.matchMedia('(hover: hover)').matches &&
+                          !event.currentTarget.disabled
+                        ) {
+                          setHovered(hike)
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        setHovered(undefined)
+                      }}
                       disabled={detail || excluded.has(hike.id)}
                       data-excluded={excluded.has(hike.id) || undefined}
                       onClick={() => {
@@ -297,13 +337,10 @@ export function HikeOverviewMap({
                     >
                       <LocationSymbol trail={hike.feature.geometry.type === 'MultiLineString'} />
                       {hike.label}
-                      {id === hike.id && (
-                        <IconCheck
-                          className={styles.locationTick}
-                          size={15}
-                          stroke={2.25}
-                          aria-hidden="true"
-                        />
+                      {!detail && (
+                        <span className={styles.locationTick}>
+                          <IconCheck size={15} stroke={2.25} aria-hidden="true" />
+                        </span>
                       )}
                     </button>
                   ) : (
@@ -340,6 +377,19 @@ export function HikeOverviewMap({
             }
           />
           <MapCameraControls map={interactive ? running?.map : undefined} />
+          {locations && (
+            <MediaControl
+              presentation="map"
+              action="outdoorFacilities"
+              label={mapText('outdoorFacilities')}
+              caption={mapText('toggleLabels.places')}
+              pressed={places}
+              disabled={!interactive}
+              onClick={() => {
+                setPlaces((current) => !current)
+              }}
+            />
+          )}
         </div>
         {!detail && (
           <div className={styles.panelRail}>

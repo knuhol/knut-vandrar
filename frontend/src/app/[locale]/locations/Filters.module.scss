@@ -331,18 +331,14 @@
 }
 .stars {
   color: var(--color-forest);
-  gap: 0;
+  gap: 6px;
   button {
     border-radius: 5px;
     min-height: 31px;
-    min-width: 25px;
+    min-width: 40px;
     background: transparent;
     padding: 3px 6px;
     font-size: 0.875rem;
-    + button {
-      min-width: 40px;
-      margin-left: 3px;
-    }
   }
 }
 .scale {
@@ -362,7 +358,7 @@
     outline: 2px solid var(--color-orange);
     outline-offset: -2px;
   }
-  // Center each half-step on the corresponding half of a star. Zero has its own button.
+  // Center each half-step on the corresponding half of a star. The off-screen origin represents Any.
   input {
     position: absolute;
     top: 0;

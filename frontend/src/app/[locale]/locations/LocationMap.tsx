@@ -38,7 +38,7 @@ export function LocationMap({
             id: location.id,
             title: location.name,
             label: location.name,
-            photo: locationCover(item, 'thumbnail') ?? undefined,
+            photo: locationCover(item, 'thumbnail'),
             mountainLocation: item.terrain === 'mountain',
             category: null,
             chooserOrder: index,

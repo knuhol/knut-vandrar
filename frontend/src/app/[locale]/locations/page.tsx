@@ -83,7 +83,7 @@ export default async function Locations({ params }: Props) {
             id="draft-locations"
             tabIndex={-1}
             aria-labelledby="draft-locations-heading"
-            className={styles.drafts}
+            className={`section-anchor-flush ${styles.drafts}`}
           >
             <Container>
               <Heading

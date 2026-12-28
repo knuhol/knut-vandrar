@@ -18,6 +18,26 @@ highlights the corresponding card. The map reserves its space before loading. An
 interactive loading state covers initial tiles, camera, and markers. Failed or stalled requests
 release that state and leave the collection usable.
 
+## Location maps
+
+The overview and detail maps use the same single-line labels at weight 500. On the overview,
+the label and its geometry share hover feedback. A selectable trail wins an overlap, followed
+by the largest eligible area. Excluded locations remain visible at 45% opacity and cannot be
+selected. The selection checkmark expands and collapses with the map overlay timing unless
+the visitor prefers reduced motion.
+
+Keep the stored boundary for Garmin discovery. The optional 10 m import simplification protects
+topology in a local metric projection. On the map, MapLibre separately simplifies polygon tiles
+at 1.1 tile pixels. This removes small shoreline details at a distance and restores detail as
+the visitor zooms in. The fill, outline and casing use the same tiles. Clipping and pixel
+rounding can obscure tiny inlets, so never use rendered tiles for geographic inclusion tests.
+Trails retain the standard MapLibre tolerance. No polygon rewrite or migration is needed.
+
+Both location maps start with **Places** off. The toggle uses the hike map's outdoor facility
+symbols and labels from zoom 11. Locations load visible tiles along the same trail corridors
+as hike maps and around hiking areas, including their interiors. Hike maps retain their own
+route proximity rules and initial layer settings.
+
 ## Live tracking
 
 Only published ongoing hikes show live progress. The backend polls Garmin when a hike is ongoing or

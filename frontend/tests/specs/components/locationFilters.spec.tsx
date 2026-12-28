@@ -70,21 +70,17 @@ test('lists natural water first even when it is selected last', () => {
   )
 })
 
-test('zero is an active maximum and Any removes it', () => {
+test('all rating filters start at a half star and Any removes the threshold', () => {
   const applied = setup()
-  const ratings = screen.getByRole('button', { name: 'Ratings' })
-  function choose(name: string) {
-    fireEvent.click(ratings)
-    const difficulty = screen.getByRole('group', { name: 'Difficulty At most' })
-    expect(screen.getByRole('group', { name: 'Facilities At least' })).toBeInTheDocument()
-    fireEvent.click(within(difficulty).getByRole('button', { name }))
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(ratings).toHaveFocus()
-  }
-  choose('Difficulty – 0 stars')
-  expect(applied).toHaveBeenLastCalledWith({ max_difficulty: ['0'] })
-  expect(screen.getByRole('button', { name: 'Remove Difficulty ≤ 0 stars' })).toBeInTheDocument()
-  choose('Difficulty – any rating')
+  fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
+  const difficulty = screen.getByRole('group', { name: 'Difficulty At most' })
+  expect(screen.getAllByRole('slider')).toHaveLength(5)
+  expect(screen.getAllByRole('button', { name: /any rating/ })).toHaveLength(5)
+  expect(screen.queryByRole('button', { name: /0 stars/ })).not.toBeInTheDocument()
+  fireEvent.change(within(difficulty).getByRole('slider'), { target: { value: '0.5' } })
+  expect(applied).toHaveBeenLastCalledWith({ max_difficulty: ['1'] })
+  expect(screen.getByRole('button', { name: 'Remove Difficulty ≤ 0.5 stars' })).toBeInTheDocument()
+  fireEvent.click(within(difficulty).getByRole('button', { name: 'Difficulty – any rating' }))
   expect(applied).toHaveBeenLastCalledWith({})
 })
 
@@ -106,17 +102,17 @@ test('navigation offers only waymarking and terrain and restores focus on dismis
   })
 })
 
-test('rating selectors expose half-star steps and distinguish the unset and zero states', () => {
+test('rating selectors expose half-star steps and clear the criterion at the keyboard origin', () => {
   const applied = setup()
   fireEvent.click(screen.getByRole('button', { name: 'Ratings' }))
   const slider = screen.getByRole('slider', { name: 'Facilities At least' })
   expect(slider).toHaveAttribute('step', '0.5')
   expect(slider).toHaveAttribute('aria-valuetext', 'Any')
-  fireEvent.keyDown(slider, { key: 'Home' })
-  expect(slider).toHaveAttribute('aria-valuetext', '0 stars')
   fireEvent.change(slider, { target: { value: '2.5' } })
-  fireEvent.keyDown(slider, { key: 'Escape' })
   expect(applied).toHaveBeenLastCalledWith({ min_facilities: ['5'] })
+  fireEvent.change(slider, { target: { value: '0' } })
+  expect(applied).toHaveBeenLastCalledWith({})
+  expect(slider).toHaveAttribute('aria-valuetext', 'Any')
 })
 
 test('does not reapply a failed choice when switching to another panel', () => {

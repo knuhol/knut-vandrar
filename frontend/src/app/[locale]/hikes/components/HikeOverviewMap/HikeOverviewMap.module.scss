@@ -238,6 +238,7 @@
 .controls {
   position: absolute;
   z-index: 3;
+  justify-items: center;
   inset-block-start: max(var(--spacing-hike-panel-inset), env(safe-area-inset-top));
   inset-inline-end: max(var(--spacing-hike-panel-inset), env(safe-area-inset-right));
   display: grid;
@@ -369,6 +370,7 @@
   }
 
   .cluster:hover,
+  .locationLabel:enabled[data-hover],
   .marker:hover {
     filter: brightness(1.13);
   }
@@ -610,7 +612,7 @@
     0 0 0 var(--outline-width) var(--color-cream),
     var(--shadow-sm);
   border-radius: 5px;
-  font: 600 1rem/1.2 var(--font-body);
+  font: 500 1rem/1.2 var(--font-body);
   padding: 3px 9px;
   min-height: 29px;
   width: max-content;
@@ -632,12 +634,6 @@
     opacity: 0.45;
     pointer-events: none;
   }
-  &:enabled:hover {
-    box-shadow:
-      0 0 0 2px var(--color-cream),
-      var(--shadow-lg);
-  }
-
   &:is([data-side='left'], [data-side='right'], [data-side='above']) {
     transform: translate(var(--leader), -50%);
     &::before {
@@ -653,11 +649,27 @@
   }
 }
 .locationTick {
+  display: flex;
+  justify-content: end;
   flex-shrink: 0;
-  color: var(--color-ink);
-  padding: 1px;
-  border-radius: 50%;
-  background: var(--color-cream);
+  overflow: hidden;
+  margin-left: -6px;
+  width: 0;
+  opacity: 0;
+  transition:
+    width var(--duration-map-overlay) var(--ease-entrance),
+    opacity var(--duration-map-overlay) ease;
+  svg {
+    flex-shrink: 0;
+    color: var(--color-ink);
+    padding: 1px;
+    border-radius: 50%;
+    background: var(--color-cream);
+  }
+}
+.locationLabel[aria-pressed='true'] .locationTick {
+  width: 21px;
+  opacity: 1;
 }
 .locationLabel[data-side='left'] {
   transform: translate(calc(-100% - var(--leader)), -50%);

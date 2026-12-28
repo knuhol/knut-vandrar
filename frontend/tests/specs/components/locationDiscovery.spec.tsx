@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { Discovery } from '@/app/[locale]/locations/Discovery'
 import type { MappedLocation } from '@/app/[locale]/locations/LocationMap'
+import { LocationPhoto } from '@/components/LocationCard/LocationCard'
 import { messages } from '@/i18n/messages'
 
 jest.mock('@/app/[locale]/locations/LocationMap', () => ({
@@ -9,6 +10,52 @@ jest.mock('@/app/[locale]/locations/LocationMap', () => ({
     <output>{[...excluded].join(',')}</output>
   ),
 }))
+
+function exampleLocation(id: string): MappedLocation {
+  return {
+    terrain: null,
+    waymarking: null,
+    cover_url: '',
+    cover_id: null,
+    area_m2: null,
+    flags: [],
+    location: {
+      id,
+      name: id,
+      kind: 'trail',
+      published: true,
+      country_codes: [],
+      hiking_months: null,
+      ratings: null,
+      water_sources_status: 'unknown',
+      water_sources: [],
+      overnight_options_status: 'unknown',
+      overnight_options: [],
+    },
+  }
+}
+
+test.each(['mountain', 'lowland', null] as const)(
+  'shows the terrain artwork for drafts with terrain %s',
+  (terrain) => {
+    const item = exampleLocation('A')
+    item.location.published = false
+    item.terrain = terrain
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages.en}>
+        <LocationPhoto item={item} />
+        <LocationPhoto item={item} hero />
+      </NextIntlClientProvider>,
+    )
+    const images = container.querySelectorAll('picture img')
+    expect(images).toHaveLength(2)
+    for (const image of images) {
+      const source = image.getAttribute('src') ?? ''
+      expect(source).toContain('/api/hikes/fallback/cover-image')
+      expect(source.includes('terrain=mountain')).toBe(terrain === 'mountain')
+    }
+  },
+)
 
 test('coalesces ongoing changes, ignores superseded matches and rolls back only the failed selection', async () => {
   jest.useFakeTimers()
@@ -37,27 +84,7 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
     } as Response)
     .mockResolvedValueOnce({ ok: false } as Response)
   globalThis.fetch = request
-  const items = ['A', 'B'].map((id): MappedLocation => ({
-    terrain: null,
-    waymarking: null,
-    cover_url: '',
-    cover_id: null,
-    area_m2: null,
-    flags: [],
-    location: {
-      id,
-      name: id,
-      kind: 'trail',
-      published: true,
-      country_codes: [],
-      hiking_months: null,
-      ratings: null,
-      water_sources_status: 'unknown',
-      water_sources: [],
-      overnight_options_status: 'unknown',
-      overnight_options: [],
-    },
-  }))
+  const items = ['A', 'B'].map((id) => exampleLocation(id))
   const { unmount } = render(
     <NextIntlClientProvider locale="en" messages={messages.en}>
       <Discovery items={items}>{null}</Discovery>
