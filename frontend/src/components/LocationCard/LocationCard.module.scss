@@ -12,6 +12,7 @@
   --muted: #909995;
   --water: #cfcec6;
   --glyph: #192120;
+  --countdown-fill: #8da49a;
   &[data-terrain='lowland'] {
     --surface: var(--color-eucalyptus);
     --base: #49635d;
@@ -19,6 +20,7 @@
     --muted: #7b8980;
     --water: #cfd0c3;
     --glyph: #17221f;
+    --countdown-fill: #80ae96;
   }
   &[data-terrain='mountain'] {
     --surface: var(--color-lake);
@@ -27,6 +29,7 @@
     --muted: #798484;
     --water: #cecec4;
     --glyph: #172023;
+    --countdown-fill: #7dacc8;
   }
   color: var(--color-cream);
   background: var(--surface);
@@ -34,8 +37,13 @@
   overflow: hidden;
   container-type: inline-size;
   grid-row: 1 / -1;
+  > .body,
+  .bodySlot {
+    background: var(--surface);
+  }
   .cover,
-  .body,
+  > .body,
+  .bodySlot,
   .footer {
     position: relative;
     &::after {
@@ -139,11 +147,6 @@
   z-index: 0;
   padding: 24px 16px 16px;
   overflow-wrap: anywhere;
-  font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 1.4375rem;
-  line-height: 1.12;
-  letter-spacing: -0.35px;
 
   // The stationary picture clips the zoom. Let the shade reach behind the body so
   // fractional positions during the lift cannot expose an unshaded row of the photo.
@@ -156,28 +159,100 @@
     background: linear-gradient(#151b1800, #151b1854 44%, #151b18f0 calc(100% - 2px));
   }
 }
-.body {
+.body,
+.ratings {
   display: grid;
-  background: var(--surface);
-  gap: 5px;
   min-height: 137px;
   padding: 8px 16px;
   align-content: space-between;
+  font-size: 0.9375rem;
+  font-weight: 375;
+  line-height: var(--leading-tight);
+}
+.body {
+  gap: 5px;
   strong {
-    font-size: 1.0625rem;
-    font-weight: 600;
-    line-height: 1.25rem;
+    font-weight: inherit;
     display: block;
+  }
+}
+.bodySlot {
+  display: grid;
+  overflow: clip;
+  &::after {
+    z-index: 1;
+  }
+}
+// Every card in the Automatic results grid uses its shared countdown.
+:global([data-card-view-automatic]) .bodySlot::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 2px;
+  content: '';
+  pointer-events: none;
+  background:
+    linear-gradient(var(--countdown-fill) 0 0) left / calc(var(--location-card-progress, 0) * 100%)
+      100% no-repeat,
+    color-mix(in srgb, var(--countdown-fill) 22%, var(--surface));
+}
+.face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  &[aria-hidden='true'] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .face {
+    --face-rotation: calc(var(--location-card-turn, 0deg) + var(--face-angle, 0deg));
+    transform: perspective(800px) rotateY(var(--face-rotation));
+    backface-visibility: hidden;
+    // The shared angle hides mirrored backs in WebKit, including during an interrupted turn.
+    opacity: clamp(0, calc(cos(var(--face-rotation)) * 1000), 1);
+    &[aria-hidden='true'] {
+      visibility: visible;
+    }
+    &:last-child {
+      --face-angle: 180deg;
+    }
+  }
+}
+.ratings {
+  --rating-stars: currentColor;
+  --rating-difficulty: #dfc98d;
+  --rating-gap: 4px;
+  --rating-compact-size: 18px;
+  gap: 4px;
+  margin: 0;
+}
+.rating {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  dt {
+    overflow-wrap: anywhere;
+  }
+  dd {
+    flex-shrink: 0;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  &[data-difficulty] {
+    color: var(--rating-difficulty);
+    dt {
+      font-weight: 500;
+    }
   }
 }
 .options {
   display: flex;
   gap: 8px;
-  font-size: 1rem;
-  line-height: 1.16;
   color: #faf4e5b8;
   min-height: 34px;
-  margin-top: 2px;
+  margin-top: 5px;
   align-items: center;
   > span {
     width: 34px;
@@ -198,7 +273,7 @@
 }
 .footer,
 .region,
-.region > span,
+.flags,
 .seasons,
 .dots {
   display: flex;
@@ -212,16 +287,17 @@
   justify-content: space-between;
   gap: 2px;
 }
-.region {
+// Reuse the hike footer identity typography in the location footer layout.
+.footer .region {
   gap: 7px;
   flex: 1;
-  font-family: var(--font-statistic);
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.2;
+  min-width: 0;
   overflow-wrap: anywhere;
-  > span {
+  .flags {
     gap: inherit;
+    &:empty {
+      display: none;
+    }
   }
 }
 .seasons {
@@ -271,20 +347,22 @@
   .badges[data-long] {
     padding-inline: 8px 4px;
   }
-  .body {
+  .body,
+  .ratings {
     padding-inline: 14px;
-    strong {
-      font-size: 1rem;
-    }
+    font-size: var(--text-sm);
+  }
+  .ratings {
+    --rating-compact-size: 16px;
+  }
+  .rating dd {
+    font-size: 0.8125rem;
   }
   .name {
-    font-size: 1.3125rem;
     padding-inline: 14px;
   }
   .options {
-    margin-top: 3px;
     min-height: 32px;
-    font-size: 0.9375rem;
     > span {
       width: 32px;
     }
@@ -293,8 +371,7 @@
     min-height: 65px;
     padding-left: 12px;
   }
-  .region {
-    font-size: 1rem;
+  .footer .region {
     gap: 5px;
   }
 }

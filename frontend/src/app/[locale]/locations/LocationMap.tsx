@@ -15,10 +15,14 @@ export function LocationMap({
   items,
   excluded,
   detail = false,
+  onMovingChange,
+  onPopupChange,
 }: {
   items: MappedLocation[]
   excluded?: ReadonlySet<string>
   detail?: boolean
+  onMovingChange?: (moving: boolean) => void
+  onPopupChange?: (open: boolean) => void
 }) {
   const t = useTranslations('Site.locations')
   const markers = useMemo(
@@ -73,6 +77,8 @@ export function LocationMap({
       locations
       excluded={excluded}
       detail={detail}
+      onMovingChange={onMovingChange}
+      onPopupChange={onPopupChange}
     />
   )
 }

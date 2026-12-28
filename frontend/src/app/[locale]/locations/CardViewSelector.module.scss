@@ -1,0 +1,139 @@
+.pill {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  padding: 3px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-full);
+  color: var(--color-forest);
+  background: var(--color-paper);
+}
+.track {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.indicator {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 0;
+  width: var(--indicator-width, 0px);
+  translate: var(--indicator-x, 0px) 0;
+  border-radius: var(--radius-full);
+  background: var(--color-forest);
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      translate 220ms ease-out,
+      width 220ms ease-out;
+  }
+}
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 46px;
+  min-height: 38px;
+  padding: 4px 12px;
+  cursor: pointer;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-tight);
+  svg {
+    flex-shrink: 0;
+  }
+  &:has(:checked) {
+    color: var(--color-cream);
+  }
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-orange);
+    outline-offset: -3px;
+  }
+  @media (hover: hover) {
+    &:hover:not(:has(:checked)) {
+      background: var(--color-forest-soft);
+    }
+  }
+}
+.pill:not([data-indicator-ready]) {
+  .indicator {
+    display: none;
+  }
+  .option:has(:checked) {
+    background: var(--color-forest);
+  }
+}
+.placement {
+  --duration-card-view-flight: 240ms;
+}
+.inline[data-inactive] {
+  visibility: hidden;
+}
+.floating {
+  display: none;
+}
+
+@include viewport.below(desktop) {
+  .option {
+    min-height: 44px;
+    padding: 0;
+    &[data-automatic] {
+      display: none;
+    }
+  }
+  .label {
+    --tooltip-gap: 8px;
+    display: none;
+    position: absolute;
+    z-index: 1;
+    inset-inline-end: 0;
+    inset-block-end: calc(100% + var(--tooltip-gap));
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--color-cream);
+    background: var(--color-forest);
+    box-shadow: var(--shadow-sm);
+    white-space: nowrap;
+    &::after {
+      position: absolute;
+      inset-block-start: 100%;
+      inset-inline: 0;
+      block-size: var(--tooltip-gap);
+      content: '';
+    }
+  }
+  .option:has(:focus-visible) .label {
+    display: block;
+  }
+  @media (hover: hover) {
+    .option:hover .label {
+      display: block;
+    }
+  }
+  .pill[data-tooltip-dismissed] .label {
+    display: none;
+  }
+}
+
+@include viewport.below(tablet) {
+  .floating {
+    position: fixed;
+    z-index: 3;
+    inset-inline-start: 50%;
+    inset-block-end: calc(20px + env(safe-area-inset-bottom));
+    display: block;
+    translate: -50% 0;
+    visibility: hidden;
+    &[data-visible] {
+      visibility: visible;
+    }
+    .pill {
+      box-shadow: var(--shadow-sm);
+    }
+  }
+}

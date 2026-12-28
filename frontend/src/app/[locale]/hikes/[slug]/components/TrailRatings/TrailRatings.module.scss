@@ -48,12 +48,9 @@
 }
 .destination {
   --rating-copy: var(--color-cream);
+  --rating-score-opacity: 0.72;
   --rating-stars: var(--color-cream);
   --rating-difficulty: #dfc98d;
-  --rating-font: var(--font-body);
-  --rating-size: 17px;
-  --rating-gap: 4px;
-  --rating-value-size: 1rem;
   --rating-value-width: 3rem;
   --info-size: 36px;
 
@@ -63,8 +60,8 @@
   .introduction,
   .description {
     color: var(--color-cream);
-    font-size: var(--rating-value-size);
-    line-height: 1.48;
+    font-size: var(--text-base);
+    font-weight: 350;
     padding: 0;
   }
   .introduction {
@@ -90,19 +87,26 @@
     &[data-category='difficulty'] {
       color: var(--rating-difficulty);
       --rating-copy: var(--rating-difficulty);
+      --rating-score-opacity: 0.9;
     }
   }
   .summary {
     min-height: 41px;
-    font-size: 1.0625rem;
     overflow-wrap: anywhere;
+  }
+  .label {
+    font-size: var(--text-lg);
+    font-weight: 500;
+  }
+  li > span {
+    font-size: var(--text-sm);
   }
   .icon {
     position: absolute;
     right: 0;
     width: var(--info-size);
     height: var(--info-size);
-    padding: calc((var(--info-size) - 18px) / 2);
+    padding: calc((var(--info-size) - var(--spacing) * 5) / 2);
     border-radius: 50%;
   }
   details[open] .icon,
@@ -113,14 +117,8 @@
     padding-right: var(--info-size);
   }
   @container (width < 380px) {
-    --rating-size: 15px;
-    --rating-gap: 3px;
-    --rating-value-size: 0.9375rem;
     --rating-value-width: 2.5rem;
     --info-size: 44px;
-    .summary {
-      font-size: 1rem;
-    }
     li:not(:has(details[open])) > :last-child {
       margin-right: 34px;
     }

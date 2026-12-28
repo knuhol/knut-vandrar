@@ -3,8 +3,39 @@
   position: relative;
   z-index: 2;
   margin-block: 12px 20px;
-  font-size: 0.9375rem;
+  font-size: var(--text-sm);
   color: var(--color-forest);
+}
+.filters[data-with-card-view] {
+  margin-block-start: 0;
+}
+.filters[data-with-card-view] .controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: 'heading card-view' 'summary summary';
+  align-items: center;
+  gap: 12px 16px;
+  @include viewport.below(desktop) {
+    grid-template-areas: 'heading heading' 'summary card-view';
+    &[data-with-criteria] {
+      grid-template-areas: 'heading heading' 'summary summary' 'card-view card-view';
+    }
+    @media (width < 23rem) {
+      grid-template-areas: 'heading heading' 'summary summary' 'card-view card-view';
+    }
+  }
+}
+.heading {
+  grid-area: heading;
+  color: var(--color-ink);
+}
+.summary {
+  grid-area: summary;
+}
+.cardView {
+  grid-area: card-view;
+  justify-self: end;
+  margin-inline-end: var(--spacing-hike-selection-side);
 }
 .disclosure {
   display: grid;
@@ -48,8 +79,7 @@
   gap: 6px;
   padding: 6px 8px;
   color: inherit;
-  font-weight: 600;
-  line-height: 1.26;
+  line-height: var(--leading-tight);
   overflow-wrap: anywhere;
   border: 1px solid var(--outline);
   background: var(--color-cream);
@@ -61,11 +91,10 @@
   background: var(--color-forest);
   color: var(--color-cream);
   border-color: var(--color-forest);
+  font-weight: var(--font-weight-semibold);
 }
 .filters .toggle {
   min-width: 96px;
-  line-height: 1.2;
-  font-size: 1rem;
   padding: 4px;
   gap: 4px;
 }
@@ -74,7 +103,7 @@
 .stars button[aria-pressed='true'] {
   background: #e5ebe3;
   border-color: #bfd2c4;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .row {
   row-gap: 6px;
@@ -89,7 +118,6 @@
 }
 .filters .chip {
   min-height: 36px;
-  font-size: 0.875rem;
   padding-inline: 10px 6px;
   gap: 5px;
   &[data-rating] {
@@ -159,8 +187,9 @@
   padding: 15px;
   container-type: inline-size;
   header {
-    font: 700 1.0625rem/1.26 var(--font-heading);
-    letter-spacing: -0.03em;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
     margin-bottom: 10px;
   }
   fieldset {
@@ -170,7 +199,7 @@
     min-width: 0;
   }
   legend {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     margin-bottom: 6px;
   }
   fieldset + fieldset:not(.rating) {
@@ -189,13 +218,12 @@
         [data-group='water_sources']
       )
   ) {
-    font-size: 0.875rem;
     color: #555d53;
     font-weight: 400;
   }
   p {
     margin-top: 5px;
-    line-height: 1.26;
+    line-height: var(--leading-reading);
   }
 }
 .choices {
@@ -204,7 +232,7 @@
     font-weight: 400;
     min-height: 42px;
     justify-content: start;
-    line-height: 1.2;
+    line-height: var(--leading-tight);
     input {
       width: 14px;
       height: 14px;
@@ -288,7 +316,6 @@
       grid-template-columns: 1fr;
     }
     &[data-group='overnight_options'] label {
-      font-size: 0.875rem;
       padding: 4px;
       gap: 4px;
     }
@@ -309,9 +336,9 @@
   min-height: 48px;
   display: flex;
   justify-content: space-between;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   gap: 2px;
-  line-height: 1.2;
+  line-height: var(--leading-tight);
   > span {
     flex: 1;
     min-width: 7rem;
@@ -322,9 +349,9 @@
   small {
     display: block;
     &[data-active] {
-      font-weight: 600;
+      font-weight: var(--font-weight-semibold);
     }
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 400;
     color: var(--color-forest);
   }
@@ -338,7 +365,6 @@
     min-width: 40px;
     background: transparent;
     padding: 3px 6px;
-    font-size: 0.875rem;
   }
 }
 .scale {
@@ -390,8 +416,8 @@
   border: 1px solid #ded5bf;
   border-radius: 8px;
   color: var(--color-forest);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  font-size: var(--text-sm);
+  line-height: var(--leading-reading);
   overflow-wrap: anywhere;
   > div {
     margin-top: 7px;
@@ -403,7 +429,7 @@
       align-items: center;
       gap: 6px;
       color: var(--color-ink);
-      font-weight: 600;
+      font-weight: var(--font-weight-semibold);
     }
     svg {
       flex-shrink: 0;
@@ -414,8 +440,8 @@
       color: var(--color-forest);
       border-radius: 5px;
       padding: 2px 6px;
-      font-size: 0.8125rem;
-      font-weight: 600;
+      font-size: var(--text-xs);
+      font-weight: var(--font-weight-semibold);
     }
   }
   > div:first-of-type {
