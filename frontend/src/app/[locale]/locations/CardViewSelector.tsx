@@ -3,6 +3,7 @@ import { IconRefresh, IconStar, IconTent } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 import type { CardViewMode, useCardView } from './useCardView'
 import styles from './CardViewSelector.module.scss'
+import { motionDuration } from '@/navigation/motion'
 
 const OPTIONS = [
   { mode: 'automatic', label: 'cardAutomatic', Icon: IconRefresh },
@@ -24,7 +25,7 @@ function Selector({
   const group = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = group.current
-    if (!element || !active) {
+    if (!element) {
       return
     }
 
@@ -33,7 +34,7 @@ function Selector({
         return
       }
       const selected = element.querySelector<HTMLElement>('label:has(:checked)')
-      if (selected) {
+      if (selected && selected.offsetWidth > 0) {
         element.style.setProperty('--indicator-x', String(selected.offsetLeft) + 'px')
         element.style.setProperty('--indicator-width', String(selected.offsetWidth) + 'px')
         element.dataset.indicatorReady = ''
@@ -50,7 +51,7 @@ function Selector({
     return () => {
       observer.disconnect()
     }
-  }, [active, mode])
+  }, [mode])
 
   return (
     <div
@@ -111,6 +112,8 @@ export function CardViewSelector({
   const inline = useRef<HTMLDivElement>(null)
   const floating = useRef<HTMLDivElement>(null)
   const moveFocus = useRef(false)
+  const wasFloating = useRef(false)
+  const flight = useRef<Animation | undefined>(undefined)
   const [pastInline, setPastInline] = useState(false)
   const showFloating = width === 'phone' && pastInline && !popupOpen
 
@@ -161,14 +164,50 @@ export function CardViewSelector({
   }, [collection, width])
 
   useLayoutEffect(() => {
-    if (moveFocus.current) {
-      const next = showFloating ? floating : inline
-      next.current?.querySelector<HTMLInputElement>(':checked')?.focus({ preventScroll: true })
+    if (wasFloating.current === showFloating) {
+      if (popupOpen || width !== 'phone') {
+        flight.current?.cancel()
+      }
+      return
     }
-  }, [showFloating])
+    wasFloating.current = showFloating
+    const from = showFloating ? inline.current : floating.current
+    const to = showFloating ? floating.current : inline.current
+    const start = from?.getBoundingClientRect()
+    flight.current?.cancel()
+
+    if (start && to && width === 'phone' && !popupOpen) {
+      const duration = motionDuration(to, '--duration-card-view-flight')
+      if (duration) {
+        const end = to.getBoundingClientRect()
+        const x = Math.round(start.left - end.left)
+        // Continue toward the inline anchor when it has already scrolled above the viewport.
+        const fromY = Math.round(Math.max(start.top, -start.height) - end.top)
+        const toY = Math.round(Math.max(end.top, -end.height) - end.top)
+        flight.current = to.animate(
+          [
+            { transform: `translate(${String(x)}px, ${String(fromY)}px)` },
+            { transform: `translateY(${String(toY)}px)` },
+          ],
+          { duration, easing: 'ease-in-out' },
+        )
+      }
+    }
+    if (moveFocus.current) {
+      to?.querySelector<HTMLInputElement>(':checked')?.focus({ preventScroll: true })
+    }
+  }, [popupOpen, showFloating, width])
+
+  useLayoutEffect(
+    () => () => {
+      flight.current?.cancel()
+    },
+    [],
+  )
 
   return (
     <div
+      className={styles.placement}
       ref={anchor}
       onFocus={() => {
         moveFocus.current = true

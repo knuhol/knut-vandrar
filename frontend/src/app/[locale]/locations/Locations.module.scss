@@ -1,9 +1,20 @@
+@property --location-card-turn {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
 .collection {
   background: #fbf7ec;
   padding-block: var(--spacing-collection-section);
 }
 .collection > div > div[aria-busy] {
   align-items: start;
+  @include viewport.from(desktop) {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: --location-card-turn 440ms ease-in-out;
+    }
+  }
 }
 .drafts {
   padding-block: var(--spacing-collection-section);

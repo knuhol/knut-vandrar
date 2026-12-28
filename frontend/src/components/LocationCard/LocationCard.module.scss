@@ -172,38 +172,46 @@
   }
 }
 .bodySlot {
+  display: grid;
   overflow: clip;
-  perspective: 800px;
   &::after {
     z-index: 1;
   }
 }
-.bodyTurn {
-  display: grid;
-}
 .face {
   grid-area: 1 / 1;
   min-width: 0;
-  background: var(--surface);
   &[aria-hidden='true'] {
     visibility: hidden;
+    pointer-events: none;
   }
 }
 @include viewport.from(desktop) {
   @media (prefers-reduced-motion: no-preference) {
-    .bodyTurn {
-      transform: rotateY(var(--location-card-turn, 0deg));
-      transform-style: preserve-3d;
-      transition: transform 440ms ease-in-out;
-    }
     .face {
+      --face-rotation: calc(var(--location-card-turn, 0deg) + var(--face-angle, 0deg));
+      transform: perspective(800px) rotateY(var(--face-rotation));
       backface-visibility: hidden;
+      // The shared angle hides mirrored backs in WebKit, including during an interrupted turn.
+      opacity: clamp(0, calc(cos(var(--face-rotation)) * 1000), 1);
       &[aria-hidden='true'] {
         visibility: visible;
-        pointer-events: none;
       }
       &:last-child {
-        transform: rotateY(180deg);
+        --face-angle: 180deg;
+      }
+    }
+  }
+}
+@include viewport.below(desktop) {
+  @media (prefers-reduced-motion: no-preference) {
+    .face {
+      opacity: 1;
+      transition:
+        opacity 180ms ease-in-out,
+        visibility 180ms;
+      &[aria-hidden='true'] {
+        opacity: 0;
       }
     }
   }

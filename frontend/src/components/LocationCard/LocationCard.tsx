@@ -226,13 +226,11 @@ function CardBodySlot({
 }) {
   return (
     <div className={styles.bodySlot} data-location-body={body}>
-      <div className={styles.bodyTurn}>
-        <div className={styles.face} aria-hidden={body !== 'practical'}>
-          <PracticalBody location={location} />
-        </div>
-        <div className={styles.face} aria-hidden={body !== 'ratings'}>
-          <RatingsBody location={location} />
-        </div>
+      <div className={styles.face} aria-hidden={body !== 'practical'}>
+        <PracticalBody location={location} />
+      </div>
+      <div className={styles.face} aria-hidden={body !== 'ratings'}>
+        <RatingsBody location={location} />
       </div>
     </div>
   )
