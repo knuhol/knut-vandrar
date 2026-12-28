@@ -177,6 +177,7 @@ export function HikeOverviewMap({
   } = useOverviewMap(hikes, fullscreen, detail, excluded)
   const selected = hikes.find((hike) => hike.id === id)
   const interactive = baseReady && revealed
+  const mapExpected = hikes.length > 0 || geometryPending
   const panelTransition = useMapPanelTransition(panel, panelControl, expanded, id, fullscreen)
   const map = running?.map
   useEffect(() => {
@@ -450,7 +451,7 @@ export function HikeOverviewMap({
                 className={styles.panel}
                 data-minimised={!expanded || undefined}
                 data-preview={selected ? '' : undefined}
-                inert={!interactive && !failed && hikes.length > 0}
+                inert={!interactive && !failed && mapExpected}
               >
                 <div
                   ref={panelTransition.content}
@@ -531,7 +532,7 @@ export function HikeOverviewMap({
             panel={panel}
           />
         )}
-        {(failed || (hikes.length === 0 && !geometryPending)) && (
+        {(failed || !mapExpected) && (
           <p role="status" className={styles.unavailable}>
             {t('mapUnavailable')}
           </p>
@@ -558,7 +559,7 @@ export function HikeOverviewMap({
           inert={!interactive}
           hidden={failed}
         />
-        {!failed && (hikes.length > 0 || geometryPending) && (
+        {!failed && mapExpected && (
           <MapLoading ready={baseReady} beneathHeader={!detail} onRevealed={mapRevealed} />
         )}
         {!fullscreen && renderOverlay()}
