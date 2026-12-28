@@ -4140,7 +4140,8 @@
         "required": [
           "ids"
         ],
-        "title": "GalleryOrder"
+        "title": "GalleryOrder",
+        "description": "Use every Location entry ID returned across all pages, including hidden photos.\n\nSupply the observed sequence in expected and its complete permutation in ids.\nInaccessible entries retain their slots. Reordering never edits the linked hike."
       },
       "GallerySelection": {
         "properties": {
