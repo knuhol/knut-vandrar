@@ -186,33 +186,18 @@
     pointer-events: none;
   }
 }
-@include viewport.from(desktop) {
-  @media (prefers-reduced-motion: no-preference) {
-    .face {
-      --face-rotation: calc(var(--location-card-turn, 0deg) + var(--face-angle, 0deg));
-      transform: perspective(800px) rotateY(var(--face-rotation));
-      backface-visibility: hidden;
-      // The shared angle hides mirrored backs in WebKit, including during an interrupted turn.
-      opacity: clamp(0, calc(cos(var(--face-rotation)) * 1000), 1);
-      &[aria-hidden='true'] {
-        visibility: visible;
-      }
-      &:last-child {
-        --face-angle: 180deg;
-      }
+@media (prefers-reduced-motion: no-preference) {
+  .face {
+    --face-rotation: calc(var(--location-card-turn, 0deg) + var(--face-angle, 0deg));
+    transform: perspective(800px) rotateY(var(--face-rotation));
+    backface-visibility: hidden;
+    // The shared angle hides mirrored backs in WebKit, including during an interrupted turn.
+    opacity: clamp(0, calc(cos(var(--face-rotation)) * 1000), 1);
+    &[aria-hidden='true'] {
+      visibility: visible;
     }
-  }
-}
-@include viewport.below(desktop) {
-  @media (prefers-reduced-motion: no-preference) {
-    .face {
-      opacity: 1;
-      transition:
-        opacity 180ms ease-in-out,
-        visibility 180ms;
-      &[aria-hidden='true'] {
-        opacity: 0;
-      }
+    &:last-child {
+      --face-angle: 180deg;
     }
   }
 }

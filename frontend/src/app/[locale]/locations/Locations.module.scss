@@ -10,10 +10,10 @@
 }
 .collection > div > div[aria-busy] {
   align-items: start;
-  @include viewport.from(desktop) {
-    @media (prefers-reduced-motion: no-preference) {
-      transition: --location-card-turn 440ms ease-in-out;
-    }
+  @media (prefers-reduced-motion: no-preference) {
+    // Turn edge-on at 220ms, then overshoot briefly and settle on the new face.
+    transition: --location-card-turn 550ms
+      linear(0, 0.05 13%, 0.2 26%, 0.5 40%, 0.81 55%, 1 77%, 1.07 85%, 0.986 94%, 1);
   }
 }
 .drafts {
