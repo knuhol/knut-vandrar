@@ -188,9 +188,10 @@ test('switches the whole results grid and remembers a manual view with distinct 
 
 test('hands off the phone selector after a client-side mount', () => {
   jest.useFakeTimers()
-  jest.mocked(window.matchMedia).mockReturnValue({
-    ...window.matchMedia(''),
+  window.matchMedia = jest.fn().mockReturnValue({
     matches: false,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
   })
 
   try {
