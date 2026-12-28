@@ -65,7 +65,7 @@ type Photo = Omit<HikePage['items'][number], 'hike_id'> & {
   visible?: boolean
 }
 type PhotoPage = Omit<HikePage, 'items'> & { items: Photo[]; cover_id?: string | null }
-type PhotoOrder = { before: string[]; value: string[] }
+type PhotoOrder = { before: string[]; value: string[]; beforeVisible?: string[] }
 type CoverEdit = { expected: string | null; photoId: string | null }
 type FeaturedEdit = { expected: string[]; ids: string[] }
 const FEATURED_LIMIT = 3
@@ -202,6 +202,7 @@ export function GalleryEditor({
     : items
   const [field, setField] = useState<keyof GalleryText>('alt')
   const [galleryOrder, setGalleryOrder] = useState(false)
+  const viewSwitch = useRef<HTMLButtonElement>(null)
   const [coverId, setCoverId] = useState(savedCover)
   const [previousSavedCover, setPreviousSavedCover] = useState(savedCover)
   const [coverEdit, setCoverEdit] = useState<CoverEdit>()
@@ -281,6 +282,10 @@ export function GalleryEditor({
       : { visible, was_cover: coverId === photo.id, was_featured: savedFeatured.includes(photo.id) }
     setVisibility((current) => ({ ...current, [photo.id]: edit }))
     if (!visible) {
+      // The selected details disappear when hidden in Gallery order.
+      if (galleryOrder) {
+        viewSwitch.current?.focus()
+      }
       if (coverEdit?.photoId === photo.id) {
         cancelCoverEdit()
       }
@@ -507,7 +512,16 @@ export function GalleryEditor({
     value[to] = ordered[from].id
     setPicked(value[to])
     const before = order?.before ?? items.map((item) => item.id)
-    setOrder(value.every((id, index_) => id === before[index_]) ? null : { before, value })
+    // Keep the original visibility through conflict refreshes. Unsaved toggles apply after order.
+    let beforeVisible = order?.beforeVisible
+    if (location && !beforeVisible) {
+      beforeVisible = items
+        .filter((item) => item.visible && item.available !== false)
+        .map((item) => item.id)
+    }
+    setOrder(
+      value.every((id, index_) => id === before[index_]) ? null : { before, value, beforeVisible },
+    )
   }
 
   async function saveOrder(pendingOrder: PhotoOrder) {
@@ -515,6 +529,7 @@ export function GalleryEditor({
       await api(draftPath(`${basePath}/order`, owner), 'PUT', {
         ids: pendingOrder.value,
         expected: pendingOrder.before,
+        ...(location && { expected_visible: pendingOrder.beforeVisible }),
       })
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
@@ -761,7 +776,11 @@ export function GalleryEditor({
 
           return value.every((photoId, index) => photoId === before[index])
             ? null
-            : { before, value }
+            : {
+                before,
+                value,
+                beforeVisible: current.beforeVisible?.filter((photoId) => photoId !== id),
+              }
         })
         if (!location) {
           await refresh(id)
@@ -908,6 +927,7 @@ export function GalleryEditor({
               countKnown && (
                 <Box className={styles.viewSwitch}>
                   <Button
+                    ref={viewSwitch}
                     variant="outlined"
                     onClick={() => {
                       setGalleryOrder(!galleryOrder)

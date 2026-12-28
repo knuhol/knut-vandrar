@@ -24,6 +24,7 @@ from knut_vandrar_backend.api.photos import cover_conflict, publish_cover_files,
 from knut_vandrar_backend.api.schemas.pagination import Limit, Offset
 from knut_vandrar_backend.api.schemas.photo import (
     LocationGallery,
+    LocationPhotoOrder,
     LocationPhotoRead,
     LocationSelection,
     PhotoOrder,
@@ -415,7 +416,10 @@ def edit_text(
 
 @router.put("/photos/order", status_code=204)
 def reorder(
-    location_id: UUID, payload: PhotoOrder, db: DatabaseSession, draft_owner: UUID | None = None
+    location_id: UUID,
+    payload: LocationPhotoOrder,
+    db: DatabaseSession,
+    draft_owner: UUID | None = None,
 ) -> Response:
     lock_gallery(db, location_id, draft_owner)
     apply_location_order(db, location_id, payload)
@@ -436,6 +440,14 @@ def apply_location_order(
         )
         for row in rows
     ]
+    # Editorial checks visibility in its collection ETag. Admin saves pending visibility
+    # changes separately, after the order, so compare against the original selection.
+    if isinstance(payload, LocationPhotoOrder):
+        visible = {
+            key for key, row in zip(saved, rows, strict=True) if row.visible and not row.private
+        }
+        if visible != set(payload.expected_visible):
+            raise HTTPException(412, "Gallery visibility changed. Review the current photos.")
     if saved == payload.ids:
         return
     if saved != payload.expected:

@@ -596,6 +596,7 @@ test('Location moves swap visible neighbours across sources and Cancel keeps the
   await waitFor(() => {
     expect(mock).toHaveBeenCalledWith('locations/l/photos/order', 'PUT', {
       expected: items.map((item) => item.id),
+      expected_visible: ['Lake', 'Forest', 'Ridge', 'Barn'],
       ids: ['Forest', 'Stream', 'Lake', 'Ridge', 'Barn'],
     })
   })
@@ -614,6 +615,10 @@ test('Location moves swap visible neighbours across sources and Cancel keeps the
   click('Gallery order')
   expect(screen.getByText('2. Stream')).toBeVisible()
   expect(screen.getByText('3. Lake')).toBeVisible()
+  const hide = screen.getByRole('button', { name: 'Hide from gallery' })
+  hide.focus()
+  fireEvent.click(hide)
+  expect(screen.getByRole('button', { name: 'By source' })).toHaveFocus()
 })
 
 test('draft Location gallery order autosaves a mixed sequence with its owner', async () => {
@@ -644,6 +649,7 @@ test('draft Location gallery order autosaves a mixed sequence with its owner', a
     () => {
       expect(mock).toHaveBeenCalledWith('locations/l/photos/order?draft_owner=l', 'PUT', {
         expected: ['Barn', 'Ridge'],
+        expected_visible: ['Barn', 'Ridge'],
         ids: ['Ridge', 'Barn'],
       })
     },

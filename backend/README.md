@@ -76,7 +76,8 @@ UUID across retries. A stale selection or candidate requires a fresh read. Only 
 
 The gallery lists uploads and linked photos in one Location order. The public endpoint filters
 hidden and ineligible entries before paging. Admin includes hidden entries and unedited candidates.
-Send the complete observed `expected` ID list and a permutation in `ids` to
+In Admin send the complete observed `expected` ID list, the saved visible and available IDs
+in gallery order as `expected_visible` (before pending visibility edits), and a permutation in `ids` to
 `PUT /api/locations/{id}/photos/order`. Use the Location entry ID even for a linked photo.
 The Editorial API uses the same order within the credential’s scope and also requires the
 collection ETag. [Location delivery](../tools/editorial/deliver-location/operations.md)

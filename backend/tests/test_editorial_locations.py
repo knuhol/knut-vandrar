@@ -723,9 +723,11 @@ def test_mixed_location_order(
             client.get(path, params={"limit": 1, "offset": offset}).json()["items"][0]["id"]
             == photo_id
         )
-    assert editor.put(path + "/order", json=body | {"ids": expected}).status_code == 412
+    admin = {"expected": expected, "expected_visible": [cover["id"], linked["id"]], "ids": expected}
+    assert editor.put(path + "/order", json=admin).status_code == 412
     moved = [ids[3], *ids[1:3], ids[0]]
-    editor.put(path + "/order", json={"expected": ids, "ids": moved}).raise_for_status()
+    admin = {"expected": ids, "expected_visible": ids[2:], "ids": moved}
+    editor.put(path + "/order", json=admin).raise_for_status()
     assert [row["id"] for row in client.get(gallery, headers=auth).json()["items"]] == moved
     assert editor.get(source).json() == original
     editor.delete("/api/photos/" + candidate["source_id"]).raise_for_status()
@@ -780,7 +782,9 @@ def test_concurrent_admin_and_editorial_order(
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         admin = pool.submit(
-            editor.put, path + "/order", json={"expected": expected, "ids": admin_order}
+            editor.put,
+            path + "/order",
+            json={"expected": expected, "expected_visible": [first, last], "ids": admin_order},
         )
         editorial = pool.submit(
             client.put,

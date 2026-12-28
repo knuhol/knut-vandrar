@@ -628,7 +628,11 @@ def test_location_database_and_media_round_trip(
         ).is_success
         assert editor.put(
             gallery + "/order",
-            json={"expected": [direct, inherited], "ids": [inherited, direct]},
+            json={
+                "expected": [direct, inherited],
+                "expected_visible": [direct, inherited],
+                "ids": [inherited, direct],
+            },
         ).is_success
         before = reader.get(path + "/destination?locale=sv").json()
         assert before["cover_id"] == inherited and before["geometry"] == BOUNDARY

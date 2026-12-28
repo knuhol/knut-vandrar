@@ -47,6 +47,19 @@ def test_direct_upload_retry_and_inventory(
         assert original not in media_references(db.connection())[1]
 
 
+def test_admin_order_rejects_a_photo_hidden_after_read(editor_client: TestClient) -> None:
+    editor = editor_client
+    path = f"/api/locations/{location(editor)}/photos"
+    ids = [editor.post(path, content=_png_image((width, 60))).json()["id"] for width in (80, 90)]
+    pending = {"expected": ids, "expected_visible": ids, "ids": ids[::-1]}
+    hide = {"id": ids[0], "visible": False, "was_cover": False, "was_featured": False}
+    editor.put(path + "/selection", json={"visibility": [hide]}).raise_for_status()
+    assert editor.put(path + "/order", json=pending).status_code == 412
+    rows = editor.get(path).json()["items"]
+    assert [row["id"] for row in rows] == ids
+    assert [row["visible"] for row in rows] == [False, True]
+
+
 def test_inherited_independence_and_ordinary_deletion(
     postgres_editor_client: TestClient, postgres_reader_client: TestClient
 ) -> None:
