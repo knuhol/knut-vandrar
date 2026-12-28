@@ -4,6 +4,9 @@ import { useEffect, useRef } from 'react'
 
 import styles from './Hero.module.scss'
 
+const MIN_FOREST_PULSE_OPACITY = 0.39
+const MAX_FOREST_PULSE_OPACITY = 0.56
+
 export function HeroLandscape() {
   const hero = useRef<HTMLDivElement>(null)
 
@@ -36,11 +39,24 @@ export function HeroLandscape() {
       frame ??= window.requestAnimationFrame(update)
     }
 
+    const varyForestOpacity = (event?: AnimationEvent) => {
+      if (event?.pseudoElement) {
+        return
+      }
+
+      const range = MAX_FOREST_PULSE_OPACITY - MIN_FOREST_PULSE_OPACITY
+      const opacity = MIN_FOREST_PULSE_OPACITY + Math.random() * range
+      element.style.setProperty('--forest-pulse-opacity', opacity.toFixed(3))
+    }
+
     schedule()
+    varyForestOpacity()
+    element.addEventListener('animationiteration', varyForestOpacity)
     window.addEventListener('scroll', schedule, { passive: true })
     enabled.addEventListener('change', schedule)
 
     return () => {
+      element.removeEventListener('animationiteration', varyForestOpacity)
       window.removeEventListener('scroll', schedule)
       enabled.removeEventListener('change', schedule)
       if (frame !== undefined) {

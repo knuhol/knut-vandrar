@@ -143,7 +143,7 @@
   pointer-events: none;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: landscape-pulse 6s ease-in-out var(--duration-entrance) infinite;
+    animation: landscape-pulse 3.8s ease-in-out var(--duration-entrance) infinite;
   }
 }
 
@@ -234,11 +234,46 @@
   .landscape::before {
     animation: landscape-reveal var(--duration-entrance) var(--ease-entrance) both;
   }
+
+  .landscape::after {
+    position: absolute;
+    inset-inline: 5%;
+    inset-block-end: 14%;
+    block-size: clamp(5rem, 16vw, 12rem);
+    background:
+      radial-gradient(
+        ellipse 30% 42% at 29% 68%,
+        color-mix(in srgb, var(--color-cream) 55%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 36% 38% at 67% 49%,
+        color-mix(in srgb, var(--color-cream) 44%, transparent),
+        transparent
+      );
+    opacity: 0;
+    animation: landscape-mist 7.5s ease-out var(--duration-entrance) infinite;
+    content: '';
+  }
 }
 
 @keyframes landscape-pulse {
   50% {
-    opacity: 0.42;
+    opacity: var(--forest-pulse-opacity, 0.48);
+  }
+}
+
+@keyframes landscape-mist {
+  from {
+    opacity: 0;
+    transform: translate(-3%, 16%) scale(0.94);
+  }
+  35% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translate(4%, -42%) scale(1.07);
   }
 }
 
