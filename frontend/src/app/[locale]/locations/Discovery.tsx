@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useTranslations, useLocale } from 'next-intl'
 import { LocationMap, type MappedLocation } from './LocationMap'
 import { Filters, Exclusion, useFilterLabels, type Criteria } from './Filters'
+import { CardViewSelector } from './CardViewSelector'
+import { useCardView } from './useCardView'
 import styles from './Locations.module.scss'
 import { Heading } from '@/components/Heading/Heading'
 import { LocationCard } from '@/components/LocationCard/LocationCard'
@@ -40,8 +42,19 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
   const [result, setResult] = useState<Matches>({ criteria: {}, excluded: new Map() })
   const [leaving, setLeaving] = useState(new Map<string, Matches>())
   const [error, setError] = useState(false)
+  const [filterPopup, setFilterPopup] = useState(false)
+  const [mapPopup, setMapPopup] = useState(false)
+  const [mapMoving, setMapMoving] = useState(false)
   const pending = !sameCriteria(criteria, result.criteria)
+  const collection = useRef<HTMLElement>(null)
   const cards = useRef<HTMLDivElement>(null)
+  const popupOpen = filterPopup || mapPopup
+  const cardView = useCardView(
+    collection,
+    cards,
+    items.length > 0,
+    pending || popupOpen || mapMoving,
+  )
   const previous = useRef(
     new Map<string, { bounds: DOMRect; progress: string; excluded: boolean }>(),
   )
@@ -184,35 +197,61 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
   const ordered = items.toSorted(
     (a, b) => Number(excluded.has(a.location.id)) - Number(excluded.has(b.location.id)),
   )
+  const heading = (
+    <Heading as="h2" id="locations-heading" eyebrow={t('explore')}>
+      {t('heading')}
+    </Heading>
+  )
 
   return (
     <>
-      <LocationMap items={items} excluded={excluded} />
+      <LocationMap
+        items={items}
+        excluded={excluded}
+        onMovingChange={setMapMoving}
+        onPopupChange={setMapPopup}
+      />
       {children}
       <section
         id="locations"
+        ref={collection}
         tabIndex={-1}
         aria-labelledby="locations-heading"
         className={`section-anchor-flush ${styles.collection}`}
       >
         <Container>
-          <Heading as="h2" id="locations-heading" eyebrow={t('explore')}>
-            {t('heading')}
-          </Heading>
           {items.length > 0 ? (
             <Filters
+              heading={heading}
+              cardView={
+                <CardViewSelector
+                  collection={collection}
+                  cardView={cardView}
+                  popupOpen={popupOpen}
+                />
+              }
               labels={labels}
               criteria={criteria}
+              onPopupChange={setFilterPopup}
               apply={(next) => {
                 setError(false)
                 setCriteria(next)
               }}
             />
           ) : (
-            <p>{t('empty')}</p>
+            <>
+              {heading}
+              <p>{t('empty')}</p>
+            </>
           )}
           {error && <p role="alert">{t('filterError')}</p>}
-          <div ref={cards} className={grid.grid} aria-busy={pending}>
+          <div
+            ref={cards}
+            className={grid.grid}
+            aria-busy={pending}
+            data-location-results=""
+            data-card-view-automatic={cardView.mode === 'automatic' || undefined}
+          >
             {ordered.map((item) => {
               const { id } = item.location
               // Keep the last explanation only while its card fades back in.
@@ -223,6 +262,7 @@ export function Discovery({ items, children }: { items: MappedLocation[]; childr
                 <LocationCard
                   key={id}
                   item={item}
+                  body={cardView.body}
                   selected={selected === id}
                   excluded={excluded.has(id)}
                   exclusion={

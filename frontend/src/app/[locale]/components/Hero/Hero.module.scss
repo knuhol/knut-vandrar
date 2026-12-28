@@ -117,6 +117,7 @@
 .lead {
   @include type.page-lead;
   margin-bottom: var(--spacing-copy-action);
+  color: var(--color-forest);
 }
 
 .actionIcon {

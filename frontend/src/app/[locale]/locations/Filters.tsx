@@ -210,10 +210,16 @@ export function Filters({
   criteria,
   labels,
   apply,
+  heading,
+  cardView,
+  onPopupChange,
 }: {
   criteria: Criteria
   labels: ReturnType<typeof useFilterLabels>
   apply: (criteria: Criteria) => void
+  heading?: ReactNode
+  cardView?: ReactNode
+  onPopupChange?: (open: boolean) => void
 }) {
   const t = useTranslations('Site.locations')
   const format = useFormatter()
@@ -225,6 +231,9 @@ export function Filters({
   const trigger = useRef<HTMLButtonElement | null>(null)
 
   const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    onPopupChange?.(open !== undefined)
+  }, [open, onPopupChange])
   useLayoutEffect(() => {
     const element = panel.current
     const anchor = trigger.current
@@ -286,7 +295,10 @@ export function Filters({
       return
     }
     function outside(event: MouseEvent) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) {
+      if (
+        event.target instanceof Element &&
+        !root.current?.contains(event.target.closest('[data-location-filters]'))
+      ) {
         close(
           document.activeElement === document.body ||
             Boolean(panel.current?.contains(document.activeElement)),
@@ -381,75 +393,88 @@ export function Filters({
   }
 
   return (
-    <div className={styles.filters} ref={root} role="group" aria-label={t('filters')}>
-      <div className={styles.row}>
-        <button
-          type="button"
-          ref={toggle}
-          className={styles.toggle}
-          aria-expanded={expanded}
-          onClick={() => {
-            close()
-            setExpanded(!expanded)
-          }}
+    <div className={styles.filters} ref={root} data-with-card-view={Boolean(cardView) || undefined}>
+      <div
+        className={styles.controls}
+        data-with-criteria={Object.keys(criteria).length > 0 || undefined}
+      >
+        {heading && <div className={styles.heading}>{heading}</div>}
+        <div
+          className={`${styles.row} ${styles.summary}`}
+          role="group"
+          aria-label={t('filters')}
+          data-location-filters=""
         >
-          <IconAdjustmentsHorizontal size={16} aria-hidden="true" />
-          {t('filters')}
-          {expanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
-        </button>
-        {Object.keys(criteria).length > 0 && (
-          <div className={styles.chips}>
-            {Object.entries(criteria).flatMap(([key, values]) =>
-              (values ?? []).map((value) => {
-                const name = key.slice(4)
-                const label =
-                  groups[key]?.[value] ??
-                  `${rating(name)} ${name === 'difficulty' ? '≤' : '≥'} ${t('stars', { value: Number(value) / 2 })}`
-
-                return (
-                  <button
-                    key={key + value}
-                    type="button"
-                    className={styles.chip}
-                    data-rating={!groups[key] || undefined}
-                    aria-label={t('remove', { label })}
-                    onClick={({ currentTarget, detail }) => {
-                      close()
-                      const adjacent =
-                        currentTarget.nextElementSibling ?? currentTarget.previousElementSibling
-                      const target =
-                        adjacent instanceof HTMLButtonElement ? adjacent : toggle.current
-                      target?.focus({ preventScroll: detail > 0 })
-                      change(
-                        key,
-                        (values ?? []).filter((v) => v !== value),
-                      )
-                    }}
-                  >
-                    {label}
-                    <IconX size={15} />
-                  </button>
-                )
-              }),
-            )}
-          </div>
-        )}
-        {Object.keys(criteria).length > 0 && (
           <button
             type="button"
-            className={styles.clear}
-            onClick={({ detail }) => {
+            ref={toggle}
+            className={styles.toggle}
+            aria-expanded={expanded}
+            onClick={() => {
               close()
-              toggle.current?.focus({ preventScroll: detail > 0 })
-              apply({})
+              setExpanded(!expanded)
             }}
           >
-            {t('clear')}
+            <IconAdjustmentsHorizontal size={16} aria-hidden="true" />
+            {t('filters')}
+            {expanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
           </button>
-        )}
+          {Object.keys(criteria).length > 0 && (
+            <div className={styles.chips}>
+              {Object.entries(criteria).flatMap(([key, values]) =>
+                (values ?? []).map((value) => {
+                  const name = key.slice(4)
+                  const label =
+                    groups[key]?.[value] ??
+                    `${rating(name)} ${name === 'difficulty' ? '≤' : '≥'} ${t('stars', { value: Number(value) / 2 })}`
+
+                  return (
+                    <button
+                      key={key + value}
+                      type="button"
+                      className={styles.chip}
+                      data-rating={!groups[key] || undefined}
+                      aria-label={t('remove', { label })}
+                      onClick={({ currentTarget, detail }) => {
+                        close()
+                        const adjacent =
+                          currentTarget.nextElementSibling ?? currentTarget.previousElementSibling
+                        const target =
+                          adjacent instanceof HTMLButtonElement ? adjacent : toggle.current
+                        target?.focus({ preventScroll: detail > 0 })
+                        change(
+                          key,
+                          (values ?? []).filter((v) => v !== value),
+                        )
+                      }}
+                    >
+                      {label}
+                      <IconX size={15} />
+                    </button>
+                  )
+                }),
+              )}
+            </div>
+          )}
+          {Object.keys(criteria).length > 0 && (
+            <button
+              type="button"
+              className={styles.clear}
+              onClick={({ detail }) => {
+                close()
+                toggle.current?.focus({ preventScroll: detail > 0 })
+                apply({})
+              }}
+            >
+              {t('clear')}
+            </button>
+          )}
+        </div>
+        {cardView && <div className={styles.cardView}>{cardView}</div>}
       </div>
       <div
         className={styles.disclosure}
+        data-location-filters=""
         data-expanded={expanded || undefined}
         inert={!expanded}
         aria-hidden={!expanded}
@@ -466,7 +491,7 @@ export function Filters({
                     open === category &&
                     event.relatedTarget &&
                     !event.currentTarget.contains(event.relatedTarget) &&
-                    (!root.current?.contains(event.relatedTarget) ||
+                    (!event.relatedTarget.closest('[data-location-filters]') ||
                       event.relatedTarget.matches(':focus-visible'))
                   ) {
                     close()

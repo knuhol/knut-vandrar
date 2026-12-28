@@ -1,9 +1,24 @@
+@property --location-card-turn {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --location-card-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .collection {
   background: #fbf7ec;
   padding-block: var(--spacing-collection-section);
 }
 .collection > div > div[aria-busy] {
   align-items: start;
+  @media (prefers-reduced-motion: no-preference) {
+    // Leave time for the overshoot to settle after the card turns face-on.
+    transition: --location-card-turn 440ms cubic-bezier(0.42, 0, 0.4, 1.5);
+  }
 }
 .drafts {
   padding-block: var(--spacing-collection-section);
@@ -29,6 +44,5 @@
   }
 }
 .introduction {
-  font-size: 1rem;
-  line-height: 1.55;
+  font-size: var(--text-base);
 }

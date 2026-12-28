@@ -7,6 +7,7 @@
   font-family: var(--rating-font, var(--font-statistic));
   font-size: var(--rating-value-size, var(--text-sm));
   min-width: var(--rating-value-width, auto);
+  opacity: var(--rating-score-opacity, 1);
 }
 .rating {
   display: flex;
@@ -28,6 +29,6 @@
 }
 
 .stars[data-compact] .star {
-  inline-size: 15px;
-  block-size: 15px;
+  inline-size: var(--rating-compact-size, 15px);
+  block-size: var(--rating-compact-size, 15px);
 }

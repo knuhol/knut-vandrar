@@ -11,6 +11,7 @@ import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
 import { accommodationType, waterSources } from '@/hiking/presentation'
 import { Flag } from '@/components/Flag/Flag'
+import { BadgeLabel } from '@/components/BadgeLabel/BadgeLabel'
 
 import { Heading } from '@/components/Heading/Heading'
 import { HikeSelectionLabel } from '@/components/HikeCard/HikeSelectionLabel'
@@ -20,7 +21,18 @@ import { PublicBadge, PublicHikeStatus } from '@/components/PublicHikeStatus/Pub
 import { HikeCoverPicture } from '@/app/[locale]/hikes/[slug]/components/HikeMasthead/HikeCoverPicture'
 import masthead from '@/app/[locale]/hikes/[slug]/components/HikeMasthead/HikeMasthead.module.scss'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
+import { StarRating } from '@/components/StarRating/StarRating'
 import { Link } from '@/i18n/navigation'
+
+export type LocationCardBody = 'practical' | 'ratings'
+
+const SCORES = [
+  ['facilities', 'facilities'],
+  ['maintenance', 'maintenance'],
+  ['resupplies', 'resupplies'],
+  ['public_transport', 'publicTransport'],
+  ['difficulty', 'difficulty'],
+] as const
 
 export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: boolean }) {
   const t = useTranslations('Site.locations')
@@ -158,7 +170,7 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
 
                     return (
                       <span key={option} title={name} data-active={active || undefined}>
-                        <Icon aria-hidden="true" size={drinking ? '75%' : '70%'} />
+                        <Icon aria-hidden="true" size={drinking ? '75%' : '70%'} stroke={1.5} />
                         <span className="visually-hidden">{name}</span>
                       </span>
                     )
@@ -170,14 +182,69 @@ function PracticalBody({ location }: { location: CardData['location'] }) {
     </div>
   )
 }
+
+function RatingsBody({ location }: { location: CardData['location'] }) {
+  const t = useTranslations('Site')
+
+  return (
+    <dl className={styles.ratings}>
+      {SCORES.map(([key, label]) => {
+        const score = location.ratings?.[key]
+        const difficulty = key === 'difficulty'
+
+        return (
+          <div key={key} className={styles.rating} data-difficulty={difficulty || undefined}>
+            <dt>
+              {key === 'resupplies'
+                ? t('locations.cardResupplies')
+                : t(`trailRatings.${label}.label`)}
+            </dt>
+            <dd>
+              {score == null && t('locations.unrated')}
+              {score === -1 && (
+                <>
+                  <span aria-hidden="true">{t('locations.cardNotApplicable')}</span>
+                  <span className="visually-hidden">{t('starRating.notApplicable')}</span>
+                </>
+              )}
+              {score != null && score >= 0 && (
+                <StarRating value={score / 2} tone={difficulty ? 'caution' : 'default'} compact />
+              )}
+            </dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
+}
+
+function CardBodySlot({
+  location,
+  body,
+}: {
+  location: CardData['location']
+  body: LocationCardBody
+}) {
+  return (
+    <div className={styles.bodySlot} data-location-body={body}>
+      <div className={styles.face} aria-hidden={body !== 'practical'}>
+        <PracticalBody location={location} />
+      </div>
+      <div className={styles.face} aria-hidden={body !== 'ratings'}>
+        <RatingsBody location={location} />
+      </div>
+    </div>
+  )
+}
+
 function Footer({ item }: { item: CardData }) {
   const t = useTranslations('Site.locations')
   const names = new Intl.DisplayNames(useLocale(), { type: 'region' })
 
   return (
     <div className={styles.footer}>
-      <span className={styles.region}>
-        <span>
+      <span className={`${hikeCard.identity} ${styles.region}`}>
+        <span className={styles.flags}>
           {item.location.country_codes.map((code) =>
             item.flags.includes(code) ? (
               <span className={styles.flag} key={code}>
@@ -188,7 +255,7 @@ function Footer({ item }: { item: CardData }) {
             ),
           )}
         </span>
-        {item.terrain ? t(`terrain.${item.terrain}`) : t('unsetTerrain')}
+        <BadgeLabel>{item.terrain ? t(`terrain.${item.terrain}`) : t('unsetTerrain')}</BadgeLabel>
       </span>
       <Seasons months={item.location.hiking_months} />
     </div>
@@ -201,12 +268,14 @@ export function LocationCard({
   excluded = false,
   selected,
   preview = false,
+  body,
 }: {
   item: CardData
   selected?: boolean
   exclusion?: ReactNode
   excluded?: boolean
   preview?: boolean
+  body?: LocationCardBody
 }) {
   const t = useTranslations('Site.locations')
   const { location, terrain } = item
@@ -228,9 +297,11 @@ export function LocationCard({
           </div>
         )}
         {!preview && (
-          <h3 id={titleId} className={styles.name}>
-            {location.name || t('untitled')}
-          </h3>
+          <div className={styles.name}>
+            <Heading as="h3" id={titleId} tone="inverse">
+              {location.name || t('untitled')}
+            </Heading>
+          </div>
         )}
       </div>
       {preview ? (
@@ -242,6 +313,8 @@ export function LocationCard({
             {t(`view.${location.kind}`)}
           </ButtonLink>
         </div>
+      ) : body ? (
+        <CardBodySlot location={location} body={body} />
       ) : (
         <PracticalBody location={location} />
       )}

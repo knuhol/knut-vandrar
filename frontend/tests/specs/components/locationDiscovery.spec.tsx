@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { Discovery } from '@/app/[locale]/locations/Discovery'
 import type { MappedLocation } from '@/app/[locale]/locations/LocationMap'
+import { FocusIndicator } from '@/components/FocusIndicator'
 import { LocationPhoto } from '@/components/LocationCard/LocationCard'
 import { messages } from '@/i18n/messages'
 
@@ -35,6 +36,19 @@ function exampleLocation(id: string): MappedLocation {
   }
 }
 
+beforeEach(() => {
+  globalThis.ResizeObserver = class {
+    observe = jest.fn()
+    unobserve = jest.fn()
+    disconnect = jest.fn()
+  }
+  window.matchMedia = jest.fn().mockReturnValue({
+    matches: true,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  })
+})
+
 test.each(['mountain', 'lowland', null] as const)(
   'shows the terrain artwork for drafts with terrain %s',
   (terrain) => {
@@ -59,12 +73,6 @@ test.each(['mountain', 'lowland', null] as const)(
 
 test('coalesces ongoing changes, ignores superseded matches and rolls back only the failed selection', async () => {
   jest.useFakeTimers()
-  globalThis.ResizeObserver = class {
-    observe = jest.fn()
-    unobserve = jest.fn()
-    disconnect = jest.fn()
-  }
-  window.matchMedia = jest.fn().mockReturnValue({ matches: true })
   const older = Promise.withResolvers<Response>()
   const request = jest
     .fn<Promise<Response>, Parameters<typeof fetch>>()
@@ -145,4 +153,131 @@ test('coalesces ongoing changes, ignores superseded matches and rolls back only 
   await flush()
   expect(request).toHaveBeenCalledTimes(3)
   jest.useRealTimers()
+})
+
+test('switches the whole results grid and remembers a manual view with distinct rating values', () => {
+  const first = exampleLocation('A')
+  first.location.ratings = { facilities: 5, maintenance: 0, resupplies: -1, difficulty: 4 }
+  const page = (
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <Discovery items={[first, exampleLocation('B')]}>{null}</Discovery>
+    </NextIntlClientProvider>
+  )
+  const { unmount } = render(page)
+  const cards = screen.getAllByRole('link')
+  const bodies = cards.map((card) => card.querySelector('[data-location-body]'))
+  for (const body of bodies) {
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+  }
+  fireEvent.click(screen.getByRole('radio', { name: 'Ratings' }))
+  for (const body of bodies) {
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+  }
+  expect(cards[0]).toHaveTextContent('2.5 out of 5 stars')
+  expect(cards[0]).toHaveTextContent('0 out of 5 stars')
+  expect(cards[0]).toHaveTextContent('Not applicable')
+  expect(cards[0]).toHaveTextContent('Unrated')
+  unmount()
+  render(page)
+  expect(screen.getByRole('radio', { name: 'Ratings' })).toBeChecked()
+  expect(screen.getByRole('link', { name: 'A' }).parentElement).toHaveStyle(
+    '--location-card-turn: 180deg',
+  )
+  window.localStorage.clear()
+})
+
+test('Automatic counts down during card hover and restarts after interacting with controls', async () => {
+  jest.useFakeTimers()
+  const { unmount } = render(
+    <NextIntlClientProvider locale="en" messages={messages.en}>
+      <FocusIndicator />
+      <Discovery items={[exampleLocation('A')]}>{null}</Discovery>
+    </NextIntlClientProvider>,
+  )
+
+  try {
+    const automatic = screen.getByRole('radio', { name: 'Automatic' })
+    const card = screen.getByRole('link', { name: 'A' })
+    const grid = card.parentElement as HTMLDivElement
+    const body = card.querySelector('[data-location-body]')
+    const animate = jest.fn((_frames: Keyframe[], { duration }: { duration: number }) => {
+      const animation = {
+        onfinish: null as (() => void) | null,
+        cancel() {
+          window.clearTimeout(timer)
+        },
+      }
+      const timer = window.setTimeout(() => {
+        animation.onfinish?.()
+      }, duration)
+
+      return animation
+    })
+    Object.defineProperty(grid, 'animate', { value: animate })
+    async function wait(milliseconds: number) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(milliseconds)
+      })
+    }
+    function movePointer(target: HTMLElement) {
+      fireEvent(
+        target,
+        Object.assign(new Event('pointermove', { bubbles: true }), {
+          pointerType: 'mouse',
+          movementX: 1,
+        }),
+      )
+    }
+
+    fireEvent.pointerDown(automatic)
+    act(() => {
+      automatic.focus()
+    })
+    fireEvent.click(automatic)
+    expect(grid).toHaveAttribute('data-card-view-automatic', 'true')
+    expect(animate).toHaveBeenCalledWith(
+      [{ '--location-card-progress': '0' }, { '--location-card-progress': '1' }],
+      { duration: 12_000, fill: 'forwards', easing: 'steps(12, end)' },
+    )
+    await wait(11_900)
+    movePointer(card)
+    await wait(60)
+    fireEvent.scroll(document)
+    fireEvent.pointerOver(card, { pointerType: 'mouse' })
+    fireEvent.pointerMove(card, { pointerType: 'mouse', movementX: 0, movementY: 0 })
+    await wait(39)
+    expect(animate).toHaveBeenCalledTimes(1)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    await wait(1)
+    expect(automatic).toHaveFocus()
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+
+    fireEvent.keyDown(automatic, { key: ' ' })
+    await wait(12_000)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+    act(() => {
+      automatic.blur()
+    })
+    await wait(11_999)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+    await wait(1)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+
+    await wait(11_900)
+    movePointer(automatic)
+    await wait(250)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    movePointer(card)
+    await wait(11_999)
+    expect(body).toHaveAttribute('data-location-body', 'practical')
+    await wait(1)
+    expect(body).toHaveAttribute('data-location-body', 'ratings')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Ratings' }))
+    expect(grid).not.toHaveAttribute('data-card-view-automatic')
+  } finally {
+    unmount()
+    jest.useRealTimers()
+    window.localStorage.clear()
+  }
 })
