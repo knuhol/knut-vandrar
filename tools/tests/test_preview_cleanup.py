@@ -1,6 +1,8 @@
 """Verify when the launcher and manual command may remove a preview."""
 
+import fcntl
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -284,6 +286,23 @@ class PreviewCleanupTests(unittest.TestCase):
         self.github.assert_not_called()
         self.confirm.assert_not_called()
         self.remove.assert_not_called()
+
+    def test_cleanup_reports_busy_workspace_without_waiting(self):
+        script = Path(preview.__file__).resolve()
+        with (self.workspace / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = subprocess.run(
+                [sys.executable, str(script), "cleanup"],
+                env={**os.environ, "KV_PREVIEW_HOME": str(self.workspace)},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Another preview command is using the workspace.", result.stderr)
 
 
 class PreviewActivityTests(unittest.TestCase):
