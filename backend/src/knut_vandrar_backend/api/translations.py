@@ -398,7 +398,7 @@ def editorial_counts(db: DatabaseSession) -> EditorialCounts:
         )
     ]
     batches = submission_batches()
-    current = select(batches.c.submission_id).where(batches.c.position == 1)
+    current = select(batches.c.submission_id).where(batches.c.is_current)
     states = set(
         db.scalars(select(processing_status()).where(processing_attention(current)).distinct())
     )
@@ -569,6 +569,12 @@ def processing_status() -> Any:
     )
 
 
+def job_needs_attention() -> Any:
+    return (
+        (TranslationJob.status == "failed") | (TranslationJob.provider_outcome == "uncertain")
+    ) & TranslationJob.field_type.is_not(None)
+
+
 def processing_attention(current: Any) -> Any:
     newer = aliased(TranslationJob)
     has_newer = (
@@ -584,27 +590,30 @@ def processing_attention(current: Any) -> Any:
     )
 
     return (processing_status() == "retry") | (
-        ((TranslationJob.status == "failed") | (TranslationJob.provider_outcome == "uncertain"))
-        & TranslationJob.field_type.is_not(None)
-        & (TranslationJob.submission_id.in_(current) | ~has_newer)
+        job_needs_attention() & (TranslationJob.submission_id.in_(current) | ~has_newer)
     )
 
 
 def submission_batches() -> Any:
+    position = func.row_number().over(
+        partition_by=TranslationJob.model,
+        order_by=(
+            func.max(TranslationJob.created_at).desc(),
+            TranslationJob.submission_id.desc(),
+        ),
+    )
+    outstanding = func.count().filter(
+        TranslationJob.status.in_(("queued", "running"))
+        | (TranslationJob.provider_outcome == "pending")
+        | job_needs_attention()
+    )
+
     return (
         select(
             TranslationJob.model,
             TranslationJob.submission_id,
             func.min(TranslationJob.created_at).label("submitted_at"),
-            func.row_number()
-            .over(
-                partition_by=TranslationJob.model,
-                order_by=(
-                    func.max(TranslationJob.created_at).desc(),
-                    TranslationJob.submission_id.desc(),
-                ),
-            )
-            .label("position"),
+            ((position == 1) & (outstanding > 0)).label("is_current"),
         )
         .where(TranslationJob.submission_id.is_not(None), TranslationJob.model.is_not(None))
         .group_by(TranslationJob.model, TranslationJob.submission_id)
@@ -619,7 +628,7 @@ def submission_history(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Page[ModelProgress]:
     batches = submission_batches()
-    history = select(batches).where(batches.c.position > 1)
+    history = select(batches).where(~batches.c.is_current)
     total = db.scalar(select(func.count()).select_from(history.subquery())) or 0
     page = (
         history.order_by(batches.c.submitted_at.desc(), batches.c.submission_id)
@@ -667,7 +676,7 @@ def processing(
     submission_id: UUID | None = None,
 ) -> ProcessingRead:
     batches = submission_batches()
-    models = batch_progress(db, select(batches).where(batches.c.position == 1).subquery())
+    models = batch_progress(db, select(batches).where(batches.c.is_current).subquery())
     current = {batch.submission_id for batch in models}
     job_query = select(TranslationJob)
     if scope == "current":
