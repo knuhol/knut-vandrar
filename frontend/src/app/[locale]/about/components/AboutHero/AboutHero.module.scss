@@ -50,7 +50,7 @@
   min-width: 0;
   grid-area: intro;
 
-  @media (prefers-reduced-motion: no-preference) {
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
     animation: about-intro-appear var(--duration-entrance) var(--ease-entrance) both;
   }
 }
