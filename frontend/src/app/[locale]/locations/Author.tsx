@@ -88,7 +88,7 @@ export function OverviewAuthor() {
   const text = useTextBounds(t('authorText'))
 
   return (
-    <div className={styles.paper}>
+    <div className={styles.overviewAuthor}>
       <Container>
         <section className={`${collage.promotion} ${styles.light}`} data-tone="light">
           <CollageArtwork tone="light" />

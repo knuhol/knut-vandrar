@@ -1,5 +1,6 @@
-.paper {
-  background: var(--color-paper);
+@use 'public-hero-edge' as hero-edge;
+
+.overviewAuthor {
   padding-block: var(--spacing-content-gutter);
   @include viewport.from(tablet) {
     padding-block: var(--spacing-collection-section);
@@ -20,7 +21,7 @@
   position: relative;
   isolation: isolate;
 }
-.paper .light {
+.overviewAuthor .light {
   grid-template-columns: minmax(0, 1fr) 88px;
   gap: 12px;
   @include viewport.below(tablet) {
@@ -103,6 +104,8 @@
   }
 }
 .experience {
+  @include hero-edge.edge;
+
   padding: 17px 18px 17px 16px;
   max-width: 640px;
   border-radius: var(--radius-lg);
@@ -208,7 +211,7 @@
   margin-top: -8px;
 }
 @include viewport.below(tablet) {
-  .paper .light .signature {
+  .overviewAuthor .light .signature {
     margin-top: 0;
   }
 }

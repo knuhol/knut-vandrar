@@ -12,6 +12,8 @@ import { Button, ExternalButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
 import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { VideoModal } from '@/components/VideoModal/VideoModal'
+import type { FilmThumbnail } from '@/config/featuredFilm'
+import { responsiveMedia } from '@/config/breakpoints'
 
 export function FeaturedFilm({
   videoId,
@@ -19,7 +21,7 @@ export function FeaturedFilm({
   trailer,
 }: {
   videoId: string
-  thumbnail: string
+  thumbnail: FilmThumbnail
   trailer?: string
 }) {
   const t = useTranslations('Site.hikeCollection')
@@ -44,10 +46,11 @@ export function FeaturedFilm({
             aria-haspopup="dialog"
           >
             <Image
-              src={thumbnail}
+              src={thumbnail.src}
               alt=""
-              fill
-              sizes="(max-width: 640px) 100vw, 620px"
+              width={thumbnail.width}
+              height={thumbnail.height}
+              sizes={`${responsiveMedia.desktop} 620px, 100vw`}
               className={styles.image}
             />
             <span className={styles.play}>

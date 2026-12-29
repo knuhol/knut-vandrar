@@ -1,4 +1,5 @@
 @use 'public-landscapes' as landscape;
+@use 'public-hero-edge' as hero-edge;
 
 .artwork {
   @include landscape.photo-collage;
@@ -79,23 +80,23 @@
   top: var(--header-height);
 }
 
-.hero[data-tone='light'],
-.promotion[data-tone='light'] {
-  --hero-border-color: var(--color-beige);
+.hero[data-placement='feature'],
+.promotion {
+  @include hero-edge.edge;
 }
 
-.hero[data-placement='feature'] .copy,
-.promotion {
-  position: relative;
+.hero[data-placement='feature'][data-tone='light'],
+.promotion[data-tone='light'] {
+  --hero-edge-color: var(--color-hero-edge);
+}
 
+.hero[data-placement='feature'][data-mobile-media][data-split] {
   &::after {
-    /* Draw inside the panel so the media still fills its original grid area. */
-    position: absolute;
-    inset: 0;
-    border: 1px solid var(--hero-border-color, var(--color-forest));
-    border-radius: inherit;
-    pointer-events: none;
-    content: '';
+    background-image: none;
+  }
+
+  .copy {
+    background-image: hero-edge.$strip;
   }
 }
 
@@ -135,10 +136,6 @@
     .copy {
       border-start-end-radius: 0;
       border-end-end-radius: 0;
-
-      &::after {
-        border-inline-end-width: 0;
-      }
     }
   }
 }
@@ -178,7 +175,11 @@
 }
 
 .hero[data-mobile-media] {
-  @include viewport.from(tablet) {
+  @include viewport.below(desktop) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @include viewport.from(desktop) {
     grid-template-columns:
       minmax(calc(var(--feature-action-row-min) + var(--hero-inset) * 2), 1fr)
       minmax(0, 1fr);
@@ -186,23 +187,21 @@
 }
 
 .hero[data-mobile-media] .media {
-  display: block;
+  display: grid;
   min-height: calc(var(--spacing) * 41);
 }
 
 .hero[data-mobile-media] .copy {
-  @include viewport.below(tablet) {
+  @include viewport.below(desktop) {
     grid-row: 2;
     border-start-start-radius: 0;
     border-start-end-radius: 0;
-
-    &::after {
-      border-inline-end-width: 0;
-    }
+    border-end-end-radius: inherit;
   }
 }
 
 .promotion {
+  position: relative;
   isolation: isolate;
   border-radius: var(--radius-lg);
   padding: calc(var(--spacing) * 6);

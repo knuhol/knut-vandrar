@@ -96,6 +96,7 @@ export default async function Hikes({ params }: Props) {
   )
   const navigation = [
     { id: 'overview-map', label: t('hikeCollection.overviewMap') },
+    ...(ongoing ? [{ id: 'ongoing-hike', label: t('hikeCollection.ongoingSection') }] : []),
     ...(draftYears.length > 0
       ? [
           {
@@ -105,7 +106,6 @@ export default async function Hikes({ params }: Props) {
           },
         ]
       : []),
-    ...(ongoing ? [{ id: 'ongoing-hike', label: t('hikeCollection.ongoingSection') }] : []),
     ...(upcoming.length > 0
       ? [
           {
@@ -175,26 +175,6 @@ export default async function Hikes({ params }: Props) {
       />
       <SectionNavigation label={t('pageContents')} items={navigation} />
       <div id="hike-collection" className={`section-anchor-flush ${styles.collection}`}>
-        {draftYears.length > 0 && (
-          <section
-            id={DRAFT_HIKES_SECTION_ID}
-            className="section-anchor-flush"
-            aria-labelledby="draft-hikes-heading"
-          >
-            <Container>
-              <div className={styles.sectionHeading}>
-                <Heading
-                  as="h2"
-                  id="draft-hikes-heading"
-                  eyebrow={t('hikeCollection.eyebrows.drafts')}
-                >
-                  {t('hikeCollection.drafts')}
-                </Heading>
-              </div>
-              <YearRows rows={draftYears} />
-            </Container>
-          </section>
-        )}
         {ongoing?.announcement && (
           <section
             id="ongoing-hike"
@@ -212,10 +192,30 @@ export default async function Hikes({ params }: Props) {
             </Container>
           </section>
         )}
+        {draftYears.length > 0 && (
+          <section
+            id={DRAFT_HIKES_SECTION_ID}
+            className={`section-anchor-flush ${styles.drafts}`}
+            aria-labelledby="draft-hikes-heading"
+          >
+            <Container>
+              <div className={styles.sectionHeading}>
+                <Heading
+                  as="h2"
+                  id="draft-hikes-heading"
+                  eyebrow={t('hikeCollection.eyebrows.drafts')}
+                >
+                  {t('hikeCollection.drafts')}
+                </Heading>
+              </div>
+              <YearRows rows={draftYears} />
+            </Container>
+          </section>
+        )}
         {upcoming.length > 0 && (
           <section
             id="planned-hikes"
-            className="section-anchor-flush"
+            className={`section-anchor-flush ${styles.planned}`}
             aria-labelledby="planned-hikes-heading"
           >
             <Container>

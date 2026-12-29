@@ -14,11 +14,13 @@ export function StaticPage({ content }: { content: StandardPageContent }) {
         title={content.title}
         introduction={content.introduction}
       />
-      <Container>
-        <div className={styles.article}>
-          <Markdown>{content.body_markdown}</Markdown>
-        </div>
-      </Container>
+      <div className={styles.body}>
+        <Container>
+          <div className={styles.article}>
+            <Markdown>{content.body_markdown}</Markdown>
+          </div>
+        </Container>
+      </div>
     </article>
   )
 }

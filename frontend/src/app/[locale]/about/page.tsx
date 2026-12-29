@@ -54,40 +54,42 @@ export default async function AboutPage({ params }: PageProps) {
         portraitAlt={content.portrait_alt}
         caption={content.caption}
       />
-      <Container>
-        <div className={styles.layout}>
-          <div className={styles.biography}>
-            <Markdown>{biography}</Markdown>
-            <div className={styles.signature}>
-              <Signature variant="firstName" label={siteIdentity.author} />
+      <div className={styles.body}>
+        <Container>
+          <div className={styles.layout}>
+            <div className={styles.biography}>
+              <Markdown>{biography}</Markdown>
+              <div className={styles.signature}>
+                <Signature variant="firstName" label={siteIdentity.author} />
+              </div>
             </div>
+            <aside className={styles.follow} aria-labelledby="author-follow">
+              <Heading as="h2" variant="subsection" id="author-follow">
+                {content.aside_title}
+              </Heading>
+              <p className={styles.followCopy}>{content.aside_text}</p>
+              <ul className={styles.profiles}>
+                {profiles.map(({ key, href, Icon }) => (
+                  <li key={key}>
+                    <a href={href} className={styles.profileLink}>
+                      <span className={styles.profileIcon}>
+                        <Icon aria-hidden="true" />
+                      </span>
+                      {site(`social.${key}`)}
+                      <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </aside>
           </div>
-          <aside className={styles.follow} aria-labelledby="author-follow">
-            <Heading as="h2" variant="subsection" id="author-follow">
-              {content.aside_title}
-            </Heading>
-            <p className={styles.followCopy}>{content.aside_text}</p>
-            <ul className={styles.profiles}>
-              {profiles.map(({ key, href, Icon }) => (
-                <li key={key}>
-                  <a href={href} className={styles.profileLink}>
-                    <span className={styles.profileIcon}>
-                      <Icon aria-hidden="true" />
-                    </span>
-                    {site(`social.${key}`)}
-                    <IconArrowUpRight className={styles.externalIcon} aria-hidden="true" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        </div>
-        <AboutTrailCallout
-          title={content.cta_title}
-          description={content.cta_text}
-          action={content.cta}
-        />
-      </Container>
+          <AboutTrailCallout
+            title={content.cta_title}
+            description={content.cta_text}
+            action={content.cta}
+          />
+        </Container>
+      </div>
     </article>
   )
 }

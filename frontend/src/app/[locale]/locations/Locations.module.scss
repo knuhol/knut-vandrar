@@ -1,3 +1,5 @@
+@use 'public-page-backgrounds' as background;
+
 @property --location-card-turn {
   syntax: '<angle>';
   inherits: true;
@@ -9,9 +11,83 @@
   initial-value: 0;
 }
 
+// The wash starts at the map edge and ends at the footer, including optional drafts.
+.body {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 76% 7.6% at 86% 100%, #34485024, #34485014 45%, #34485000),
+    radial-gradient(ellipse 71% 6.6% at 3% 18.4%, #aebdb7, #aebdb700),
+    radial-gradient(ellipse 92% 5% at 15% 6.5%, #fcf9f1, #fcf9f100),
+    radial-gradient(ellipse 74.5% 4.9% at 91% 6.5%, #c8d6cd, #c8d6cd00),
+    radial-gradient(ellipse 69% 4.7% at 90% 0.6%, #bdc2c3, #bdc2c300),
+    radial-gradient(ellipse 118% 6.7% at 18% 3.5%, #faf4e5, #faf4e500),
+    linear-gradient(
+      to bottom,
+      #dcdddc,
+      #fcf8ee 5.7%,
+      #ecefe9 10.5%,
+      #d5dccd 18.4%,
+      #ebefe5 41.3%,
+      #faf4e5 77.2%,
+      #f8f3e6 83%,
+      #ecf0e7 88%,
+      #d7e2da 93.7%,
+      #bdcfc7 98.4%,
+      #aebcb9
+    ),
+    #ecefea;
+
+  @include viewport.from(tablet) {
+    background:
+      radial-gradient(ellipse 56.5% 15.6% at 91% 100%, #34485032, #3448501c 45%, #34485000),
+      radial-gradient(ellipse 46% 15.6% at 3% 43.4%, #aebdb7, #aebdb700),
+      radial-gradient(ellipse 67% 11.7% at 33% 12.8%, #fcf9f1, #fcf9f100),
+      radial-gradient(ellipse 61% 11.5% at 91% 13.1%, #c8d6cd, #c8d6cd00),
+      radial-gradient(ellipse 46.5% 11.1% at 98% 1.5%, #bdc2c3, #bdc2c300),
+      radial-gradient(ellipse 87.5% 15.8% at 18% 10%, #faf4e5, #faf4e500),
+      linear-gradient(
+        to bottom,
+        #dcdddc,
+        #fcf8ee 13.4%,
+        #ecefe9 24.7%,
+        #d5dccd 43.4%,
+        #ebefe5 59.2%,
+        #f1f1e5 69.9%,
+        #ecf0e7 79%,
+        #d7e2da 88.3%,
+        #bdcfc7 96.5%,
+        #aebcb9
+      ),
+      #ecefea;
+  }
+}
+
 .collection {
-  background: #fbf7ec;
+  @include background.forest-horizon;
+
+  --horizon-image: url('/brand/forest.svg#locations-phone-horizon');
+  --horizon-top: -243px;
+  --horizon-crop: -34px;
+  --horizon-light: radial-gradient(
+    ellipse 71% 144px at 31% 297px,
+    #fcf9f1d4,
+    #fcf9f1b8 24%,
+    transparent
+  );
+
   padding-block: var(--spacing-collection-section);
+
+  @include viewport.from(tablet) {
+    --horizon-image: url('/brand/forest.svg#locations-horizon');
+    --horizon-top: clamp(-319px, -24.92vw, -243px);
+    --horizon-crop: 0px;
+    --horizon-light: radial-gradient(
+      ellipse 49% 186px at 18% 397px,
+      #fcf9f1cb,
+      #fcf9f1a0 24%,
+      transparent
+    );
+  }
 }
 .collection > div > div[aria-busy] {
   align-items: start;
