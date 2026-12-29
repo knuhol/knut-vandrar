@@ -105,17 +105,3 @@
     text-wrap: balance;
   }
 }
-@media (width < 375px), (height < 680px) {
-  .hint[data-locations] {
-    .message {
-      font-size: var(--text-base);
-      line-height: 1.25;
-    }
-    .gesture {
-      --gesture-travel: 10px;
-    }
-    .hand {
-      width: var(--spacing-map-control);
-    }
-  }
-}
