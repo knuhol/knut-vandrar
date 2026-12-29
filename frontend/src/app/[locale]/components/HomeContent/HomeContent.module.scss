@@ -3,13 +3,26 @@
   display: flex;
   flex-direction: column;
   gap: var(--section-gap);
-  padding-block: var(--section-gap);
+  padding-block: var(--spacing-wide-gutter);
 
   @include viewport.from(tablet) {
+    padding-block: var(--section-gap);
     --section-gap: var(--spacing-wide-gutter-tablet);
   }
 
   @include viewport.from(desktop) {
     --section-gap: var(--spacing-collection-section);
+    gap: calc(var(--section-gap) * 2);
+  }
+
+  // The promotion closes the hike list, so it sits closer to the cards.
+  > section + .promotion {
+    @include viewport.below(tablet) {
+      margin-block-start: calc(var(--spacing-wide-gutter) - var(--section-gap));
+    }
+
+    @include viewport.from(desktop) {
+      margin-block-start: calc(-1 * var(--section-gap));
+    }
   }
 }

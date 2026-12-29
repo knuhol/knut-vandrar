@@ -74,52 +74,54 @@ export default async function Home({ params, searchParams }: Props) {
     <>
       {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
       <Hero initialPhotoOrder={shuffleHeroPhotos()} />
-      <Container gutter="wide">
-        <HomeContent
-          featured={
-            ongoing?.announcement ? (
-              <HikeAnnouncement slug={ongoing.slug} announcement={ongoing.announcement} />
-            ) : featuredFilm && videoId ? (
-              <FeaturedFilm
-                videoId={videoId}
-                thumbnail={featuredFilm.thumbnail}
-                trailer={featuredFilm.trailers[locale]}
+      <div className={styles.body}>
+        <Container gutter="wide">
+          <HomeContent
+            featured={
+              ongoing?.announcement ? (
+                <HikeAnnouncement slug={ongoing.slug} announcement={ongoing.announcement} />
+              ) : featuredFilm && videoId ? (
+                <FeaturedFilm
+                  videoId={videoId}
+                  thumbnail={featuredFilm.thumbnail}
+                  trailer={featuredFilm.trailers[locale]}
+                />
+              ) : null
+            }
+            recommendations={<SeasonalLocations locale={locale} />}
+            promotion={
+              <CollagePromotion
+                id="explore-all-hikes"
+                tone="light"
+                title={t('explore')}
+                description={t('exploreDescription')}
+                action={<ButtonLink href="/hikes">{t('explore')}</ButtonLink>}
               />
-            ) : null
-          }
-          recommendations={<SeasonalLocations locale={locale} />}
-          promotion={
-            <CollagePromotion
-              id="explore-all-hikes"
-              tone="light"
-              title={t('explore')}
-              description={t('exploreDescription')}
-              action={<ButtonLink href="/hikes">{t('explore')}</ButtonLink>}
-            />
-          }
-        >
-          {(
-            [
-              { id: 'upcoming', hikes: upcoming },
-              { id: 'selected', hikes: selected },
-            ] as const
-          ).map(
-            ({ id, hikes }) =>
-              hikes.length > 0 && (
-                <section key={id} aria-labelledby={`${id}-heading`}>
-                  <div className={styles.sectionHeading}>
-                    <Heading as="h2" id={`${id}-heading`} eyebrow={t(`eyebrows.${id}`)}>
-                      {t(id)}
-                    </Heading>
-                  </div>
-                  <HikeCardBrowse label={t(id)}>
-                    <HikeCardGrid hikes={hikes} id={id} />
-                  </HikeCardBrowse>
-                </section>
-              ),
-          )}
-        </HomeContent>
-      </Container>
+            }
+          >
+            {(
+              [
+                { id: 'upcoming', hikes: upcoming },
+                { id: 'selected', hikes: selected },
+              ] as const
+            ).map(
+              ({ id, hikes }) =>
+                hikes.length > 0 && (
+                  <section key={id} aria-labelledby={`${id}-heading`}>
+                    <div className={styles.sectionHeading}>
+                      <Heading as="h2" id={`${id}-heading`} eyebrow={t(`eyebrows.${id}`)}>
+                        {t(id)}
+                      </Heading>
+                    </div>
+                    <HikeCardBrowse label={t(id)}>
+                      <HikeCardGrid hikes={hikes} id={id} />
+                    </HikeCardBrowse>
+                  </section>
+                ),
+            )}
+          </HomeContent>
+        </Container>
+      </div>
     </>
   )
 }

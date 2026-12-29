@@ -1,0 +1,27 @@
+@mixin cream-to-paper {
+  --paper-transition: 170px;
+
+  background: linear-gradient(
+    to bottom,
+    #f8f2e5,
+    #fcf9f1 calc(var(--paper-transition) * 0.52),
+    var(--color-paper) var(--paper-transition)
+  );
+}
+
+@mixin forest-horizon {
+  position: relative;
+
+  &::before {
+    /* Position the artwork against this section, with the wash behind the entire page body. */
+    position: absolute;
+    inset: var(--horizon-top) 0 0;
+    z-index: -1;
+    background:
+      var(--horizon-light),
+      var(--horizon-image) calc(50% + var(--horizon-crop, 0px)) top / max(100%, 896px) auto
+        no-repeat;
+    pointer-events: none;
+    content: '';
+  }
+}

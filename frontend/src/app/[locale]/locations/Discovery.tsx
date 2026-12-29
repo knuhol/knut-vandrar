@@ -218,77 +218,79 @@ export function Discovery({
         onMovingChange={setMapMoving}
         onPopupChange={setMapPopup}
       />
-      {children}
-      <section
-        id="locations"
-        ref={collection}
-        tabIndex={-1}
-        aria-labelledby="locations-heading"
-        className={`section-anchor-flush ${styles.collection}`}
-      >
-        <Container>
-          {items.length > 0 ? (
-            <Filters
-              heading={heading}
-              cardView={
-                <CardViewSelector
-                  collection={collection}
-                  cardView={cardView}
-                  popupOpen={popupOpen}
-                />
-              }
-              labels={labels}
-              criteria={criteria}
-              onPopupChange={setFilterPopup}
-              apply={(next) => {
-                setError(false)
-                setCriteria(next)
-              }}
-            />
-          ) : (
-            <>
-              {heading}
-              <p>{t('empty')}</p>
-            </>
-          )}
-          {error && <p role="alert">{t('filterError')}</p>}
-          <div
-            ref={cards}
-            className={grid.grid}
-            aria-busy={pending}
-            data-location-results=""
-            data-card-view-automatic={cardView.mode === 'automatic' || undefined}
-          >
-            {ordered.map((item) => {
-              const { id } = item.location
-              // Keep the last explanation only while its card fades back in.
-              const reasons = excluded.has(id) ? result : leaving.get(id)
-              const failures = reasons?.excluded.get(id)
+      <div className={styles.body}>
+        {children}
+        <section
+          id="locations"
+          ref={collection}
+          tabIndex={-1}
+          aria-labelledby="locations-heading"
+          className={`section-anchor-flush ${styles.collection}`}
+        >
+          <Container>
+            {items.length > 0 ? (
+              <Filters
+                heading={heading}
+                cardView={
+                  <CardViewSelector
+                    collection={collection}
+                    cardView={cardView}
+                    popupOpen={popupOpen}
+                  />
+                }
+                labels={labels}
+                criteria={criteria}
+                onPopupChange={setFilterPopup}
+                apply={(next) => {
+                  setError(false)
+                  setCriteria(next)
+                }}
+              />
+            ) : (
+              <>
+                {heading}
+                <p>{t('empty')}</p>
+              </>
+            )}
+            {error && <p role="alert">{t('filterError')}</p>}
+            <div
+              ref={cards}
+              className={grid.grid}
+              aria-busy={pending}
+              data-location-results=""
+              data-card-view-automatic={cardView.mode === 'automatic' || undefined}
+            >
+              {ordered.map((item) => {
+                const { id } = item.location
+                // Keep the last explanation only while its card fades back in.
+                const reasons = excluded.has(id) ? result : leaving.get(id)
+                const failures = reasons?.excluded.get(id)
 
-              return (
-                <LocationCard
-                  key={id}
-                  item={item}
-                  body={cardView.body}
-                  selected={selected === id}
-                  excluded={excluded.has(id)}
-                  exclusion={
-                    reasons &&
-                    failures && (
-                      <Exclusion
-                        labels={labels}
-                        item={item}
-                        failures={failures}
-                        criteria={reasons.criteria}
-                      />
-                    )
-                  }
-                />
-              )
-            })}
-          </div>
-        </Container>
-      </section>
+                return (
+                  <LocationCard
+                    key={id}
+                    item={item}
+                    body={cardView.body}
+                    selected={selected === id}
+                    excluded={excluded.has(id)}
+                    exclusion={
+                      reasons &&
+                      failures && (
+                        <Exclusion
+                          labels={labels}
+                          item={item}
+                          failures={failures}
+                          criteria={reasons.criteria}
+                        />
+                      )
+                    }
+                  />
+                )
+              })}
+            </div>
+          </Container>
+        </section>
+      </div>
     </>
   )
 }
