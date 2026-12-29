@@ -44,7 +44,12 @@ export default async function GlobalNotFound() {
         >
           <Header locale={locale} />
           <main id="content" className={`content-enter ${styles.notFound}`}>
-            <MessagePage code="404" title={t.pageNotFound} description={t.pageNotFoundMessage}>
+            <MessagePage
+              code="404"
+              title={t.pageNotFound}
+              description={t.pageNotFoundMessage}
+              photoLocation={t.errorPhotoLocation}
+            >
               <ButtonLink variant="primary" href="/">
                 {t.home}
               </ButtonLink>

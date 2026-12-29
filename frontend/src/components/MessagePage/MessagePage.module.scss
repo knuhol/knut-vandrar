@@ -1,59 +1,102 @@
-.background {
-  position: relative;
-  isolation: isolate;
+.story {
   display: grid;
   flex: 1;
-  place-items: center;
-  overflow: hidden;
-  background-color: var(--color-cream);
-  padding: calc(var(--spacing) * 6);
-  text-align: center;
-  @include viewport.from(tablet) {
-    padding: calc(var(--spacing) * 12);
+  grid-template-rows: auto 1fr;
+  background-color: var(--color-forest-dark);
+  color: var(--color-cream);
+
+  @include viewport.from(desktop) {
+    grid-template-rows: 1fr;
   }
-}
-.panel {
-  width: 100%;
-  max-width: calc(var(--spacing) * 255);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-beige);
-  background-color: var(--color-paper);
-  padding: calc(var(--spacing) * 8);
-  box-shadow: var(--shadow-lg);
-  @include viewport.from(tablet) {
-    padding: calc(var(--spacing) * 16);
-  }
-}
-.code {
-  margin-block-end: calc(var(--spacing) * 3);
-  font-family: var(--font-statistic);
-  font-size: var(--text-6xl);
-  line-height: var(--leading-tight);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-forest);
-}
-.heading {
-  margin-block-end: var(--spacing-heading-copy);
-}
-.description {
-  margin-inline: auto;
-  margin-block-end: var(--spacing-copy-action);
-  max-width: var(--container-reading);
-  color: var(--color-muted);
 }
 
-.background::before,
-.background::after {
+.message {
+  padding-block: calc(var(--spacing) * 9);
+
+  @include viewport.from(desktop) {
+    z-index: 1;
+    grid-area: 1 / 1;
+    align-self: center;
+    padding-block: var(--spacing-section-block);
+  }
+}
+
+.copy {
+  overflow-wrap: anywhere;
+
+  @include viewport.from(desktop) {
+    max-inline-size: 48%;
+  }
+}
+
+.description {
+  margin-block: var(--spacing-heading-copy) var(--spacing-copy-action);
+  color: var(--color-beige);
+}
+
+.photo {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-block-size: calc(var(--spacing) * 28);
+  padding-block: var(--spacing-heading-copy);
+
+  @include viewport.from(desktop) {
+    grid-area: 1 / 1;
+    padding-block: var(--spacing-copy-action);
+  }
+}
+
+.picture {
   position: absolute;
   inset: 0;
-  z-index: -1;
-  content: '';
+
+  @include viewport.from(desktop) {
+    &::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to right,
+        var(--color-forest-dark),
+        color-mix(in srgb, var(--color-forest-dark) 98%, transparent) 24%,
+        color-mix(in srgb, var(--color-forest-dark) 91%, transparent) 41%,
+        color-mix(in srgb, var(--color-forest-dark) 82%, transparent) 50%,
+        color-mix(in srgb, var(--color-forest-dark) 39%, transparent) 64%,
+        transparent 91%
+      );
+      content: '';
+    }
+  }
 }
 
-.background::before {
-  background: url('/brand/forest.svg') center / cover no-repeat;
+.image {
+  object-fit: cover;
+
+  &[hidden] {
+    visibility: hidden;
+  }
 }
 
-.background::after {
-  background-color: color-mix(in oklab, var(--color-cream) 30%, transparent);
+.caption {
+  position: relative;
+
+  @include viewport.from(desktop) {
+    text-align: end;
+  }
+}
+
+.place {
+  display: inline-block;
+  max-inline-size: 100%;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-forest-dark);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+
+  @include viewport.from(desktop) {
+    max-inline-size: 48%;
+  }
 }
