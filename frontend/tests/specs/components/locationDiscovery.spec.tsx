@@ -186,6 +186,49 @@ test('switches the whole results grid and remembers a manual view with distinct 
   window.localStorage.clear()
 })
 
+test('hands off the phone selector after a client-side mount', () => {
+  jest.useFakeTimers()
+  window.matchMedia = jest.fn().mockReturnValue({
+    matches: false,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  })
+
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={messages.en}>
+        <Discovery items={[exampleLocation('A')]}>{null}</Discovery>
+      </NextIntlClientProvider>,
+    )
+    const inline = screen.getByRole('radiogroup', { name: 'Card view' })
+    const placement = inline.parentElement?.parentElement
+    if (!placement) {
+      throw new Error('Missing inline selector placement')
+    }
+    const position = jest.spyOn(placement, 'getBoundingClientRect')
+    jest
+      .spyOn(screen.getByRole('region'), 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 390, 3000))
+
+    function scrollToAnchorTop(top: number) {
+      position.mockReturnValue(new DOMRect(0, top, 100, 52))
+      act(() => {
+        fireEvent.scroll(window)
+        jest.advanceTimersToNextFrame()
+      })
+    }
+
+    scrollToAnchorTop(-60)
+    expect(inline).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('radiogroup', { name: 'Card view' })).not.toBe(inline)
+
+    scrollToAnchorTop(100)
+    expect(screen.getByRole('radiogroup', { name: 'Card view' })).toBe(inline)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test('Automatic counts down during card hover and restarts after interacting with controls', async () => {
   jest.useFakeTimers()
   const { unmount } = render(
