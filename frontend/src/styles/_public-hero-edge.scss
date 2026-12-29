@@ -1,0 +1,12 @@
+$strip: linear-gradient(to right, var(--color-hero-edge) 8px, transparent 8px);
+
+@mixin edge {
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-image: $strip;
+    pointer-events: none;
+    content: '';
+  }
+}

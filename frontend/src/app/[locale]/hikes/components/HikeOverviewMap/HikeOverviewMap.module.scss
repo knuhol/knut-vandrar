@@ -1,3 +1,5 @@
+@use 'public-hero-edge' as hero-edge;
+
 .frame {
   --marker-width: 96px;
   --marker-height: 76px;
@@ -310,6 +312,10 @@
   }
 }
 
+.panel:not([data-minimised], [data-preview]) {
+  @include hero-edge.edge;
+}
+
 .panel[data-map-panel-transition]:not([data-minimised]):has(> [data-map-panel-snapshot]) {
   background-color: var(--color-forest);
 }
@@ -377,21 +383,22 @@
 
 .panel[data-minimised] .panelControl {
   inset: 0;
-  background: var(--color-forest);
+  background-color: var(--color-forest);
+  background-image: hero-edge.$strip;
 }
 
 .panel .panelControl:active {
-  background: var(--color-ink);
+  background-color: var(--color-ink);
 }
 
 @media (hover: hover) {
   .panel[data-minimised] .panelControl:hover,
   .panel .panelControl:hover {
-    background: var(--color-forest-dark);
+    background-color: var(--color-forest-dark);
   }
 
   .panel .panelControl:active {
-    background: var(--color-ink);
+    background-color: var(--color-ink);
   }
 
   .cluster:hover,

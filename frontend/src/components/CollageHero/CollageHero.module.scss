@@ -1,4 +1,5 @@
 @use 'public-landscapes' as landscape;
+@use 'public-hero-edge' as hero-edge;
 
 .artwork {
   @include landscape.photo-collage;
@@ -79,24 +80,14 @@
   top: var(--header-height);
 }
 
-.hero[data-tone='light'],
-.promotion[data-tone='light'] {
-  --hero-border-color: var(--color-beige);
+.hero[data-placement='feature'],
+.promotion {
+  @include hero-edge.edge;
 }
 
-.hero[data-placement='feature'] .copy,
-.promotion {
-  position: relative;
-
-  &::after {
-    /* Draw inside the panel so the media still fills its original grid area. */
-    position: absolute;
-    inset: 0;
-    border: 1px solid var(--hero-border-color, var(--color-forest));
-    border-radius: inherit;
-    pointer-events: none;
-    content: '';
-  }
+.hero[data-placement='feature'][data-tone='light']::after,
+.promotion[data-tone='light']::after {
+  box-shadow: inset 0 0 0 1px var(--color-hero-edge);
 }
 
 .promotion .artwork {
@@ -135,10 +126,6 @@
     .copy {
       border-start-end-radius: 0;
       border-end-end-radius: 0;
-
-      &::after {
-        border-inline-end-width: 0;
-      }
     }
   }
 }
@@ -195,14 +182,11 @@
     grid-row: 2;
     border-start-start-radius: 0;
     border-start-end-radius: 0;
-
-    &::after {
-      border-inline-end-width: 0;
-    }
   }
 }
 
 .promotion {
+  position: relative;
   isolation: isolate;
   border-radius: var(--radius-lg);
   padding: calc(var(--spacing) * 6);

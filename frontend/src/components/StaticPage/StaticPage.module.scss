@@ -1,3 +1,13 @@
+@use 'public-page-backgrounds' as background;
+
+.body {
+  @include background.cream-to-paper;
+
+  @include viewport.from(tablet) {
+    --paper-transition: 226px;
+  }
+}
+
 .article {
   max-width: var(--container-reading);
   padding-block: var(--spacing-public-section-mobile);

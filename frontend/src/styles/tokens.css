@@ -27,6 +27,7 @@
   --color-warning: var(--color-orange-dark);
   --color-orange-outline: color-mix(in srgb, var(--color-orange) 30%, transparent);
   --color-sage: #6b8f71;
+  --color-hero-edge: #859a87;
   --color-ink: #1b211e;
   /* Neutral base for shades and shadows that are independent of ink. */
   --color-neutral-base: #222222;
@@ -111,7 +112,6 @@
   --opacity-feature-media-overlay: 0.09;
   --opacity-feature-media-overlay-hover: 0.18;
   --color-feature-media-overlay: #000000;
-  --color-hike-archive: color-mix(in srgb, var(--color-cream) 65%, var(--color-paper));
   --spacing-status-height: 28px;
   --spacing-status-gap: 5px;
   --aspect-hike-cover: 350 / 267;

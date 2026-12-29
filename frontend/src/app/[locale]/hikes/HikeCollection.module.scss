@@ -1,7 +1,57 @@
 @use 'public-typography' as type;
+@use 'public-page-backgrounds' as background;
 
 .collection {
   --section-gap: var(--spacing-collection-section);
+  isolation: isolate;
+  overflow: clip;
+
+  background:
+    radial-gradient(ellipse 76% 8.3% at 86% 100%, #34485024, #34485014 45%, #34485000),
+    radial-gradient(ellipse 71% 9.8% at 3% 27.1%, #aebdb7, #aebdb700),
+    radial-gradient(ellipse 92% 7.3% at 15% 20.7%, #fcf9f1, #fcf9f100),
+    radial-gradient(ellipse 74.5% 7.2% at 91% 21.4%, #c8d6cd, #c8d6cd00),
+    radial-gradient(ellipse 69% 6.9% at 90% 0.9%, #bdc2c3, #bdc2c300),
+    radial-gradient(ellipse 118% 9.9% at 18% 5.2%, #faf4e5, #faf4e500),
+    linear-gradient(
+      to bottom,
+      #dcdddc,
+      #fcf8ee 8.4%,
+      #ecefe9 15.5%,
+      #d5dccd 27.1%,
+      #ebefe5 47.5%,
+      #faf4e5 79.6%,
+      #f9f4e5 81.4%,
+      #ecf0e7 86.8%,
+      #d7e2da 93.1%,
+      #bdcfc7 98.3%,
+      #aebcb9
+    ),
+    #ecefea;
+
+  @include viewport.from(tablet) {
+    background:
+      radial-gradient(ellipse 56.5% 13.4% at 91% 100%, #34485032, #3448501c 45%, #34485000),
+      radial-gradient(ellipse 46% 14.1% at 3% 39.1%, #aebdb7, #aebdb700),
+      radial-gradient(ellipse 67% 10.6% at 33% 27.2%, #fcf9f1, #fcf9f100),
+      radial-gradient(ellipse 61% 10.4% at 91% 27.6%, #c8d6cd, #c8d6cd00),
+      radial-gradient(ellipse 46.5% 10% at 98% 1.4%, #bdc2c3, #bdc2c300),
+      radial-gradient(ellipse 87.5% 14.3% at 18% 9%, #faf4e5, #faf4e500),
+      linear-gradient(
+        to bottom,
+        #dcdddc,
+        #fcf8ee 12.1%,
+        #ecefe9 22.3%,
+        #d5dccd 39.1%,
+        #ebefe5 56.2%,
+        #f5f2e5 74.1%,
+        #ecf0e7 81.9%,
+        #d7e2da 90%,
+        #bdcfc7 97%,
+        #aebcb9
+      ),
+      #ecefea;
+  }
 
   @include viewport.from(tablet) {
     --section-gap: var(--spacing-content-gutter-tablet);
@@ -66,7 +116,7 @@
     padding-block-start: var(--spacing-public-section-mobile);
   }
 
-  /* Divide one category gap across the change in background at the archive. */
+  /* Keep the existing spacing around the start of the archive. */
   .collection > section:has(+ .archive) {
     padding-block-end: calc(var(--section-gap) / 2);
   }
@@ -112,6 +162,27 @@
   font-size: var(--text-base);
 }
 
-.archive {
-  background-color: var(--color-hike-archive);
+.archive,
+.collection:not(:has(.archive)) > section:last-child {
+  @include background.forest-horizon;
+
+  --horizon-image: url('/brand/forest.svg#hikes-horizon');
+  --horizon-rise: 360px;
+  --horizon-top: calc(-1 * var(--horizon-rise));
+  --horizon-crop: 28px;
+  --horizon-light: radial-gradient(
+    ellipse 69% 234px at 12% var(--horizon-rise),
+    #fcf9f199,
+    transparent
+  );
+
+  @include viewport.from(tablet) {
+    --horizon-rise: clamp(360px, 40.625vw, 585px);
+    --horizon-crop: 0px;
+    --horizon-light: radial-gradient(
+      ellipse 52% 297px at 14% var(--horizon-rise),
+      #fcf9f1b0,
+      transparent
+    );
+  }
 }
