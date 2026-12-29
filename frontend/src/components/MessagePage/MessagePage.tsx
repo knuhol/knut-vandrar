@@ -1,38 +1,53 @@
 import type { ReactNode } from 'react'
 
 import styles from './MessagePage.module.scss'
+import { MessagePagePhoto } from './MessagePagePhoto'
 
+import { Container } from '@/components/Container/Container'
 import { Heading } from '@/components/Heading/Heading'
 
 export function MessagePage({
   code,
   title,
   description,
+  photoLocation,
   children,
   alert = false,
 }: {
-  code: string
+  code: '404' | '500'
   title: string
   description: string
+  photoLocation: string
   children: ReactNode
   alert?: boolean
 }) {
+  const photo = code === '404' ? 'trail' : 'camp'
+
   return (
-    <div className={styles.background}>
-      <section
-        className={styles.panel}
-        aria-labelledby="message-title"
-        role={alert ? 'alert' : undefined}
-      >
-        <p className={styles.code}>{code}</p>
-        <div className={styles.heading}>
-          <Heading id="message-title" tone="brand">
-            {title}
-          </Heading>
-        </div>
-        <p className={styles.description}>{description}</p>
-        {children}
-      </section>
+    <div className={styles.story}>
+      <div className={styles.message}>
+        <Container>
+          <section
+            className={styles.copy}
+            aria-labelledby="message-title"
+            role={alert ? 'alert' : undefined}
+          >
+            <Heading id="message-title" tone="inverse" eyebrow={code}>
+              {title}
+            </Heading>
+            <p className={styles.description}>{description}</p>
+            {children}
+          </section>
+        </Container>
+      </div>
+      <figure className={styles.photo}>
+        <MessagePagePhoto photo={photo} />
+        <figcaption className={styles.caption}>
+          <Container>
+            <span className={styles.place}>{photoLocation}</span>
+          </Container>
+        </figcaption>
+      </figure>
     </div>
   )
 }
