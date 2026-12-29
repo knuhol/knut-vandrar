@@ -1,4 +1,6 @@
-$strip: linear-gradient(to right, var(--color-hero-edge) 8px, transparent 8px);
+$color: var(--hero-edge-color, var(--color-hero-edge-dark));
+$strip: linear-gradient(to right, $color 8px, transparent 8px);
+$outline: inset 0 0 0 1px $color;
 
 @mixin edge {
   &::after {
@@ -6,6 +8,7 @@ $strip: linear-gradient(to right, var(--color-hero-edge) 8px, transparent 8px);
     inset: 0;
     border-radius: inherit;
     background-image: $strip;
+    box-shadow: $outline;
     pointer-events: none;
     content: '';
   }

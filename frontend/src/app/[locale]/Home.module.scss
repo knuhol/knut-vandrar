@@ -17,4 +17,8 @@
 
 .sectionHeading {
   margin-bottom: var(--spacing-section-content);
+
+  @include viewport.below(tablet) {
+    margin-bottom: var(--spacing-heading-copy);
+  }
 }

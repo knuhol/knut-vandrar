@@ -28,6 +28,7 @@
   --color-orange-outline: color-mix(in srgb, var(--color-orange) 30%, transparent);
   --color-sage: #6b8f71;
   --color-hero-edge: #859a87;
+  --color-hero-edge-dark: #0c1a13;
   --color-ink: #1b211e;
   /* Neutral base for shades and shadows that are independent of ink. */
   --color-neutral-base: #222222;

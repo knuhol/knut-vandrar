@@ -89,7 +89,7 @@
   padding-block-start: max(0px, var(--section-start));
 }
 
-.collection > section + section:not(.archive) {
+.collection > section:not(.ongoing) + section:not(.archive) {
   @include viewport.from(tablet) {
     --previous-selection: var(--spacing-hike-selection-side);
   }
@@ -99,6 +99,13 @@
   @include viewport.from(tablet) {
     --leading-selection: var(--spacing-hike-selection-top);
     margin-block-start: min(0px, var(--section-start));
+
+    &:not(:last-child) {
+      // Match the gap below the Locations author panel, including the reserved selection border.
+      padding-block-end: calc(
+        var(--spacing-collection-section) - var(--spacing-hike-selection-side)
+      );
+    }
   }
 }
 
@@ -108,6 +115,13 @@
 
   @include viewport.from(tablet) {
     padding-block-end: calc(var(--section-gap) - var(--spacing-hike-selection-side));
+  }
+}
+
+.drafts:has(+ .planned) {
+  @include viewport.from(desktop) {
+    // The planned section already accounts for the preceding cards' selection border.
+    padding-block-end: var(--section-gap);
   }
 }
 

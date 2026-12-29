@@ -385,6 +385,7 @@
   inset: 0;
   background-color: var(--color-forest);
   background-image: hero-edge.$strip;
+  box-shadow: hero-edge.$outline;
 }
 
 .panel .panelControl:active {

@@ -86,6 +86,7 @@ export default async function Locations({ params }: Props) {
         }}
       />
       <Discovery items={items}>
+        <OverviewAuthor />
         {drafts.length > 0 && (
           <section
             id="draft-locations"
@@ -109,7 +110,6 @@ export default async function Locations({ params }: Props) {
             </Container>
           </section>
         )}
-        <OverviewAuthor />
       </Discovery>
     </HikeSelectionProvider>
   )
