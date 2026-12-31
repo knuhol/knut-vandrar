@@ -24,7 +24,7 @@ export function MessagePage({
   const photo = code === '404' ? 'trail' : 'camp'
 
   return (
-    <div className={styles.story}>
+    <div className={styles.story} data-page-not-found={code === '404' ? '' : undefined}>
       <div className={styles.message}>
         <Container>
           <section

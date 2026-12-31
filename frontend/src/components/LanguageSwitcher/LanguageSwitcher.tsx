@@ -2,7 +2,7 @@
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useTranslations } from 'next-intl'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { IconChevronDown as ChevronDown } from '@tabler/icons-react'
@@ -20,6 +20,15 @@ import type { Locale } from '@/i18n/routing'
 import { useCharacterShortcutsEnabled } from '@/navigation/shortcutPreferences'
 import { usePageShortcut } from '@/navigation/usePageShortcut'
 
+function notFoundPage() {
+  // The shared header stays mounted when the page beneath it renders a 404.
+  return document.querySelector('#content [data-page-not-found]') !== null
+}
+
+function notFoundHref(locale: Locale) {
+  return `/${locale}/404`
+}
+
 export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }>) {
   const t = useTranslations('Site')
   const pathname = usePathname()
@@ -27,6 +36,8 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
   const characterShortcutsEnabled = useCharacterShortcutsEnabled()
   const router = useRouter()
   const trigger = useRef<HTMLButtonElement>(null)
+  const [fromNotFound, setFromNotFound] = useState(false)
+  const LanguageLink = fromNotFound ? 'a' : Link
 
   function languageHref(target: Locale, fallbackToHome = false) {
     const query = new URLSearchParams({ locale, target, pathname, params: JSON.stringify(params) })
@@ -40,11 +51,20 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
   usePageShortcut('l', () => {
     const nextLocale =
       routing.locales[(routing.locales.indexOf(locale) + 1) % routing.locales.length]
+    if (notFoundPage()) {
+      window.location.assign(notFoundHref(nextLocale))
+      return
+    }
+
     router.push(languageHref(nextLocale, true), { scroll: false })
   })
 
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root
+      onOpenChange={(open) => {
+        if (open) setFromNotFound(notFoundPage())
+      }}
+    >
       <DropdownMenu.Trigger
         ref={trigger}
         data-keyboard-focus-only=""
@@ -70,10 +90,9 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
       >
         {routing.locales.map((language) => (
           <MenuItem key={language} active={language === locale} asChild>
-            <Link
-              href={languageHref(language)}
-              prefetch={false}
-              scroll={false}
+            <LanguageLink
+              href={fromNotFound ? notFoundHref(language) : languageHref(language)}
+              {...(!fromNotFound && { prefetch: false, scroll: false })}
               hrefLang={language}
               aria-current={language === locale ? 'true' : undefined}
               onClick={() => {
@@ -82,7 +101,7 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
             >
               <PublicFlag country={languageCountries[language]} />
               <span data-menu-label="">{t(`languages.${language}`)}</span>
-            </Link>
+            </LanguageLink>
           </MenuItem>
         ))}
       </DropdownSurface>
