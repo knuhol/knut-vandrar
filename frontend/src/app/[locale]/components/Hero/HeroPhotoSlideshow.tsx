@@ -133,6 +133,7 @@ export function HeroPhotoSlideshow({
       return
     }
     entrance.current = settleNeedle(artwork.current, 0)
+
     return () => {
       entrance.current?.cancel()
       entrance.current = undefined
