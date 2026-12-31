@@ -1,4 +1,3 @@
-import { IconInfoCircle } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 
 import { AccommodationOptions } from '../AccommodationOptions'
@@ -8,6 +7,7 @@ import styles from './TrailPracticalities.module.scss'
 
 import { waterIcons } from '@/icons/hiking'
 import { Heading } from '@/components/Heading/Heading'
+import { OvernightRestrictionTags } from '@/components/OvernightRestrictionTags/OvernightRestrictionTags'
 import type { TrailDetails } from '@/hiking/details'
 import type { Locale } from '@/i18n/routing'
 
@@ -110,19 +110,12 @@ export function TrailPracticalities({
             </Heading>
           </div>
           <div className={styles.restrictions}>
-            <IconInfoCircle className={styles.restrictionIcon} aria-hidden="true" />
-            <div className={styles.restrictionContent}>
-              {details.overnightRestrictions.length > 0 && (
-                <ul className={styles.restrictionList}>
-                  {details.overnightRestrictions.map((restriction) => (
-                    <li key={restriction}>{t(`restrictions.${restriction}`)}</li>
-                  ))}
-                </ul>
-              )}
-              {overnightNotes.map((note) => (
-                <p key={note}>{note}</p>
-              ))}
-            </div>
+            <OvernightRestrictionTags restrictions={details.overnightRestrictions} />
+            {overnightNotes.map((note) => (
+              <p key={note} className={styles.note}>
+                {note}
+              </p>
+            ))}
           </div>
         </section>
       )}

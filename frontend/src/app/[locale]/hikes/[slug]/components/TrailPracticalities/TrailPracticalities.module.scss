@@ -28,30 +28,6 @@
 }
 
 .restrictions {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(var(--spacing) * 2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  color: var(--color-muted);
-}
-
-.restrictionIcon {
-  margin-top: calc(var(--spacing) * 0.5);
-  width: calc(var(--spacing) * 4);
-  height: calc(var(--spacing) * 4);
-  flex-shrink: 0;
-  color: var(--color-sage);
-}
-
-.restrictionContent {
-  min-width: 0;
-  > :where(:not(:last-child)) {
-    margin-block-end: calc(var(--spacing) * 2);
-  }
-}
-
-.restrictionList {
   display: grid;
   gap: calc(var(--spacing) * 2);
 }

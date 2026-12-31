@@ -264,6 +264,9 @@
 }
 .rules {
   margin-top: 20px;
+  > ul {
+    margin-top: 12px;
+  }
   p {
     color: var(--color-muted);
   }

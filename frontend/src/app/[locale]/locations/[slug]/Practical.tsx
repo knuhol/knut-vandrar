@@ -4,6 +4,7 @@ import styles from './Destination.module.scss'
 import type { Destination } from '@/api/locations'
 import { locationPresentation, accommodationType } from '@/hiking/presentation'
 import { Heading } from '@/components/Heading/Heading'
+import { OvernightRestrictionTags } from '@/components/OvernightRestrictionTags/OvernightRestrictionTags'
 import { Seasons } from '@/components/LocationCard/Seasons'
 import { waterIcons } from '@/icons/hiking'
 import { accommodationAppearance } from '@/icons/accommodation'
@@ -107,16 +108,8 @@ export function Practical({ item }: { item: Destination }) {
         {(details.overnightRestrictions.length > 0 || details.overnightNote) && (
           <div className={styles.rules}>
             <Heading as="h3">{t('locations.rules')}</Heading>
-            <p>
-              {[
-                ...details.overnightRestrictions.map((key) =>
-                  t(`practicalities.restrictions.${key}`),
-                ),
-                details.overnightNote,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </p>
+            <OvernightRestrictionTags restrictions={details.overnightRestrictions} />
+            {details.overnightNote && <p>{details.overnightNote}</p>}
           </div>
         )}
       </div>
