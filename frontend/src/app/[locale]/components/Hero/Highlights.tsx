@@ -55,16 +55,17 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
           const Icon = hikes ? IconFootsteps : IconMap
           const href = hikes ? hikesPath(locale) : locationsPath(locale)
           const anchor = hikes ? '#stories' : '#plan'
-          const target = ongoing ? anchor : href
+          // Let PageMotion move keyboard focus for same-page links.
+          const HighlightLink = ongoing ? 'a' : NextLink
 
           return (
-            <NextLink
+            <HighlightLink
               key={kind}
               data-home-action={ongoing ? 'hero_to_' + anchor.slice(1) : action}
               data-link-kind="highlight"
-              href={target}
+              href={ongoing ? anchor : href}
               className={styles.highlight}
-              prefetch={false}
+              prefetch={ongoing ? undefined : false}
             >
               <Icon aria-hidden className={styles.symbol} />
               <div>
@@ -76,7 +77,7 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
                 </Heading>
                 <p>{display(t(hikes ? 'storiesBlurb' : 'planBlurb'))}</p>
               </div>
-            </NextLink>
+            </HighlightLink>
           )
         }
         if (kind === 'pick' && pick) {
