@@ -39,11 +39,11 @@
   display: grid;
   align-items: end;
   min-block-size: calc(var(--spacing) * 28);
-  padding-block: var(--spacing-heading-copy);
+  padding: var(--spacing-heading-copy);
 
   @include viewport.from(desktop) {
     grid-area: 1 / 1;
-    padding-block: var(--spacing-copy-action);
+    padding: var(--spacing-copy-action);
   }
 }
 
@@ -78,16 +78,9 @@
   }
 }
 
-.caption {
-  position: relative;
-
-  @include viewport.from(desktop) {
-    text-align: end;
-  }
-}
-
 .place {
-  display: inline-block;
+  position: relative;
+  justify-self: end;
   max-inline-size: 100%;
   border-radius: var(--radius-sm);
   background-color: var(--color-forest-dark);
