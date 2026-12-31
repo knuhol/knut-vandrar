@@ -1,4 +1,5 @@
 @use 'public-hero-edge' as hero-edge;
+@use 'public-interactions' as interaction;
 
 .overviewAuthor {
   padding-block: var(--spacing-content-gutter);
@@ -7,6 +8,9 @@
   }
 }
 .portrait {
+  @include interaction.card-photo-transition;
+
+  display: block;
   aspect-ratio: 1;
   border-radius: 50%;
   object-fit: cover;
@@ -28,7 +32,7 @@
     padding-top: 20px;
   }
   // Follow the circular portrait edge as the photo grows beyond the 64px experience avatar.
-  .about svg {
+  .portraitLink svg {
     right: calc(15% - 14px);
     bottom: calc(15% - 14px);
   }
@@ -177,10 +181,11 @@
     display: none;
   }
 }
-.about {
+.portraitLink {
+  --focus-outline-offset: calc(var(--spacing) * 1.5);
   display: block;
   position: relative;
-  line-height: 0;
+  border-radius: var(--radius-full);
   svg {
     position: absolute;
     bottom: -4px;
@@ -190,6 +195,19 @@
     color: var(--color-forest);
     background: var(--color-cream);
     border-radius: 50%;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .portraitLink {
+    transition:
+      transform var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+    &:hover {
+      @include interaction.card-lift;
+    }
+    &:hover .portrait {
+      scale: var(--scale-hike-cover-hover);
+    }
   }
 }
 .intro {
