@@ -629,19 +629,13 @@
   visibility: hidden;
 }
 @media (width>=2050px) {
-  .slide[data-photo='0'] img {
-    object-position: 43% 41%;
-  }
   .slide[data-photo='2'] img {
     object-position: 58% 39%;
-  }
-  .slide[data-photo='7'] img {
-    object-position: 46% 43%;
   }
 }
 @media (width>=2386px) {
   .slide[data-photo='0'] img {
-    object-position: 43% 46%;
+    object-position: 56% 52%;
   }
   .slide[data-photo='1'] img {
     object-position: center 79%;
@@ -650,10 +644,10 @@
     object-position: 58% 47%;
   }
   .slide[data-photo='3'] img {
-    object-position: 58% 85%;
+    object-position: 21% 29%;
   }
   .slide[data-photo='4'] img {
-    object-position: 70% 51%;
+    object-position: 55% 75%;
   }
   .slide[data-photo='5'] img {
     object-position: 34% 64%;
@@ -662,7 +656,7 @@
     object-position: 66% 63%;
   }
   .slide[data-photo='7'] img {
-    object-position: 46% 35%;
+    object-position: 54% 54%;
   }
   .slide[data-photo='8'] img {
     object-position: 64% 67%;

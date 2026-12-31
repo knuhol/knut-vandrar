@@ -42,10 +42,10 @@ import fulufjalletWide from './photos/fulufjallet-3840.avif'
 // Wide slides use the cover encoder on the original photos at 3840 px and AVIF quality 72.
 // After resizing, apply Pillow UnsharpMask(1, 50, 3), limiting each channel change to ±8.
 export const heroPhotos = [
-  // Sylarna approach, Jämtland Mountains
+  // Sylarna massif from the mountain station, Jämtland Mountains
   {
     sources: [sylarnaSmall, sylarnaMedium, sylarnaLarge, sylarnaWide],
-    position: '43% 55%',
+    position: '56% 63%',
   },
   // Sjnjuvtjudisjåhkå near Treparksmötet, Padjelanta & Stora Sjöfallet
   {
@@ -57,15 +57,15 @@ export const heroPhotos = [
     sources: [muddusSmall, muddusMedium, muddusLarge, muddusWide],
     position: '58% 47%',
   },
-  // Snowy trail, Bogesundslandet
+  // Västerhaga lighthouse, Bogesundslandet
   {
     sources: [bogesundSmall, bogesundMedium, bogesundLarge, bogesundWide],
-    position: '58% center',
+    position: '21% 32%',
   },
-  // Gladåkern hut, Glaskogen
+  // Boardwalk near Övre Gla, Glaskogen
   {
     sources: [glaskogenSmall, glaskogenMedium, glaskogenLarge, glaskogenWide],
-    position: '70% 33%',
+    position: '55% 83%',
   },
   // Rocky cove on Stora Jolpan, Stockholm Archipelago Trail
   {
@@ -77,10 +77,10 @@ export const heroPhotos = [
     sources: [storeMosseSmall, storeMosseMedium, storeMosseLarge, storeMosseWide],
     position: '66% 54%',
   },
-  // Canyon view, Abisko
+  // Abiskoeatnu canyon, Abisko
   {
     sources: [abiskoSmall, abiskoMedium, abiskoLarge, abiskoWide],
-    position: '46% 52%',
+    position: '54% 62%',
   },
   // Riverside forest path, Lemmenjoki
   {
