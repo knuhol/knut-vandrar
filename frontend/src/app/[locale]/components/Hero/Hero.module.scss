@@ -125,6 +125,10 @@
     text-wrap: balance;
   }
 }
+.hero[data-ongoing='true'] h1 {
+  // Keep the heading clear of the trail as it curves toward the actions.
+  max-width: 8.25em;
+}
 .hero:lang(cs)[data-ongoing='false'] h1 {
   max-width: 9em;
 }
@@ -748,11 +752,5 @@
   100% {
     translate: 15% 1%;
     opacity: 0.75;
-  }
-}
-
-@media (width>=1565px) {
-  .hero[data-ongoing='true']:lang(cs) h1 {
-    max-width: 8.25em;
   }
 }
