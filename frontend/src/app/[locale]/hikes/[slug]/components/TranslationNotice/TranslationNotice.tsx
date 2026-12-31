@@ -5,6 +5,7 @@ import { IconArrowUpRight, IconChevronDown, IconInfoCircle } from '@tabler/icons
 import { useLocale, useTranslations } from 'next-intl'
 
 import styles from './TranslationNotice.module.scss'
+import panelStyles from '@/components/PopoverPanel/PopoverPanel.module.scss'
 import { Link } from '@/i18n/navigation'
 import { PageKey, staticPages } from '@/content/staticPages'
 
@@ -75,10 +76,10 @@ export function TranslationNotice() {
         <IconChevronDown className={styles.chevron} aria-hidden="true" />
       </button>
       <div id={id} hidden={!open} className={styles.popover}>
-        <div className={styles.panel}>
-          <div className={styles.copy}>
+        <div className={panelStyles.panel}>
+          <div className={panelStyles.copy}>
             {locale === 'cs' && <p className={styles.title}>{t('translationNoticeTitle')}</p>}
-            <p className={styles.description}>{t('translationNoticeDescription')}</p>
+            <p className={panelStyles.description}>{t('translationNoticeDescription')}</p>
           </div>
           {locale === 'cs' && (
             <div className={styles.footer}>

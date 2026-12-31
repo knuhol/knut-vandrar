@@ -1,0 +1,24 @@
+.panel {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-beige);
+  border-top: 2px solid var(--color-orange);
+  background-color: var(--color-paper);
+  box-shadow: var(--shadow-lg);
+}
+
+.copy {
+  > :where(:not(:last-child)) {
+    margin-block-end: calc(var(--spacing) * 4);
+  }
+  padding: calc(var(--spacing) * 5);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  @include viewport.from(tablet) {
+    padding: calc(var(--spacing) * 6);
+  }
+}
+
+.description {
+  color: var(--color-muted);
+}
