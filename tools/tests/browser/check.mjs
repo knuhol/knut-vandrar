@@ -7,6 +7,7 @@ import { checkFieldGroups } from './field.mjs'
 import { checkFilmControls, filmPanel } from './film.mjs'
 import { checkImages } from './images.mjs'
 import { browseHikes, publishAsAdmin } from './journeys.mjs'
+import { checkNotFoundLanguage } from './notFoundLanguage.mjs'
 import { serve } from './server.mjs'
 import { checkStreaming } from './streaming.mjs'
 
@@ -432,6 +433,7 @@ try {
   browser = await chromium.launch({
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
+  await checkNotFoundLanguage(browser, origin)
   await checkAdminIcons(browser, origin, signIn)
   await checkStreaming(browser, origin, api, signIn)
   await checkImages(browser, origin, api)
