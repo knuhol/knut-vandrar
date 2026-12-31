@@ -23,6 +23,7 @@ export async function checkNotFoundLanguage(browser, origin) {
   page.setDefaultTimeout(15000)
 
   async function switchLanguage(from, to) {
+    await page.waitForFunction(() => Boolean(window.next?.router))
     await page.getByRole('button', { name: languages[from].trigger, exact: true }).press('Enter')
     await page.getByRole('menuitem', { name: languages[to].name, exact: true }).click()
   }
