@@ -248,10 +248,8 @@ export function HeroPhotoSlideshow({
                 alt=""
                 fill
                 unoptimized
-                loading="eager"
-                fetchPriority={
-                  index === initialPhotoOrder[0] && index === active ? 'high' : undefined
-                }
+                loading="lazy"
+                fetchPriority={index === active ? 'high' : 'low'}
                 style={{ '--position': photo.position } as React.CSSProperties}
                 onLoad={() => {
                   if (index === active) {

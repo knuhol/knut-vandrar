@@ -490,35 +490,27 @@
     }
   }
   .hero[data-ongoing='true'] {
-    --size: min(28vw, 150px);
-    --gap: min(8vw, 38px);
+    --size: clamp(84px, 27vw, 140px);
+    .copy {
+      grid-template-rows: auto auto auto;
+    }
     .portraitLink {
-      left: 0;
-      top: 3px;
-      bottom: auto;
-      align-self: start;
-      z-index: 1;
+      left: 2px;
+      bottom: calc(100% + 16px + var(--size) * 0.06);
     }
     .greeting {
       grid-column: 1/-1;
-      grid-row: 1;
-      padding-right: 0;
-      // Let a long place name use the full line below the tilted portrait.
-      &::before {
-        content: '';
-        float: left;
-        width: calc(var(--size) + var(--gap));
-        height: calc(var(--size) * 1.4);
-      }
     }
     h1 {
       line-height: 1.1;
       max-width: none;
+      margin-left: 0;
       text-wrap: wrap;
       span {
         display: inline-block;
-        max-width: 100%;
-        overflow-wrap: break-word;
+        max-inline-size: 100%;
+        vertical-align: bottom;
+        text-wrap: balance;
       }
     }
     .status {
@@ -554,7 +546,6 @@
 }
 @media (width <=390px) {
   .hero[data-ongoing='true'] {
-    --size: 27vw;
     h1 {
       font-size: min(var(--text-4xl), max(1.62rem, 8.35vw));
     }
@@ -578,16 +569,9 @@
 }
 @media (width <360px) {
   .hero[data-ongoing='true'] {
-    --size: 25.5vw;
     h1 {
       font-size: max(1.62rem, 8.1vw);
     }
-  }
-}
-@media (width <=455px) {
-  .hero[data-ongoing='true']:lang(cs) {
-    --size: min(28vw, max(21vw, 94vw - 279px));
-    --gap: 6vw;
   }
 }
 .route {

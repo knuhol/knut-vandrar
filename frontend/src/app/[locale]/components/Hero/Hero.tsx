@@ -36,7 +36,7 @@ export function Hero({
               {...authorPortrait}
               sizes={homePortraitSizes}
               alt=""
-              loading="eager"
+              loading="lazy"
               fetchPriority="high"
             />
           </span>
