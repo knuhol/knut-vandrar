@@ -244,10 +244,19 @@ export const messages = {
         overnights: 'Övernattningsmöjligheter',
         restrictionsLabel: 'Att tänka på vid övernattning',
         restrictions: {
-          campingRestrictions:
-            'Det kan finnas lokala regler för tältning. Kontrollera vad som gäller där du tänker övernatta.',
-          bookingRequired: 'Vissa boenden kan behöva bokas i förväg.',
-          feesMayApply: 'Boende och användning av vissa anläggningar kan kosta pengar.',
+          campingRestrictions: {
+            label: 'Tältrestriktioner',
+            description:
+              'Det kan finnas lokala regler för tältning. Kontrollera vad som gäller där du tänker övernatta.',
+          },
+          feesMayApply: {
+            label: 'Avgifter',
+            description: 'Avgifter tas ut för vissa boenden och anläggningar.',
+          },
+          bookingRequired: {
+            label: 'Bokning',
+            description: 'Vissa boenden måste bokas i förväg.',
+          },
         },
       },
       brand: 'Knut vandrar',
@@ -625,10 +634,19 @@ export const messages = {
         overnights: 'Overnight options',
         restrictionsLabel: 'What to know about overnight stays',
         restrictions: {
-          campingRestrictions:
-            'Local camping restrictions may apply. Check the rules where you plan to stay.',
-          bookingRequired: 'Some accommodation may require advance booking.',
-          feesMayApply: 'You may need to pay for accommodation and some facilities.',
+          campingRestrictions: {
+            label: 'Camping restrictions',
+            description:
+              'Local camping restrictions may apply. Check the rules where you plan to stay.',
+          },
+          feesMayApply: {
+            label: 'Fees',
+            description: 'Fees apply to some accommodation and facilities.',
+          },
+          bookingRequired: {
+            label: 'Booking',
+            description: 'Some accommodation must be booked in advance.',
+          },
         },
       },
       brand: 'Knut vandrar',
@@ -1019,10 +1037,19 @@ export const messages = {
         overnights: 'Možnosti noclehu',
         restrictionsLabel: 'Co vědět o noclehu',
         restrictions: {
-          campingRestrictions:
-            'Než si postavíš stan, ověř si, jaká pravidla pro stanování na místě platí.',
-          bookingRequired: 'Některá ubytování může být potřeba rezervovat předem.',
-          feesMayApply: 'Za ubytování a využití některých zařízení se může platit.',
+          campingRestrictions: {
+            label: 'Omezení stanování',
+            description:
+              'Než si postavíš stan, ověř si, jaká pravidla pro stanování na místě platí.',
+          },
+          feesMayApply: {
+            label: 'Poplatky',
+            description: 'Za některá ubytování a využití některých zařízení se platí.',
+          },
+          bookingRequired: {
+            label: 'Rezervace',
+            description: 'Některá ubytování je nutné rezervovat předem.',
+          },
         },
       },
       brand: 'Knut vandrar',
