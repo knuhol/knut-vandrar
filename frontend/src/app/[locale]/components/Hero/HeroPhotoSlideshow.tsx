@@ -231,7 +231,7 @@ export function HeroPhotoSlideshow({
         {slides.map((index) => {
           const photo = heroPhotos[index]
           const [small, medium, large, wide] = photo.sources
-          const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
+          const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w, ${wide.src} 3840w`
 
           return (
             <picture
