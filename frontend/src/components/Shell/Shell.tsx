@@ -89,7 +89,7 @@ export async function Footer({ locale }: { locale?: Locale }) {
           <p className={styles.tagline}>{t('footer')}</p>
         </div>
         <div className={styles.links}>
-          <nav aria-label={t('navigation')}>
+          <nav aria-label={t('footerNavigation')}>
             <Link data-home-action="footer_hikes" href="/hikes" locale={locale}>
               {t('hikes')}
             </Link>
