@@ -129,9 +129,7 @@
     font-size: var(--text-sm);
     color: var(--color-muted);
   }
-  > p,
-  .supplies p,
-  .rules > p {
+  p {
     margin-top: 12px;
     white-space: pre-line;
   }
@@ -269,7 +267,7 @@
   > ul {
     margin-top: 12px;
   }
-  > p {
+  p {
     color: var(--color-muted);
   }
 }

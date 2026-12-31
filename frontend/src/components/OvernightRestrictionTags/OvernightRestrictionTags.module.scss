@@ -1,3 +1,5 @@
+@use 'public-popover' as popover;
+
 .tags {
   display: flex;
   flex-wrap: wrap;
@@ -53,12 +55,14 @@
 }
 
 .popover {
+  @include popover.panel;
   position: fixed;
-  inset: auto;
+  z-index: 50;
   width: 280px;
-  margin: 0;
+  overflow: auto;
 }
 
-.popover:popover-open {
-  overflow: auto;
+.copy {
+  @include popover.copy;
+  color: var(--color-muted);
 }

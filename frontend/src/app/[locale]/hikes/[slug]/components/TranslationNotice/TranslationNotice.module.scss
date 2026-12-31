@@ -1,3 +1,5 @@
+@use 'public-popover' as popover;
+
 .notice {
   position: relative;
   width: fit-content;
@@ -59,6 +61,18 @@
   width: var(--container-popover);
   max-width: calc(100vw - var(--spacing) * 8);
   padding-top: calc(var(--spacing) * 3);
+}
+
+.panel {
+  @include popover.panel;
+}
+
+.copy {
+  @include popover.copy;
+}
+
+.description {
+  color: var(--color-muted);
 }
 
 .title {

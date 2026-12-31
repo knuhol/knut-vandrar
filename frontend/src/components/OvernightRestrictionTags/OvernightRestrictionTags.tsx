@@ -1,11 +1,17 @@
 'use client'
 
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { IconAlertTriangle, IconChevronDown } from '@tabler/icons-react'
 import { useTranslations } from 'next-intl'
 
 import styles from './OvernightRestrictionTags.module.scss'
-import panelStyles from '@/components/PopoverPanel/PopoverPanel.module.scss'
 import type { TrailDetails } from '@/hiking/details'
 
 type Restriction = TrailDetails['overnightRestrictions'][number]
@@ -48,17 +54,45 @@ function placePanel(button: HTMLButtonElement, panel: HTMLDivElement) {
   panel.style.visibility = anchorVisible ? 'visible' : 'hidden'
 }
 
-function pointerInGap(event: PointerEvent, button: HTMLButtonElement, panel: HTMLDivElement) {
+function pointerTowardPanel(
+  event: PointerEvent,
+  button: HTMLButtonElement,
+  panel: HTMLDivElement,
+  gapOnly = false,
+) {
   const { clientX, clientY } = event
   const anchor = button.getBoundingClientRect()
   const popup = panel.getBoundingClientRect()
+  const overPanel =
+    clientX >= popup.left &&
+    clientX <= popup.right &&
+    clientY >= popup.top &&
+    clientY <= popup.bottom
+  if (!gapOnly && overPanel) {
+    return true
+  }
 
-  return (
-    clientX >= Math.max(anchor.left, popup.left) &&
-    clientX <= Math.min(anchor.right, popup.right) &&
-    clientY >= Math.min(anchor.bottom, popup.bottom) &&
-    clientY <= Math.max(anchor.top, popup.top)
-  )
+  const below = popup.top >= anchor.bottom
+  if (!below && popup.bottom > anchor.top) {
+    return false
+  }
+
+  const panelEdge = below ? popup.top : popup.bottom
+  const tagEdge = below ? anchor.bottom : anchor.top
+  const oppositeTagEdge = below ? anchor.top : anchor.bottom
+  if (
+    gapOnly &&
+    (clientY < Math.min(tagEdge, panelEdge) || clientY > Math.max(tagEdge, panelEdge))
+  ) {
+    return false
+  }
+
+  // Widen from the tag to the panel so diagonal movement can leave the side of the tag.
+  const progress = (clientY - oppositeTagEdge) / (panelEdge - oppositeTagEdge)
+  const left = Math.min(anchor.left, anchor.left + (popup.left - anchor.left) * progress)
+  const right = Math.max(anchor.right, anchor.right + (popup.right - anchor.right) * progress)
+
+  return progress >= 0 && progress <= 1 && clientX >= left && clientX <= right
 }
 
 export function OvernightRestrictionTags({
@@ -87,7 +121,11 @@ export function OvernightRestrictionTags({
         return
       }
       const path = event.composedPath()
-      if (!path.includes(button) && !path.includes(panel) && !pointerInGap(event, button, panel)) {
+      if (
+        !path.includes(button) &&
+        !path.includes(panel) &&
+        !pointerTowardPanel(event, button, panel)
+      ) {
         dismissHover()
       }
     }
@@ -110,7 +148,6 @@ export function OvernightRestrictionTags({
       placePanel(button, panel)
     }
 
-    panel.showPopover()
     reposition()
 
     const observer = new ResizeObserver(reposition)
@@ -128,7 +165,6 @@ export function OvernightRestrictionTags({
     }
 
     return () => {
-      panel.hidePopover()
       observer.disconnect()
       window.removeEventListener('scroll', reposition, true)
       window.removeEventListener('resize', reposition)
@@ -148,11 +184,27 @@ export function OvernightRestrictionTags({
     return null
   }
 
+  function openOnHover(event: ReactPointerEvent<HTMLButtonElement>, restriction: Restriction) {
+    if (event.pointerType !== 'mouse' || active?.restriction === restriction) {
+      return
+    }
+    const panel = openPanel.current
+    const crossingToPanel =
+      active?.mode === 'hover' &&
+      panel &&
+      pointerTowardPanel(event.nativeEvent, active.button, panel, true)
+
+    if (!crossingToPanel) {
+      setActive({ restriction, button: event.currentTarget, mode: 'hover' })
+    }
+  }
+
   return (
     <ul className={styles.tags}>
       {visibleRestrictions.map((restriction) => {
         const open = active?.restriction === restriction
         const panelId = `${id}-${restriction}`
+        const description = t(`${restriction}.description`)
 
         return (
           <li key={restriction}>
@@ -164,8 +216,12 @@ export function OvernightRestrictionTags({
               aria-controls={panelId}
               aria-describedby={panelId}
               onPointerEnter={(event) => {
-                if (event.pointerType === 'mouse' && !open) {
-                  setActive({ restriction, button: event.currentTarget, mode: 'hover' })
+                openOnHover(event, restriction)
+              }}
+              onPointerMove={(event) => {
+                // A wrapped tag can share part of the gap with the open panel.
+                if (active?.mode === 'hover') {
+                  openOnHover(event, restriction)
                 }
               }}
               onFocus={(event) => {
@@ -195,16 +251,18 @@ export function OvernightRestrictionTags({
               <span>{t(`${restriction}.label`)}</span>
               <IconChevronDown className={styles.chevron} aria-hidden="true" />
             </button>
-            <div
-              className={`${styles.popover} ${panelStyles.panel}`}
-              id={panelId}
-              ref={open ? openPanel : undefined}
-              popover="manual"
-            >
-              <div className={panelStyles.copy}>
-                <p className={panelStyles.description}>{t(`${restriction}.description`)}</p>
-              </div>
-            </div>
+            {open ? (
+              createPortal(
+                <div className={styles.popover} id={panelId} ref={openPanel}>
+                  <p className={styles.copy}>{description}</p>
+                </div>,
+                document.body,
+              )
+            ) : (
+              <p id={panelId} hidden>
+                {description}
+              </p>
+            )}
           </li>
         )
       })}
