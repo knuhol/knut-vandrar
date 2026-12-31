@@ -120,6 +120,7 @@
 }
 .greeting {
   h1 {
+    overflow-wrap: anywhere;
     margin-left: -2px;
     text-wrap: balance;
   }
@@ -148,6 +149,7 @@
   }
 }
 .lead {
+  overflow-wrap: anywhere;
   font-size: var(--text-xl);
   margin: 20px 0 24px;
   max-width: min(28em, 38vw);
@@ -488,16 +490,32 @@
     --gap: min(8vw, 38px);
     .portraitLink {
       left: 0;
+      top: 3px;
       bottom: auto;
-      align-self: center;
+      align-self: start;
+      z-index: 1;
     }
     .greeting {
+      grid-column: 1/-1;
+      grid-row: 1;
       padding-right: 0;
+      // Let a long place name use the full line below the tilted portrait.
+      &::before {
+        content: '';
+        float: left;
+        width: calc(var(--size) + var(--gap));
+        height: calc(var(--size) * 1.4);
+      }
     }
     h1 {
       line-height: 1.1;
       max-width: none;
-      overflow-wrap: normal;
+      text-wrap: wrap;
+      span {
+        display: inline-block;
+        max-width: 100%;
+        overflow-wrap: break-word;
+      }
     }
     .status {
       gap: 7px;

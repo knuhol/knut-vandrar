@@ -1,9 +1,11 @@
+import { Suspense } from 'react'
 import NextLink from 'next/link'
 import { useFormatter, useTranslations } from 'next-intl'
 import { IconArrowRight, IconRoute, IconMap, IconFootsteps } from '@tabler/icons-react'
 import { FeaturedFilm } from '../FeaturedFilm/FeaturedFilm'
 import type { selectHighlights } from '../../homeContent'
 import { typography } from '../../typography'
+import { plannedOutline } from './plannedOutline'
 import { HighlightCover } from './HighlightCover'
 import styles from './Highlights.module.scss'
 import { Heading } from '@/components/Heading/Heading'
@@ -22,6 +24,27 @@ type Props = {
   pick?: CardData
   season?: 'winter' | 'spring' | 'summer' | 'autumn'
   ongoing: boolean
+}
+
+const routeIcon = <IconRoute className={styles.route} aria-hidden />
+
+async function PlannedRoute({ id, locale }: { id: string; locale: Locale }) {
+  const path = await plannedOutline(id, locale)
+
+  return path ? (
+    <svg className={styles.route} viewBox="0 0 100 80" aria-hidden="true">
+      <path
+        d={path}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  ) : (
+    routeIcon
+  )
 }
 
 export function Highlights({ locale, selection, film, pick, season, ongoing }: Props) {
@@ -134,7 +157,9 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
             href={hikePath(locale, hike.slug)}
           >
             {planned ? (
-              <IconRoute className={styles.route} aria-hidden />
+              <Suspense fallback={routeIcon}>
+                <PlannedRoute id={hike.id} locale={locale} />
+              </Suspense>
             ) : (
               <div className={styles.media}>
                 <HighlightCover

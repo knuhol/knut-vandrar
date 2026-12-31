@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useLocale, useTranslations, useFormatter } from 'next-intl'
 import { IconArrowRight } from '@tabler/icons-react'
 import { HikeLiveBadge } from '../HikeLiveBadge/HikeLiveBadge'
@@ -14,34 +15,36 @@ import { Link } from '@/i18n/navigation'
 import type { Locale } from '@/i18n/routing'
 
 function useRoute(facts?: OngoingFacts) {
-  const locale = useLocale()
   const t = useTranslations('Site')
   const format = useFormatter()
   if (!facts) {
     return {}
   }
-  const { loop, sweden } = facts
-  const start = locale === 'cs' && facts.start !== 'Glava' ? undefined : facts.start
+  const { loop, sweden, start } = facts
   const distance = facts.distance
     ? t('distance', { value: format.number(facts.distance, { maximumFractionDigits: 0 }) })
     : undefined
-  const shortRoute = loop && start ? t('homepage.route.loopFrom', { start }) : undefined
+  const shortRoute = start
+    ? t(loop ? 'homepage.route.loopFrom' : 'homepage.route.start', { start })
+    : undefined
   let route = shortRoute
   if (loop && start && distance) {
     route = t(sweden ? 'homepage.route.loopSweden' : 'homepage.route.loopFromDistance', {
       start,
       distance,
     })
-  } else if (loop && distance) {
-    route = t('homepage.route.loopDistance', { distance })
   } else if (start && distance) {
     route = t('homepage.route.routeFrom', { start, distance })
+  } else if (distance) {
+    route = t(loop ? 'homepage.route.loopDistance' : 'homepage.route.distance', { distance })
   }
+
+  const mobile = shortRoute ?? route
 
   return {
     intro: route ? t('homepage.hikeIntroTemplate', { route }) : t('homepage.fallbackIntro'),
-    mobile: shortRoute
-      ? t('homepage.hikeMobileTemplate', { shortRoute })
+    mobile: mobile
+      ? t('homepage.hikeMobileTemplate', { shortRoute: mobile })
       : t('homepage.fallbackMobile'),
   }
 }
@@ -55,15 +58,18 @@ export function Introduction({ facts }: { facts?: OngoingFacts }) {
   const live = !waiting && matching?.sending
   const { intro, mobile } = useRoute(facts)
   const display = (text: string) => typography(locale, text)
-  let heading = t('greeting')
+  let heading: ReactNode = display(t('greeting'))
   if (facts) {
-    heading = t('fallbackHeading')
-    // Only use place phrases with known localized preposition and case.
-    if (facts.place === 'Glaskogen') {
-      heading = t('liveHeadingTemplate', { where: t('route.glaskogen') })
-    }
+    const { place, kind } = facts
     if (waiting) {
-      heading = t('awaitingDeparture')
+      heading = display(t('awaitingDeparture'))
+    } else if (place && (kind === 'trail' || kind === 'area')) {
+      heading = t.rich(kind === 'trail' ? 'trailHeading' : 'areaHeading', {
+        place,
+        name: (text) => <span>{text}</span>,
+      })
+    } else {
+      heading = place ? <span>{place}</span> : display(t('fallbackHeading'))
     }
   }
   const trackingAction = live ? 'hero_live' : 'hero_route'
@@ -113,7 +119,7 @@ export function Introduction({ facts }: { facts?: OngoingFacts }) {
             <span>{display(t('onTrail'))}</span>
           </div>
         )}
-        <Heading>{display(heading)}</Heading>
+        <Heading>{heading}</Heading>
         {!facts && about}
       </div>
       <p className={styles.lead}>
@@ -126,6 +132,7 @@ export function Introduction({ facts }: { facts?: OngoingFacts }) {
           <>
             <ButtonLink
               data-home-action={waiting ? 'hero_departure' : trackingAction}
+              locale={facts.hikeLocale === locale ? undefined : facts.hikeLocale}
               href={{ pathname: '/hikes/[slug]', params: { slug: facts.slug }, hash: 'map' }}
             >
               {t(waiting ? 'mapFallback' : trackingLabel)}

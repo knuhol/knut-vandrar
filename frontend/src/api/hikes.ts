@@ -59,20 +59,19 @@ export const getHike = cache(
   },
 )
 
-export const getOngoingHike = cache(
-  async (locale: Locale, scope: 'viewer' | 'public' = 'viewer') => {
-    try {
-      const reader = scope === 'public' ? publicHikes : client
-      const response = await reader['/api/hikes/ongoing'].get({
-        query: { locale, include_announcement: true },
-      })
+// The ongoing endpoint includes private replays only for an authenticated LOCAL viewer.
+export const getOngoingHike = cache(async (locale: Locale) => {
+  try {
+    const reader = serverConfig.deploymentEnvironment === 'local' ? client : publicHikes
+    const response = await reader['/api/hikes/ongoing'].get({
+      query: { locale, include_announcement: true },
+    })
 
-      return response.ok ? await response.json() : null
-    } catch {
-      return null
-    }
-  },
-)
+    return response.ok ? await response.json() : null
+  } catch {
+    return null
+  }
+})
 
 export async function getHikeDiscovery(offset = 0, limit = 100) {
   const response = await client['/api/discovery/hikes'].get({ query: { offset, limit } })
@@ -185,8 +184,13 @@ export async function getPublicPhoto(hikeId: string, photoId: string, locale: Lo
   }
 }
 
-export async function getPlannedDistance(hikeId: string, locale: Locale) {
-  const response = await publicHikes['/api/hikes/{hike_id}/planned-map'].get({
+export async function getPlannedMap(
+  hikeId: string,
+  locale: Locale,
+  scope: 'public' | 'viewer' = 'public',
+) {
+  const reader = scope === 'public' ? publicHikes : client
+  const response = await reader['/api/hikes/{hike_id}/planned-map'].get({
     params: { hike_id: hikeId },
     query: { locale },
   })
@@ -194,9 +198,9 @@ export async function getPlannedDistance(hikeId: string, locale: Locale) {
     return undefined
   }
   const plan = await response.json()
-  if (plan.tracking_only || !Number.isFinite(plan.total) || plan.total < 500) {
+  if (plan.tracking_only) {
     return undefined
   }
 
-  return plan.total / 1000
+  return plan
 }

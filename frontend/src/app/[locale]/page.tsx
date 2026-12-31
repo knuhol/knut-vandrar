@@ -59,7 +59,7 @@ export default async function Home({ params, searchParams }: Props) {
 
   const [collection, ongoing, recommendations] = await Promise.all([
     getHikeCollection(locale).catch(() => []),
-    getOngoingHike(locale, 'public'),
+    getOngoingHike(locale),
     getRecommendations(locale).catch(() => null),
   ])
   const rows = publicRows(collection)
@@ -71,7 +71,7 @@ export default async function Home({ params, searchParams }: Props) {
   const selection = selectHighlights(rows, film, picks.length > 0)
   const content = homeEditorial(locale, selection.historical)
   const facts =
-    ongoing && ongoing.locale === locale && ongoing.slug
+    ongoing?.slug && (ongoing.locale === locale || ongoing.announcement?.private_cover)
       ? await ongoingFacts(locale, ongoing, rows)
       : undefined
 

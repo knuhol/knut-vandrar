@@ -175,6 +175,7 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
         width={180 * treeSize}
         height={190 * treeSize}
       />
+      {edge('foreground', height - 190 * k, 190 * k + 1)}
     </>
   )
 }

@@ -230,7 +230,7 @@ export function HeroPhotoSlideshow({
       <div className={styles.sky}>
         {slides.map((index) => {
           const photo = heroPhotos[index]
-          const [small, medium, large] = photo.sources
+          const [small, medium, large, wide] = photo.sources
           const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
 
           return (
@@ -240,6 +240,7 @@ export function HeroPhotoSlideshow({
               data-photo={index}
               data-slide={index === active ? 'active' : 'inactive'}
             >
+              <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={wide.src} />
               <source media={responsiveMedia.tablet} srcSet={desktopSources} sizes="100vw" />
               <source srcSet={`${small.src} 1x, ${medium.src} 2x`} />
               <Image

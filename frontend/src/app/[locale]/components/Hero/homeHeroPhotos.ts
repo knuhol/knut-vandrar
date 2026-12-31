@@ -1,84 +1,94 @@
 import sylarnaSmall from './photos/sylarna-960.avif'
 import sylarnaMedium from './photos/sylarna-1600.avif'
 import sylarnaLarge from './photos/sylarna-2560.avif'
+import sylarnaWide from './photos/sylarna-3840.avif'
 import treparksmotetSmall from './photos/treparksmotet-960.avif'
 import treparksmotetMedium from './photos/treparksmotet-1600.avif'
 import treparksmotetLarge from './photos/treparksmotet-2560.avif'
+import treparksmotetWide from './photos/treparksmotet-3840.avif'
 import muddusSmall from './photos/muddus-960.avif'
 import muddusMedium from './photos/muddus-1600.avif'
 import muddusLarge from './photos/muddus-2560.avif'
+import muddusWide from './photos/muddus-3840.avif'
 import bogesundSmall from './photos/bogesund-960.avif'
 import bogesundMedium from './photos/bogesund-1600.avif'
 import bogesundLarge from './photos/bogesund-2560.avif'
+import bogesundWide from './photos/bogesund-3840.avif'
 import glaskogenSmall from './photos/glaskogen-960.avif'
 import glaskogenMedium from './photos/glaskogen-1600.avif'
 import glaskogenLarge from './photos/glaskogen-2560.avif'
+import glaskogenWide from './photos/glaskogen-3840.avif'
 import storaJolpanSmall from './photos/stora-jolpan-960.avif'
 import storaJolpanMedium from './photos/stora-jolpan-1600.avif'
 import storaJolpanLarge from './photos/stora-jolpan-2560.avif'
+import storaJolpanWide from './photos/stora-jolpan-3840.avif'
 import storeMosseSmall from './photos/store-mosse-960.avif'
 import storeMosseMedium from './photos/store-mosse-1600.avif'
 import storeMosseLarge from './photos/store-mosse-2560.avif'
+import storeMosseWide from './photos/store-mosse-3840.avif'
 import abiskoSmall from './photos/abisko-960.avif'
 import abiskoMedium from './photos/abisko-1600.avif'
 import abiskoLarge from './photos/abisko-2560.avif'
+import abiskoWide from './photos/abisko-3840.avif'
 import lemmenjokiSmall from './photos/lemmenjoki-960.avif'
 import lemmenjokiMedium from './photos/lemmenjoki-1600.avif'
 import lemmenjokiLarge from './photos/lemmenjoki-2560.avif'
+import lemmenjokiWide from './photos/lemmenjoki-3840.avif'
 import fulufjalletSmall from './photos/fulufjallet-960.avif'
 import fulufjalletMedium from './photos/fulufjallet-1600.avif'
 import fulufjalletLarge from './photos/fulufjallet-2560.avif'
+import fulufjalletWide from './photos/fulufjallet-3840.avif'
 
-// Homepage AVIFs encoded from the curated originals at 960, 1600, and 2560 pixels.
+// Homepage AVIFs encoded from the curated originals with the shared 3840px wide cover profile.
 export const heroPhotos = [
   // Sylarna approach, Jämtland Mountains
   {
-    sources: [sylarnaSmall, sylarnaMedium, sylarnaLarge],
+    sources: [sylarnaSmall, sylarnaMedium, sylarnaLarge, sylarnaWide],
     position: '43% 55%',
   },
   // Sjnjuvtjudisjåhkå near Treparksmötet, Padjelanta & Stora Sjöfallet
   {
-    sources: [treparksmotetSmall, treparksmotetMedium, treparksmotetLarge],
+    sources: [treparksmotetSmall, treparksmotetMedium, treparksmotetLarge, treparksmotetWide],
     position: 'center',
   },
   // Rámsojávrre at sunset, Muddus
   {
-    sources: [muddusSmall, muddusMedium, muddusLarge],
+    sources: [muddusSmall, muddusMedium, muddusLarge, muddusWide],
     position: '58% 47%',
   },
   // Snowy trail, Bogesundslandet
   {
-    sources: [bogesundSmall, bogesundMedium, bogesundLarge],
+    sources: [bogesundSmall, bogesundMedium, bogesundLarge, bogesundWide],
     position: '58% center',
   },
   // Gladåkern hut, Glaskogen
   {
-    sources: [glaskogenSmall, glaskogenMedium, glaskogenLarge],
+    sources: [glaskogenSmall, glaskogenMedium, glaskogenLarge, glaskogenWide],
     position: '70% 33%',
   },
   // Rocky cove on Stora Jolpan, Stockholm Archipelago Trail
   {
-    sources: [storaJolpanSmall, storaJolpanMedium, storaJolpanLarge],
+    sources: [storaJolpanSmall, storaJolpanMedium, storaJolpanLarge, storaJolpanWide],
     position: '34% 72%',
   },
   // Wetland footbridge, Store Mosse
   {
-    sources: [storeMosseSmall, storeMosseMedium, storeMosseLarge],
+    sources: [storeMosseSmall, storeMosseMedium, storeMosseLarge, storeMosseWide],
     position: '66% 54%',
   },
   // Canyon view, Abisko
   {
-    sources: [abiskoSmall, abiskoMedium, abiskoLarge],
+    sources: [abiskoSmall, abiskoMedium, abiskoLarge, abiskoWide],
     position: '46% 52%',
   },
   // Riverside forest path, Lemmenjoki
   {
-    sources: [lemmenjokiSmall, lemmenjokiMedium, lemmenjokiLarge],
+    sources: [lemmenjokiSmall, lemmenjokiMedium, lemmenjokiLarge, lemmenjokiWide],
     position: '64% 49%',
   },
   // Njupeskär gorge, Fulufjället
   {
-    sources: [fulufjalletSmall, fulufjalletMedium, fulufjalletLarge],
+    sources: [fulufjalletSmall, fulufjalletMedium, fulufjalletLarge, fulufjalletWide],
     position: '52% 54%',
   },
 ]
