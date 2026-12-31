@@ -13,6 +13,8 @@
 
 // The wash starts at the map edge and ends at the footer, including optional drafts.
 .body {
+  @include background.footer-edge;
+
   isolation: isolate;
   background:
     radial-gradient(ellipse 76% 7.6% at 86% 100%, #34485024, #34485014 45%, #34485000),

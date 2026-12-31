@@ -19,12 +19,12 @@
   color: var(--color-cream);
   background: linear-gradient(var(--color-forest), #203c30 136px, #192f26 260px);
   position: relative;
-  margin-top: clamp(28px, 5.42vw, 78px);
+  margin-top: var(--footer-hills-height);
   &::before {
     content: '';
     position: absolute;
     inset: auto 0 calc(100% - 1px);
-    height: clamp(29px, 5.42vw, 79px);
+    height: calc(var(--footer-hills-height) + 1px);
     background: url('/lakeside/hills.svg') center/100% 100% no-repeat;
   }
   // The illustrated route supplies its own forest edge.
