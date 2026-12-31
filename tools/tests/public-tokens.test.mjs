@@ -64,7 +64,7 @@ test("named container queries compile using the canonical layout token", async (
   const { default: config } = await import("../../frontend/next.config.mjs");
   const { additionalData, loadPaths } = config.sassOptions;
   const url = new URL(
-    "frontend/src/app/[locale]/components/FeaturedFilm/FeaturedFilm.module.scss",
+    "frontend/src/components/SocialLinks/SocialLinks.module.scss",
     root,
   );
   const { css } = sass.compileString(
@@ -76,8 +76,8 @@ test("named container queries compile using the canonical layout token", async (
   );
   assert.ok(
     css.includes(
-      "@container film-actions (width >= " +
-        tokens.values.get("container-feature-actions") +
+      "@container social (width >= " +
+        tokens.values.get("container-social-spaced-row") +
         ")",
     ),
   );
@@ -85,7 +85,7 @@ test("named container queries compile using the canonical layout token", async (
     () =>
       sass.compileString(
         additionalData +
-          "\n@include viewport.container(film-actions, absent) { a { display: flex } }",
+          "\n@include viewport.container(social, absent) { a { display: flex } }",
         { loadPaths },
       ),
     /Unknown public container size: absent/,

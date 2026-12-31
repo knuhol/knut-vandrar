@@ -14,6 +14,7 @@ import type { UIComponentProps } from '../uiComponentProps'
 
 import styles from './Navigation.module.scss'
 
+import { trackHomeAction } from '@/analytics/umami'
 import { Link } from '@/i18n/navigation'
 import { routing, type Locale } from '@/i18n/routing'
 import { loadOverviewGeometry } from '@/locations/overviewGeometry'
@@ -110,10 +111,20 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
             linkRef = hikesLink
           }
 
-          return <NavigationLink key={id} ref={linkRef} {...link} />
+          return (
+            <NavigationLink data-home-action={'header_' + id} key={id} ref={linkRef} {...link} />
+          )
         })}
       </nav>
-      <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Root
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value)
+          if (value) {
+            trackHomeAction('header_menu', locale)
+          }
+        }}
+      >
         <DropdownMenu.Trigger
           data-keyboard-focus-only=""
           className={styles.menuTrigger}
@@ -134,6 +145,7 @@ export function Navigation({ locale }: UIComponentProps<{ locale: Locale }>) {
           {links.map(({ id, ...link }) => (
             <MenuItem key={id} asChild active={Boolean(link['aria-current'])}>
               <NavigationLink
+                data-home-action={'menu_' + id}
                 menuLabel
                 {...link}
                 onClick={() => {

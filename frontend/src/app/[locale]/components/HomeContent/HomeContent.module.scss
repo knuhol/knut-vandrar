@@ -1,28 +1,541 @@
-.stack {
-  --section-gap: var(--spacing-collection-section);
+.frame {
+  color: var(--color-forest);
+  position: relative;
+  max-width: 1440px;
+  margin: auto;
+  --gap: 16px;
+  --action: 20px;
+  --compact: 12px;
+  > section {
+    position: relative;
+    width: 37.02%;
+    margin-left: 9.93%;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    > div:first-of-type > p {
+      white-space: pre-wrap;
+    }
+    > p {
+      white-space: pre-line;
+      text-wrap: pretty;
+    }
+    > a {
+      margin-top: var(--action);
+      align-self: flex-start;
+      text-wrap: balance;
+      text-align: center;
+      max-width: 100%;
+    }
+    h3 {
+      text-wrap: pretty;
+    }
+  }
+  .learn {
+    margin-left: 54.93%;
+  }
+}
+.tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 6px;
+  margin-block: 10px;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  color: var(--color-forest);
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    place-items: center;
+    gap: 3px;
+    padding: 6px 5px;
+    text-align: center;
+    text-wrap: balance;
+    background: color-mix(in srgb, var(--color-forest) 7%, transparent);
+    border-radius: var(--radius-sm);
+    overflow-wrap: normal;
+  }
+  svg {
+    width: 1.45em;
+    height: 1.45em;
+    flex: none;
+  }
+}
+.list,
+.pair {
+  margin-top: var(--gap);
+}
+.story {
+  .arrow {
+    color: var(--color-forest);
+  }
+  display: flex;
+  align-items: center;
+  gap: clamp(11px, 1.2vw, 18px);
+  padding: 10px 0;
+  color: inherit;
+  &:first-child {
+    padding-top: 0;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+  + .story {
+    border-top: 1px solid var(--color-divider);
+  }
+  > div {
+    flex: 1;
+    container-type: inline-size;
+  }
+  .meta {
+    margin-bottom: 2px;
+    color: var(--color-forest);
+    span {
+      white-space: pre;
+    }
+    @container (width <= 224px) {
+      span {
+        display: block;
+        height: 0;
+        overflow: hidden;
+      }
+    }
+  }
+  .arrow {
+    margin-left: auto;
+  }
+}
+.shot {
+  width: clamp(82px, 7.22vw, 104px);
+  flex: none;
+  height: clamp(68px, 4.8vw, 74px);
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#faf4e528, #6b8f710b, #203b2e35);
+  }
+}
+.meta {
+  font: var(--font-weight-bold) var(--text-xs)/var(--leading-reading) var(--font-statistic);
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+}
+.arrow {
+  flex: none;
+}
+.learn {
+  --inset: 2.35em;
+  .tools {
+    margin-block-end: var(--gap);
+  }
+  h3 {
+    margin-bottom: 8px;
+  }
+  blockquote {
+    position: relative;
+    padding-left: var(--inset);
+    text-wrap: pretty;
+    color: var(--color-forest);
+    span {
+      position: absolute;
+      left: -0.035em;
+      top: 0.015em;
+      font: var(--font-weight-bold) 3.8em/1 var(--font-display);
+      color: var(--color-orange);
+    }
+  }
+}
+.signed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 26px;
+  flex-wrap: wrap;
+  padding-left: var(--inset);
+  margin-top: var(--compact);
+  > span {
+    width: 16%;
+    margin-left: auto;
+    flex: none;
+  }
+  a {
+    max-width: 100%;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+.plan {
+  .tools {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  &[data-picks='0'] > a {
+    margin-top: var(--compact);
+  }
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(40%, 1fr));
+  gap: 14px;
+}
+.card {
   display: flex;
   flex-direction: column;
-  gap: var(--section-gap);
-  padding-block: var(--spacing-wide-gutter);
-
-  @include viewport.from(tablet) {
-    padding-block: var(--section-gap);
-    --section-gap: var(--spacing-wide-gutter-tablet);
+  justify-content: flex-end;
+  min-height: 156px;
+  color: var(--color-cream);
+  border-radius: var(--radius-sm);
+  padding: 62px 16px 14px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  picture,
+  &::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
   }
-
-  @include viewport.from(desktop) {
-    --section-gap: var(--spacing-collection-section);
-    gap: calc(var(--section-gap) * 2);
+  &::before {
+    content: '';
+    background: linear-gradient(to top, #132b21f5, #1d342ecc 45%, #29413730 88%, #faf4e518);
   }
-
-  // The promotion closes the hike list, so it sits closer to the cards.
-  > section + .promotion {
-    @include viewport.below(tablet) {
-      margin-block-start: calc(var(--spacing-wide-gutter) - var(--section-gap));
+  picture {
+    z-index: -2;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: white;
+    gap: 5px;
+    margin-bottom: 4px;
+    hyphens: auto;
+  }
+  .meta {
+    margin-bottom: 5px;
+  }
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    line-height: 1.4;
+    font-size: var(--text-sm);
+    svg {
+      flex: none;
     }
-
-    @include viewport.from(desktop) {
-      margin-block-start: calc(-1 * var(--section-gap));
+  }
+  @container (min-width:278px) {
+    > span {
+      font-size: 0.9375rem;
     }
   }
+}
+@media (hover: hover) {
+  .story:hover,
+  .card:hover {
+    .arrow {
+      color: var(--color-orange);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .story:hover .arrow {
+      translate: 3px 0;
+    }
+    .arrow {
+      transition:
+        color 150ms,
+        translate 150ms ease;
+    }
+    .story,
+    .card {
+      img {
+        transition: scale 300ms ease;
+      }
+      &:hover img {
+        scale: 1.06;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .story:hover img,
+    .card:hover img {
+      filter: brightness(1.12);
+    }
+  }
+}
+@media (width>=1440px) {
+  .frame {
+    > section {
+      width: 514px;
+      margin-left: 134px;
+    }
+    .learn {
+      margin-left: auto;
+      margin-right: 129px;
+    }
+  }
+}
+@media (1001px<=width<=1210px) {
+  .frame {
+    > section {
+      width: 40.5%;
+      margin-left: 6.5%;
+    }
+    .learn {
+      margin-left: 54%;
+    }
+  }
+  .card {
+    padding: 53px 12px 12px;
+  }
+}
+@media (1001px<=width<=1309px) {
+  .card {
+    padding-inline: 12px;
+    .arrow {
+      position: absolute;
+      top: 11px;
+      right: 11px;
+    }
+  }
+}
+@include viewport.below(desktop) {
+  .frame {
+    max-width: 760px;
+    --pad: clamp(28px, 6vw, 54px);
+    > section {
+      width: calc(100% - clamp(128px, 18vw, 152px));
+      max-width: 585px;
+      margin-left: var(--pad);
+    }
+    .learn {
+      margin-left: auto;
+      margin-right: var(--pad);
+    }
+  }
+  .story {
+    gap: 16px;
+  }
+  .shot {
+    width: 98px;
+  }
+  .signed > span {
+    width: 74px;
+  }
+}
+@include viewport.below(tablet) {
+  .frame {
+    --pad: 20px;
+    --gap: 14px;
+    --action: 16px;
+    --compact: 10px;
+    > section {
+      width: calc(100% - clamp(68px, 22vw, 106px));
+      max-width: none;
+    }
+  }
+  .learn {
+    --inset: 1.65em;
+    blockquote span {
+      font-size: 2.65em;
+      top: 0.05em;
+    }
+  }
+  .signed {
+    column-gap: 16px;
+    > span {
+      width: 60px;
+    }
+  }
+  .story {
+    gap: 10px;
+    padding-block: 8px;
+  }
+  .shot {
+    width: clamp(60px, 17.4vw, 86px);
+    height: 62px;
+  }
+  .arrow {
+    width: 16px;
+  }
+  .pair {
+    grid-template-columns: 100%;
+    gap: 10px;
+  }
+  .card {
+    padding: 19px 14px 12px;
+    min-height: 99px;
+  }
+}
+
+.plan > p + p {
+  margin-top: 0.65em;
+}
+.stories:lang(cs) {
+  container-type: inline-size;
+}
+.stories:lang(cs) .tools li {
+  padding-inline: 3px;
+}
+@container (width < 32rem) {
+  .stories:lang(cs) .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@mixin inline-features {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  padding-inline: 8px;
+  gap: 6px;
+}
+@container (20.5rem <= width < 32rem) {
+  .stories:lang(cs) .tools li {
+    @include inline-features;
+  }
+}
+@media (width <=590px), (1001px <= width <=1299px) {
+  .stories:not(:lang(cs)) .tools,
+  .learn .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (366px<=width<=590px), (1001px<=width<=1299px) {
+  .stories:not(:lang(cs)) .tools li,
+  .learn .tools li {
+    @include inline-features;
+  }
+}
+@mixin three-and-two {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  li {
+    grid-column: span 2;
+    &:nth-child(4) {
+      grid-column: 2 / span 2;
+    }
+  }
+}
+@media (width <=500px) {
+  .plan .tools {
+    @include three-and-two;
+    li {
+      gap: 2px;
+    }
+  }
+}
+@media (1001px <=width<=1120px) {
+  .plan:lang(sv) .tools {
+    @include three-and-two;
+  }
+}
+@mixin two-and-one {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  li:nth-child(n) {
+    grid-column: auto;
+  }
+  li:nth-child(5) {
+    grid-column: 1/-1;
+    width: calc(50% - 3px);
+    justify-self: center;
+  }
+}
+@media (width<=410px) {
+  .plan .tools {
+    li {
+      padding-inline: 2px;
+    }
+    svg {
+      width: 1.28em;
+      height: 1.28em;
+    }
+  }
+  .plan:lang(sv) .tools {
+    @include two-and-one;
+  }
+  .signed {
+    column-gap: 12px;
+  }
+}
+@media (width<=389px) {
+  .stories .tools,
+  .learn .tools {
+    svg {
+      width: 1.26em;
+      height: 1.26em;
+    }
+  }
+}
+@media (width<=348px) {
+  .plan .tools {
+    @include two-and-one;
+  }
+}
+@media (width<=350px) {
+  .signed {
+    column-gap: 8px;
+    > span {
+      width: 52px;
+    }
+  }
+}
+
+// Reserve the first illustration's height until the measured trail is in place.
+.frame:not([data-ready]) {
+  padding-top: min(7.43vw, 107px);
+  @include viewport.below(desktop) {
+    padding-top: min(103.59vw, 537px);
+  }
+}
+.frame[data-ready] > section {
+  position: absolute;
+}
+@media (width>=1440px) {
+  .frame[data-ready] .learn {
+    margin-right: 0;
+    right: 129px;
+  }
+}
+@include viewport.below(desktop) {
+  .frame[data-ready] .learn {
+    margin-right: 0;
+    right: var(--pad);
+  }
+}
+@media (width>=2386px) {
+  .frame::before,
+  .frame::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: clamp(346px, (50vw - 770px) * 0.865 - 20px, 864px);
+    pointer-events: none;
+    background-size: 100% 100%;
+  }
+  .frame::before {
+    left: calc(50% - 50vw);
+    background-image: url('/trail/cranes-left.svg');
+  }
+  .frame::after {
+    right: calc(50% - 50vw);
+    background-image: url('/trail/cranes-right.svg');
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .frame::before {
+      background-image: url('/trail/cranes-left.svg#fly');
+    }
+    .frame::after {
+      background-image: url('/trail/cranes-right.svg#fly');
+    }
+  }
+}
+
+.learn:lang(cs) blockquote span {
+  translate: 0 -0.55em;
 }

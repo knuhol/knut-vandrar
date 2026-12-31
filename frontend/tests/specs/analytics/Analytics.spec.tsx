@@ -66,3 +66,31 @@ test('legacy consent and unavailable storage do not gate cookie-free analytics',
   expect(screen.getByTestId('umami-script')).toBeInTheDocument()
   expect(storage).not.toHaveBeenCalled()
 })
+
+test.each(['en', 'sv', 'cs'])(
+  'emits one homepage event for nested content in %s and none on detail pages',
+  (locale) => {
+    document.documentElement.lang = locale
+    window.history.replaceState(null, '', '/' + locale + '#stories')
+    const view = render(
+      <>
+        <Analytics config={config} />
+        <button data-home-action="story_2">
+          <span>Story</span>
+        </button>
+      </>,
+    )
+    const track = jest.fn()
+    window.umami = { track }
+    screen.getByText('Story').click()
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'homepage_action', data: { action: 'story_2', locale } }),
+    )
+    window.history.pushState(null, '', '/' + locale + '/about')
+    screen.getByRole('button').click()
+    expect(track).toHaveBeenCalledTimes(1)
+    view.unmount()
+    document.documentElement.removeAttribute('lang')
+  },
+)

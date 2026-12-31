@@ -1,3 +1,4 @@
+import { homeMessages } from './homeMessages'
 import { locationMessages } from './locationMessages'
 import { englishHikingStatistics } from '@/hiking/statisticsMessages'
 
@@ -5,6 +6,7 @@ export const messages = {
   sv: {
     Site: {
       locations: locationMessages.sv,
+      homepage: homeMessages.sv,
       hikeCollection: {
         overviewMap: 'Översiktskarta',
         introduction:
@@ -52,12 +54,6 @@ export const messages = {
           multi_day: 'Flerdagarsvandring',
           day: 'Dagstur',
         },
-        filmEyebrow: 'Senaste filmen',
-        filmTitle: '14 dagar på Bergslagsleden',
-        filmDescription:
-          'Följ med mig 280 km norrut genom skogarna och förbi sjöarna i Mellansverige.',
-        watchFilm: 'Se filmen',
-        watchTrailer: 'Se trailern',
         explore: 'Utforska alla vandringar',
         exploreDescription: 'Se alla mina vandringar på kartan eller i tidslinjen.',
         previousCards: 'Föregående vandringar',
@@ -196,7 +192,7 @@ export const messages = {
       },
       privacyPolicy: 'Integritetspolicy',
       sourceCode: 'Källkod',
-      softwareLicense: 'Programvarulicens (AGPL-3.0-only)',
+      softwareLicense: 'Programvarulicens',
       softwareLicenseNotice:
         'Programvaran tillhandahålls utan garanti. Du får sprida den enligt villkoren i AGPL-3.0-only.',
       gallery: {
@@ -369,7 +365,7 @@ export const messages = {
         map: 'Kartvisare',
         panMap: 'Flytta kartan',
       },
-      footer: 'Ute på leden. Hemma i Sverige.',
+      footer: 'Jag älskar att vandra långt och skriva kod.\nVälkommen hit.',
       resourceDescriptions: {
         youtube_video: 'Följ med på vandringen i min film.',
         equipment: 'Se vad jag hade med mig, från kläder till sovutrustning och kök.',
@@ -402,6 +398,7 @@ export const messages = {
   en: {
     Site: {
       locations: locationMessages.en,
+      homepage: homeMessages.en,
       hikeCollection: {
         overviewMap: 'Overview map',
         introduction: 'Explore my hikes on the map or scroll down to browse them year by year.',
@@ -447,12 +444,6 @@ export const messages = {
           multi_day: 'Multi-day hike',
           day: 'Day hike',
         },
-        filmEyebrow: 'Latest film',
-        filmTitle: '14 days on Bergslagsleden',
-        filmDescription:
-          'Come along as I hike 280 km north through the forests and past the lakes of central Sweden.',
-        watchFilm: 'Watch the film',
-        watchTrailer: 'Watch the trailer',
         explore: 'Explore all hikes',
         exploreDescription: 'Browse all my hikes on the map or the timeline.',
         previousCards: 'Previous hikes',
@@ -581,7 +572,7 @@ export const messages = {
       },
       privacyPolicy: 'Privacy policy',
       sourceCode: 'Source code',
-      softwareLicense: 'Software licence (AGPL-3.0-only)',
+      softwareLicense: 'Software licence',
       softwareLicenseNotice:
         'The software comes without warranty. You may redistribute it under the terms of AGPL-3.0-only.',
       gallery: {
@@ -754,7 +745,7 @@ export const messages = {
         map: 'Map viewer',
         panMap: 'Pan the map',
       },
-      footer: 'Out on the trail. At home in Sweden.',
+      footer: 'Fueled by a passion for long walks and writing code.\nBe my guest.',
       resourceDescriptions: {
         youtube_video: 'Watch my film from the hike.',
         equipment: 'See what I packed, from clothing to sleeping and cooking gear.',
@@ -787,6 +778,7 @@ export const messages = {
   cs: {
     Site: {
       locations: locationMessages.cs,
+      homepage: homeMessages.cs,
       hikeCollection: {
         overviewMap: 'Přehledová mapa',
         introduction:
@@ -835,12 +827,6 @@ export const messages = {
           multi_day: 'Vícedenní hike',
           day: 'Jednodenní hike',
         },
-        filmEyebrow: 'Nejnovější film',
-        filmTitle: '14 dní na trailu Bergslagsleden',
-        filmDescription:
-          'Vyraz se mnou na sever po trailu, který mě vede 280 km lesy středního Švédska a kolem tamních jezer.',
-        watchFilm: 'Přehrát film',
-        watchTrailer: 'Přehrát upoutávku',
         explore: 'Prozkoumat všechny hiky',
         exploreDescription: 'Všechny moje hiky najdeš na mapě nebo na časové ose.',
         previousCards: 'Předchozí hiky',
@@ -979,7 +965,7 @@ export const messages = {
       },
       privacyPolicy: 'Zásady ochrany soukromí',
       sourceCode: 'Zdrojový kód',
-      softwareLicense: 'Licence softwaru (AGPL-3.0-only)',
+      softwareLicense: 'Licence softwaru',
       softwareLicenseNotice:
         'Na software se neposkytuje záruka. Můžeš ho šířit za podmínek licence AGPL-3.0-only.',
       gallery: {
@@ -1154,7 +1140,7 @@ export const messages = {
         map: 'Prohlížeč mapy',
         panMap: 'Posunout mapu',
       },
-      footer: 'Venku na trailu. Doma ve Švédsku.',
+      footer: 'Z lásky k dlouhým hikům a psaní kódu.\nBuď tu jako doma.',
       resourceDescriptions: {
         youtube_video: 'Podívej se na můj film z hiku.',
         equipment:

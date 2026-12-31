@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="fly" width="100%" height="100%" class="kv-right" overflow="hidden" aria-hidden="true">
+<title>Cranes flying west · right margin</title>
+<style>@media(prefers-reduced-motion:no-preference){:target .migration{animation:kv-right-glide var(--duration) linear var(--delay) infinite;transform-box:view-box}@keyframes kv-right-glide{0%{opacity:0;transform:translate(6%,0)}9%,91%{opacity:1}100%{opacity:0;transform:translate(-6%,var(--lift))}}}</style>
+<defs>
+<g id="kv-right-0"><path fill="#5f7c74" d="M5 0Q12 -19 25 -33L49 -45L55 -47L51 -43L62 -44L54 -40L65 -40L57 -37L66 -35L55 -34L63 -31L46 -31L40 -23L35 -17L29 -8L24 -3L19 3Z"/><path fill="#315649" d="M17 0L67 6L78 6L72 8L61 7L18 3ZM18 3L61 10L73 11L66 12L19 5Z"/><path fill="#315649" d="M-75 -6L-64 -9Q-60 -14 -54 -10Q-45 -6 -24 -6Q-10 -12 6 -8Q22 -7 33 0L43 6L29 5L37 10L23 7Q4 14 -14 5L-26 -1Q-47 -3 -59 -6L-63 -8Z"/><path fill="#91a496" d="M-57 -8Q-37 -4 -25 -5Q-11 -12 4 -8L26 0L31 6L21 5Q2 8 -14 1L-26 -2L-46 -5Z"/><path fill="#ba5c32" d="M-63 -10Q-58 -15 -53 -10L-59 -9Z"/><path fill="#315649" d="M0 0L-3 -32Q-3 -39 7 -55L21 -72L18 -64L28 -70L24 -62L34 -66L29 -59L39 -61L33 -54L41 -55L26 -44L23 -21L20 -10L16 0Z"/><path fill="#91a496" d="M-10 -4Q-9 -21 -3 -36L8 -54L24 -44L15 -32L17 -30L9 -21L11 -19L4 -11L14 -4L10 2Z"/></g>
+<g id="kv-right-1"><path fill="#5f7c74" d="M2 0Q3 10 16 22L36 42L45 49L42 44L53 50L50 44L59 48L55 42L63 44L57 38L63 39L52 33L38 19L25 2L17 -2Z"/><path fill="#315649" d="M17 0L67 6L78 6L72 8L61 7L18 3ZM18 3L61 10L73 11L66 12L19 5Z"/><path fill="#315649" d="M-75 -6L-64 -9Q-60 -14 -54 -10Q-45 -6 -24 -6Q-10 -12 6 -8Q22 -7 33 0L43 6L29 5L37 10L23 7Q4 14 -14 5L-26 -1Q-47 -3 -59 -6L-63 -8Z"/><path fill="#91a496" d="M-57 -8Q-37 -4 -25 -5Q-11 -12 4 -8L26 0L31 6L21 5Q2 8 -14 1L-26 -2L-46 -5Z"/><path fill="#ba5c32" d="M-63 -10Q-58 -15 -53 -10L-59 -9Z"/><path fill="#315649" d="M-14 -4L0 33Q4 43 23 54L19 49L32 54L29 49L42 52L35 46L49 48L41 42L51 42L37 34L22 11L13 2Z"/><path fill="#91a496" d="M-16 -5L-2 27L18 32L32 30L23 23L24 21L15 14L18 12L11 7L9 1Z"/></g>
+<g id="kv-right-2"><path fill="#5f7c74" d="M0 0L-3 -32Q-3 -39 7 -55L21 -72L18 -64L28 -70L24 -62L34 -66L29 -59L39 -61L33 -54L41 -55L26 -44L23 -21L20 -10L16 0Z"/><path fill="#315649" d="M17 0L67 6L78 6L72 8L61 7L18 3ZM18 3L61 10L73 11L66 12L19 5Z"/><path fill="#315649" d="M-75 -6L-64 -9Q-60 -14 -54 -10Q-45 -6 -24 -6Q-10 -12 6 -8Q22 -7 33 0L43 6L29 5L37 10L23 7Q4 14 -14 5L-26 -1Q-47 -3 -59 -6L-63 -8Z"/><path fill="#91a496" d="M-57 -8Q-37 -4 -25 -5Q-11 -12 4 -8L26 0L31 6L21 5Q2 8 -14 1L-26 -2L-46 -5Z"/><path fill="#ba5c32" d="M-63 -10Q-58 -15 -53 -10L-59 -9Z"/><path fill="#315649" d="M-17 0Q-2 10 8 15L47 18L41 14L59 16L52 12L66 12L59 9L68 8L29 3L6 -3Z"/><path fill="#91a496" d="M-15 -4L9 13L38 15L30 5L17 2Z"/></g>
+</defs>
+<svg width="100%" height="100%" viewBox="0 0 635 1932" preserveAspectRatio="none" fill="#a9beb4">
+<path opacity="0.27" d="M57 476C224.6 411 358.68 524.75 476 464.95Q400.58 515.65 287.45 472.1Q161.75 447.4 57 476Z"/>
+<path opacity="0.32" d="M208 509C400 477 553.6 533 688 503.56Q601.6 528.52 472 507.08Q328 494.92 208 509Z"/>
+<path opacity="0.24" d="M249 1044C409 990 537 1084.5 649 1034.82Q577 1076.94 469 1040.76Q349 1020.24 249 1044Z"/>
+<path opacity="0.22" d="M88 1392C237.2 1354 356.56 1420.5 461 1385.54Q393.86 1415.18 293.15 1389.72Q181.25 1375.28 88 1392Z"/>
+<path opacity="0.25" d="M178 1444C394 1372 566.8 1498 718 1431.76Q620.8 1487.92 475 1439.68Q313 1412.32 178 1444Z"/>
+</svg>
+<g class="migration" style="--duration:28s;--delay:-16.24s;--lift:-14px">
+<svg x="15.0%" y="14.596%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-1" transform="rotate(8.59) scale(0.389)" opacity="0.47"/></svg>
+<svg x="31.0%" y="12.526%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(13.75) scale(0.309)" opacity="0.4"/></svg>
+<svg x="41.0%" y="11.077%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-2" transform="rotate(9.74) scale(0.277)" opacity="0.34"/></svg>
+<svg x="49.0%" y="9.369%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(6.88) scale(0.253)" opacity="0.29"/></svg>
+</g>
+<g class="migration" style="--duration:28s;--delay:-8.68s;--lift:-14px">
+<svg x="27.5%" y="17.650%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(13.18) scale(0.373)" opacity="0.48"/></svg>
+<svg x="46.0%" y="19.358%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-1" transform="rotate(17.19) scale(0.461)" opacity="0.56"/></svg>
+<svg x="66.0%" y="20.549%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-2" transform="rotate(6.88) scale(0.357)" opacity="0.47"/></svg>
+<svg x="81.5%" y="22.257%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(8.02) scale(0.317)" opacity="0.42"/></svg>
+</g>
+<g class="migration" style="--duration:22s;--delay:-16.72s;--lift:-18px">
+<svg x="66.0%" y="33.540%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-2" transform="rotate(16.04) scale(0.717)" opacity="0.63"/></svg>
+<svg x="36.0%" y="38.354%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(10.89) scale(1.069)" opacity="0.89"/></svg>
+</g>
+<g class="migration" style="--duration:24s;--delay:-10.08s;--lift:12px">
+<svg x="76.0%" y="45.290%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-1" transform="rotate(10.31) scale(0.909)" opacity="0.79"/></svg>
+<svg x="46.0%" y="50.207%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-2" transform="rotate(18.33) scale(0.605)" opacity="0.62"/></svg>
+</g>
+<g class="migration" style="--duration:26s;--delay:-5.46s;--lift:-10px">
+<svg x="20.0%" y="62.681%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(3.44) scale(0.509)" opacity="0.62"/></svg>
+<svg x="36.0%" y="65.735%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-2" transform="rotate(9.74) scale(0.405)" opacity="0.55"/></svg>
+<svg x="55.0%" y="67.547%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-1" transform="rotate(10.89) scale(0.349)" opacity="0.46"/></svg>
+</g>
+<g class="migration" style="--duration:26s;--delay:-17.16s;--lift:-10px">
+<svg x="72.0%" y="68.582%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(13.18) scale(0.333)" opacity="0.44"/></svg>
+<svg x="87.0%" y="71.325%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-1" transform="rotate(11.46) scale(0.317)" opacity="0.4"/></svg>
+<svg x="82.0%" y="73.861%" width="68%" height="340" overflow="visible" viewBox="0 0 635 635" preserveAspectRatio="xMinYMin meet"><use href="#kv-right-0" transform="rotate(17.19) scale(0.269)" opacity="0.34"/></svg>
+</g>
+</svg>

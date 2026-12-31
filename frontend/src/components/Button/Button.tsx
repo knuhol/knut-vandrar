@@ -10,7 +10,13 @@ import { Link } from '@/i18n/navigation'
 
 type ButtonOptions = {
   variant?:
-    'secondary' | 'primary' | 'tertial' | 'primaryOutline' | 'secondaryInverted' | 'beigeOutline'
+    | 'secondary'
+    | 'primary'
+    | 'tertial'
+    | 'primaryOutline'
+    | 'creamOutline'
+    | 'secondaryInverted'
+    | 'beigeOutline'
   size?: 'extraSmall' | 'small' | 'medium' | 'feature' | 'large'
 }
 

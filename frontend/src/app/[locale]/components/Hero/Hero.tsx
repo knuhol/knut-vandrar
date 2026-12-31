@@ -1,60 +1,51 @@
 import { useTranslations } from 'next-intl'
+import type { ReactNode } from 'react'
 import Image from 'next/image'
-import { IconArrowRight } from '@tabler/icons-react'
-
-import { HomePortraitLink } from './HomePortraitLink'
 import { HeroLandscape } from './HeroLandscape'
+import { HomePortraitLink } from './HomePortraitLink'
 import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
+import { Introduction } from './Introduction'
+import type { OngoingFacts } from './ongoing'
 import styles from './Hero.module.scss'
-
-import { ButtonLink } from '@/components/Button/Button'
-import { Heading } from '@/components/Heading/Heading'
-import { SignedPortrait } from '@/components/SignedPortrait/SignedPortrait'
-import { SocialLinks } from '@/components/SocialLinks/SocialLinks'
+import { Signature } from '@/components/Signature/Signature'
 import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
 
-export function Hero({ initialPhotoOrder }: { initialPhotoOrder: readonly number[] }) {
-  const t = useTranslations('Site')
-
+export function Hero({
+  initialPhotoOrder,
+  facts,
+  children,
+}: {
+  initialPhotoOrder: readonly number[]
+  facts?: OngoingFacts
+  children: ReactNode
+}) {
+  const t = useTranslations('Site.homepage')
   return (
-    <section className={styles.hero} data-header-backdrop>
-      <link
-        rel="preload"
-        as="image"
-        href="/brand/forest.svg#transparent-sky"
-        fetchPriority="high"
-      />
-      <HeroLandscape />
-      <div className={styles.copy}>
-        <div className={styles.identity}>
-          <SocialLinks profiles={['instagram', 'youtube']} />
-          <div className={styles.portrait}>
-            <HomePortraitLink label={t('aboutMe')}>
-              <SignedPortrait shape="circle">
-                <Image
-                  {...authorPortrait}
-                  sizes={homePortraitSizes}
-                  alt=""
-                  loading="eager"
-                  fetchPriority="high"
-                  className={styles.photo}
-                />
-              </SignedPortrait>
-            </HomePortraitLink>
-          </div>
-        </div>
-        <div className={styles.intro}>
-          <Heading tone="brand" eyebrow={t('heroEyebrow')}>
-            {t('title')}
-          </Heading>
-          <p className={styles.lead}>{t('intro')}</p>
-          <ButtonLink variant="primary" href="/hikes">
-            {t('explore')}
-            <IconArrowRight className={styles.actionIcon} aria-hidden="true" />
-          </ButtonLink>
-        </div>
-      </div>
+    <section
+      className={styles.hero}
+      data-header-backdrop
+      data-hero=""
+      data-ongoing={Boolean(facts)}
+    >
       <HeroPhotoSlideshow initialPhotoOrder={initialPhotoOrder} />
+      <div className={styles.copy} data-intro="">
+        <HomePortraitLink label={t('about')}>
+          <span className={styles.pin} />
+          <span className={styles.crop}>
+            <Image
+              {...authorPortrait}
+              sizes={homePortraitSizes}
+              alt=""
+              loading="eager"
+              fetchPriority="high"
+            />
+          </span>
+          <Signature variant="firstName" />
+        </HomePortraitLink>
+        <Introduction facts={facts} />
+      </div>
+      {children}
+      <HeroLandscape />
     </section>
   )
 }

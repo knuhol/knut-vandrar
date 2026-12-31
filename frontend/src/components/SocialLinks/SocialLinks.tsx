@@ -20,23 +20,30 @@ type Profile = keyof typeof profileIcons
 export function SocialLinks({
   profiles,
   stackOnMobile = false,
+  footer = false,
 }: {
   profiles: readonly Profile[]
   stackOnMobile?: boolean
+  footer?: boolean
 }) {
   const t = useTranslations('Site')
 
+  const layout = stackOnMobile ? styles.stacked : styles.inline
   const links = (
-    <ul className={stackOnMobile ? styles.stacked : styles.inline}>
+    <ul className={footer ? styles.footer : layout}>
       {profiles.map((profile) => {
         const Icon = profileIcons[profile]
 
         return (
           <li key={profile}>
-            <a href={siteIdentity.profiles[profile]} className={styles.link}>
+            <a
+              data-home-action={footer ? `footer_${profile}` : undefined}
+              href={siteIdentity.profiles[profile]}
+              className={styles.link}
+            >
               <Icon className={styles.icon} aria-hidden="true" />
               {t(`social.${profile}`)}
-              <IconArrowUpRight className={styles.arrow} aria-hidden="true" />
+              {!footer && <IconArrowUpRight className={styles.arrow} aria-hidden="true" />}
             </a>
           </li>
         )

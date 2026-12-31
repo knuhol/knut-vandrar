@@ -27,7 +27,12 @@ Keep personal information out of public paths, titles, and UTM values.
 | --------------------- | ------------------------------- |
 | `hike_resource_click` | Opening a linked hike resource. |
 | `video_open`          | Opening a video player.         |
+| `homepage_action`     | Activating a homepage control.  |
 | `gallery_open`        | Opening a photo gallery.        |
+
+Homepage events include the locale and a placement-specific action. A single capture listener
+covers links and buttons, including nested icons. Dropdown triggers report opening directly so
+keyboard and pointer activation produce the same event. Keep URLs and editorial text out of event data.
 
 Hike events include the stable hike ID, page locale, sanitized page location, and the English
 title when available. Resource events also include the resource type. Use `hike_id` for counts
@@ -45,6 +50,6 @@ support, page visibility, and blocking affect delivery.
 ## Verify changes
 
 Run the [frontend checks](../frontend/README.md#tests). After an authorized production deployment,
-verify a single pageview per path change, the three interaction events, native metrics in
+verify a single pageview per path change, the interaction events, native metrics in
 Performance, and localized footer privacy links. Verify that admin, preview, and local/development
 pages send no analytics.

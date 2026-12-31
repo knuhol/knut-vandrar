@@ -34,6 +34,7 @@ export function OngoingHikeLink({
       href={href}
       aria-current={pathname === getPathname({ locale, href }) ? 'page' : undefined}
       aria-label={t('ongoingHikeLink')}
+      data-home-action="header_ongoing"
       data-link-kind="button"
       className={styles.ongoing}
     >

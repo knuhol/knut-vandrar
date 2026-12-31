@@ -79,3 +79,16 @@ test('signed-in preview badges track fresh operational replay, pause, resume, an
     jest.useRealTimers()
   }
 })
+
+test('a renamed ongoing hike refreshes server destinations even when the ID is unchanged', async () => {
+  mockRouter.refresh.mockClear()
+  await act(() => {
+    render(
+      <HikeActivityProvider locale="en" initialHike={{ ...hike, slug: 'old-slug' }} adminPreview>
+        <span />
+      </HikeActivityProvider>,
+    )
+    return Promise.resolve()
+  })
+  expect(mockRouter.refresh).toHaveBeenCalledTimes(1)
+})

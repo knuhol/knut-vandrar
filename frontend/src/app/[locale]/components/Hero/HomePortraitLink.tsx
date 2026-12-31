@@ -13,6 +13,7 @@ export function HomePortraitLink({ label, children }: { label: string; children:
       href="/about"
       aria-label={label}
       data-link-kind="portrait"
+      data-home-action="hero_portrait"
       onPointerEnter={prefetchAuthorPortrait}
       onFocus={prefetchAuthorPortrait}
       className={styles.portraitLink}

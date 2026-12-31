@@ -41,31 +41,38 @@ export async function getDraftHikeCollection(locale: Locale) {
   return response.json()
 }
 
-export const getHike = cache(async (locale: Locale, slug: string) => {
-  const response = await client['/api/hikes/{locale}/{slug}'].get({
-    params: { locale, slug },
-  })
-
-  if (response.status === 404) {
-    return undefined
-  }
-  if (!response.ok) {
-    throw new Error('Could not load hike')
-  }
-
-  return response.json()
-})
-
-export const getOngoingHike = cache(async (locale: Locale) => {
-  try {
-    const response = await client['/api/hikes/ongoing'].get({
-      query: { locale, include_announcement: true },
+export const getHike = cache(
+  async (locale: Locale, slug: string, scope: 'viewer' | 'public' = 'viewer') => {
+    const reader = scope === 'public' ? publicHikes : client
+    const response = await reader['/api/hikes/{locale}/{slug}'].get({
+      params: { locale, slug },
     })
-    return response.ok ? await response.json() : null
-  } catch {
-    return null
-  }
-})
+
+    if (response.status === 404) {
+      return undefined
+    }
+    if (!response.ok) {
+      throw new Error('Could not load hike')
+    }
+
+    return response.json()
+  },
+)
+
+export const getOngoingHike = cache(
+  async (locale: Locale, scope: 'viewer' | 'public' = 'viewer') => {
+    try {
+      const reader = scope === 'public' ? publicHikes : client
+      const response = await reader['/api/hikes/ongoing'].get({
+        query: { locale, include_announcement: true },
+      })
+
+      return response.ok ? await response.json() : null
+    } catch {
+      return null
+    }
+  },
+)
 
 export async function getHikeDiscovery(offset = 0, limit = 100) {
   const response = await client['/api/discovery/hikes'].get({ query: { offset, limit } })
@@ -93,8 +100,14 @@ export type HikeGalleryPhoto = Pick<
 export type HikeGalleryPage = { items: HikeGalleryPhoto[]; total: number }
 export type HikeNeighbors = FromSchema<Schemas['HikeNeighborsRead']>
 
-export async function getPhotos(hikeId: string, locale: Locale, offset = 0) {
-  const response = await client['/api/hikes/{hike_id}/photos'].get({
+export async function getPhotos(
+  hikeId: string,
+  locale: Locale,
+  offset = 0,
+  scope: 'viewer' | 'public' = 'viewer',
+) {
+  const reader = scope === 'public' ? publicHikes : client
+  const response = await reader['/api/hikes/{hike_id}/photos'].get({
     params: { hike_id: hikeId },
     query: { locale, limit: 24, offset },
   })
@@ -154,3 +167,36 @@ export const getHikeNeighbors = cache(async (hikeId: string, locale: Locale) => 
 
   return response.json()
 })
+
+export async function getPublicPhoto(hikeId: string, photoId: string, locale: Locale) {
+  let offset = 0
+  let total = Infinity
+  while (offset < total) {
+    const page = await getPhotos(hikeId, locale, offset, 'public')
+    const photo = page.items.find((item) => item.hike_id === hikeId && item.id === photoId)
+    if (photo) {
+      return photo
+    }
+    offset += page.items.length
+    total = page.total
+    if (page.items.length === 0) {
+      break
+    }
+  }
+}
+
+export async function getPlannedDistance(hikeId: string, locale: Locale) {
+  const response = await publicHikes['/api/hikes/{hike_id}/planned-map'].get({
+    params: { hike_id: hikeId },
+    query: { locale },
+  })
+  if (!response.ok) {
+    return undefined
+  }
+  const plan = await response.json()
+  if (plan.tracking_only || !Number.isFinite(plan.total) || plan.total < 500) {
+    return undefined
+  }
+
+  return plan.total / 1000
+}

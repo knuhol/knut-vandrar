@@ -2,6 +2,7 @@
   cursor: pointer;
 }
 .dialog {
+  line-height: var(--leading-relaxed);
   margin: auto;
   max-height: 85dvh;
   width: calc(100% - var(--spacing) * 8);

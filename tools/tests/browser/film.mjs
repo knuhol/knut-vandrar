@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 
-const PLAYER = 'https://www.youtube-nocookie.com/embed/imJxg7T6Wn0?autoplay=1'
-
 export async function filmPanel(page) {
-  const panel = page.locator('[data-placement="feature"][data-mobile-media]')
+  const panel = page.locator('[data-film]')
+  const highlights = page.locator('[data-highlights]')
+  await highlights.waitFor()
+  if (!(await panel.count())) return highlights
   await panel.getByRole('heading', { level: 2 }).waitFor()
   await panel.evaluate(async (element) => {
     await document.fonts.ready
@@ -15,21 +16,25 @@ export async function filmPanel(page) {
 }
 
 export async function checkFilmControls(page, panel) {
+  const id = await panel.getAttribute('data-film')
+  if (!id) {
+    assert.equal(await panel.locator('a').count(), 2)
+    return
+  }
+  assert.match(id, /^[a-zA-Z0-9_-]{11}$/)
+  const playerUrl = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1'
   const poster = panel.locator('button[aria-label][aria-haspopup="dialog"]')
-  const play = panel.locator('button[aria-haspopup="dialog"]:not([aria-label])')
   const label = await poster.getAttribute('aria-label')
-  assert.ok(label && label === (await play.innerText()).trim())
-  const icon = poster.locator('span:has(svg)')
+  assert.ok(label && label.includes(await panel.getByRole('heading').innerText()))
+  const icon = panel.locator('img + span:has(svg)')
   const bounds = await panel.boundingBox()
   const header = await page.locator('[data-site-header]').boundingBox()
   assert.ok(bounds.y >= (header?.y ?? 0) + (header?.height ?? 0), 'Film under the header')
   assert.ok(bounds.y + bounds.height <= page.viewportSize().height, 'Film extends below viewport')
   await assertInside(panel, [
     panel.getByRole('heading'),
-    panel.locator('p').first(),
-    panel.locator('p').last(),
-    play,
-    panel.getByRole('link'),
+    panel.locator('small'),
+    ...(await panel.getByRole('link').all()),
     poster,
   ])
   await assertInside(poster, [icon])
@@ -43,15 +48,17 @@ export async function checkFilmControls(page, panel) {
       body: '<!doctype html><title>Local player boundary</title>',
     })
   })
+  const box = await icon.boundingBox()
+  const position = { x: box.x + box.width / 2 - bounds.x, y: box.y + box.height / 2 - bounds.y }
   if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
-    await icon.tap()
+    await poster.tap({ position })
   } else {
-    await icon.click()
+    await poster.click({ position })
   }
-  await checkDialog(page, poster, 'escape')
-  await play.press('Enter')
-  await checkDialog(page, play, 'close')
-  assert.deepEqual(embeds, [PLAYER, PLAYER])
+  await checkDialog(page, poster, 'escape', playerUrl)
+  await poster.press('Enter')
+  await checkDialog(page, poster, 'close', playerUrl)
+  assert.deepEqual(embeds, [playerUrl, playerUrl])
 }
 
 async function assertInside(container, children) {
@@ -70,11 +77,11 @@ async function assertInside(container, children) {
   }
 }
 
-async function checkDialog(page, trigger, close) {
+async function checkDialog(page, trigger, close, playerUrl) {
   const dialog = page.getByRole('dialog')
   const player = dialog.locator('[aria-busy="false"] iframe')
   await player.waitFor({ state: 'visible' })
-  assert.equal(await player.getAttribute('src'), PLAYER)
+  assert.equal(await player.getAttribute('src'), playerUrl)
   assert.match(await player.getAttribute('allow'), /\bautoplay\b/)
   assert.equal(await player.evaluate((frame) => getComputedStyle(frame).opacity), '1')
   const mounted = await dialog.elementHandle()

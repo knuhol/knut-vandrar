@@ -1,5 +1,5 @@
-// Blue hour colour wash from the Home frames in KV-100.
 .body {
+  overflow-x: clip;
   background:
     radial-gradient(ellipse 56% 30.5% at 94% 68%, #c6d7cc, #c6d7cc00),
     radial-gradient(ellipse 67.5% 29% at 98% 3.5%, #c2cacc, #c2cacc00),
@@ -12,13 +12,5 @@
       radial-gradient(ellipse 45.5% 29% at 98% 3.5%, #c2cacc, #c2cacc00),
       radial-gradient(ellipse 77.5% 23% at 17% 12%, #faf4e5, #faf4e500),
       linear-gradient(to bottom, #dcdddc, #fcf8ee 31%, #e6ece4 57%, #faf4e5 78%, #d5dccd), #ecefe9;
-  }
-}
-
-.sectionHeading {
-  margin-bottom: var(--spacing-section-content);
-
-  @include viewport.below(tablet) {
-    margin-bottom: var(--spacing-heading-copy);
   }
 }
