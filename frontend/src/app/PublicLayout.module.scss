@@ -5,6 +5,7 @@
 
 .page {
   composes: base;
+  --footer-hills-height: clamp(28px, 5.42vw, 78px);
   display: flex;
   min-height: 100svh;
   flex-direction: column;

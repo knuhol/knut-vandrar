@@ -42,11 +42,7 @@ export function MessagePage({
       </div>
       <figure className={styles.photo}>
         <MessagePagePhoto photo={photo} />
-        <figcaption className={styles.caption}>
-          <Container>
-            <span className={styles.place}>{photoLocation}</span>
-          </Container>
-        </figcaption>
+        <figcaption className={styles.place}>{photoLocation}</figcaption>
       </figure>
     </div>
   )

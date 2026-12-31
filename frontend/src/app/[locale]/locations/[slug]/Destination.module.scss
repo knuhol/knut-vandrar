@@ -1,3 +1,5 @@
+@use 'public-page-backgrounds' as background;
+
 .hero[data-header-backdrop] {
   --engraving-ground: var(--color-neutral-base);
   &[data-terrain='lowland'] {
@@ -292,6 +294,8 @@
   }
 }
 .associated {
+  @include background.footer-edge;
+
   background:
     var(--background-surface-shadow) top/100% var(--spacing-surface-shadow) no-repeat,
     var(--color-forest-soft);

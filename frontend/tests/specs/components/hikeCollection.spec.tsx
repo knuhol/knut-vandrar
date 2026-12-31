@@ -1,3 +1,5 @@
+import { selectHighlights, publicRows } from '@/app/[locale]/homeContent'
+import { resolveFilm, featuredFilm } from '@/config/featuredFilm'
 import {
   collectionDates,
   groupHikesByDeparture,
@@ -255,3 +257,88 @@ test('uses the shorter extent when starts straddle the antimeridian', () => {
     ]),
   ).toEqual([178, 55, 181, 60])
 })
+
+const filmFixture = {
+  url: 'https://youtu.be/0123456789A',
+  metadata: {
+    forYouTubeId: '0123456789A',
+    title: { en: 'First', cs: 'První', sv: 'Första' },
+    durationMinutes: 10,
+    hikeId: '11111111-2222-3333-4444-555555555555',
+  },
+  thumbnail: { src: '/first.png', width: 320, height: 180 },
+  trailers: { en: 'https://youtu.be/0123456789B' },
+}
+
+test('homepage highlights respect the public plan, latest end, film identity and sparse fallbacks', () => {
+  const film = resolveFilm(filmFixture, 'en')
+  if (!film?.hikeId) {
+    throw new Error('Invalid test film')
+  }
+  const same = hike(film.hikeId, { title: 'Bergslagsleden' })
+  const previous = hike('2025', { title: same.title, actual_end_at: '2025-02-01T00:00:00Z' })
+  const aborted = hike('latest', { status: 'aborted', actual_end_at: '2026-03-01T00:00:00Z' })
+  const plan = hike('next', { status: 'planned' })
+  const rows = [previous, same, aborted]
+  for (const pick of [false, true]) {
+    const destination = pick ? 'pick' : 'locations'
+    expect(selectHighlights([...rows, plan], film, pick).pair).toEqual(['film', 'plan'])
+    expect(selectHighlights(rows, film, pick).pair).toEqual(['film', 'latest'])
+    expect(selectHighlights([previous, { ...same, status: 'planned' }], film, pick).pair).toEqual([
+      'film',
+      'latest',
+    ])
+    expect(selectHighlights([same, previous], film, pick).pair).toEqual(['film', destination])
+    expect(selectHighlights([previous], film, pick).pair).toEqual(['film', destination])
+    expect(selectHighlights(rows, { ...film, hikeId: null }, pick).pair).toEqual([
+      'film',
+      destination,
+    ])
+    expect(selectHighlights([...rows, plan], null, pick).pair).toEqual([destination, 'plan'])
+    expect(selectHighlights([same], null, pick).pair).toEqual([destination, 'latest'])
+    expect(selectHighlights([], null, pick).pair).toEqual(
+      pick ? ['pick', 'hikes'] : ['hikes', 'locations'],
+    )
+  }
+  expect(publicRows([hike('x', { published: false }), hike(' '), same])).toEqual([same])
+})
+
+test.each(['en', 'sv', 'cs'] as const)(
+  'rejects stale film metadata and handles replacement and removal in %s',
+  (locale) => {
+    if (featuredFilm) {
+      expect(resolveFilm(featuredFilm, locale)).not.toBeNull()
+    }
+    const record = filmFixture
+    const changed = { ...record, url: 'https://youtu.be/abcdefghijk', trailers: {} }
+    expect(resolveFilm(changed, locale)).toBeNull()
+    expect(resolveFilm(null, locale)).toBeNull()
+    const replacement = {
+      ...changed,
+      thumbnail: { ...record.thumbnail, src: '/new.png' },
+      metadata: {
+        title: { en: 'New', cs: 'Nový', sv: 'Ny' },
+        durationMinutes: 20,
+        forYouTubeId: 'abcdefghijk',
+        hikeId: null,
+      },
+    }
+    expect(resolveFilm(replacement, locale)).toMatchObject({
+      videoId: 'abcdefghijk',
+      title: replacement.metadata.title[locale],
+      durationMinutes: 20,
+      thumbnail: { src: '/new.png' },
+      trailer: undefined,
+      hikeId: null,
+    })
+    for (const invalid of [
+      { durationMinutes: 0 },
+      { title: { ...record.metadata.title, sv: '' } },
+      { hikeId: 'bad' },
+    ]) {
+      expect(
+        resolveFilm({ ...record, metadata: { ...record.metadata, ...invalid } }, locale),
+      ).toBeNull()
+    }
+  },
+)

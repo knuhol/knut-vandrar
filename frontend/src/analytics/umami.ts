@@ -91,3 +91,9 @@ export function stopAnalytics() {
   lastPage = null
   previousPage = null
 }
+
+export function trackHomeAction(action: string, locale: string) {
+  if (window.location.pathname.replace(/\/$/, '') === '/' + locale) {
+    sendAnalyticsEvent('homepage_action', { action, locale })
+  }
+}

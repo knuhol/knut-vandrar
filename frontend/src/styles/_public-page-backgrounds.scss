@@ -25,3 +25,16 @@
     content: '';
   }
 }
+
+// Paint the last section through the shared footer's transparent hills.
+// Keep the original distance between its content and the artwork.
+@mixin footer-edge {
+  flex-grow: 1;
+  margin-block-end: calc(-1 * var(--footer-hills-height));
+
+  &::after {
+    content: '';
+    display: block;
+    height: var(--footer-hills-height);
+  }
+}

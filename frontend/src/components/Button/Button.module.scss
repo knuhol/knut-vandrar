@@ -10,81 +10,68 @@
     cursor: default;
     opacity: 0.45;
   }
-}
 
-.primary {
-  background-color: var(--color-orange);
-  color: var(--color-ink);
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--color-orange-dark);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    transition: background-color var(--duration-control-color) ease-in-out;
+    &:is(.tertial, .primaryOutline, .beigeOutline, .creamOutline) {
+      transition:
+        background-color var(--duration-control-color) ease-in-out,
+        color var(--duration-control-color) steps(2, jump-none);
     }
   }
-  &:focus-visible {
-    background-color: var(--color-orange-dark);
+  @media (hover: hover) {
+    &:not(:disabled):hover {
+      background-color: var(--button-fill);
+      color: var(--button-label);
+    }
   }
+  :global(:where(:root:not([data-touch-input]))) &:focus-visible {
+    transition: none;
+    background-color: var(--button-fill);
+    color: var(--button-label);
+  }
+}
+.primary {
+  --button-fill: var(--color-primary-hover);
+  --button-label: var(--color-ink);
+  background-color: var(--color-orange);
+  color: var(--button-label);
 }
 .secondary {
+  --button-fill: var(--color-secondary-hover);
+  --button-label: var(--color-cream);
   background-color: var(--color-forest);
-  color: var(--color-cream);
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--color-forest-dark);
-    }
-  }
-  &:focus-visible {
-    background-color: var(--color-forest-dark);
-  }
-  &:active {
+  color: var(--button-label);
+  &:not(:disabled):active {
     background-color: var(--color-ink);
-  }
-  &:disabled:is(:hover, :active) {
-    background-color: var(--color-forest);
-  }
-}
-.tertial {
-  border: 2px solid var(--color-forest);
-  background: transparent;
-  color: var(--color-forest);
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--color-forest-dark);
-      color: var(--color-forest-dark);
-    }
-  }
-  &:focus-visible {
-    color: var(--color-cream);
-    background-color: var(--color-forest);
-  }
-}
-.primaryOutline {
-  border: 2px solid var(--color-orange);
-  background: transparent;
-  color: var(--color-orange);
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--color-orange-dark);
-      color: var(--color-orange-dark);
-    }
-  }
-  &:focus-visible {
-    border-color: var(--color-orange-dark);
-    color: var(--color-orange-dark);
   }
 }
 .secondaryInverted {
+  --button-fill: var(--color-beige);
+  --button-label: var(--color-forest);
   background-color: var(--color-cream);
-  color: var(--color-forest);
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--color-beige);
-    }
-  }
-  &:focus-visible {
-    background-color: var(--color-beige);
-  }
+  color: var(--button-label);
 }
-
+.tertial,
+.primaryOutline,
+.creamOutline,
+.beigeOutline {
+  border: 2px solid var(--button-fill);
+  background-color: transparent;
+  color: var(--button-fill);
+}
+.tertial {
+  --button-fill: var(--color-forest);
+  --button-label: var(--color-cream);
+}
+.primaryOutline {
+  --button-fill: var(--color-orange);
+  --button-label: var(--color-ink);
+}
+.creamOutline {
+  --button-fill: var(--color-cream);
+  --button-label: var(--color-forest);
+}
 .extraSmall {
   min-height: calc(var(--spacing) * 6);
   padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 2);
@@ -104,6 +91,7 @@
   font-size: var(--text-lg);
 }
 // Include the outline inside the medium button's padding.
+.creamOutline.medium,
 .tertial.medium {
   min-height: calc(var(--spacing) * 13.5);
   padding: calc(var(--spacing) * 3.25 - 2px) calc(var(--spacing) * 5.75 - 2px);
@@ -128,15 +116,11 @@
   inset: 0;
   z-index: 10;
 }
+
 .beigeOutline {
+  --button-fill: var(--color-beige);
+  --button-label: var(--color-forest);
   padding-inline: 10px;
-  border: 1px solid var(--color-beige);
-  color: var(--color-beige);
+  border-width: 1px;
   min-height: 30px;
-  background: transparent;
-  &:hover,
-  &:focus-visible {
-    background: var(--color-beige);
-    color: var(--color-forest);
-  }
 }

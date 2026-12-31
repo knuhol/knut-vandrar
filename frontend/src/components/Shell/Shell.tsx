@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { getTranslations } from 'next-intl/server'
 
 import { Navigation } from '../Navigation/Navigation'
@@ -6,7 +7,7 @@ import { SiteHeader } from '../SiteHeader/SiteHeader'
 import { Logo } from '../Logo/Logo'
 import { LanguageSwitcher } from '../LanguageSwitcher/LanguageSwitcher'
 import { KeyboardShortcuts } from '../KeyboardShortcuts/KeyboardShortcuts'
-import { Container } from '../Container/Container'
+import { SocialLinks } from '../SocialLinks/SocialLinks'
 import type { UIComponentProps } from '../uiComponentProps'
 import styles from './Shell.module.scss'
 
@@ -28,17 +29,29 @@ export async function Header({ locale }: UIComponentProps<{ locale: Locale }>) {
 
   return (
     <>
-      <a className={styles.skip} href="#content">
+      <a data-home-action="header_skip" className={styles.skip} href="#content">
         {t('skip')}
       </a>
       <SiteHeader
         brand={
-          <Link data-link-kind="brand" href="/" locale={locale} className={styles.home}>
+          <Link
+            data-home-action="header_brand"
+            data-link-kind="brand"
+            href="/"
+            locale={locale}
+            className={styles.home}
+          >
             <Logo variant={logoVariant} size="header" locale={locale} />
           </Link>
         }
         brandIcon={
-          <Link data-link-kind="brand" href="/" locale={locale} className={styles.home}>
+          <Link
+            data-home-action="header_brand"
+            data-link-kind="brand"
+            href="/"
+            locale={locale}
+            className={styles.home}
+          >
             <Logo variant={logoVariant} size="icon" locale={locale} />
           </Link>
         }
@@ -57,38 +70,63 @@ export async function Footer({ locale }: { locale?: Locale }) {
 
   return (
     <footer className={styles.footer}>
-      <Container>
-        <div className={styles.footerContent}>
-          <div className={styles.identity}>
-            <Link data-link-kind="brand" href="/" locale={locale} className={styles.signature}>
-              <Logo size="compact" variant="monochromatic" locale={locale} />
-            </Link>
-            <p className={styles.tagline}>{t('footer')}</p>
-          </div>
-
-          <div className={styles.resources}>
-            <a className="link-dotted" href={softwareLinks.source}>
-              {t('sourceCode')}
-            </a>
-            <a className="link-dotted" href={softwareLinks.license}>
-              {t('softwareLicense')}
-            </a>
-            <Link
-              href={staticPages[PageKey.PrivacyPolicy].href}
-              locale={locale}
-              className="link-dotted"
-            >
-              {t('privacyPolicy')}
-            </Link>
-            <KeyboardShortcuts />
-          </div>
-
-          <div className={styles.credits}>
-            <span>{t('copyright', { year: new Date().getFullYear() })}</span>
-            <p>{t('softwareLicenseNotice')}</p>
-          </div>
+      <div className={styles.footerContent}>
+        <div
+          className={styles.camp}
+          aria-hidden="true"
+          data-tent={randomInt(2) === 0 ? 'open' : 'closed'}
+        />
+        <div className={styles.identity}>
+          <Link
+            data-link-kind="brand"
+            data-home-action="footer_home"
+            href="/"
+            locale={locale}
+            className={styles.signature}
+          >
+            <Logo size="compact" variant="monochromatic" locale={locale} />
+          </Link>
+          <p className={styles.tagline}>{t('footer')}</p>
         </div>
-      </Container>
+        <div className={styles.links}>
+          <nav aria-label={t('footerNavigation')}>
+            <Link data-home-action="footer_hikes" href="/hikes" locale={locale}>
+              {t('hikes')}
+            </Link>
+            <Link data-home-action="footer_locations" href="/locations" locale={locale}>
+              {t('locations.title')}
+            </Link>
+            <Link data-home-action="footer_about" href="/about" locale={locale}>
+              {locale === 'cs' ? t('aboutMe').replace(' ', '\u{A0}') : t('aboutMe')}
+            </Link>
+          </nav>
+          <SocialLinks profiles={['youtube', 'instagram']} footer />
+        </div>
+        <div className={styles.credits}>
+          <span>{t('copyright', { year: new Date().getFullYear() })}</span>
+          <div className={styles.resources}>
+            <div>
+              <Link
+                data-home-action="footer_privacy"
+                href={staticPages[PageKey.PrivacyPolicy].href}
+                locale={locale}
+              >
+                {t('privacyPolicy')}
+              </Link>
+              <KeyboardShortcuts />
+            </div>
+            <div>
+              <a data-home-action="footer_source" href={softwareLinks.source}>
+                {t('sourceCode')}
+              </a>
+              <a data-home-action="footer_license" href={softwareLinks.license}>
+                {t('softwareLicense')}
+              </a>
+            </div>
+          </div>
+          <p>{t('softwareLicenseNotice')}</p>
+        </div>
+      </div>
     </footer>
   )
 }

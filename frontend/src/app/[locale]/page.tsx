@@ -1,28 +1,23 @@
 import { hasLocale } from 'next-intl'
 import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
+import { homeEditorial } from './components/HomeContent/content'
+import { HomeContent } from './components/HomeContent/HomeContent'
 
 import styles from './Home.module.scss'
-import { SeasonalLocations } from './components/SeasonalLocations'
-import { FeaturedFilm } from './components/FeaturedFilm/FeaturedFilm'
-import { HomeContent } from './components/HomeContent/HomeContent'
+import { Highlights } from './components/Hero/Highlights'
+import { ongoingFacts } from './components/Hero/ongoing'
+import { publicRows, selectHighlights } from './homeContent'
 import { Hero } from './components/Hero/Hero'
 import { shuffleHeroPhotos } from './components/Hero/homeHeroPhotos'
 import { LanguageNotice } from './components/LanguageNotice/LanguageNotice'
+import { cardData } from '@/locations/cardData'
+import { getRecommendations } from '@/api/locations'
 
 import { LANGUAGE_NOTICE_PARAMETER, MISSING_HIKE_TRANSLATION } from '@/i18n/languageNotice'
 import { routing } from '@/i18n/routing'
 import { getHikeCollection, getOngoingHike } from '@/api/hikes'
-import { sortHikeCollection } from '@/hiking/collection'
-import { HikeCardGrid } from '@/components/HikeCard/HikeCard'
-import { HikeCardBrowse } from '@/components/HikeCard/HikeCardBrowse'
-import { HikeAnnouncement } from '@/components/HikeCard/HikeAnnouncement'
-import { Container } from '@/components/Container/Container'
-import { ButtonLink } from '@/components/Button/Button'
-import { CollagePromotion } from '@/components/CollageHero/CollagePromotion'
-import { Heading } from '@/components/Heading/Heading'
-import { featuredFilm } from '@/config/featuredFilm'
-import { youtubeId } from '@/media/youtube'
+import { featuredFilm, resolveFilm } from '@/config/featuredFilm'
 import { pageMetadata } from '@/seo/metadata'
 import { homeLanguages, homePath, hikesPath, absoluteUrl } from '@/seo/urls'
 
@@ -62,65 +57,39 @@ export default async function Home({ params, searchParams }: Props) {
     permanentRedirect(hikesPath(locale))
   }
 
-  const [published, ongoing, t] = await Promise.all([
-    getHikeCollection(locale),
+  const [collection, ongoing, recommendations] = await Promise.all([
+    getHikeCollection(locale).catch(() => []),
     getOngoingHike(locale),
-    getTranslations({ locale, namespace: 'Site.hikeCollection' }),
+    getRecommendations(locale).catch(() => null),
   ])
-  const { upcoming, selected } = sortHikeCollection(published)
-  const videoId = featuredFilm ? youtubeId(featuredFilm.url) : undefined
+  const rows = publicRows(collection)
+  const picks = (recommendations?.locations ?? [])
+    .slice(0, 2)
+    .filter((item) => item.location.published && item.location.name.trim())
+    .map((item) => cardData(item))
+  const film = resolveFilm(featuredFilm, locale)
+  const selection = selectHighlights(rows, film, picks.length > 0)
+  const content = homeEditorial(locale, selection.historical)
+  const facts =
+    ongoing?.slug && (ongoing.locale === locale || ongoing.announcement?.private_cover)
+      ? await ongoingFacts(locale, ongoing, rows)
+      : undefined
 
   return (
     <>
       {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
-      <Hero initialPhotoOrder={shuffleHeroPhotos()} />
+      <Hero initialPhotoOrder={shuffleHeroPhotos()} facts={facts}>
+        <Highlights
+          locale={locale}
+          selection={selection}
+          film={film}
+          pick={picks[0]}
+          season={recommendations?.season}
+          ongoing={Boolean(facts)}
+        />
+      </Hero>
       <div className={styles.body}>
-        <Container gutter="wide">
-          <HomeContent
-            featured={
-              ongoing?.announcement ? (
-                <HikeAnnouncement slug={ongoing.slug} announcement={ongoing.announcement} />
-              ) : featuredFilm && videoId ? (
-                <FeaturedFilm
-                  videoId={videoId}
-                  thumbnail={featuredFilm.thumbnail}
-                  trailer={featuredFilm.trailers[locale]}
-                />
-              ) : null
-            }
-            recommendations={<SeasonalLocations locale={locale} />}
-            promotion={
-              <CollagePromotion
-                id="explore-all-hikes"
-                tone="light"
-                title={t('explore')}
-                description={t('exploreDescription')}
-                action={<ButtonLink href="/hikes">{t('explore')}</ButtonLink>}
-              />
-            }
-          >
-            {(
-              [
-                { id: 'upcoming', hikes: upcoming },
-                { id: 'selected', hikes: selected },
-              ] as const
-            ).map(
-              ({ id, hikes }) =>
-                hikes.length > 0 && (
-                  <section key={id} aria-labelledby={`${id}-heading`}>
-                    <div className={styles.sectionHeading}>
-                      <Heading as="h2" id={`${id}-heading`} eyebrow={t(`eyebrows.${id}`)}>
-                        {t(id)}
-                      </Heading>
-                    </div>
-                    <HikeCardBrowse label={t(id)}>
-                      <HikeCardGrid hikes={hikes} id={id} />
-                    </HikeCardBrowse>
-                  </section>
-                ),
-            )}
-          </HomeContent>
-        </Container>
+        <HomeContent locale={locale} picks={picks} content={content} />
       </div>
     </>
   )

@@ -4,19 +4,20 @@ import { NextIntlClientProvider } from 'next-intl'
 import { HikeLiveBadge } from '@/app/[locale]/components/HikeLiveBadge/HikeLiveBadge'
 import type { OngoingHike, TrackingProgress } from '@/api/tracking'
 import { HikeActivityProvider } from '@/components/HikeActivityProvider'
+import { OngoingHikeLink } from '@/components/Navigation/OngoingHikeLink'
 import { REPLAY_REFRESH_MS } from '@/hiking/replay'
 import { messages } from '@/i18n/messages'
 
 const hike: OngoingHike = {
   id: 'ongoing-hike',
   slug: 'replay-hike',
-  locale: 'en',
+  locale: 'cs',
   awaiting_departure: false,
 }
 const mockProgress = jest.fn<Promise<{ ok: boolean; json: () => Promise<TrackingProgress> }>, []>()
 const mockRouter = { refresh: jest.fn() }
 
-jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }))
+jest.mock('next/navigation', () => ({ useRouter: () => mockRouter, usePathname: () => '/en' }))
 
 jest.mock('@/api/tracking', () => ({
   trackingClient: (_endpoint: string, adminPreview = false) => ({
@@ -61,6 +62,7 @@ test('signed-in preview badges track fresh operational replay, pause, resume, an
       render(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages.en}>
           <HikeActivityProvider locale="en" initialHike={hike} adminPreview>
+            <OngoingHikeLink locale="en" />
             <HikeLiveBadge slug={hike.slug} />
             <HikeLiveBadge slug="another-hike" />
           </HikeActivityProvider>
@@ -68,6 +70,7 @@ test('signed-in preview badges track fresh operational replay, pause, resume, an
       )
       return Promise.resolve()
     })
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/cs/hiky/replay-hike')
     expect(screen.getAllByText('Live')).toHaveLength(1)
     await act(() => jest.advanceTimersByTimeAsync(REPLAY_REFRESH_MS))
     expect(screen.queryByText('Live')).not.toBeInTheDocument()
@@ -78,4 +81,17 @@ test('signed-in preview badges track fresh operational replay, pause, resume, an
   } finally {
     jest.useRealTimers()
   }
+})
+
+test('a renamed ongoing hike refreshes server destinations even when the ID is unchanged', async () => {
+  mockRouter.refresh.mockClear()
+  await act(() => {
+    render(
+      <HikeActivityProvider locale="en" initialHike={{ ...hike, slug: 'old-slug' }} adminPreview>
+        <span />
+      </HikeActivityProvider>,
+    )
+    return Promise.resolve()
+  })
+  expect(mockRouter.refresh).toHaveBeenCalledTimes(1)
 })
