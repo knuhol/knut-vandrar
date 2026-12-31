@@ -2,10 +2,10 @@ import sylarnaSmall from './photos/sylarna-960.avif'
 import sylarnaMedium from './photos/sylarna-1600.avif'
 import sylarnaLarge from './photos/sylarna-2560.avif'
 import sylarnaWide from './photos/sylarna-3840.avif'
-import ahkkaSmall from './photos/ahkka-960.avif'
-import ahkkaMedium from './photos/ahkka-1600.avif'
-import ahkkaLarge from './photos/ahkka-2560.avif'
-import ahkkaWide from './photos/ahkka-3840.avif'
+import storeMosseSmall from './photos/store-mosse-960.avif'
+import storeMosseMedium from './photos/store-mosse-1600.avif'
+import storeMosseLarge from './photos/store-mosse-2560.avif'
+import storeMosseWide from './photos/store-mosse-3840.avif'
 import muddusfalletSmall from './photos/muddusfallet-960.avif'
 import muddusfalletMedium from './photos/muddusfallet-1600.avif'
 import muddusfalletLarge from './photos/muddusfallet-2560.avif'
@@ -34,10 +34,10 @@ import bruksledenSmall from './photos/bruksleden-960.avif'
 import bruksledenMedium from './photos/bruksleden-1600.avif'
 import bruksledenLarge from './photos/bruksleden-2560.avif'
 import bruksledenWide from './photos/bruksleden-3840.avif'
-import vuojatadnoSmall from './photos/vuojatadno-960.avif'
-import vuojatadnoMedium from './photos/vuojatadno-1600.avif'
-import vuojatadnoLarge from './photos/vuojatadno-2560.avif'
-import vuojatadnoWide from './photos/vuojatadno-3840.avif'
+import finnhamnSmall from './photos/finnhamn-960.avif'
+import finnhamnMedium from './photos/finnhamn-1600.avif'
+import finnhamnLarge from './photos/finnhamn-2560.avif'
+import finnhamnWide from './photos/finnhamn-3840.avif'
 
 // Resize each original directly with Lanczos, then use the cover AVIF encoder
 // at qualities 62, 65, 68 and 76. Boost luminance detail before encoding.
@@ -49,10 +49,10 @@ export const heroPhotos = [
     sources: [sylarnaSmall, sylarnaMedium, sylarnaLarge, sylarnaWide],
     position: '56% 63%',
   },
-  // Áhkká massif across Lake Akkajaure
+  // Open bog, Store Mosse. Panorama crop (x, y, width, height) 180, 550, 5650, 3326.
   {
-    sources: [ahkkaSmall, ahkkaMedium, ahkkaLarge, ahkkaWide],
-    position: '50% 97%',
+    sources: [storeMosseSmall, storeMosseMedium, storeMosseLarge, storeMosseWide],
+    position: '13% 64%',
   },
   // Rainbow above Muddusfallet, Muddus
   {
@@ -89,10 +89,10 @@ export const heroPhotos = [
     sources: [bruksledenSmall, bruksledenMedium, bruksledenLarge, bruksledenWide],
     position: '35% 65%',
   },
-  // Suspension bridge over Vuojatädno, Padjelanta
+  // Channel at Finnhamn, Stockholm Archipelago Trail. Crop 0, 884, 4032, 2140.
   {
-    sources: [vuojatadnoSmall, vuojatadnoMedium, vuojatadnoLarge, vuojatadnoWide],
-    position: '36% 78%',
+    sources: [finnhamnSmall, finnhamnMedium, finnhamnLarge, finnhamnWide],
+    position: '51% 84%',
   },
 ]
 
