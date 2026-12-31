@@ -283,13 +283,6 @@
     calc(3.1 * var(--unit)) calc(4.5 * var(--unit)) calc(3 * var(--unit)) #28150680;
 }
 @media (width >=1350px) {
-  // Keep the landscape visible under the three overlapping mist layers.
-  .mist {
-    opacity: 0.34;
-  }
-  .sky::after {
-    opacity: 0.55;
-  }
   .lead {
     max-width: 25.5em;
     text-wrap: pretty;

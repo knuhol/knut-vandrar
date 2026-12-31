@@ -39,7 +39,8 @@ import fulufjalletMedium from './photos/fulufjallet-1600.avif'
 import fulufjalletLarge from './photos/fulufjallet-2560.avif'
 import fulufjalletWide from './photos/fulufjallet-3840.avif'
 
-// Homepage AVIFs encoded from the curated originals with the shared 3840px wide cover profile.
+// Wide slides use the cover encoder on the original photos at 3840 px and AVIF quality 72.
+// After resizing, apply Pillow UnsharpMask(1, 50, 3), limiting each channel change to ±8.
 export const heroPhotos = [
   // Sylarna approach, Jämtland Mountains
   {
