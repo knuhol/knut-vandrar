@@ -27,12 +27,14 @@ export function OngoingHikeLink({
     return null
   }
   const href = { pathname: '/hikes/[slug]', params: { slug: target } } as const
+  const targetLocale = slug ? locale : (activity?.locale ?? locale)
   const live = sending ?? activity?.sending ?? false
 
   return (
     <Link
       href={href}
-      aria-current={pathname === getPathname({ locale, href }) ? 'page' : undefined}
+      locale={targetLocale === locale ? undefined : targetLocale}
+      aria-current={pathname === getPathname({ locale: targetLocale, href }) ? 'page' : undefined}
       aria-label={t('ongoingHikeLink')}
       data-home-action="header_ongoing"
       data-link-kind="button"

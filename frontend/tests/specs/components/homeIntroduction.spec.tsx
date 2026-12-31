@@ -30,14 +30,14 @@ function introduction(locale: Locale, facts = replay, sending = false) {
 }
 
 test.each([
-  ['en', 'I’m on Sörmlandsleden.'],
-  ['cs', 'Jsem na trase Sörmlandsleden.'],
-  ['sv', 'Jag är på Sörmlandsleden.'],
+  ['en', 'I’m on Sörmlandsleden'],
+  ['cs', 'Jsem na trase Sörmlandsleden'],
+  ['sv', 'Jag är på Sörmlandsleden'],
 ] as const)(
   'uses the verified trail and start for paused and live replays in %s',
   (locale, title) => {
     const { container, rerender } = render(introduction(locale))
-    expect(screen.getByRole('heading')).toHaveTextContent(title)
+    expect(screen.getByRole('heading').textContent).toBe(title)
     expect(container.querySelector('[data-home-action="hero_route"]')).toHaveAttribute(
       'href',
       '/cs/hiky/replay#map',
@@ -48,7 +48,7 @@ test.each([
       )
     }
     rerender(introduction(locale, replay, true))
-    expect(screen.getByRole('heading')).toHaveTextContent(title)
+    expect(screen.getByRole('heading').textContent).toBe(title)
     expect(container.querySelector('[data-home-action="hero_live"]')).toBeTruthy()
     expect(container.querySelector('p')).toHaveTextContent('Svarvaretorp')
   },
@@ -63,7 +63,7 @@ test('keeps Czech names intact and omits unavailable route facts', () => {
     sweden: true,
   }
   const { container, rerender } = render(introduction('cs', area))
-  expect(screen.getByRole('heading')).toHaveTextContent('Jsem v oblasti Glaskogen.')
+  expect(screen.getByRole('heading')).toHaveTextContent('Jsem v oblasti Glaskogen')
   expect(container.querySelector('p')).toHaveTextContent(
     'Jdu ve Švédsku 588 km dlouhý okruh. Výchozím bodem je Glava.',
   )
@@ -80,6 +80,6 @@ test('keeps Czech names intact and omits unavailable route facts', () => {
       distance: undefined,
     }),
   )
-  expect(screen.getByRole('heading')).toHaveTextContent('Právě hikuju.')
+  expect(screen.getByRole('heading')).toHaveTextContent('Právě hikuju')
   expect(container.querySelector('p')).toHaveTextContent('Mým výchozím bodem je Svarvaretorp.')
 })

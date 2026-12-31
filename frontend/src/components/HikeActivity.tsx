@@ -3,12 +3,14 @@
 import { createContext, useContext } from 'react'
 
 import type { TrackingProgress } from '@/api/tracking'
+import type { Locale } from '@/i18n/routing'
 
 export const LIVE_REFRESH_MS = 30_000
 export const freshFixWindowMs = 30 * 60 * 1000
 
 export type HikeActivity = {
   slug: string
+  locale?: Locale
   sending: boolean
   awaitingDeparture?: boolean
   replay?: boolean

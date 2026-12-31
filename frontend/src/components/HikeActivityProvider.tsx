@@ -2,6 +2,7 @@
 
 import { useEffect, useTransition, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { hasLocale } from 'next-intl'
 
 import {
   ActivityContext,
@@ -15,7 +16,7 @@ import { retainNote, clearRetainedNote } from '@/navigation/fieldNote'
 import { trackingClient, type OngoingHike } from '@/api/tracking'
 import { publicConfig } from '@/config/public'
 import { REPLAY_REFRESH_MS } from '@/hiking/replay'
-import type { Locale } from '@/i18n/routing'
+import { routing, type Locale } from '@/i18n/routing'
 
 const publicClient = trackingClient(publicConfig.apiBaseUrl)
 const adminClient = trackingClient(publicConfig.apiBaseUrl, true)
@@ -118,6 +119,7 @@ export function HikeActivityProvider({
   } else if (hike) {
     activity = {
       slug: hike.slug,
+      locale: hasLocale(routing.locales, hike.locale) ? hike.locale : locale,
       sending: sendingHikeId === hike.id,
       awaitingDeparture: hike.awaiting_departure,
     }
