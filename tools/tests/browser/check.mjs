@@ -259,7 +259,7 @@ async function publicStates(width, locale, enlarged = false) {
         context,
         prefix + 'locations-author',
         '/cs/lokality',
-        (page) => page.locator('main a[data-link-kind="portrait"]'),
+        (page) => page.locator('a[data-link-kind="portrait"]'),
         false,
         { interact: checkLocationAuthor },
       )
