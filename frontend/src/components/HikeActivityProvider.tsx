@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useTransition, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { hasLocale } from 'next-intl'
 
 import {
   ActivityContext,
@@ -11,10 +12,11 @@ import {
   type HikeActivity,
 } from './HikeActivity'
 
+import { retainNote, clearRetainedNote } from '@/navigation/fieldNote'
 import { trackingClient, type OngoingHike } from '@/api/tracking'
 import { publicConfig } from '@/config/public'
 import { REPLAY_REFRESH_MS } from '@/hiking/replay'
-import type { Locale } from '@/i18n/routing'
+import { routing, type Locale } from '@/i18n/routing'
 
 const publicClient = trackingClient(publicConfig.apiBaseUrl)
 const adminClient = trackingClient(publicConfig.apiBaseUrl, true)
@@ -31,9 +33,15 @@ export function HikeActivityProvider({
   children: ReactNode
 }) {
   const router = useRouter()
+  const [refreshing, startRefresh] = useTransition()
+  useEffect(() => {
+    if (!refreshing) {
+      clearRetainedNote()
+    }
+  }, [refreshing])
   const client = adminPreview ? adminClient : publicClient
   const [hike, setHike] = useState(initialHike)
-  const lastOngoingId = useRef(initialHike?.id)
+  const lastOngoing = useRef(initialHike)
   const [sendingHikeId, setSendingHikeId] = useState<string>()
   const [mapActivity, setMapActivity] = useState<HikeActivity>()
   const mapControlsStatus = Boolean(
@@ -57,10 +65,16 @@ export function HikeActivityProvider({
         const current = await response.json()
         controller.signal.throwIfAborted()
         setHike(current)
-        if (lastOngoingId.current !== current?.id) {
+        if (
+          lastOngoing.current?.id !== current?.id ||
+          lastOngoing.current?.slug !== current?.slug
+        ) {
           // Both public collections render the authoritative announcement on the server.
-          lastOngoingId.current = current?.id
-          router.refresh()
+          lastOngoing.current = current
+          retainNote()
+          startRefresh(() => {
+            router.refresh()
+          })
         }
         if (!current) {
           setSendingHikeId(undefined)
@@ -105,6 +119,7 @@ export function HikeActivityProvider({
   } else if (hike) {
     activity = {
       slug: hike.slug,
+      locale: hasLocale(routing.locales, hike.locale) ? hike.locale : locale,
       sending: sendingHikeId === hike.id,
       awaitingDeparture: hike.awaiting_departure,
     }

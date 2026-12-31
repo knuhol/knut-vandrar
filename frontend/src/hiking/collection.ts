@@ -135,5 +135,5 @@ export function sortHikeCollection(published: CollectionHike[]) {
     return match?.actual_end_at ? [match] : []
   })
 
-  return { planned, plannedGroups, groups, upcoming: planned.slice(0, 3), selected }
+  return { planned, plannedGroups, groups, historical, upcoming: planned.slice(0, 3), selected }
 }

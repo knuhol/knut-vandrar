@@ -2,6 +2,8 @@
 @use 'public-page-backgrounds' as background;
 
 .collection {
+  @include background.footer-edge;
+
   --section-gap: var(--spacing-collection-section);
   isolation: isolate;
   overflow: clip;

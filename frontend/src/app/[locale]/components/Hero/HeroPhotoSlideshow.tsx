@@ -1,15 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 
 import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const COVER_MS = 11_000
-const UNCOVER_MS = 1800
-const CLOUD_OPACITY = 0.94
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 
 function subscribeToMotion(change: () => void) {
@@ -29,20 +27,18 @@ function subscribeToVisibility(change: () => void) {
   }
 }
 
-type PhotoRequest = { index: number; order?: readonly number[]; ready?: boolean }
-
-function cloudBuildKeyframes(start: number): Keyframe[] {
-  const opacityBetween = (min: number, max: number) =>
-    start + (CLOUD_OPACITY - start) * (min + Math.random() * (max - min))
-
-  return [
-    { offset: 0, opacity: start },
-    { offset: 0.3, opacity: opacityBetween(0.08, 0.22) },
-    { offset: 0.6, opacity: opacityBetween(0.28, 0.54) },
-    { offset: 0.82, opacity: opacityBetween(0.6, 0.84) },
-    { offset: 1, opacity: CLOUD_OPACITY },
-  ].map((frame) => ({ ...frame, easing: 'ease-in-out' }))
+function settleNeedle(artwork: HTMLElement | null, delay: number) {
+  return artwork?.parentElement?.querySelector('[data-needle]')?.animate(
+    [-26, 12, -5, 2, 0].map((degrees, index) => ({
+      transform: 'rotate(' + String(degrees) + 'deg)',
+      easing: 'ease-in-out',
+      offset: [0, 0.28, 0.52, 0.76, 1][index],
+    })),
+    { delay, duration: 1480, endDelay: delay ? 420 : 0 },
+  )
 }
+
+type PhotoRequest = { index: number; order?: readonly number[]; ready?: boolean }
 
 export function HeroPhotoSlideshow({
   initialPhotoOrder,
@@ -60,8 +56,9 @@ export function HeroPhotoSlideshow({
     () => false,
   )
   const artwork = useRef<HTMLDivElement>(null)
-  const cloudWash = useRef<HTMLDivElement>(null)
-  const uncoverUntil = useRef(0)
+  const t = useTranslations('Site.homepage')
+  const playing = useRef<Animation[]>([])
+  const entrance = useRef<Animation | undefined>(undefined)
   const [heroVisible, setHeroVisible] = useState(false)
   const [order, setOrder] = useState(initialPhotoOrder)
   const [active, setActive] = useState(initialPhotoOrder[0])
@@ -105,20 +102,17 @@ export function HeroPhotoSlideshow({
       return
     }
 
-    const timer = window.setTimeout(
-      () => {
-        const next = available.at(currentPosition + 1)
-        if (next !== undefined) {
-          setPending({ index: next })
+    const timer = window.setTimeout(() => {
+      const next = available.at(currentPosition + 1)
+      if (next !== undefined) {
+        setPending({ index: next })
 
-          return
-        }
+        return
+      }
 
-        const nextOrder = shuffleHeroPhotos(available, active)
-        setPending({ index: nextOrder[0], order: nextOrder })
-      },
-      Math.max(0, uncoverUntil.current - performance.now()),
-    )
+      const nextOrder = shuffleHeroPhotos(available, active)
+      setPending({ index: nextOrder[0], order: nextOrder })
+    }, 0)
 
     return () => {
       window.clearTimeout(timer)
@@ -135,16 +129,25 @@ export function HeroPhotoSlideshow({
   ])
 
   useEffect(() => {
-    const wash = cloudWash.current
-    if (!wash) {
+    if (!activeReady || !motionAllowed) {
       return
     }
+    entrance.current = settleNeedle(artwork.current, 0)
 
-    const next = pendingReady ? pending : undefined
-    const startOpacity = Number(getComputedStyle(wash).opacity)
+    return () => {
+      entrance.current?.cancel()
+      entrance.current = undefined
+    }
+  }, [activeReady, motionAllowed])
 
-    function showNext(photo: PhotoRequest, revealDuration: number) {
-      uncoverUntil.current = performance.now() + revealDuration
+  useLayoutEffect(() => {
+    const next = artwork.current?.querySelector('[data-slide="inactive"]')
+    const wash = artwork.current?.querySelector('[data-mist]')
+    const caption = artwork.current?.querySelector('[data-label]')
+    if (!pending || !pendingReady || !next || !wash) {
+      return
+    }
+    function advance(photo: PhotoRequest) {
       if (photo.order) {
         setOrder(photo.order)
       }
@@ -152,99 +155,148 @@ export function HeroPhotoSlideshow({
       setActiveLoaded(true)
       setPending(undefined)
     }
-
-    if (!motionAllowed || (next && !activeReady) || (!next && startOpacity === 0)) {
-      wash.style.removeProperty('opacity')
-      if (!next) {
-        return
-      }
-
+    if (!activeReady || !caption) {
       const timer = window.setTimeout(() => {
-        showNext(next, 0)
+        advance(pending)
       }, 0)
-
       return () => {
         window.clearTimeout(timer)
       }
     }
-
-    const keyframes = next
-      ? cloudBuildKeyframes(startOpacity)
-      : [{ opacity: startOpacity, easing: 'ease-in-out' }, { opacity: 0 }]
-    const duration = next ? COVER_MS : UNCOVER_MS
-    const animation = wash.animate(keyframes, { duration, fill: 'forwards' })
-    if (next) {
-      animation.onfinish = () => {
-        showNext(next, UNCOVER_MS)
-      }
+    if (!motionAllowed) {
+      return
+    }
+    const timing = { duration: 16_500, fill: 'forwards' } as const
+    const fade = next.animate(
+      [{ opacity: 0, offset: 0.77, easing: 'ease-in-out' }, { opacity: 1 }],
+      timing,
+    )
+    const mist = wash.animate(
+      [
+        { opacity: 0, offset: 0.73, easing: 'ease-in-out' },
+        { opacity: 0.44, offset: 0.882, easing: 'ease-in-out' },
+        { opacity: 0 },
+      ],
+      timing,
+    )
+    const hide = caption.animate(
+      [{ opacity: 1, offset: 0.75 }, { opacity: 0, offset: 0.823 }, { opacity: 0 }],
+      timing,
+    )
+    const show = caption.nextElementSibling?.animate(
+      [{ opacity: 0, offset: 0.944 }, { opacity: 1 }],
+      timing,
+    )
+    const cycle = show ? [fade, mist, hide, show] : [fade, mist, hide]
+    const settle = settleNeedle(artwork.current, 14_600)
+    if (settle) {
+      cycle.push(settle)
+    }
+    playing.current = cycle
+    fade.onfinish = () => {
+      advance(pending)
     }
 
     return () => {
-      // Preserve the visible wash until the next animation starts.
-      wash.style.opacity = getComputedStyle(wash).opacity
-      animation.cancel()
+      cycle.forEach((animation) => {
+        animation.cancel()
+      })
+      playing.current = []
     }
-  }, [activeReady, motionAllowed, pending, pendingReady])
+  }, [activeReady, pending, pendingReady, motionAllowed])
+
+  useEffect(() => {
+    const initial = entrance.current
+    const animations =
+      initial && initial.playState !== 'finished' ? [initial, ...playing.current] : playing.current
+    for (const animation of animations) {
+      if (!motionAllowed) {
+        animation.pause()
+      } else if (pageVisible && heroVisible) {
+        animation.play()
+      } else {
+        animation.pause()
+      }
+    }
+  }, [motionAllowed, pageVisible, heroVisible, pendingReady, activeReady])
 
   return (
-    <div className={styles.artwork} ref={artwork} aria-hidden="true">
-      {slides.map((index) => {
-        const photo = heroPhotos[index]
-        const [small, medium, large] = photo.sources
-        const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w`
+    <div
+      className={styles.artwork}
+      data-playing={motionAllowed && pageVisible && heroVisible}
+      ref={artwork}
+      aria-hidden="true"
+    >
+      <div className={styles.sky}>
+        {slides.map((index) => {
+          const photo = heroPhotos[index]
+          const [small, medium, large, wide] = photo.sources
+          const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w, ${wide.src} 3840w`
 
-        return (
-          <picture
-            key={medium.src}
-            className={styles.slide}
-            data-slide={index === active ? 'active' : 'inactive'}
-          >
-            <source media={responsiveMedia.tablet} srcSet={desktopSources} sizes="100vw" />
-            <source srcSet={`${small.src} 1x, ${medium.src} 2x`} />
-            <Image
-              src={medium.src}
-              alt=""
-              fill
-              unoptimized
-              loading="eager"
-              fetchPriority={
-                index === initialPhotoOrder[0] && index === active ? 'high' : undefined
-              }
-              style={{ objectPosition: photo.position }}
-              onLoad={() => {
-                if (index === active) {
-                  setActiveLoaded(true)
+          return (
+            <picture
+              key={medium.src}
+              className={styles.slide}
+              data-photo={index}
+              data-slide={index === active ? 'active' : 'inactive'}
+            >
+              <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={wide.src} />
+              <source media={responsiveMedia.tablet} srcSet={desktopSources} sizes="100vw" />
+              <source srcSet={`${small.src} 1x, ${medium.src} 2x`} />
+              <Image
+                src={medium.src}
+                alt=""
+                fill
+                unoptimized
+                loading="lazy"
+                fetchPriority={index === active ? 'high' : 'low'}
+                style={{ '--position': photo.position } as React.CSSProperties}
+                onLoad={() => {
+                  if (index === active) {
+                    setActiveLoaded(true)
 
-                  return
-                }
-
-                // Only the request that mounted this picture can mark it ready.
-                setPending((request) =>
-                  request && request === pending && !request.ready
-                    ? { ...request, ready: true }
-                    : request,
-                )
-              }}
-              onError={() => {
-                setFailed((current) => [...current, index])
-                if (index !== active && index !== pendingIndex) {
-                  return
-                }
-
-                if (index === pendingIndex && activeReady) {
-                  setPending(undefined)
-                } else {
-                  const fallback = available.find((candidate) => candidate !== index)
-                  if (fallback !== pendingIndex) {
-                    setPending(fallback === undefined ? undefined : { index: fallback })
+                    return
                   }
-                }
-              }}
-            />
-          </picture>
-        )
-      })}
-      <div className={styles.cloudWash} ref={cloudWash} />
+
+                  // Only the request that mounted this picture can mark it ready.
+                  setPending((request) =>
+                    request && request === pending && !request.ready
+                      ? { ...request, ready: true }
+                      : request,
+                  )
+                }}
+                onError={() => {
+                  setFailed((current) => [...current, index])
+                  if (index !== active && index !== pendingIndex) {
+                    return
+                  }
+
+                  if (index === pendingIndex && activeReady) {
+                    setPending(undefined)
+                  } else {
+                    const fallback = available.find((candidate) => candidate !== index)
+                    if (fallback !== pendingIndex) {
+                      setPending(fallback === undefined ? undefined : { index: fallback })
+                    }
+                  }
+                }}
+              />
+            </picture>
+          )
+        })}
+        <div className={styles.mist}>
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className={styles.cloudWash} data-mist="" />
+      </div>
+      <div className={styles.forest} />
+      <div className={styles.scrim} />
+      <div className={styles.place}>
+        {activeReady && <span data-label="">{t(`photoLabels.${String(active)}`)}</span>}
+        {pendingReady && <span>{t(`photoLabels.${String(pendingIndex)}`)}</span>}
+      </div>
     </div>
   )
 }

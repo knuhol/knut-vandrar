@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 120 128" >
+<defs><linearGradient id="metal18" x1="0%" y1="0%" x2="95%" y2="100%"><stop offset="0" stop-color="#f8eaca"></stop><stop offset="0.3333333333333333" stop-color="#efc479"></stop><stop offset="0.6666666666666666" stop-color="#a3672c"></stop><stop offset="1" stop-color="#fada8e"></stop></linearGradient></defs><path d="M54 46L60 50L66 46L65 65H73L60 98L47 65H55Z" fill="#443525"></path>
+<path d="M55 48L60 51V66H56Z" fill="#486b5c"></path>
+<path d="M60 51L65 48L64 66H60Z" fill="#152c26"></path>
+<path d="M60 96L72 66H60Z" fill="#d85606"></path>
+<path d="M60 96L48 66H60Z" fill="#ff9f0c"></path>
+<circle cx="60" cy="70" r="6" fill="url(#metal18)" stroke="#49351c" stroke-width="1.7"></circle><circle cx="60" cy="70" r="2" fill="#253e34"></circle></svg>

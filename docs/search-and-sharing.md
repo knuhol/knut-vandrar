@@ -63,9 +63,11 @@ structured data.
 A hike with a cover uses a 1200 × 630 image from `/brand/hikes/{locale}/{slug}`, with a five-minute
 cache. The endpoint crops the cover for sharing. Location details use their cover. Collections use the matching locale’s default sharing image. Keep the 125-character social description limit independent of search descriptions.
 
-Homepage fallback images are in `frontend/public/brand/sharing`. For each locale, render the
-homepage at 1440 × 1000 CSS pixels with images and fonts loaded. Capture the top-left 1440 × 756
-content area, resize it to 1200 × 630, and verify all three files before replacing the assets.
+The homepage and pages without a dedicated cover use the approved Muddus postcards in
+`frontend/public/brand/sharing/{en,sv,cs}.png` for Open Graph and Twitter. Copy each 1200 × 630 PNG
+unchanged from `public/features/images/kv-19/sharing/` in the design repository. Keep the production
+wordmark in every environment. Verify the three served files against the originals and check the
+localized metadata, including a hike and a location with dedicated covers.
 
 ## Crawler policy and webmaster tools
 

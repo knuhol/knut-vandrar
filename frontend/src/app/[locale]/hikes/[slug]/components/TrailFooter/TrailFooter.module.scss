@@ -1,4 +1,8 @@
+@use 'public-page-backgrounds' as background;
+
 .surface {
+  @include background.footer-edge;
+
   position: relative;
   background-color: var(--color-forest-soft);
   padding-block: var(--spacing-public-section-mobile);

@@ -11,10 +11,10 @@
 }
 
 .message {
-  padding-block: calc(var(--spacing) * 9);
+  z-index: 1;
+  padding-block: calc(var(--spacing) * 9) var(--spacing-copy-action);
 
   @include viewport.from(desktop) {
-    z-index: 1;
     grid-area: 1 / 1;
     align-self: center;
     padding-block: var(--spacing-section-block);
@@ -38,23 +38,51 @@
   position: relative;
   display: grid;
   align-items: end;
-  min-block-size: calc(var(--spacing) * 28);
-  padding-block: var(--spacing-heading-copy);
+  min-block-size: clamp(240px, 74vw, 650px);
+  padding: calc(var(--spacing) * 5);
 
   @include viewport.from(desktop) {
     grid-area: 1 / 1;
-    padding-block: var(--spacing-copy-action);
+    min-block-size: clamp(520px, 47.33vw, 920px);
+    padding: calc(var(--spacing) * 8);
   }
 }
 
 .picture {
   position: absolute;
-  inset: 0;
+  inset: -96px 0 calc(-1 * var(--footer-hills-height));
+  background-color: var(--color-forest-dark);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      var(--color-forest-dark),
+      color-mix(in srgb, var(--color-forest-dark) 88%, transparent) 30px,
+      color-mix(in srgb, var(--color-forest-dark) 40%, transparent) 82px,
+      transparent 142px
+    );
+  }
+
+  @include viewport.below(tablet) {
+    &[data-photo='camp'] {
+      top: -68px;
+
+      &::after {
+        background: linear-gradient(
+          var(--color-forest-dark),
+          color-mix(in srgb, var(--color-forest-dark) 78%, transparent) 32px,
+          transparent 117px
+        );
+      }
+    }
+  }
 
   @include viewport.from(desktop) {
+    top: 0;
+
     &::after {
-      position: absolute;
-      inset: 0;
       background: linear-gradient(
         to right,
         var(--color-forest-dark),
@@ -64,7 +92,6 @@
         color-mix(in srgb, var(--color-forest-dark) 39%, transparent) 64%,
         transparent 91%
       );
-      content: '';
     }
   }
 }
@@ -72,21 +99,22 @@
 .image {
   object-fit: cover;
 
+  @include viewport.below(desktop) {
+    object-position: 55% 50%;
+
+    [data-photo='camp'] & {
+      object-position: 78% 50%;
+    }
+  }
+
   &[hidden] {
     visibility: hidden;
   }
 }
 
-.caption {
-  position: relative;
-
-  @include viewport.from(desktop) {
-    text-align: end;
-  }
-}
-
 .place {
-  display: inline-block;
+  position: relative;
+  justify-self: end;
   max-inline-size: 100%;
   border-radius: var(--radius-sm);
   background-color: var(--color-forest-dark);

@@ -1,96 +1,84 @@
 'use client'
 
-import type { MouseEvent } from 'react'
 import { useRef, useState } from 'react'
 import Image from 'next/image'
 import { useTranslations } from 'next-intl'
-import { IconPlayerPlayFilled } from '@tabler/icons-react'
-
-import styles from './FeaturedFilm.module.scss'
-
-import { Button, ExternalButtonLink } from '@/components/Button/Button'
+import { IconArrowUpRight, IconArrowRight, IconPlayerPlay } from '@tabler/icons-react'
+import styles from '../Hero/Highlights.module.scss'
+import { ExternalButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
-import { CollageHero } from '@/components/CollageHero/CollageHero'
 import { VideoModal } from '@/components/VideoModal/VideoModal'
-import type { FilmThumbnail } from '@/config/featuredFilm'
-import { responsiveMedia } from '@/config/breakpoints'
+import type { Film } from '@/config/featuredFilm'
 
-export function FeaturedFilm({
-  videoId,
-  thumbnail,
-  trailer,
-}: {
-  videoId: string
-  thumbnail: FilmThumbnail
-  trailer?: string
-}) {
-  const t = useTranslations('Site.hikeCollection')
+export function FeaturedFilm({ film }: { film: Omit<Film, 'hikeId'> }) {
+  const t = useTranslations('Site.homepage')
   const [playing, setPlaying] = useState(false)
   const openedBy = useRef<HTMLButtonElement>(null)
 
-  function play(event: MouseEvent<HTMLButtonElement>) {
-    openedBy.current = event.currentTarget
-    setPlaying(true)
-  }
-
   return (
-    <>
-      <CollageHero
-        mediaOnMobile
-        media={
-          <button
-            type="button"
-            className={`focus-inset ${styles.thumbnail}`}
-            onClick={play}
-            aria-label={t('watchFilm')}
-            aria-haspopup="dialog"
-          >
-            <Image
-              src={thumbnail.src}
-              alt=""
-              width={thumbnail.width}
-              height={thumbnail.height}
-              sizes={`${responsiveMedia.desktop} 620px, 100vw`}
-              className={styles.image}
-            />
-            <span className={styles.play}>
-              <IconPlayerPlayFilled aria-hidden="true" />
-            </span>
-          </button>
-        }
-      >
-        <Heading as="h2" tone="inverse" eyebrow={t('filmEyebrow')}>
-          {t('filmTitle')}
+    <div className={styles.highlight} data-film={film.videoId}>
+      <button
+        ref={openedBy}
+        type="button"
+        className={styles.target}
+        data-home-action="hero_film"
+        onClick={() => {
+          setPlaying(true)
+        }}
+        aria-label={t('watchLabel', { title: film.title })}
+        aria-haspopup="dialog"
+      />
+      <div className={styles.media}>
+        <Image
+          onError={(event) => {
+            event.currentTarget.hidden = true
+          }}
+          {...film.thumbnail}
+          alt=""
+          sizes="126px"
+        />
+        <span className={styles.play}>
+          <IconPlayerPlay size={16} aria-hidden />
+        </span>
+      </div>
+      <div>
+        <small>
+          {t('filmTag')} / {t('filmDuration', { minutes: film.durationMinutes })}
+        </small>
+        <Heading as="h2" variant="subsection">
+          {film.title}
         </Heading>
-        <p>{t('filmDescription')}</p>
-        <div className={styles.actions}>
-          <div className={styles.actionButtons}>
-            <Button size="feature" onClick={play} aria-haspopup="dialog">
-              {t('watchFilm')}
-            </Button>
-            {trailer && (
-              <ExternalButtonLink
-                size="feature"
-                variant="primaryOutline"
-                href={trailer}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t('watchTrailer')}
-              </ExternalButtonLink>
-            )}
-          </div>
+        <div className={styles.filmActions}>
+          <span className={styles.action}>
+            {t('watchFilm')}
+            <IconArrowRight size={17} aria-hidden />
+          </span>
+          {film.trailer && (
+            <ExternalButtonLink
+              data-home-action="hero_trailer"
+              aria-label={t('trailerLabel')}
+              size="extraSmall"
+              variant="beigeOutline"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={film.trailer}
+            >
+              {t('trailer')}
+              <IconArrowUpRight size={18} aria-hidden />
+            </ExternalButtonLink>
+          )}
         </div>
-      </CollageHero>
+      </div>
       {playing && (
         <VideoModal
-          videoId={videoId}
+          videoId={film.videoId}
+          title={film.title}
           onClose={() => {
             setPlaying(false)
             openedBy.current?.focus({ preventScroll: true })
           }}
         />
       )}
-    </>
+    </div>
   )
 }

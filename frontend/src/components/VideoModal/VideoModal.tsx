@@ -7,13 +7,21 @@ import styles from './VideoModal.module.scss'
 
 import { MediaModal } from '@/components/MediaModal/MediaModal'
 
-export function VideoModal({ videoId, onClose }: { videoId: string; onClose: () => void }) {
+export function VideoModal({
+  videoId,
+  title,
+  onClose,
+}: {
+  videoId: string
+  title?: string
+  onClose: () => void
+}) {
   const t = useTranslations('Site')
   const [loaded, setLoaded] = useState(false)
 
   return (
     <MediaModal
-      title={t('resourceTitles.youtube_video')}
+      title={title ?? t('resourceTitles.youtube_video')}
       closeLabel={t('closeVideo')}
       onClose={onClose}
     >
@@ -27,7 +35,7 @@ export function VideoModal({ videoId, onClose }: { videoId: string; onClose: () 
         <iframe
           className={styles.player}
           src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`}
-          title={t('resourceTitles.youtube_video')}
+          title={title ?? t('resourceTitles.youtube_video')}
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
           onLoad={() => {

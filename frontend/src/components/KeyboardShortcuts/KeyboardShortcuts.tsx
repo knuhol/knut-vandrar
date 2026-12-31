@@ -72,7 +72,8 @@ export function KeyboardShortcuts() {
         ref={openButton}
         type="button"
         aria-haspopup="dialog"
-        className={`link-dotted ${styles.trigger}`}
+        className={styles.trigger}
+        data-home-action="footer_shortcuts"
         onClick={() => {
           if (dialog.current && !dialog.current.open) {
             dialog.current.showModal()

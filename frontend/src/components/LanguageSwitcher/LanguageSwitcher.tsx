@@ -14,6 +14,8 @@ import { PublicFlag } from '../PublicFlag/PublicFlag'
 import type { UIComponentProps } from '../uiComponentProps'
 
 import styles from './LanguageSwitcher.module.scss'
+import { retainNote } from '@/navigation/fieldNote'
+import { trackHomeAction } from '@/analytics/umami'
 import { usePathname } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
 import type { Locale } from '@/i18n/routing'
@@ -56,6 +58,8 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
       return
     }
 
+    retainNote()
+    trackHomeAction('language_' + nextLocale, locale)
     router.push(languageHref(nextLocale, true), { scroll: false })
   })
 
@@ -64,6 +68,7 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
       onOpenChange={(open) => {
         if (open) {
           setFromNotFound(notFoundPage())
+          trackHomeAction('header_language', locale)
         }
       }}
     >
@@ -95,9 +100,11 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
             <LanguageLink
               href={fromNotFound ? notFoundHref(language) : languageHref(language)}
               {...(!fromNotFound && { prefetch: false, scroll: false })}
+              data-home-action={'language_' + language}
               hrefLang={language}
               aria-current={language === locale ? 'true' : undefined}
               onClick={() => {
+                retainNote()
                 document.cookie = `NEXT_LOCALE=${language};path=/;max-age=31536000;SameSite=Lax`
               }}
             >
