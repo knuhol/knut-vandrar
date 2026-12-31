@@ -62,7 +62,9 @@ export function LanguageSwitcher({ locale }: UIComponentProps<{ locale: Locale }
   return (
     <DropdownMenu.Root
       onOpenChange={(open) => {
-        if (open) setFromNotFound(notFoundPage())
+        if (open) {
+          setFromNotFound(notFoundPage())
+        }
       }}
     >
       <DropdownMenu.Trigger
