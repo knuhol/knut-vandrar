@@ -42,7 +42,7 @@ export function heroPath(
     x = width * 0.79
     y = Math.min(top + intro.offsetHeight / 2 - 170, (height + header) * 0.39 - header)
     const span = news - y
-    const shift = locale === 'en' ? 0 : Math.min(1, Math.max(0, (1900 - width) / 215))
+    const shift = locale === 'en' && !ongoing ? 0 : Math.min(1, Math.max(0, (1900 - width) / 215))
     const control = (u: number, v: number, dx: number) =>
       [edge + (x - edge) * u + shift * dx, y + span * v].join(' ')
     const turn = edge + (x - edge) * 0.49 + shift * 90
