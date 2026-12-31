@@ -39,13 +39,9 @@ function useRoute(facts?: OngoingFacts) {
     route = t(loop ? 'homepage.route.loopDistance' : 'homepage.route.distance', { distance })
   }
 
-  const mobile = shortRoute ?? route
-
   return {
-    intro: route ? t('homepage.hikeIntroTemplate', { route }) : t('homepage.fallbackIntro'),
-    mobile: mobile
-      ? t('homepage.hikeMobileTemplate', { shortRoute: mobile })
-      : t('homepage.fallbackMobile'),
+    intro: route ?? t('homepage.fallbackIntro'),
+    mobile: shortRoute ?? route ?? t('homepage.fallbackMobile'),
   }
 }
 

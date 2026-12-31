@@ -44,13 +44,23 @@ test.each([
     )
     if (locale === 'cs') {
       expect(container.querySelector('p')).toHaveTextContent(
-        'Jsem Knut. Jdu 588 km dlouhý okruh. Výchozím bodem je Svarvaretorp. Pořád jsem na trailu, jen se teď moje poloha neaktualizuje.',
+        'Ahoj, jsem Knut a právě jdu 588 km dlouhý okruh z místa zvaného Svarvaretorp. Pořád jsem na trailu, jen se teď moje poloha neaktualizuje.',
       )
     }
     rerender(introduction(locale, replay, true))
     expect(screen.getByRole('heading').textContent).toBe(title)
     expect(container.querySelector('[data-home-action="hero_live"]')).toBeTruthy()
     expect(container.querySelector('p')).toHaveTextContent('Svarvaretorp')
+    if (locale === 'cs') {
+      expect(container.querySelector('p')).toHaveTextContent(
+        'Ahoj, jsem Knut a právě jdu 588 km dlouhý okruh z místa zvaného Svarvaretorp. Na mapě můžeš sledovat, kam už jsem došel.',
+      )
+    }
+    rerender(introduction(locale, { ...replay, awaiting: true }))
+    const greeting = messages[locale].Site.homepage.fallbackIntro
+    for (const variant of container.querySelectorAll('p > span')) {
+      expect(variant.textContent).toBe(greeting)
+    }
   },
 )
 
@@ -65,12 +75,14 @@ test('keeps Czech names intact and omits unavailable route facts', () => {
   const { container, rerender } = render(introduction('cs', area))
   expect(screen.getByRole('heading')).toHaveTextContent('Jsem v oblasti Glaskogen')
   expect(container.querySelector('p')).toHaveTextContent(
-    'Jdu ve Švédsku 588 km dlouhý okruh. Výchozím bodem je Glava.',
+    'Ahoj, jsem Knut a právě jdu 588 km dlouhý okruh z místa zvaného Glava ve Švédsku.',
   )
   rerender(introduction('cs', { ...replay, kind: undefined, place: 'Jämtland', start: undefined }))
   expect(screen.getByRole('heading')).toHaveTextContent('Jämtland')
-  expect(container.querySelector('p')).toHaveTextContent('Jdu 588 km dlouhý okruh.')
-  expect(container.querySelector('p')).not.toHaveTextContent('Výchozím bodem')
+  expect(container.querySelector('p')).toHaveTextContent(
+    'Ahoj, jsem Knut a právě jdu 588 km dlouhý okruh.',
+  )
+  expect(container.querySelector('p')).not.toHaveTextContent('z místa zvaného')
   rerender(
     introduction('cs', {
       ...replay,
@@ -81,5 +93,7 @@ test('keeps Czech names intact and omits unavailable route facts', () => {
     }),
   )
   expect(screen.getByRole('heading')).toHaveTextContent('Právě hikuju')
-  expect(container.querySelector('p')).toHaveTextContent('Mým výchozím bodem je Svarvaretorp.')
+  expect(container.querySelector('p')).toHaveTextContent(
+    'Ahoj, jsem Knut a na tenhle hike jsem vyrazil z místa zvaného Svarvaretorp.',
+  )
 })
