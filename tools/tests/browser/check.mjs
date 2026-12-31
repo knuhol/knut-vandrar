@@ -227,11 +227,43 @@ async function checkAboutCollage(page) {
   assert.ok(result.imageCoversArtwork, 'Collage image ends before the hero')
 }
 
+async function checkLocationAuthor(page, portrait) {
+  const panel = page.locator('section').filter({ has: portrait })
+  const image = portrait.locator('img')
+  const [photo, heading, banner] = await Promise.all([
+    image.boundingBox(),
+    panel.getByRole('heading', { level: 2 }).boundingBox(),
+    panel.boundingBox(),
+  ])
+
+  assert.ok(photo && heading && banner, 'Location author introduction is visible')
+  assert.ok(
+    photo.x >= heading.x + heading.width - 1 &&
+      photo.y >= banner.y &&
+      photo.y + photo.height <= banner.y + banner.height,
+    'The portrait stays in its own column inside the banner',
+  )
+  assert.equal(await image.evaluate((img) => getComputedStyle(img).borderRadius), '50%')
+  assert.equal(await portrait.evaluate((link) => getComputedStyle(link).backgroundImage), 'none')
+  await portrait.tap()
+  await page.waitForURL(origin + '/cs/o-mne')
+}
+
 async function publicStates(width, locale, enlarged = false) {
   const context = await contextFor(width, false, locale)
   const collection = '/' + locale + '/' + slugs[locale]
   const prefix = 'public-' + locale + '-' + width + '-'
   try {
+    if (!enlarged && locale === 'cs' && width === 390) {
+      await checkPage(
+        context,
+        prefix + 'locations-author',
+        '/cs/lokality',
+        (page) => page.locator('main a[data-link-kind="portrait"]'),
+        false,
+        { interact: checkLocationAuthor },
+      )
+    }
     if (!enlarged && locale === 'en' && width === 1440) {
       await checkPage(
         context,
