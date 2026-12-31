@@ -628,9 +628,11 @@
 .route:not(:has(path[d])) {
   visibility: hidden;
 }
-@media (width>=2050px) {
-  .slide[data-photo='2'] img {
-    object-position: 58% 39%;
+// Keep the landscape above the text when the hero grows taller on narrow screens.
+@media (width < 1920px) {
+  .slide {
+    bottom: clamp(0px, 768px - 40vw, 26%);
+    mask-image: linear-gradient(black 79%, transparent);
   }
 }
 @media (width>=2386px) {
@@ -638,31 +640,31 @@
     object-position: 56% 52%;
   }
   .slide[data-photo='1'] img {
-    object-position: center 79%;
+    object-position: 50% 77%;
   }
   .slide[data-photo='2'] img {
-    object-position: 58% 47%;
+    object-position: 41% 35%;
   }
   .slide[data-photo='3'] img {
-    object-position: 21% 29%;
+    object-position: 55% 51%;
   }
   .slide[data-photo='4'] img {
     object-position: 55% 75%;
   }
   .slide[data-photo='5'] img {
-    object-position: 34% 64%;
+    object-position: 44% 59%;
   }
   .slide[data-photo='6'] img {
-    object-position: 66% 63%;
+    object-position: 45% 62%;
   }
   .slide[data-photo='7'] img {
     object-position: 54% 54%;
   }
   .slide[data-photo='8'] img {
-    object-position: 64% 67%;
+    object-position: 35% 56%;
   }
   .slide[data-photo='9'] img {
-    object-position: 52% 19%;
+    object-position: 36% 67%;
   }
 }
 .mist {
