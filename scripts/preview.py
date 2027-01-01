@@ -187,8 +187,8 @@ def prepare_database(checkout, pending_seed):
         "--label",
         f"com.docker.compose.project={project}",
         "--label",
-        "com.docker.compose.volume=postgres_data_v18",
-        project + "_postgres_data_v18",
+        "com.docker.compose.volume=postgres_data_v19",
+        project + "_postgres_data_v19",
         stdout=subprocess.DEVNULL,
     )
     compose(checkout, "up", "--detach", "--wait", "postgres")

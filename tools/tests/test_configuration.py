@@ -138,6 +138,22 @@ class ConfigurationTests(unittest.TestCase):
         selected = json.loads(self.command(*command, env=env).stdout)
         self.assertEqual(selected["COMPOSE_FILE"], "docker-compose.yml:compose.local.override.yaml")
 
+    def test_legacy_postgres_volume_blocks_local_start(self):
+        stub = self.root / "docker"
+        stub.write_text(
+            '#!/bin/sh\ncase "$*" in\n'
+            '  "context inspect"*) echo unix:///fixture ;;\n'
+            '  "volume ls"*) echo "${KV_LOCAL_PROJECT}_postgres_data_v18" ;;\n'
+            '  "compose up") echo started ;;\nesac\n'
+        )
+        stub.chmod(0o700)
+        env = os.environ | {"PATH": f"{self.root}:{os.environ['PATH']}"}
+        self.command("bash", "scripts/compose.sh", "setup", env=env)
+        result = self.command("bash", "scripts/compose.sh", "up", env=env, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/local-development.md#local-storage", result.stderr)
+        self.assertNotIn("started", result.stdout)
+
     def test_preview_uses_primary_local_admin_hash_and_its_own_tokens(self):
         stub = self.root / "docker"
         stub.write_text(

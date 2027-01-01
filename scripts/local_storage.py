@@ -1,6 +1,7 @@
 """Select a local Docker endpoint and checkout-owned storage."""
 
 import hashlib
+import json
 import subprocess
 
 
@@ -38,3 +39,29 @@ def local_storage(root, settings, *, setup=False, require_paths=True):
             raise ValueError("Local track or preview directory is missing. Run make dev/setup.")
 
     return {"KV_LOCAL_PROJECT": local_project(root), "KV_LOCAL_TRACKS": str(tracks)}
+
+
+def check_postgres_upgrade(env):
+    if env["COMPOSE_FILE"] != "docker-compose.yml":
+        # Compose omits unused v18 declarations. Check the effective binding instead.
+        config = subprocess.check_output(
+            ["docker", "compose", "config", "--format", "json"], env=env
+        )
+        volume = json.loads(config)["volumes"]["postgres_data_v19"]
+        if not volume.get("external") or volume["name"].endswith("_postgres_data_v18"):
+            raise ValueError(
+                "Bind the external PostgreSQL 19 store in the override. "
+                "See docs/local-development.md#local-storage."
+            )
+
+        return
+
+    previous = env["KV_LOCAL_PROJECT"] + "_postgres_data_v18"
+    volumes = subprocess.check_output(
+        ["docker", "volume", "ls", "--quiet", "--filter", f"name={previous}"], env=env, text=True
+    ).splitlines()
+    if previous in volumes:
+        raise ValueError(
+            "PostgreSQL 18 data found. Attach the migrated external volume as described in "
+            "docs/local-development.md#local-storage."
+        )

@@ -28,7 +28,7 @@ SEED_SCHEMAS = (
     "beta_012_gallery_order",
 )
 MAX_SEED_AGE = 7 * 24 * 60 * 60
-POSTGRES_IMAGE = "postgres:18.7-alpine"
+POSTGRES_IMAGE = "postgres:19.0-alpine"
 
 
 def docker(*args, check=True, **kwargs):
@@ -235,7 +235,7 @@ def build_seed(archives, destination):
 
 def seed(workspace, *, refresh=False):
     """Publish a complete pair atomically. The caller holds the workspace lock."""
-    current = workspace / ".seed"
+    current = workspace / ".seed-pg19"
     previous = None
     if current.is_symlink():
         previous = current.resolve()
