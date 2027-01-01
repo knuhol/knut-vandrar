@@ -154,10 +154,11 @@ class MaintenanceReminders(unittest.TestCase):
             with self.subTest(month=month), self.assertRaises((ValueError, RuntimeError)):
                 reminders.due_cycle(date(2027, 6, 8), month)
 
-    def test_monthly_reminders_and_same_cycle_replay(self):
+    def test_replay_and_next_cycle_recognize_renamed_reminders(self):
         self.reconcile(FEBRUARY)
         self.linear.issues[0]["title"] = "Renamed reminder"
         self.reconcile(FEBRUARY)
+        self.reconcile(date(2027, 3, 1))
         self.assertEqual(
             [item["title"] for item in self.linear.creates],
             [
@@ -293,19 +294,21 @@ class MaintenanceReminders(unittest.TestCase):
 
         self.assertEqual(parse_qs(post.call_args.args[1])["scope"], ["read,issues:create"])
 
-    def test_workflow_uses_one_main_only_concurrency_group_and_separate_gate(self):
-        workflow_file = (
-            Path(__file__).resolve().parents[2] / ".github/workflows/maintenance-reminders.yml"
+    def test_workflow_queues_behind_critical_alerts_with_a_separate_activation_gate(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        workflow = yaml.load(
+            (workflows / "maintenance-reminders.yml").read_text(), Loader=yaml.BaseLoader
         )
-        workflow = yaml.load(workflow_file.read_text(), Loader=yaml.BaseLoader)
+        critical = yaml.load(
+            (workflows / "dependency-security.yml").read_text(), Loader=yaml.BaseLoader
+        )
         self.assertEqual(
             workflow["on"]["schedule"], [{"cron": "17 8 1 * *", "timezone": "Europe/Stockholm"}]
         )
-        self.assertEqual(
-            workflow["concurrency"],
-            {"group": "maintenance-reminders", "cancel-in-progress": "false"},
-        )
         job = workflow["jobs"]["reconcile"]
+        self.assertEqual(job["concurrency"], critical["concurrency"])
+        self.assertEqual(job["concurrency"]["queue"], "max")
+        self.assertEqual(job["concurrency"].get("cancel-in-progress", "false"), "false")
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         self.assertIn("vars.MAINTENANCE_REMINDERS_ENABLED == 'true'", job["if"])
         self.assertEqual(workflow["permissions"], {"contents": "read"})

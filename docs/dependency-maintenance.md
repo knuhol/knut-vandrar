@@ -31,8 +31,10 @@ only, with no mentions or direct notifications. Start work manually.
 ### Activate routine reminders
 
 The workflow uses the existing `main`-restricted `dependency-security` environment and its Linear
-app, team, Todo, Tech/Infra and Maintenance settings. It requests `read,issues:create` only. In an
-owner-approved test team or workspace, check that the app can create with a supplied issue ID,
+app, team, Todo, Tech/Infra and Maintenance settings. It requests `read,issues:create` only.
+Both workflows use the same GitHub Actions queue because Linear replaces app tokens when
+the requested scopes change. The queue protects active and pending runs during normal operation.
+In an owner-approved test team or workspace, check that the app can create with a supplied issue ID,
 replay safely, and produce an unassigned Todo with exactly two labels. Check that applicable Linear
 team rules, subscriptions and integrations leave these reminders silent and launch no work.
 After accepting the change and merging it to `main`, set the repository variable

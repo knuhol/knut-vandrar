@@ -14,13 +14,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: maintenance-reminders
-  cancel-in-progress: false
-
 jobs:
   reconcile:
     if: github.repository == 'knuhol/knut-vandrar' && github.ref == 'refs/heads/main' && vars.MAINTENANCE_REMINDERS_ENABLED == 'true'
+    # Linear revokes app tokens when the same workspace requests different scopes.
+    concurrency:
+      group: dependency-security
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: dependency-security
