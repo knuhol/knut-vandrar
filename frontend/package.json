@@ -72,7 +72,7 @@
     "globals": "17.14.0",
     "jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
-    "playwright-core": "1.66.1",
+    "playwright-core": "1.65.1",
     "prettier": "3.9.10",
     "sass": "1.109.0",
     "stylelint": "18.2.0",
