@@ -91,11 +91,23 @@ class DevelopmentStorage(unittest.TestCase):
 
         return args[:boundary]
 
+    def test_postgres_requires_a_separate_accepted_store_per_project(self):
+        config = yaml.safe_load((ROOT / "docker-compose.vps.yml").read_text())
+        postgres = config["services"]["postgres"]
+        local = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+        self.assertEqual(postgres["image"], local["services"]["postgres"]["image"])
+        self.assertEqual(postgres["volumes"], ["postgres_data_v19:/var/lib/postgresql"])
+        self.assertEqual(
+            config["volumes"]["postgres_data_v19"],
+            {"external": True, "name": "${COMPOSE_PROJECT_NAME:?}_postgres_data_v19"},
+        )
+        self.assertIn("${COMPOSE_PROJECT_NAME:?}-accepted", postgres["healthcheck"]["test"][1])
+
     def test_external_volumes_are_bound_to_the_new_project(self):
         config = yaml.safe_load((ROOT / "docker-compose.vps.dev.yml").read_text())
         expected = {
             volume: {"external": True, "name": f"{PROJECT}_{volume}"}
-            for volume in ("postgres_data", "gallery_media", "admin_sessions")
+            for volume in ("gallery_media", "admin_sessions")
         }
         self.assertEqual(config["volumes"], expected)
         for service in ("backend", "frontend"):

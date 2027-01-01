@@ -67,6 +67,10 @@ Tailscale serving for the removed preview.
 
 ## How the seed works
 
+PostgreSQL 19 uses its own `.seed-pg19` pointer and external `postgres_data_v19` volume.
+Run provisioning from a branch using the same PostgreSQL major as the preview. Keep older
+seed caches separate so older clients never receive a newer dump format.
+
 The first provisioning and any new provisioning after seven days refresh the reusable seed. The
 existing production backup clients download a matched database and media pair into private Mac
 storage. Refresh verifies the archive hashes and matching manifests. It restores the database in

@@ -56,10 +56,12 @@ for the resulting project name before relocating it. Use [matched backups](datab
 data you need to retain.
 
 To attach existing volumes, set `COMPOSE_FILE=docker-compose.yml:compose.local.override.yaml` in the
-root `.env`. In the ignored override, declare the logical volume keys `postgres_data_v18`,
+root `.env`. In the ignored override, declare the logical volume keys `postgres_data_v19`,
 `gallery_media`, and `admin_sessions` as `external: true` with their exact Docker names. The
-override can also supply the project `name`. Keep `MEDIA_ROOT` pointed at the existing tracks
-parent. Stop other containers that use the same stores before starting. Compose fails if a declared
+override can also supply the project `name`. Custom Compose files must explicitly bind the
+external PostgreSQL 19 database. The default launcher refuses to start a new database alongside
+a retained PostgreSQL 18 store. Keep `MEDIA_ROOT` pointed at the existing tracks parent.
+Stop other containers that use the same stores before starting. Compose fails if a declared
 external volume is missing.
 [Compose external volumes](https://docs.docker.com/reference/compose-file/volumes/#external)
 
