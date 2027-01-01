@@ -323,6 +323,7 @@ async function publicStates(width, locale, enlarged = false) {
               name: 'Language',
               exact: true,
             })
+            await ready(page, trigger, false)
             if (width === 390) await trigger.tap()
             else {
               await trigger.focus()
