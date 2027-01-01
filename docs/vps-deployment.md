@@ -35,10 +35,16 @@ representative path with a query string.
 
 ## Persistent stores
 
+Each project requires its own external `<project>_postgres_data_v19` volume mounted at
+`/var/lib/postgresql`. A missing volume prevents startup. The database health check requires
+both a responsive server and the owner-created `$PGDATA/<project>-accepted` file. Only the
+owner may mark a cluster accepted after verifying its identity, schema, data and matched media.
+Wait for Docker to report healthy before starting application services.
+
 | Environment | Compose project             | Storage                                                                               |
 | ----------- | --------------------------- | ------------------------------------------------------------------------------------- |
-| Development | `knut-vandrar-dev-beta-001` | Existing external volumes for `postgres_data`, `gallery_media`, and `admin_sessions`. |
-| Production  | `knut-vandrar-prod`         | Separate Compose-managed PostgreSQL, gallery, and session volumes.                    |
+| Development | `knut-vandrar-dev-beta-001` | Existing external volumes for `postgres_data_v19`, `gallery_media`, and `admin_sessions`. |
+| Production  | `knut-vandrar-prod`         | External `postgres_data_v19` and Compose-managed gallery and session volumes.            |
 
 Verify project and store names before starting. Keep environments isolated and recover each database
 with its [matched media and keys](database-backups.md). Serve media through the API. Stop writers

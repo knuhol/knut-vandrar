@@ -37,9 +37,6 @@ services:
       - traefik.http.services.knut-vandrar-dev-web.loadbalancer.server.port=${FRONTEND_INTERNAL_PORT}
 
 volumes:
-  postgres_data:
-    external: true
-    name: knut-vandrar-dev-beta-001_postgres_data
   gallery_media:
     external: true
     name: knut-vandrar-dev-beta-001_gallery_media

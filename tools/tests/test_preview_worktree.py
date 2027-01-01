@@ -65,13 +65,13 @@ class PreviewWorktreeTests(unittest.TestCase):
         workspace = self.checkout.parent.resolve()
         cached = workspace / ".seed-fixture"
         cached.mkdir()
-        (workspace / ".seed").symlink_to(cached.name)
+        (workspace / ".seed-pg19").symlink_to(cached.name)
         (cached / "database.dump").touch()
         (cached / "media").mkdir()
         with patch.object(preview_seed, "acquire_archives", side_effect=ValueError("test refresh")):
             with self.assertRaisesRegex(ValueError, "test refresh"):
                 preview_seed.seed(workspace)
-            self.assertEqual((workspace / ".seed").resolve(), cached)
+            self.assertEqual((workspace / ".seed-pg19").resolve(), cached)
             checksum = hashlib.sha256(
                 (preview_seed.ROOT / "scripts/preview-sanitize.sql").read_bytes()
             ).hexdigest()

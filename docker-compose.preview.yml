@@ -29,6 +29,6 @@ services:
 
 volumes:
   # Provisioning creates this volume once. Compose must never replace a missing preview database.
-  postgres_data_v18:
-    name: "${KV_LOCAL_PROJECT}_postgres_data_v18"
+  postgres_data_v19:
+    name: "${KV_LOCAL_PROJECT}_postgres_data_v19"
     external: true

@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from bootstrap_tool import install
-from local_storage import local_docker_context, local_project, local_storage
+from local_storage import check_postgres_upgrade, local_docker_context, local_project, local_storage
 
 ROOT = Path(__file__).resolve().parents[1]
 OS_INPUTS = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "NO_COLOR", "TZ", "TMPDIR", "TMP", "TEMP"}
@@ -411,6 +411,8 @@ def local_compose(args):
     if preview:
         env["COMPOSE_FILE"] = "docker-compose.yml:docker-compose.preview.yml"
         env["KV_LOCAL_PROJECT"] = local_project(ROOT, preview=True)
+    elif action in {"up", "run", "create"}:
+        check_postgres_upgrade(env)
     if action == "setup":
         args = ["config", "--quiet"]
 

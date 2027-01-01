@@ -110,16 +110,22 @@ def main():
     override = {
         "name": "kv-storage-smoke",
         "volumes": {
-            "postgres_data_v18": {"external": True, "name": mounts["/var/lib/postgresql"]},
+            "postgres_data_v19": {"external": True, "name": mounts["/var/lib/postgresql"]},
             "gallery_media": {"external": True, "name": mounts["/media"]},
             "admin_sessions": {"external": True, "name": mounts["/admin-data"]},
         },
     }
     override_path = ROOT / "compose.local.override.yaml"
-    override_path.write_text(json.dumps(override))
     with (ROOT / ".env").open("a") as configuration:
         configuration.write("\nCOMPOSE_FILE=docker-compose.yml:compose.local.override.yaml\n")
 
+    # Real Compose prunes the unused old key. Never pair an empty database with this gallery.
+    override_path.write_text(json.dumps(override).replace("postgres_data_v19", "postgres_data_v18"))
+    legacy = subprocess.run(
+        ["./scripts/compose.sh", "up", "--no-start"], cwd=ROOT, text=True, capture_output=True
+    )
+    assert legacy.returncode and "docs/local-development.md#local-storage" in legacy.stderr
+    override_path.write_text(json.dumps(override))
     run("make", "dev/setup")
     run("make", "dev/start")
     container = run("./scripts/compose.sh", "ps", "--quiet", "postgres")
