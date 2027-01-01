@@ -1,20 +1,47 @@
 # Repository dependency maintenance
 
-On the first day of each month, check the previous **Repository dependency maintenance** ticket.
-If it is still untouched in Todo, keep it and skip creation. Otherwise create a ticket in Todo
-with both **Tech/Infra** and **Maintenance** and link this guide. Start work manually. Linear
-documents fixed-cadence recurrence with no condition for skipping an untouched Todo, so use manual
-creation unless the owner confirms the condition is supported in team settings. Confirm the team
-timezone with the owner. The [VPS maintenance ticket](vps-maintenance.md) follows its own history.
+## Routine reminder scheduling
 
-Routine reminders use only **Tech/Infra** and **Maintenance**. Leave them unassigned and omit
-@mentions and direct notifications.
+After owner activation, the **Routine maintenance reminders** GitHub Actions workflow runs on
+`main` on the first of each month at 08:17 Europe/Stockholm, including daylight saving time
+changes. It reconciles **Repository dependency maintenance** and [**VPS maintenance**](vps-maintenance.md)
+monthly and **Public-facing maintenance** in January, April, July and October. January 2027 was
+created manually and is included in the reminder history.
+
+Each reminder follows its own history. If the cycle already has a ticket, or its latest
+predecessor remains untouched in Todo, the workflow skips that reminder. It leaves existing issues
+as they are. Routine reminders start unassigned in Todo with **Tech/Infra** and **Maintenance**
+only, with no mentions or direct notifications. Start work manually.
+
+### Recover a missed reminder
+
+- For a missed or failed run, use **Run workflow** on `main` and enter the original cycle start
+  month as `YYYY-MM`. Use January, April, July or October to replay the corresponding quarterly
+  reminder. Recovery skips cycles that already have a reminder or have been superseded by a
+  newer one. A scheduled run that starts after the first Stockholm day skips, and using
+  **Re-run jobs** on a scheduled run also skips.
+- If the workflow is unavailable or paused, wait for any active run to finish. Check Linear for
+  the target cycle and apply the same predecessor rule. For manual creation use
+  `Repository dependency maintenance — Month YYYY`, `VPS maintenance — Month YYYY`, or
+  `Public-facing maintenance — QN YYYY`, with English month names. Link the applicable runbook
+  or checklist and omit mentions. Keep these titles so the workflow can recognize manual tickets.
+- After an ambiguous create failure, check Linear before doing anything manually. Replaying
+  through the workflow uses the same issue ID, even if the original response was lost.
+
+### Activate routine reminders
+
+The workflow uses the existing `main`-restricted `dependency-security` environment and its Linear
+app, team, Todo, Tech/Infra and Maintenance settings. It requests `read,issues:create` only. In an
+owner-approved test team or workspace, check that the app can create with a supplied issue ID,
+replay safely, and produce an unassigned Todo with exactly two labels. Check that applicable Linear
+team rules, subscriptions and integrations leave these reminders silent and launch no work.
+After accepting the change and merging it to `main`, set the repository variable
+`MAINTENANCE_REMINDERS_ENABLED` to `true`. Unset it to pause reminder creation.
 
 ## Quarterly public-facing maintenance
 
-Each quarter, check the previous **Public-facing maintenance** ticket. If it is still untouched
-in Todo, keep it and skip creation. Otherwise, manually create a Linear ticket in Todo with both
-**Tech/Infra** and **Maintenance** and link this checklist.
+The [routine reminder schedule](#routine-reminder-scheduling) links this checklist in the
+quarterly **Public-facing maintenance** ticket.
 
 - Review and refresh the fallback Open Graph images.
 - Review and refresh the public-facing showcase.

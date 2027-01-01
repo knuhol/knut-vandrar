@@ -1,10 +1,10 @@
 # VPS maintenance
 
-On the first day of each month, check the previous **VPS maintenance** ticket. If it is still
-untouched in Todo, keep it and skip creation. Otherwise create a ticket in Todo with both
-**Tech/Infra** and **Maintenance** only, and link this runbook. Leave the ticket unassigned and
-omit @mentions and direct notifications. Confirm the team timezone. Follow the manual creation
-rule in the [repository maintenance guide](dependency-maintenance.md).
+The [routine reminder workflow](dependency-maintenance.md#routine-reminder-scheduling) checks the
+**VPS maintenance** ticket on the first day of each month in Europe/Stockholm. It creates an unassigned
+Todo with **Tech/Infra** and **Maintenance** only and links this runbook when the VPS's previous
+reminder has progressed or there is no predecessor. Follow the
+[recovery and manual fallback](dependency-maintenance.md#recover-a-missed-reminder) if needed.
 
 The owner runs every VPS command and makes all decisions. To work through this runbook in a fresh
 ChatGPT conversation, share this file and the applicable sections of the [VPS deployment guide](vps-deployment.md)
