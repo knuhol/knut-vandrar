@@ -156,14 +156,14 @@ export function EditorSection({
         expandIcon={<span aria-hidden="true">⌄</span>}
       >
         {definition ? (
-          <Typography component="span" color="text.secondary" aria-hidden>
+          <Typography component="span" color="textSecondary" aria-hidden>
             {definition.number}.
           </Typography>
         ) : (
           sections.numbered && (
             <Typography
               component="span"
-              color="text.secondary"
+              color="textSecondary"
               aria-hidden="true"
               className={styles.number}
             />
@@ -216,7 +216,7 @@ export function EditorSection({
                 id={`${id}-summary`}
                 variant="body2"
                 component="span"
-                color="text.secondary"
+                color="textSecondary"
                 className={styles.message}
               >
                 {summary}

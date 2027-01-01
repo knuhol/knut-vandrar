@@ -124,7 +124,7 @@ export function TagSelector({
                   noWrap
                   variant="listingRelationship"
                   title={tag.name}
-                  color={action === 'unavailable' ? 'text.secondary' : 'text.primary'}
+                  color={action === 'unavailable' ? 'textSecondary' : 'textPrimary'}
                 >
                   {tag.name}
                 </Typography>
@@ -132,7 +132,7 @@ export function TagSelector({
                   <Typography
                     noWrap
                     variant="listingMetadata"
-                    color="text.secondary"
+                    color="textSecondary"
                     title={[
                       tag.group_name ?? labels.standalone,
                       pluralCount(tag.usage_count ?? 0, labels.usageCount),
@@ -146,7 +146,7 @@ export function TagSelector({
                 {action === 'assigned' ? (
                   <Typography
                     variant="listingMetadata"
-                    color="text.secondary"
+                    color="textSecondary"
                     className={styles.assigned}
                   >
                     {labels.alreadyAssigned}
@@ -174,7 +174,7 @@ export function TagSelector({
       <Typography
         role="status"
         variant="body2"
-        color="text.secondary"
+        color="textSecondary"
         className={status ? undefined : styles.hiddenStatus}
       >
         {status}

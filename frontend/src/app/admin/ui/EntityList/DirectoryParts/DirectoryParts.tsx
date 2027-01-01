@@ -172,7 +172,7 @@ export function DirectoryLink({
             <Typography
               component="span"
               variant={entityDirectory ? 'listingMetadata' : 'body2'}
-              color="text.secondary"
+              color="textSecondary"
               className={styles.metadata}
             >
               {' '}

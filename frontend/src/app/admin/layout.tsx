@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter'
+import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
 import { AdminRouter } from './ui/AdminRouter'
 import { AdminTheme } from './ui/AdminTheme/AdminTheme'
 import { hasSession } from '@/admin/security'

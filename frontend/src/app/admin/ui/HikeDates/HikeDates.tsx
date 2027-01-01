@@ -160,7 +160,7 @@ export function HikeDates({
                 data-future={future || undefined}
               >
                 {future && <IconClock size={15} aria-hidden className={styles.clock} />}
-                <Typography color="text.secondary" className={styles.date}>
+                <Typography color="textSecondary" className={styles.date}>
                   <span
                     title={
                       formatter
@@ -177,7 +177,7 @@ export function HikeDates({
         }))}
       >
         {root.savedStatus && root.savedStatus !== current.status && (
-          <Typography variant="caption" color="text.secondary" className={styles.duration}>
+          <Typography variant="caption" color="textSecondary" className={styles.duration}>
             {messages.hikeEditor.lifecycleDates}
           </Typography>
         )}

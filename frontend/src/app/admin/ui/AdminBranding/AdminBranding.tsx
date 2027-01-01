@@ -29,7 +29,7 @@ export function AdminBranding({ surface }: { surface: 'navigation' | 'login' | '
         <Typography
           component={surface === 'login' ? 'h1' : 'p'}
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
           align="center"
         >
           {messages.administration}

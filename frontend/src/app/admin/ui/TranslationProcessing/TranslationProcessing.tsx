@@ -191,7 +191,7 @@ export function TranslationProcessing({
                   ))}
                 </TranslationSurface>
               ) : (
-                <Typography color="text.secondary">{m.noSubmissionHistory}</Typography>
+                <Typography color="textSecondary">{m.noSubmissionHistory}</Typography>
               ))}
             {submissions.data && (
               <ProcessingPagination
@@ -208,7 +208,7 @@ export function TranslationProcessing({
               <ReadError message={processing.error} retry={processing.refresh} />
             )}
             {current?.models.length === 0 && (
-              <Typography color="text.secondary">{m.nothingWaiting}</Typography>
+              <Typography color="textSecondary">{m.nothingWaiting}</Typography>
             )}
             {current && current.models.length > 0 && (
               <PanelStack>
@@ -246,7 +246,7 @@ function BatchProgress({ batch }: { batch: Batch }) {
         <Stack className={styles.toolbar} direction="row">
           <Stack className={styles.totals} direction="row" spacing={1}>
             <Typography className={styles.count}>{batch.model}</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {m.submittedAt.replace('{time}', dated(batch.submitted_at))}
             </Typography>
           </Stack>
@@ -342,7 +342,7 @@ function JobRow({
           <Typography className={styles.jobStatus}>
             {job.field_label ?? job.field_type ?? m.field}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             · {source ? m.direction.replace('{source}', source).replace('{target}', label) : label}
           </Typography>
         </Stack>
@@ -360,7 +360,7 @@ function JobRow({
             {stage ? m[stage] : job.status}
           </Typography>
           {description && (
-            <Typography variant="body2" color="text.secondary" className={styles.description}>
+            <Typography variant="body2" color="textSecondary" className={styles.description}>
               · {description}
             </Typography>
           )}
@@ -369,7 +369,7 @@ function JobRow({
       {job.owner ? (
         <TranslationOwnerLink owner={job.owner} />
       ) : (
-        <Typography variant="caption" color="text.secondary" className={styles.description}>
+        <Typography variant="caption" color="textSecondary" className={styles.description}>
           {job.entity_id}
         </Typography>
       )}
@@ -436,7 +436,7 @@ function HistoryBatch({
       <AccordionSummary expandIcon={<IconChevronDown size={16} />}>
         <Stack className={styles.history} direction={{ xs: 'column', sm: 'row' }}>
           <Typography className={styles.historyTitle}>{batch.model}</Typography>
-          <Typography className={styles.historyTime} variant="body2" color="text.secondary">
+          <Typography className={styles.historyTime} variant="body2" color="textSecondary">
             {dated(batch.submitted_at)}
           </Typography>
           <Typography variant="body2">{summary}</Typography>

@@ -758,7 +758,7 @@ function ManagedFieldContent({
           direction="row"
           className={styles.footer}
           useFlexGap
-          flexWrap={separateRows ? 'wrap' : undefined}
+          sx={separateRows ? { flexWrap: 'wrap' } : undefined}
         >
           <Button
             onClick={() => {
@@ -867,7 +867,7 @@ function ManagedFieldContent({
               visible={visible}
               source={
                 <Stack className={styles.textColumn}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {m.source}
                   </Typography>
                   <TranslationSourceText value={sourceValue} long />
@@ -877,7 +877,7 @@ function ManagedFieldContent({
                 <Stack className={styles.textColumn}>
                   <Typography
                     variant="body2"
-                    color="text.secondary"
+                    color="textSecondary"
                     data-required-label={sourcePresent || undefined}
                   >
                     {m.languageTranslation.replace(

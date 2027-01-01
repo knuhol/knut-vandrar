@@ -297,13 +297,13 @@ export function WandSourcePopover({
 
             const cells = (
               <>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   {index + 1}.
                 </Typography>
                 <SourceIcon size={16} color={color} aria-hidden />
                 <Typography
                   variant="body2"
-                  color={!available && !inUse ? 'text.secondary' : undefined}
+                  color={!available && !inUse ? 'textSecondary' : undefined}
                 >
                   {sourceName(candidate)}
                 </Typography>
@@ -354,7 +354,7 @@ export function WandSourcePopover({
         </Box>
         {!backed && <FieldHelp>{enabled ? labels.retained : labels.protectedValue}</FieldHelp>}
         {canApplyAlternative && (
-          <Stack direction="row" color="text.secondary" className={styles.unavailable}>
+          <Stack direction="row" sx={{ color: 'text.secondary' }} className={styles.unavailable}>
             <IconWandOff size={14} aria-hidden />
             <FieldHelp>{labels.consequence}</FieldHelp>
           </Stack>

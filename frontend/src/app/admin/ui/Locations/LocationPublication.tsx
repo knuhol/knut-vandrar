@@ -29,7 +29,7 @@ export async function confirmLocationPublication(id: string, published: boolean)
     )
     if (hikes.length > 0) {
       content = (
-        <Typography component="ul" variant="body2" color="text.secondary">
+        <Typography component="ul" variant="body2" color="textSecondary">
           {hikes.map((hike) => (
             <li key={hike.id}>{hike.name}</li>
           ))}

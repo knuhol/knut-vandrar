@@ -871,7 +871,7 @@ export function GalleryEditor({
               {galleryOrder && (
                 <Typography
                   variant="caption"
-                  color="text.secondary"
+                  color="textSecondary"
                   component="span"
                   className={styles.caption}
                 >
@@ -887,7 +887,7 @@ export function GalleryEditor({
     )
   }
   const featuredCount = countKnown && (
-    <Typography variant="caption" color="text.secondary" role="status">
+    <Typography variant="caption" color="textSecondary" role="status">
       {messages.galleryFeatured.count
         .replace('{count}', String(featured.length))
         .replace('{limit}', String(FEATURED_LIMIT))}
@@ -944,7 +944,7 @@ export function GalleryEditor({
           >
             {galleryOrder && (
               <>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   {messages.locationGallery.visibleOnly}
                 </Typography>
                 {thumbnails(selectable)}
@@ -1245,7 +1245,7 @@ export function GalleryEditor({
                             <Typography
                               id={`featured-limit-${photo.id}`}
                               variant="caption"
-                              color="text.secondary"
+                              color="textSecondary"
                             >
                               {messages.galleryFeatured.limit}
                             </Typography>

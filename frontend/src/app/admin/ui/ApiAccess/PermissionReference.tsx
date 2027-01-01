@@ -64,7 +64,7 @@ export function PermissionReference() {
       <Divider />
       <Stack spacing={0.5}>
         {copy.sharedRules.map((rule) => (
-          <Typography key={rule} variant="body2" color="text.secondary">
+          <Typography key={rule} variant="body2" color="textSecondary">
             {rule}
           </Typography>
         ))}

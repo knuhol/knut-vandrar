@@ -83,7 +83,7 @@ export function RatingField({
             }}
             className={styles.rating}
           />
-          <Typography component="output" variant="body2" color="text.secondary">
+          <Typography component="output" variant="body2" color="textSecondary">
             {state}
           </Typography>
         </Stack>
