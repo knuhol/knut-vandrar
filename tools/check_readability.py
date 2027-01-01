@@ -87,12 +87,18 @@ def constant_candidates(tree):
             target = statement.targets[0]
             if isinstance(target, ast.Name) and scalar_literal(statement.value):
                 yield target
-        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-            if scalar_literal(statement.value) or (
-                final_marker(statement.annotation) in markers
-                and literal_arithmetic(statement.value)
-            ):
-                yield statement.target
+        elif (
+            isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and (
+                scalar_literal(statement.value)
+                or (
+                    final_marker(statement.annotation) in markers
+                    and literal_arithmetic(statement.value)
+                )
+            )
+        ):
+            yield statement.target
 
 
 class ScopeBindings(ast.NodeVisitor):

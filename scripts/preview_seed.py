@@ -28,7 +28,7 @@ SEED_SCHEMAS = (
     "beta_012_gallery_order",
 )
 MAX_SEED_AGE = 7 * 24 * 60 * 60
-POSTGRES_IMAGE = "postgres:18.6-alpine"
+POSTGRES_IMAGE = "postgres:18.7-alpine"
 
 
 def docker(*args, check=True, **kwargs):

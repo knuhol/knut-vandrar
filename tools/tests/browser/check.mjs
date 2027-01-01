@@ -29,9 +29,9 @@ let editorSession
 
 async function ready(page, target, admin) {
   await target.waitFor({ state: 'visible' })
+  await page.evaluate(() => document.fonts.ready)
   await target.scrollIntoViewIfNeeded()
   await page.evaluate(async () => {
-    await document.fonts.ready
     const visible = [...document.images].filter((image) => {
       const box = image.getBoundingClientRect()
       return box.bottom > 0 && box.top < innerHeight && box.width && box.height && image.currentSrc
@@ -42,10 +42,12 @@ async function ready(page, target, admin) {
   if (!admin && (await page.locator('[data-section-navigation]').count())) {
     // Scrolling into a collection row changes the sticky header's actual reading/navigation mode.
     await page.waitForFunction(() => {
-      const header = document.querySelector('[data-site-header]')
       const sentinel = document.querySelector('[data-section-navigation]')
       const submenu = document.getElementById('header-submenu')
-      const reading = sentinel.getBoundingClientRect().top <= header.offsetHeight + 1
+      const headerHeight = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--header-height'),
+      ) || 0
+      const reading = sentinel.getBoundingClientRect().top <= headerHeight + 1
       return submenu && submenu.inert !== reading && (!reading || submenu.querySelector('button'))
     })
   }
@@ -323,6 +325,7 @@ async function publicStates(width, locale, enlarged = false) {
               name: 'Language',
               exact: true,
             })
+            await ready(page, trigger, false)
             if (width === 390) await trigger.tap()
             else {
               await trigger.focus()
