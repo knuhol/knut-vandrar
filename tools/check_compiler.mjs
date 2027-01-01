@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 import ts from 'typescript'
 
@@ -76,10 +77,15 @@ export function transformedProvider(code, moduleId) {
 
 export function checkCompiler(build) {
   const manifest = join(build, 'server/app/[locale]/page_client-reference-manifest.js')
-  const text = readFileSync(manifest, 'utf8')
-  const assignment = text.match(/__RSC_MANIFEST\["\/\[locale\]\/page"\]\s*=\s*(\{.*\});?\s*$/s)
-  assert(assignment, 'Expected the Next home page client manifest. Check the pinned build format.')
-  const { clientModules } = JSON.parse(assignment[1])
+  const source = readFileSync(manifest, 'utf8')
+  // Next emits an executable manifest with shared tables for chunk paths.
+  const modules = runInNewContext(
+    `${source}\n;JSON.stringify(globalThis.__RSC_MANIFEST?.['/[locale]/page']?.clientModules)`,
+    Object.create(null),
+    { filename: manifest, timeout: 1000, contextCodeGeneration: { strings: false, wasm: false } },
+  )
+  assert(modules, 'Expected the Next home page client manifest. Check the pinned build format.')
+  const clientModules = JSON.parse(modules)
   const providers = Object.keys(clientModules).filter((key) =>
     key.endsWith('/src/components/ReadingNavigation.tsx'),
   )

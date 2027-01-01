@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { transformedProvider } from '../check_compiler.mjs'
+import { checkCompiler, transformedProvider } from '../check_compiler.mjs'
 
 const CACHE = 'if (memo[0] === Symbol.for("react.memo_cache_sentinel")) memo[0] = 1'
 
@@ -33,4 +36,32 @@ test('the React runtime, another component and comments cannot satisfy the compi
   assert.equal(transformedProvider(chunk('/* ' + CACHE + ' */'), 42), false)
   assert.equal(transformedProvider(chunk('', CACHE), 42), false)
   assert.equal(transformedProvider(chunk('function nested() {' + CACHE + '}'), 42), false)
+})
+
+test('loads the home page manifest with shared chunk paths', (t) => {
+  const build = mkdtempSync(join(tmpdir(), 'kv-compiler-'))
+  t.after(() => rmSync(build, { recursive: true, force: true }))
+  const app = join(build, 'server/app/[locale]')
+  const chunks = join(build, 'static/chunks')
+  mkdirSync(app, { recursive: true })
+  mkdirSync(chunks, { recursive: true })
+  const manifest = join(app, 'page_client-reference-manifest.js')
+  const navigation = join(chunks, 'navigation.js')
+  const source = `(() => {
+    const paths = ["/_next/static/chunks/" + "navigation.js"];
+    const home = {clientModules: {
+      "[project]/src/components/ReadingNavigation.tsx": {id: 42, chunks: paths}
+    }};
+    (globalThis.__RSC_MANIFEST ??= {})["/[locale]/page"] = home;
+  })();`
+
+  writeFileSync(manifest, source)
+  writeFileSync(navigation, chunk(CACHE))
+  assert.doesNotThrow(() => checkCompiler(build))
+
+  writeFileSync(navigation, chunk('', CACHE))
+  assert.throws(() => checkCompiler(build), /Expected a React Compiler cache/)
+
+  writeFileSync(manifest, source.replace('/[locale]/page', '/[locale]/hikes/page'))
+  assert.throws(() => checkCompiler(build), /Expected the Next home page client manifest/)
 })
