@@ -1,5 +1,5 @@
 .entrance {
-  --duration-image-reveal: 360ms;
+  --duration-image-reveal: var(--duration-fast);
   --ease-entrance: ease-in-out;
 
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {

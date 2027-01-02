@@ -10,7 +10,7 @@ import {
 } from 'react'
 
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
-const POSITIONED_REVEAL_MS = 260
+const POSITIONED_REVEAL_MS = 150
 type EntrancePhase = 'initial' | 'positioned' | 'ready'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
