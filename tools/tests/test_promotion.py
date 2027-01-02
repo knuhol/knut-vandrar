@@ -274,6 +274,10 @@ esac
                 "curl",
                 """test -f "$CALL_LOG.hold" || exit 1
 printf 'HTTP/2 503\r\n'
+case "$SCENARIO" in
+  client-fallback) printf 'Content-Type: text/plain\r\n' ;;
+  *) printf 'Content-Type: text/html; charset=utf-8\r\n' ;;
+esac
 if [ "$SCENARIO" != activation ]; then
   printf 'X-Knut-Deployment: active\r\n'
 fi
@@ -391,6 +395,7 @@ esac
             "planned": (False, False),
             "retained": (True, False),
             "activation": (True, False),
+            "client-fallback": (True, False),
             "unhealthy": (True, True),
             "cancelled": (True, True),
         }

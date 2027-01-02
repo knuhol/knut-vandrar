@@ -59,9 +59,10 @@ if [[ "$environment" == prod ]]; then
       -H 'Accept: text/html' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' \
       https://knut.vandrar.se/en |
       awk '
-        /^HTTP\// { unavailable = ($2 == 503); deployment = 0 }
+        /^HTTP\// { unavailable = ($2 == 503); deployment = html = 0 }
         tolower($0) ~ /^x-knut-deployment:[[:space:]]+active[[:space:]]*$/ { deployment = 1 }
-        END { exit !(unavailable && deployment) }
+        tolower($0) ~ /^content-type:[[:space:]]+text\/html([[:space:];]|$)/ { html = 1 }
+        END { exit !(unavailable && deployment && html) }
       '
   }
   for attempt in {1..10}; do
