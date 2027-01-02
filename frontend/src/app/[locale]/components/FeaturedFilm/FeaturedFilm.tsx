@@ -1,12 +1,12 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 import { IconArrowUpRight, IconArrowRight, IconPlayerPlay } from '@tabler/icons-react'
 import styles from '../Hero/Highlights.module.scss'
 import { ExternalButtonLink } from '@/components/Button/Button'
 import { Heading } from '@/components/Heading/Heading'
+import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { VideoModal } from '@/components/VideoModal/VideoModal'
 import type { Film } from '@/config/featuredFilm'
 
@@ -28,13 +28,15 @@ export function FeaturedFilm({ film }: { film: Omit<Film, 'hikeId'> }) {
         aria-label={t('watchLabel', { title: film.title })}
         aria-haspopup="dialog"
       />
-      <div className={styles.media}>
-        <Image
+      <div className={styles.media} data-home-image="">
+        <RevealImage
+          fit="cover"
           onError={(event) => {
             event.currentTarget.hidden = true
           }}
           {...film.thumbnail}
           alt=""
+          loading="eager"
           sizes="126px"
         />
         <span className={styles.play}>

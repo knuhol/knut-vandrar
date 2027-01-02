@@ -8,18 +8,49 @@
   color: var(--color-paper);
 }
 
+.placeholder[data-portrait] {
+  color: var(--color-forest);
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .placeholder[data-portrait] .mark {
+    transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+    > g {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: portrait-placeholder-pulse 1200ms ease-in-out infinite alternate paused;
+    }
+  }
+
+  .placeholder[data-portrait][data-hold-reveal] .mark > g {
+    animation-play-state: running;
+  }
+}
+
+@keyframes portrait-placeholder-pulse {
+  from {
+    opacity: 0.55;
+    scale: 0.94;
+  }
+}
+
 .mark {
   inline-size: min(calc(var(--spacing-brand-icon) * 1.5), 33%);
   block-size: auto;
 }
 
-.placeholder:has(
-  ~ picture img[data-image-ready]:not([hidden]),
-  ~ img[data-image-ready]:not([hidden])
-) {
+.placeholder:not([data-hold-reveal]):has(
+    ~ picture img[data-image-ready]:not([hidden]),
+    ~ img[data-image-ready]:not([hidden])
+  ) {
   visibility: hidden;
 
   @media (prefers-reduced-motion: no-preference) {
     transition: visibility var(--duration-image-reveal) step-end;
+
+    &[data-portrait] .mark {
+      opacity: 0;
+    }
   }
 }

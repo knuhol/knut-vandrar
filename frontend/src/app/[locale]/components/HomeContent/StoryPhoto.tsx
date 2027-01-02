@@ -1,7 +1,5 @@
 'use client'
 
-import { useState } from 'react'
-import styles from './HomeContent.module.scss'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { imageUrl } from '@/api/images'
 import type { HikeGalleryPhoto } from '@/api/hikes'
@@ -11,15 +9,14 @@ export function StoryPhoto({
 }: {
   image: Pick<HikeGalleryPhoto, 'width' | 'height' | 'sources' | 'thumbnail_url' | 'alt'>
 }) {
-  const [failed, setFailed] = useState(false)
   const sources = image.sources?.filter((source) => source.url.trim() && source.width > 0)
   const url = image.thumbnail_url.trim() || sources?.[0]?.url
-  if (failed || !url || !image.width || !image.height) {
+  if (!url || !image.width || !image.height) {
     return null
   }
 
   return (
-    <picture className={styles.shot}>
+    <picture>
       {sources?.length ? (
         <source
           sizes="(max-width:640px) 18vw,104px"
@@ -29,13 +26,15 @@ export function StoryPhoto({
         />
       ) : null}
       <RevealImage
+        key={url}
         src={imageUrl(url)}
         fill
         alt={image.alt}
+        loading="eager"
         fit="cover"
         unoptimized
-        onError={() => {
-          setFailed(true)
+        onError={(event) => {
+          event.currentTarget.hidden = true
         }}
       />
     </picture>

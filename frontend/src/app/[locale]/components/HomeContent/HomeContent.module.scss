@@ -3,10 +3,12 @@
   position: relative;
   max-width: 1440px;
   margin: auto;
+  container-type: inline-size;
+  --trail-unit: min(1px, 100cqw / 1440);
   --gap: 16px;
   --action: 20px;
   --compact: 12px;
-  > section {
+  :where(.scene) > section {
     position: relative;
     width: 37.02%;
     margin-left: 9.93%;
@@ -112,9 +114,14 @@
   width: clamp(82px, 7.22vw, 104px);
   flex: none;
   height: clamp(68px, 4.8vw, 74px);
+  background: var(--color-beige);
   position: relative;
   border-radius: var(--radius-sm);
   overflow: hidden;
+  picture {
+    position: absolute;
+    inset: 0;
+  }
   &::after {
     content: '';
     position: absolute;
@@ -256,7 +263,9 @@
     .story,
     .card {
       img {
-        transition: scale 300ms ease;
+        transition:
+          opacity var(--duration-image-reveal) var(--ease-entrance),
+          scale 300ms ease;
       }
       &:hover img {
         scale: 1.06;
@@ -272,7 +281,7 @@
 }
 @media (width>=1440px) {
   .frame {
-    > section {
+    :where(.scene) > section {
       width: 514px;
       margin-left: 134px;
     }
@@ -284,7 +293,7 @@
 }
 @media (1001px<=width<=1210px) {
   .frame {
-    > section {
+    :where(.scene) > section {
       width: 40.5%;
       margin-left: 6.5%;
     }
@@ -310,7 +319,7 @@
   .frame {
     max-width: 760px;
     --pad: clamp(28px, 6vw, 54px);
-    > section {
+    :where(.scene) > section {
       width: calc(100% - clamp(128px, 18vw, 152px));
       max-width: 585px;
       margin-left: var(--pad);
@@ -336,7 +345,7 @@
     --gap: 14px;
     --action: 16px;
     --compact: 10px;
-    > section {
+    :where(.scene) > section {
       width: calc(100% - clamp(68px, 22vw, 106px));
       max-width: none;
     }
@@ -485,28 +494,148 @@
   }
 }
 
-// Reserve the first illustration's height until the measured trail is in place.
-.frame:not([data-ready]) {
-  padding-top: min(7.43vw, 107px);
-  @include viewport.below(desktop) {
-    padding-top: min(103.59vw, 537px);
-  }
-}
-.frame[data-ready] > section {
+.wave,
+.trailFooter {
   position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: block;
+  width: 100vw;
+  pointer-events: none;
 }
-@media (width>=1440px) {
-  .frame[data-ready] .learn {
-    margin-right: 0;
-    right: 129px;
+
+.wave {
+  top: -1px;
+  height: calc(110 * var(--trail-unit) + 1px);
+
+  &[data-wave='stacked'] {
+    display: none;
+  }
+
+  @include viewport.below(desktop) {
+    &[data-wave='wide'] {
+      display: none;
+    }
+
+    &[data-wave='stacked'] {
+      display: block;
+    }
   }
 }
+
+// The footer divider follows the bottom edge of the frame with CSS.
+.trailFooter {
+  bottom: -1px;
+  height: calc(190 * var(--trail-unit) + 1px);
+  --tree-scale: 1;
+
+  > div {
+    position: absolute;
+    inset: 0;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  :is([data-footer-layer='west'], [data-footer-layer='east']) {
+    inset: auto auto 1px 0;
+    width: calc(180 * var(--trail-unit) * var(--tree-scale));
+    aspect-ratio: 180 / 190;
+  }
+
+  [data-footer-layer='east'] {
+    right: 0;
+    left: auto;
+  }
+
+  [data-footer-layer^='narrow-'] {
+    display: none;
+  }
+
+  @include viewport.below(desktop) {
+    --tree-scale: 0.32;
+
+    [data-footer-layer^='wide-'] {
+      display: none;
+    }
+
+    [data-footer-layer^='narrow-'] {
+      display: block;
+    }
+  }
+}
+
+// Lay out the copy before the illustrated trail measures these scenes.
+.scene {
+  display: flex;
+  flex-direction: column;
+}
+
+.storiesScene {
+  min-height: calc(552 * var(--trail-unit));
+  padding-block: calc(107 * var(--trail-unit)) calc(43 * var(--trail-unit));
+}
+
+.noteScene {
+  min-height: calc(506 * var(--trail-unit));
+  padding-block: calc(45.5 * var(--trail-unit)) calc(69.5 * var(--trail-unit));
+  justify-content: center;
+}
+
+.planScene {
+  --clearance: calc(109 * var(--trail-unit));
+  min-height: calc(552 * var(--trail-unit));
+  padding-block: calc(26 * var(--trail-unit)) calc(var(--clearance) - 26 * var(--trail-unit));
+}
+
+@media (1001px <= width <= 1210px) {
+  .planScene {
+    --clearance: calc(164 * var(--trail-unit));
+  }
+}
+
+@include viewport.from(desktop) {
+  .planScene:has([data-picks='0']) {
+    padding-block: calc(var(--clearance) * 0.44) calc(var(--clearance) * 0.56);
+
+    &::before {
+      content: '';
+      flex: 44 0 0px;
+    }
+
+    &::after {
+      content: '';
+      flex: 56 0 0px;
+    }
+  }
+}
+
 @include viewport.below(desktop) {
-  .frame[data-ready] .learn {
-    margin-right: 0;
-    right: var(--pad);
+  .frame {
+    --trail-unit: min(1.33px, 100cqw / 390);
+  }
+
+  .scene {
+    min-height: 0;
+  }
+
+  .storiesScene {
+    padding-block: calc(404 * var(--trail-unit)) 0;
+  }
+
+  .noteScene {
+    padding-block: calc(317 * var(--trail-unit) + max(22px, 28 * var(--trail-unit))) 0;
+  }
+
+  .planScene {
+    padding-block: calc(339 * var(--trail-unit) + max(18px, 22 * var(--trail-unit)))
+      calc(83 * var(--trail-unit));
   }
 }
+
 @media (width>=2386px) {
   .frame::before,
   .frame::after {

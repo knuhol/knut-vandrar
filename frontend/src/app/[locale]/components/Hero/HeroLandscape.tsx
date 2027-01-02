@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { heroPath, pointAtY } from './heroPath'
 import styles from './Hero.module.scss'
@@ -52,7 +52,7 @@ function cue(width: number, x: number, y: number, trail: SVGPathElement) {
   }
 }
 
-export function HeroLandscape() {
+export function HeroLandscape({ compass, label }: { compass: ReactNode; label: ReactNode }) {
   const locale = useLocale() as Locale
   const t = useTranslations('Site.homepage')
   const route = useRef<SVGSVGElement>(null)
@@ -71,7 +71,8 @@ export function HeroLandscape() {
     if (!intro || !updates || !trail) {
       return
     }
-    const [dial, word] = svg.querySelectorAll('[data-cue]')
+    const swing = svg.querySelector<SVGGElement>('[data-home-swing]')
+    const [dial, word] = svg.querySelectorAll<SVGSVGElement>('[data-cue]')
     const layout = () => {
       const width = hero.clientWidth
       const { x, y, path } = heroPath(hero, intro, updates, locale)
@@ -88,7 +89,8 @@ export function HeroLandscape() {
       svg.querySelector('g')?.setAttribute('transform', String.raw`translate(${x} ${y})`)
       const { dial: compass, word: label, arrow } = cue(width, x, y, trail)
       const stacked = width > 640 && width < 1150
-      word.setAttribute('href', '/trail/' + locale + (stacked ? '-stacked' : '') + '-cue.svg')
+      word.setAttribute('viewBox', stacked ? '0 0 90 68' : '0 0 166 38')
+      word.dataset.cueWord = stacked ? 'stacked' : 'wide'
       for (const [index, image] of [dial, word].entries()) {
         const [left, top, size] = index === 0 ? compass : label
         image.setAttribute('x', String(left))
@@ -98,6 +100,15 @@ export function HeroLandscape() {
         image.setAttribute('height', String(size * (index === 0 ? 128 / 120 : ratio)))
       }
       svg.querySelector('[data-arrow]')?.setAttribute('d', arrow)
+      if (swing && svg.closest('[data-home-positioned="false"]')) {
+        const bounds = swing.getBoundingClientRect()
+        swing.style.setProperty(
+          '--flight-x',
+          String(document.documentElement.clientWidth - bounds.left + 10) + 'px',
+        )
+        swing.style.setProperty('--flight-y', String(-bounds.bottom - 10) + 'px')
+      }
+      delete svg.dataset.homePositionPending
     }
     const observer = new ResizeObserver(layout)
     for (const element of [hero, intro, updates]) {
@@ -114,30 +125,34 @@ export function HeroLandscape() {
     <svg
       ref={route}
       className={styles.route}
+      data-home-position-pending=""
       role="img"
       aria-label={t('scroll')}
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path data-route="" stroke="#10291e" opacity=".34" strokeWidth="6" />
-      <path data-route="" stroke="#ff9e0a" strokeWidth="3.7" />
-      <g>
+      <path
+        data-route=""
+        data-home-path="hero-shadow"
+        stroke="#10291e"
+        opacity=".34"
+        strokeWidth="6"
+      />
+      <path data-route="" data-home-path="hero" stroke="#ff9e0a" strokeWidth="3.7" />
+      <g data-home-positioned-art="">
         <circle r="13" stroke="#fff9e3" strokeWidth="1.5" />
         <circle r="9" stroke="#fff9e3" strokeWidth="3" fill="var(--color-orange)" />
       </g>
-      <svg viewBox="0 0 120 128" data-cue="">
-        <image href="/trail/compass.svg" width="120" height="128" />
-        <image
-          href="/trail/needle.svg"
-          width="120"
-          height="128"
-          data-needle=""
-          style={{ transformOrigin: '60px 70px' }}
-        />
-      </svg>
-      <image data-cue="" />
-      <path data-arrow="" stroke="#fff9e8" strokeWidth="2.6" />
+      <g data-home-swing="">
+        <svg viewBox="0 0 120 128" data-cue="">
+          {compass}
+        </svg>
+        <svg viewBox="0 0 166 38" data-cue="" data-cue-word="wide">
+          {label}
+        </svg>
+        <path data-arrow="" stroke="#fff9e8" strokeWidth="2.6" />
+      </g>
     </svg>
   )
 }

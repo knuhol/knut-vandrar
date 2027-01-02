@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { homeEditorial } from './components/HomeContent/content'
 import { HomeContent } from './components/HomeContent/HomeContent'
+import { HomeEntrance } from './components/HomeEntrance'
 
 import styles from './Home.module.scss'
 import { Highlights } from './components/Hero/Highlights'
@@ -69,28 +70,31 @@ export default async function Home({ params, searchParams }: Props) {
     .map((item) => cardData(item))
   const film = resolveFilm(featuredFilm, locale)
   const selection = selectHighlights(rows, film, picks.length > 0)
-  const content = homeEditorial(locale, selection.historical)
-  const facts =
+  const [content, facts] = await Promise.all([
+    homeEditorial(locale, selection.historical),
     ongoing?.slug && (ongoing.locale === locale || ongoing.announcement?.private_cover)
-      ? await ongoingFacts(locale, ongoing, rows)
-      : undefined
+      ? ongoingFacts(locale, ongoing, rows)
+      : undefined,
+  ])
 
   return (
     <>
       {query[LANGUAGE_NOTICE_PARAMETER] === MISSING_HIKE_TRANSLATION && <LanguageNotice />}
-      <Hero initialPhotoOrder={shuffleHeroPhotos()} facts={facts}>
-        <Highlights
-          locale={locale}
-          selection={selection}
-          film={film}
-          pick={picks[0]}
-          season={recommendations?.season}
-          ongoing={Boolean(facts)}
-        />
-      </Hero>
-      <div className={styles.body}>
-        <HomeContent locale={locale} picks={picks} content={content} />
-      </div>
+      <HomeEntrance className={styles.entrance}>
+        <Hero initialPhotoOrder={shuffleHeroPhotos()} facts={facts}>
+          <Highlights
+            locale={locale}
+            selection={selection}
+            film={film}
+            pick={picks[0]}
+            season={recommendations?.season}
+            ongoing={Boolean(facts)}
+          />
+        </Hero>
+        <div className={styles.body}>
+          <HomeContent locale={locale} picks={picks} content={content} />
+        </div>
+      </HomeEntrance>
     </>
   )
 }

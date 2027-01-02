@@ -1,47 +1,44 @@
 import { trailScale } from '../Hero/heroPath'
 
-export function frameLayout(width: number, heights: number[], empty: boolean) {
+type TrailScene = { textTop: number; textHeight: number; height: number }
+
+export function frameLayout(width: number, height: number, scenes: TrailScene[]) {
   const stacked = width <= 1000
   const k = trailScale(width)
-  const [stories, note, plan] = heights
+  const text = scenes.map((scene) => scene.textTop)
+  const heights = scenes.map((scene) => scene.textHeight)
+  const sceneHeights = scenes.map((scene) => scene.height)
+  const [first, second, third] = sceneHeights
   if (stacked) {
     const gutter = (width - 390 * k) / 2
-    const first = 40 * k
-    const u = first + 364 * k
-    const second = u + stories + Math.max(22, 28 * k) - 781 * k
-    const v = second + 1098 * k
-    const third = v + note + Math.max(18, 22 * k) - 1408 * k
-    const z = third + 1747 * k
 
     return {
       stacked,
       k,
       width,
+      height,
       heights,
+      sceneHeights,
+      text,
       left: [gutter * 1.36, gutter * 0.64, gutter * 1.36],
-      top: [first, second, third],
-      text: [u, v, z],
-      height: Math.ceil(z + plan + 83 * k),
+      top: [text[0] - 364 * k, text[1] - 1098 * k, text[2] - 1747 * k],
     }
   }
-  const u = 107 * k
-  const end = Math.max(552 * k, u + stories + 43 * k)
-  const middle = Math.max(506 * k, note + 115 * k)
-  const last = Math.max(552 * k, plan + (width <= 1210 ? 164 : 109) * k)
-  const second = end - 552 * k + (middle - 506 * k) / 2
-  const third = end + middle - 1058 * k + (last - 552 * k) * 0.45
-  const v = end + (middle - note) / 2 - 12 * k
-  const z = end + middle + (empty ? (last - plan) * 0.44 : 26 * k)
 
   return {
     stacked,
     k,
     width,
+    height,
     heights,
+    sceneHeights,
+    text,
     left: [0, 0, 0],
-    top: [0, second, third],
-    text: [u, v, z],
-    height: Math.ceil(end + middle + last),
+    top: [
+      0,
+      first - 552 * k + (second - 506 * k) / 2,
+      first + second - 1058 * k + (third - 552 * k) * 0.45,
+    ],
   }
 }
 
@@ -53,7 +50,7 @@ function point(x: number, y: number) {
 // Control points live in the approved artwork's local coordinates. Only the
 // connectors stretch as the adjacent text reflows or rows disappear.
 export function route(layout: Layout) {
-  const { stacked, k, width, left, top, text, heights, height } = layout
+  const { stacked, k, width, left, top, text, heights, height, sceneHeights } = layout
   const [u, v, z] = text
   const [h0, h1, h2] = heights
   const scale = stacked ? 0.54 * k : k
@@ -75,8 +72,8 @@ export function route(layout: Layout) {
     b = bog.at
   const right = width - 24 * k
   const edge = 28 * k
-  const end = Math.max(552 * k, u + h0 + 43 * k)
-  const lower = end + Math.max(506 * k, h1 + 115 * k)
+  const [end, middle] = sceneHeights
+  const lower = end + middle
   const approach = stacked
     ? `M${point(left[0] + 190 * k, 0)} C${point(left[0] + 190 * k, 63 * k)} ${f(66, 92)} ${f(80, 165)}`
     : `M${point(752 * k, 0)} C${point(752 * k, 63 * k)} ${point(704 * k, 95 * k)} ${point(759 * k, 153 * k)} C${point(780 * k, 176 * k)} ${f(72, 137)} ${f(80, 165)}`
