@@ -66,6 +66,10 @@ in [repository authority](../AGENTS.md#restricted-vps-access).
    [backup and recovery procedure](database-backups.md) and its database-generation rules.
 3. Record the intended changes, affected services, acceptable downtime, recovery point and explicit
    stop conditions. Proceed only after the owner confirms them.
+4. Review the [database restore predecessor inventory](database-backups.md#retain-and-retire-vps-predecessors)
+   for DEV and PROD, including outstanding holds and staging copies. Record any excess above three,
+   the eligible predecessor or reconciliation needed, and the owner's decision. Review associated
+   media protections and PostgreSQL 18 recovery stores separately.
 
 ## 3. Apply and verify one change at a time
 

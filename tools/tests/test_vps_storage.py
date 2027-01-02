@@ -212,6 +212,9 @@ elif 'cutover-quiesced' in args:
     print(json.dumps({'integrity': {}, 'rollback_protection': 'fixture'}))
 elif 'restore-reconcile' in args:
     print(json.dumps({'status': 'before-cutover', 'cutover_in_progress': False}))
+elif 'restore-retention' in args:
+    position = args.index('restore-retention')
+    print(json.dumps({'request': args[position + 2:]}))
 else:
     raise SystemExit(2)
 """
@@ -351,6 +354,34 @@ except BlockingIOError:
                     self.cutover(environment, "sanitized")
                 self.assertIn("deployment or restore is already running", error.exception.stderr)
                 self.assertFalse((self.root / "events").exists())
+
+    def test_retention_inventory_and_mutations_use_the_destination_lock_and_hold(self):
+        self.automation_fixture()
+        for environment in ("dev", "prod"):
+            hold = self.state / f"{environment}.restore"
+            hold.touch()
+            request = (environment, "restore-backend", "restore-retention")
+            response = yaml.safe_load(
+                "\n".join(self.operation_args(*request, "inventory", automation=True))
+            )
+            self.assertTrue(response["maintenance_hold"])
+            self.assertEqual(response["request"], [environment, "inventory"])
+            for action in ("accept", "retire"):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.operation_args(*request, action, "d" * 24, automation=True)
+                self.assertIn("maintenance hold", error.exception.stderr)
+
+            hold.unlink()
+            with (self.state / f"{environment}.lock").open("w") as lease:
+                fcntl.flock(lease, fcntl.LOCK_SH)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.operation_args(*request, "retire", "d" * 24, automation=True)
+                self.assertIn("deployment or restore is already running", error.exception.stderr)
+
+            response = yaml.safe_load(
+                "\n".join(self.operation_args(*request, "retire", "d" * 24, automation=True))
+            )
+            self.assertEqual(response["request"], [environment, "retire", "d" * 24])
 
     def test_interrupted_destination_cannot_restart_without_its_lock(self):
         self.automation_fixture("backend")

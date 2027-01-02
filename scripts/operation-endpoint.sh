@@ -39,7 +39,7 @@ restore_lock() {
 
 require_no_restore_hold() {
   if [[ -e "$restore_hold" ]]; then
-    printf 'A %s restore maintenance hold needs owner reconciliation before another restore.\n' "$environment" >&2
+    printf 'A %s restore maintenance hold needs owner reconciliation before continuing.\n' "$environment" >&2
     return 1
   fi
 }
@@ -209,6 +209,10 @@ case "$service" in
     action="$1"
     shift
     backend_runner=(exec -T)
+    if [[ "$service:$action" == backend:restore-retention ]]; then
+      printf 'Use the VPS restore maintenance launcher for retention.\n' >&2
+      exit 2
+    fi
     if [[ "$service" == restore-backend ]]; then
       case "$environment" in
         dev|prod) ;;
@@ -218,7 +222,7 @@ case "$service" in
         check-maintenance) check_maintenance; exit ;;
         check-restore-hold) restore_lock -s; require_no_restore_hold; exit ;;
         restore-reconcile) restore_lock -s ;;
-        identity|restore-schema|probe|cutover) ;;
+        identity|restore-schema|probe|cutover|restore-retention) ;;
         *) printf 'Unsupported standalone restore operation.\n' >&2; exit 2 ;;
       esac
       backend_runner=(run --rm --no-deps --pull never --label traefik.enable=false -T)
@@ -231,6 +235,21 @@ case "$service" in
     fi
     if [[ "$service:$action" == restore-backend:restore-reconcile ]]; then
       restore_backend "$action" "$@" | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data["maintenance_hold"] = pathlib.Path(sys.argv[1]).exists(); print(json.dumps(data))' "$restore_hold"
+      exit
+    fi
+    if [[ "$service:$action" == restore-backend:restore-retention ]]; then
+      case "$#:${1:-}" in
+        1:inventory)
+          restore_lock -s
+          restore_backend "$action" "$environment" "$@" </dev/null | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data["maintenance_hold"] = pathlib.Path(sys.argv[1]).exists(); print(json.dumps(data, indent=2))' "$restore_hold"
+          ;;
+        2:accept|2:retire)
+          restore_lock -x
+          require_no_restore_hold
+          restore_backend "$action" "$environment" "$@" </dev/null | python3 -m json.tool
+          ;;
+        *) printf 'Use inventory, accept OPERATION, or retire OPERATION.\n' >&2; exit 2 ;;
+      esac
       exit
     fi
     exec "${compose[@]}" "${backend_runner[@]}" backend python -m knut_vandrar_backend.media.endpoint "$action" "$revision" "$@"

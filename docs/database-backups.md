@@ -145,6 +145,41 @@ and service results separately before resuming operations. Standalone reconcilia
 verification but returns status 1 while any maintenance hold remains, including a hold from a later
 operation. The owner controls service reopening.
 
+### Retain and retire VPS predecessors
+
+Run retention as the owner in the deployed checkout with the same account and state directory as
+deployment. Use the launcher and backend image that include retention. No settings or database
+schema changes are required. Verify the restored application and media and finish maintenance-hold
+reconciliation before recording acceptance. Run this procedure after each accepted restore and
+review the inventory again during monthly VPS maintenance.
+
+```sh
+environment=dev  # Use the confirmed destination, dev or prod.
+./scripts/operation-endpoint.sh "$environment" restore-backend restore-retention inventory
+./scripts/operation-endpoint.sh "$environment" restore-backend restore-retention accept <operation-id>
+./scripts/operation-endpoint.sh "$environment" restore-backend restore-retention retire <operation-id>
+```
+
+1. Use `inventory` for a read-only dry run. Verify the environment and active database, and use
+   the operation ID from the completed restore. `accept` requires that the active database and
+   predecessor still match the recorded OIDs and that both media inventories verified cleanly.
+   Inventory shows the result of acceptance and the next retirement candidate, if any.
+2. Verify a matched recovery set for the candidate and check any owner-managed recovery holds.
+   Run `retire` only with the operation ID of the row marked `next-to-retire`. The command
+   rechecks the plan under the deployment lock and drops only that database. Review the returned
+   inventory before approving another retirement. The three newest verified predecessors remain.
+3. Review any `above_limit` count, unknown provenance, unaccepted restore, protected or connected
+   predecessor, or separate `staging` entry. Rotation pauses while staging copies or ambiguous
+   ordering remain. Reconcile unresolved copies as the owner, keeping their backups and media.
+   Older predecessors may lack the verification and ordering evidence required for rotation.
+   Treat those separately using the original recovery records. A `maintenance_hold` blocks
+   acceptance and retirement until the restore hold is reconciled.
+
+Retirement leaves the rollback media protection in place. Review it separately using
+[media cleanup](media-transfers.md#cleanup-and-integrity). Review DEV and PROD independently.
+Keep the PostgreSQL 18 rollback volumes and their recovery sets until the owner separately approves
+retirement. Independent archive retention follows the existing backup procedure.
+
 ## Database generations
 
 The current database generation starts at `beta_001`. The Czech-source cutover applies in one

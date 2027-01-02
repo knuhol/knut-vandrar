@@ -1,6 +1,7 @@
 """Exercise the restore CLI with genuine PostgreSQL archives and killed endpoints."""
 
 import argparse
+import json
 import os
 import shutil
 import signal
@@ -8,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stdout
+from dataclasses import replace
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
@@ -23,10 +25,11 @@ from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media import endpoint
 from knut_vandrar_backend.media.cli import Endpoint, database_restore, reconcile_restore
 from knut_vandrar_backend.media.database_backup import write_database_zip
+from knut_vandrar_backend.media.inventory import pins_in
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import lock_cutover, maintenance
+from knut_vandrar_backend.media.restore import RestoreEvidence, databases, lock_cutover, maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
@@ -318,7 +321,7 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
             assert lookups == [(59, 15)]
 
             with maintenance(engine.url) as control:
-                lock_cutover(control, RestoreOperation(uuid4().hex[:24], destination))
+                lock_cutover(control, destination)
                 busy = reconcile_restore(target, report, operation)
                 assert busy.code == 1
                 assert busy.details["Prior verification"] == "Passed"
@@ -371,6 +374,126 @@ def test_live_restore_rejects_an_older_destination_endpoint(
             )
 
         assert database_names(engine.connect()) == before
+
+
+@pytest.mark.parametrize("environment", ["dev", "prod"])
+def test_vps_retention_requires_acceptance_and_keeps_three_newest(
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, environment: str
+) -> None:
+    engine, _, root = native_media
+    destination = engine.url.database or ""
+    other_environment = "prod"
+    if environment == "prod":
+        other_environment = "dev"
+    output = tmp_path / "restore.zip"
+    # Reverse lexical order so it cannot coincidentally match cutover order.
+    operations = [RestoreOperation(char * 24, destination) for char in "dcba"]
+    oldest = operations[0]
+    staging = RestoreOperation("e" * 24, destination).staged
+
+    with Reporter(stream=StringIO()) as report, maintenance(engine.url) as admin:
+        admin.execution_options(isolation_level="AUTOCOMMIT")
+        target = native_endpoint(native_media, monkeypatch, report)
+        target.environment = environment
+        target.standalone_restore = True
+        monkeypatch.setenv("DEPLOYMENT_ENVIRONMENT", environment)
+        archive(native_media, target, output, HEAD, HEAD, source_environment=environment)
+        engine.dispose()
+
+        def retention(action: str, *args: str) -> dict[str, Any]:
+            result = json.loads(
+                target.backend("restore-retention", b"", environment, action, *args)
+            )
+            assert isinstance(result, dict)
+
+            return result
+
+        try:
+            for position, operation in enumerate(operations, 1):
+                monkeypatch.setattr(
+                    "knut_vandrar_backend.media.cli.uuid4",
+                    lambda op=operation: UUID(hex=op.id + "0" * 8),
+                )
+                monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
+                result = database_restore(
+                    target, argparse.Namespace(source=output, dry_run=False), report, destination
+                )
+                assert result.code == 0, result
+                assert result.details["Restore operation"] == operation.id
+                pending = retention("inventory")
+                assert pending["next_to_retire"] is None and not pending["active_accepted"]
+                latest = next(
+                    row for row in pending["predecessors"] if row["operation"] == operation.id
+                )
+                assert latest["position"] == position and latest["status"] == "awaiting-acceptance"
+                if operation == operations[-1]:
+                    with pytest.raises(ValueError):
+                        retention("retire", oldest.id)
+
+                assert retention("accept", operation.id)["active_accepted"]
+
+            with pytest.raises(ValueError, match="different|differs"):
+                target.backend("restore-retention", b"", other_environment, "retire", oldest.id)
+            with pytest.raises(ValueError):
+                retention("retire", operations[1].id)
+
+            admin.exec_driver_sql(f"CREATE DATABASE {staging}")
+            assert retention("inventory")["staging"] == [staging]
+            with pytest.raises(ValueError):
+                retention("retire", oldest.id)
+            admin.exec_driver_sql(f"DROP DATABASE {staging}")
+
+            saved = databases(admin, oldest)[oldest.previous]
+            record = RestoreEvidence.read(saved[1])
+            assert record is not None
+            replace(record, original_oid=record.original_oid + 1).write(admin, oldest.previous)
+            unknown = next(
+                row
+                for row in retention("inventory")["predecessors"]
+                if row["database"] == oldest.previous
+            )
+            assert unknown["status"] == "reconcile-provenance"
+            with pytest.raises(ValueError):
+                retention("retire", oldest.id)
+            record.write(admin, oldest.previous)
+
+            admin.exec_driver_sql(f"ALTER DATABASE {oldest.previous} ALLOW_CONNECTIONS false")
+            with pytest.raises(ValueError):
+                retention("retire", oldest.id)
+            admin.exec_driver_sql(f"ALTER DATABASE {oldest.previous} ALLOW_CONNECTIONS true")
+
+            connected = create_database_engine(engine.url.set(database=oldest.previous))
+            try:
+                with connected.connect() as client:
+                    with pytest.raises(ValueError):
+                        retention("retire", oldest.id)
+                    assert client.exec_driver_sql("SELECT 1").scalar_one() == 1
+            finally:
+                connected.dispose()
+
+            plan = retention("inventory")
+            assert plan["next_to_retire"] == oldest.previous and plan["above_limit"] == 1
+            retired = retention("retire", oldest.id)
+            assert retired["retired"] == oldest.previous and retired["above_limit"] == 0
+            assert {row["database"] for row in retired["predecessors"]} == {
+                operation.previous for operation in operations[1:]
+            }
+            assert oldest.previous not in databases(admin, oldest)
+            assert databases(admin, operations[-1])[destination][0] != saved[0]
+            pin = retired["rollback_protection_retained"]
+            assert pin in pins_in(root)
+            # Identical media inventories share this pin across all four restores.
+            options = json.dumps({"release": [pin], "retire_legacy": False}).encode()
+            with pytest.raises(ValueError, match="still needs"):
+                target.backend("cleanup", options)
+            assert pin in pins_in(root)
+        finally:
+            for name in (
+                staging,
+                *(op.staged for op in operations),
+                *(op.previous for op in operations),
+            ):
+                admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
 
 
 def test_vps_cutover_refuses_a_writer_returning_during_staging(

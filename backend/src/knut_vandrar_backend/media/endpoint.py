@@ -45,6 +45,11 @@ from knut_vandrar_backend.media.restore_identity import (
     RestoreOperation,
     require_restore_schema,
 )
+from knut_vandrar_backend.media.restore_retention import (
+    manage,
+    next_position,
+    require_releasable_pins,
+)
 from knut_vandrar_backend.media.storage import (
     DIGEST,
     media_path,
@@ -185,6 +190,13 @@ def do_cleanup(root: Path, apply: bool) -> None:
     options = json.load(incoming())
     release = set(options["release"])
     with volume_lock(root, exclusive=True), publication_barrier(engine), snapshot() as db:
+        rollback_pins = {name for name in release if name.startswith("rollback-")}
+        if rollback_pins and settings.deployment_environment in {"dev", "prod"}:
+            with maintenance(settings.database_url) as control:
+                require_releasable_pins(
+                    control, settings.database_url.database or "", root, rollback_pins
+                )
+
         inventory = Meter("Reading database references for cleanup", progress)
         _, keys = media_references(db)
         inventory.finish()
@@ -237,7 +249,7 @@ def database_cutover(
         raise ValueError("Invalid restore dump identity")
 
     with volume_lock(root, exclusive=True), maintenance(settings.database_url) as control:
-        lock_cutover(control, operation)
+        lock_cutover(control, operation.target)
         with control.begin():
             observed = databases(control, operation)
             active = observed.get(operation.target)
@@ -297,7 +309,7 @@ def database_cutover(
             previous_schema, previous_keys = media_references(db)
 
         rollback_check.finish()
-        valid, _, _ = check_references(
+        valid, rollback_missing, rollback_corrupt = check_references(
             root, previous_keys, send=progress, label="Checking rollback media"
         )
         rollback = pin_inventory(
@@ -359,9 +371,16 @@ def database_cutover(
 
         with control.begin():
             control.exec_driver_sql("SET LOCAL synchronous_commit = on")
-            replace(
+            evidence = replace(
                 evidence, state="verified", media={k: len(v) for k, v in integrity.items()}
-            ).write(control, operation.target)
+            )
+            if quiesced and not rollback_missing and not rollback_corrupt:
+                position = next_position(control, operation.target)
+                replace(evidence, position=position).write(control, operation.previous)
+            elif quiesced:
+                event(detail="Predecessor media did not verify. Keep it for owner reconciliation.")
+
+            evidence.write(control, operation.target)
 
         reply({"integrity": integrity, "rollback_protection": rollback})
 
@@ -423,6 +442,17 @@ def serve(action: str, application: str, args: list[str]) -> None:
         )
     elif action == "restore-reconcile":
         reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
+    elif action == "restore-retention":
+        if len(args) not in {2, 3} or args[0] not in {"dev", "prod"}:
+            raise ValueError("Invalid VPS restore retention command")
+        if args[0] != settings.deployment_environment:
+            raise ValueError("The selected environment differs from the restore destination")
+
+        operation_id = None
+        if len(args) == 3:
+            operation_id = args[2]
+
+        reply(manage(settings.database_url, args[1], operation_id))
     elif action == "restore-schema":
         with snapshot() as db:
             schema = require_current_schema(db)
