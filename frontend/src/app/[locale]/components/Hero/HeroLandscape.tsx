@@ -125,7 +125,6 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
     <svg
       ref={route}
       className={styles.route}
-      data-home-positioned-art=""
       data-home-position-pending=""
       role="img"
       aria-label={t('scroll')}
@@ -133,9 +132,15 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path data-route="" stroke="#10291e" opacity=".34" strokeWidth="6" />
-      <path data-route="" stroke="#ff9e0a" strokeWidth="3.7" />
-      <g>
+      <path
+        data-route=""
+        data-home-path="hero-shadow"
+        stroke="#10291e"
+        opacity=".34"
+        strokeWidth="6"
+      />
+      <path data-route="" data-home-path="hero" stroke="#ff9e0a" strokeWidth="3.7" />
+      <g data-home-positioned-art="">
         <circle r="13" stroke="#fff9e3" strokeWidth="1.5" />
         <circle r="9" stroke="#fff9e3" strokeWidth="3" fill="var(--color-orange)" />
       </g>

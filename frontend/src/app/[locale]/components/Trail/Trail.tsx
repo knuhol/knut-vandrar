@@ -148,7 +148,7 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       <g transform={forest.transform} data-home-positioned-art="" data-home-scene-flight="forest">
         {sceneImage('spruce')}
       </g>
-      <path className={styles.approach} d={start} data-home-positioned-art="" />
+      <path className={styles.approach} d={start} data-home-path="body" />
       <use href="#walker" data-layer="forest" data-home-positioned-art="" visibility="hidden" />
       <g
         transform={mountain.transform}
@@ -157,7 +157,7 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       >
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
-      <path className={styles.path} d={middle} data-home-positioned-art="" />
+      <path className={styles.path} d={middle} data-home-path="body" />
       <use href="#walker" data-layer="behind" data-home-positioned-art="" visibility="hidden" />
       <g
         transform={mountain.transform}
@@ -169,8 +169,8 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       <g data-ground="">
         <use href="#walker" data-layer="ground" data-home-positioned-art="" visibility="hidden" />
       </g>
-      <path className={styles.path} d={lower} data-home-positioned-art="" />
-      <path className={styles.path} d={finish} data-home-positioned-art="" />
+      <path className={styles.path} d={lower} data-home-path="body" />
+      <path className={styles.path} d={finish} data-home-path="body" />
       <use href="#walker" data-layer="far" data-home-positioned-art="" visibility="hidden" />
       <g transform={bog.transform} data-home-positioned-art="" data-home-scene-flight="bog">
         {sceneImage('mire')}

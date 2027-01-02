@@ -67,8 +67,8 @@ export function HeroPhotoSlideshow({
     () => false,
   )
   const entrancePhase = useContext(HomeEntrancePhase)
-  const entranceReady = entrancePhase === 'ready'
-  const positioned = entrancePhase !== 'initial'
+  const entranceReady = entrancePhase === 'ready' || entrancePhase === 'complete'
+  const compassReady = entrancePhase === 'complete'
   const artwork = useRef<HTMLDivElement>(null)
   const t = useTranslations('Site.homepage')
   const playing = useRef<Animation[]>([])
@@ -165,7 +165,7 @@ export function HeroPhotoSlideshow({
   ])
 
   useEffect(() => {
-    if (!positioned || !motionAllowed) {
+    if (!compassReady || !motionAllowed) {
       return
     }
     entrance.current = settleNeedle(artwork.current, 0)
@@ -174,7 +174,7 @@ export function HeroPhotoSlideshow({
       entrance.current?.cancel()
       entrance.current = undefined
     }
-  }, [positioned, motionAllowed])
+  }, [compassReady, motionAllowed])
 
   useLayoutEffect(() => {
     const next = artwork.current?.querySelector('[data-slide="inactive"]')
@@ -254,7 +254,7 @@ export function HeroPhotoSlideshow({
         animation.pause()
       }
     }
-  }, [motionAllowed, pageVisible, heroVisible, positioned, pendingReady, activeReady])
+  }, [motionAllowed, pageVisible, heroVisible, compassReady, pendingReady, activeReady])
 
   return (
     <div

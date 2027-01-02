@@ -12,7 +12,8 @@ import { Link } from '@/i18n/navigation'
 import { prefetchAuthorPortrait } from '@/navigation/prefetchAuthorPortrait'
 
 export function HomePortraitLink({ label, children }: { label: string; children: ReactNode }) {
-  const entranceReady = useContext(HomeEntrancePhase) === 'ready'
+  const entrancePhase = useContext(HomeEntrancePhase)
+  const entranceReady = entrancePhase === 'ready' || entrancePhase === 'complete'
 
   return (
     <Link

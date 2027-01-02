@@ -9,9 +9,11 @@ import {
   type ReactNode,
 } from 'react'
 
+import { drawTrail } from './Trail/drawTrail'
+
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 const POSITIONED_REVEAL_MS = 150
-type EntrancePhase = 'initial' | 'positioned' | 'ready'
+type EntrancePhase = 'initial' | 'positioned' | 'trail-visible' | 'ready' | 'complete'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
 export function decodeHomeImage(source: string) {
@@ -23,6 +25,7 @@ export function decodeHomeImage(source: string) {
 
 export function HomeEntrance({ className, children }: { className: string; children: ReactNode }) {
   const entrance = useRef<HTMLDivElement>(null)
+  const trail = useRef<ReturnType<typeof drawTrail> | undefined>(undefined)
   const [phase, setPhase] = useState<EntrancePhase>('initial')
 
   useEffect(() => {
@@ -34,8 +37,7 @@ export function HomeEntrance({ className, children }: { className: string; child
     const motion = window.matchMedia(HOME_MOTION_QUERY)
     const imageDecodes = new WeakMap<HTMLImageElement, { source: string; settled: boolean }>()
     let frame = 0
-    let positionedTimer = 0
-    let positioned = false
+    let positioning = false
     let disposed = false
 
     const imagePending = (image: HTMLImageElement) => {
@@ -83,12 +85,9 @@ export function HomeEntrance({ className, children }: { className: string; child
       frame = window.requestAnimationFrame(() => {
         frame = 0
         if (motion.matches) {
-          if (!positionedTimer && !home.querySelector('[data-home-position-pending]')) {
+          if (!positioning && !home.querySelector('[data-home-position-pending]')) {
+            positioning = true
             setPhase('positioned')
-            positionedTimer = window.setTimeout(() => {
-              positioned = true
-              check()
-            }, POSITIONED_REVEAL_MS)
           }
 
           const pendingArtwork = home.querySelector(
@@ -97,13 +96,20 @@ export function HomeEntrance({ className, children }: { className: string; child
           const pendingImages = [
             ...home.querySelectorAll<HTMLImageElement>('[data-home-image] img'),
           ].map((image) => imagePending(image))
-          if (!positioned || pendingArtwork || pendingImages.includes(true)) {
+          if (
+            home.dataset.homeTrailVisible !== 'true' ||
+            pendingArtwork ||
+            pendingImages.includes(true)
+          ) {
             return
           }
         }
 
         stop()
-        setPhase('ready')
+        if (!motion.matches) {
+          trail.current?.cancel()
+        }
+        setPhase(motion.matches ? 'ready' : 'complete')
       })
     }
 
@@ -115,7 +121,6 @@ export function HomeEntrance({ className, children }: { className: string; child
       home.removeEventListener('load', check, true)
       home.removeEventListener('error', check, true)
       window.cancelAnimationFrame(frame)
-      window.clearTimeout(positionedTimer)
     }
     observer.observe(home, {
       subtree: true,
@@ -124,6 +129,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       attributeFilter: [
         'data-home-pending',
         'data-home-position-pending',
+        'data-home-trail-visible',
         'data-image-ready',
         'hidden',
         'src',
@@ -138,13 +144,68 @@ export function HomeEntrance({ className, children }: { className: string; child
     return stop
   }, [])
 
+  useEffect(() => () => trail.current?.cancel(), [])
+
+  useEffect(() => {
+    const home = entrance.current
+    if (!home || (phase !== 'positioned' && phase !== 'ready')) {
+      return
+    }
+
+    let disposed = false
+    const finishBatch = async () => {
+      if (phase === 'positioned') {
+        trail.current = drawTrail(home)
+        const scenes = [...home.querySelectorAll('[data-home-scene-flight]')]
+        const flights = scenes.flatMap((scene) => scene.getAnimations())
+        await Promise.allSettled([
+          trail.current.visibleFinished,
+          ...flights.map((animation) => animation.finished),
+        ])
+
+        if (!disposed) {
+          setPhase('trail-visible')
+        }
+
+        return
+      }
+
+      const photos = [
+        ...home.querySelectorAll(
+          '[data-home-reveal], [data-home-outline] > svg, [data-home-image] img',
+        ),
+      ]
+      const fading = photos
+        .flatMap((photo) => photo.getAnimations())
+        .filter(
+          (animation) =>
+            animation instanceof CSSTransition && animation.transitionProperty === 'opacity',
+        )
+      await Promise.allSettled(fading.map((animation) => animation.finished))
+
+      if (!disposed) {
+        setPhase('complete')
+      }
+    }
+    const frame = window.requestAnimationFrame(() => {
+      void finishBatch()
+    })
+
+    return () => {
+      disposed = true
+      window.cancelAnimationFrame(frame)
+    }
+  }, [phase])
+
   return (
     <HomeEntrancePhase value={phase}>
       <div
         ref={entrance}
         className={className}
         data-home-positioned={phase !== 'initial'}
-        data-home-ready={phase === 'ready'}
+        data-home-trail-visible={phase !== 'initial' && phase !== 'positioned'}
+        data-home-ready={phase === 'ready' || phase === 'complete'}
+        data-home-compass={phase === 'complete'}
         style={
           {
             '--duration-home-positioned-reveal': `${String(POSITIONED_REVEAL_MS)}ms`,

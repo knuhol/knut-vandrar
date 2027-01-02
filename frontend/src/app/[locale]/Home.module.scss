@@ -13,18 +13,44 @@
       }
     }
 
+    [data-home-path] {
+      --path-draw-origin: 0px;
+      --path-feather-offset: 12px;
+      mask-image: linear-gradient(
+        #000 calc(50% + var(--path-feather-offset)),
+        transparent calc(50% + var(--path-feather-offset) + 8px)
+      );
+      mask-size: 110% 200%;
+      mask-origin: view-box;
+      mask-clip: no-clip;
+      mask-repeat: no-repeat;
+      mask-position: center calc(100% + var(--path-draw-origin) - 24px);
+    }
+
+    [data-home-path^='hero'] {
+      --path-draw-origin: var(--trail-y, 0px);
+    }
+
     &[data-home-positioned='false'] [data-home-positioned-art] {
       opacity: 0;
     }
 
-    &[data-home-positioned='true'] {
-      [data-home-swing] {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: home-compass-swing var(--duration-home-positioned-reveal)
-          cubic-bezier(0.35, 0.12, 0.65, 0.9);
-      }
+    [data-home-swing] {
+      transition: opacity var(--duration-home-positioned-reveal) ease-out;
+    }
 
+    &[data-home-compass='false'] [data-home-swing] {
+      opacity: 0;
+    }
+
+    &[data-home-compass='true'] [data-home-swing] {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: home-compass-swing var(--duration-home-positioned-reveal)
+        cubic-bezier(0.35, 0.12, 0.65, 0.9);
+    }
+
+    &[data-home-positioned='true'] {
       [data-home-scene-flight] {
         animation: home-scene-flight var(--duration-home-positioned-reveal)
           cubic-bezier(0.55, 0.05, 0.84, 0.55);
