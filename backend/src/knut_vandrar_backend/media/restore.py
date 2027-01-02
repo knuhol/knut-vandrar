@@ -39,16 +39,9 @@ class RestoreEvidence:
     state: Literal["started", "switched", "verified"] = "started"
     rollback_protection: str | None = None
     media: dict[str, int] | None = None
-    position: int | None = None
-    accepted: bool = False
 
     def write(self, db: Connection, name: str) -> None:
-        fields = asdict(self)
-        if self.position is None:
-            # Keep the existing active/staging marker readable by older restore images.
-            del fields["position"], fields["accepted"]
-
-        payload = MARKER + json.dumps(fields, sort_keys=True)
+        payload = MARKER + json.dumps(asdict(self), sort_keys=True)
         literal = db.execute(
             text("SELECT quote_literal(:payload)"), {"payload": payload}
         ).scalar_one()
@@ -77,11 +70,11 @@ def maintenance(url: URL) -> Iterator[Connection]:
         engine.dispose()
 
 
-def lock_cutover(db: Connection, target: str) -> None:
+def lock_cutover(db: Connection, operation: RestoreOperation) -> None:
     with db.begin():
         db.execute(
             text("SELECT pg_advisory_lock(:namespace, hashtext(:target))"),
-            {"namespace": RESTORE_LOCK, "target": target},
+            {"namespace": RESTORE_LOCK, "target": operation.target},
         )
 
 

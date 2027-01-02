@@ -86,10 +86,9 @@ Previously cached or downloaded public images can outlive a withdrawal.
   recovery keeps history and credentials and verifies the staged Garmin credential with the deployment's
   key. Same-environment VPS recovery leaves services offline until the owner reconciles archived work. Resolve media
   warnings and retain the predecessor until recovery is verified. Service health and database
-  verification are reported separately. Predecessor retirement requires owner acceptance and the
-  destination deployment lock. It checks recorded catalog OIDs and verification order and refuses
-  connected databases. Media cleanup separately protects inventories still needed by retained
-  predecessors or unresolved staging copies. For Codex's restricted VPS access, see the
+  verification are reported separately. Restore completion checks predecessor OIDs under the
+  destination deployment lock after hold release. Retirement preserves connected or unresolved
+  databases and their media protections. For Codex's restricted VPS access, see the
   [security policy](../SECURITY.md#security-invariants).
   [Backup and restore](database-backups.md) · [Media transfers](media-transfers.md)
 - **GitHub and deployment.** PR code, metadata, actions, and artifacts cross the CI trust boundary.

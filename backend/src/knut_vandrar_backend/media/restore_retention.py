@@ -1,56 +1,25 @@
-"""Owner-operated retention of verified predecessors in the active VPS cluster."""
+"""Rotate verified predecessors after a completed VPS restore."""
 
-from collections import Counter
-from dataclasses import dataclass, replace
-from pathlib import Path
-from typing import Any
+from dataclasses import dataclass
 
 from sqlalchemy import URL, Connection, text
+from sqlalchemy.exc import SQLAlchemyError
 
-from knut_vandrar_backend.media.inventory import PINS
-from knut_vandrar_backend.media.restore import RestoreEvidence, lock_cutover, maintenance
+from knut_vandrar_backend.media.restore import MARKER, RestoreEvidence, lock_cutover, maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
-from knut_vandrar_backend.media.storage import DIGEST
 
 RETAIN = 3
 
 
 @dataclass(frozen=True)
-class Database:
-    name: str
+class RestoreDatabase:
     oid: int
-    evidence: RestoreEvidence | None
+    comment: str | None
     connected: bool
     protected: bool
 
-    def predecessor(self, target: str) -> RestoreEvidence | None:
-        evidence = self.evidence
-        if (
-            evidence is None
-            or evidence.target != target
-            or evidence.original_oid != self.oid
-            or evidence.incoming_oid == self.oid
-            or evidence.state != "verified"
-            or type(evidence.position) is not int
-            or evidence.position < 1
-            or type(evidence.accepted) is not bool
-            or not isinstance(evidence.operation, str)
-            or self.name != f"kv_rollback_{evidence.operation}"
-            or not isinstance(evidence.rollback_protection, str)
-            or not evidence.rollback_protection.startswith("rollback-")
-            or not DIGEST.fullmatch(evidence.rollback_protection.removeprefix("rollback-"))
-        ):
-            return None
 
-        try:
-            RestoreOperation(evidence.operation, target)
-        except ValueError:
-            return None
-
-        return evidence
-
-
-def catalog(db: Connection, target: str) -> dict[str, Database]:
+def _catalog(db: Connection, target: str) -> dict[str, RestoreDatabase]:
     rows = db.execute(
         text("""
             SELECT d.datname, d.oid, shobj_description(d.oid, 'pg_database'),
@@ -59,184 +28,94 @@ def catalog(db: Connection, target: str) -> dict[str, Database]:
             FROM pg_database AS d
             WHERE d.datname = :target OR starts_with(d.datname, 'kv_rollback_')
                                      OR starts_with(d.datname, 'kv_restore_')
-            ORDER BY d.datname
         """),
         {"target": target},
     )
 
     return {
-        name: Database(name, oid, RestoreEvidence.read(comment), connected, protected)
+        name: RestoreDatabase(oid, comment, connected, protected)
         for name, oid, comment, connected, protected in rows
     }
 
 
-def next_position(db: Connection, target: str) -> int:
-    positions = [0]
-    for row in catalog(db, target).values():
-        evidence = row.predecessor(target)
-        if evidence and evidence.position is not None:
-            positions.append(evidence.position)
+def _verified_predecessors(
+    rows: dict[str, RestoreDatabase], completed: RestoreOperation
+) -> list[str]:
+    current = rows.get(completed.target)
+    if current is None or current.protected:
+        raise ValueError("The active restore database is unavailable or protected.")
+    if any(name.startswith("kv_restore_") for name in rows):
+        raise ValueError("Staging copies need owner reconciliation.")
 
-    return max(positions) + 1
+    predecessors: list[str] = []
+    seen_oids = {current.oid}
+    # The comment stays on a database when it becomes a predecessor in a later cutover.
+    # Starting with the active restore, each marker names and identifies the next older copy.
+    while current.comment and current.comment.startswith(MARKER):
+        marker = RestoreEvidence.read(current.comment)
+        if (
+            marker is None
+            or marker.target != completed.target
+            or marker.incoming_oid != current.oid
+            or marker.state != "verified"
+            or not isinstance(marker.media, dict)
+            or marker.media.get("missing") != 0
+            or marker.media.get("corrupt") != 0
+            or not isinstance(marker.operation, str)
+        ):
+            raise ValueError("Restore evidence is incomplete or could not be verified.")
 
+        if not predecessors and marker.operation != completed.id:
+            raise ValueError("Restore evidence does not match the completed operation.")
 
-def active_verification(active: Database, evidence: RestoreEvidence) -> bool:
-    return (
-        not active.protected
-        and active.oid == evidence.incoming_oid
-        and active.evidence == replace(evidence, position=None, accepted=False)
-        and isinstance(evidence.media, dict)
-        and evidence.media.get("missing") == 0
-        and evidence.media.get("corrupt") == 0
-    )
+        previous_name = RestoreOperation(marker.operation, completed.target).previous
+        previous = rows.get(previous_name)
+        if previous is None:
+            # After an older predecessor has been retired, the last retained marker still names it.
+            break
+        if previous.oid != marker.original_oid or previous.oid in seen_oids:
+            raise ValueError("Restore evidence does not match the predecessor database identities.")
 
+        predecessors.append(previous_name)
+        seen_oids.add(previous.oid)
+        current = previous
 
-def inventory(rows: dict[str, Database], target: str) -> dict[str, Any]:
-    active = rows.get(target)
-    staging = [name for name in rows if name.startswith("kv_restore_") and name != target]
-    copies = [
-        row for name, row in rows.items() if name.startswith("kv_rollback_") and name != target
-    ]
-    evidence = {row.name: row.predecessor(target) for row in copies}
-    positions = Counter(record.position for record in evidence.values() if record)
-    ordered = sorted(
-        (
-            (record.position or 0, name)
-            for name, record in evidence.items()
-            if record and positions[record.position] == 1
-        ),
-        reverse=True,
-    )
-    current = None
-    if active and active.evidence:
-        record = evidence.get(f"kv_rollback_{active.evidence.operation}")
-        if record and active_verification(active, record):
-            current = record
+    if not predecessors:
+        raise ValueError("The completed restore has no verified predecessor.")
+    if {name for name in rows if name.startswith("kv_rollback_")} != set(predecessors):
+        raise ValueError("Unlinked rollback databases need owner reconciliation.")
 
-    active_restore = None
-    accepted_active = False
-    if current:
-        active_restore = current.operation
-        accepted_active = current.accepted
-    ambiguous_order = any(count > 1 for count in positions.values())
-    candidate = None
-    if accepted_active and not staging and not ambiguous_order:
-        for _, name in reversed(ordered[RETAIN:]):
-            record = evidence[name]
-            if record and record.accepted and not rows[name].connected and not rows[name].protected:
-                candidate = name
-                break
-
-    predecessors = []
-    retained = {name for _, name in ordered[:RETAIN]}
-    for row in copies:
-        record = evidence[row.name]
-        if record is None or positions[record.position] > 1:
-            status = "reconcile-provenance"
-        elif not record.accepted:
-            status = "awaiting-acceptance"
-        elif row.name in retained:
-            status = "retain"
-        elif row.protected:
-            status = "protected"
-        elif row.connected:
-            status = "connected"
-        elif row.name == candidate:
-            status = "next-to-retire"
-        else:
-            status = "deferred"
-
-        operation_id = position = protection = None
-        if record:
-            operation_id = record.operation
-            position = record.position
-            protection = record.rollback_protection
-
-        predecessors.append(
-            {
-                "database": row.name,
-                "oid": row.oid,
-                "operation": operation_id,
-                "position": position,
-                "rollback_protection": protection,
-                "status": status,
-            }
-        )
-
-    return {
-        "database": target,
-        "active_restore": active_restore,
-        "active_accepted": accepted_active,
-        "predecessors": predecessors,
-        "staging": staging,
-        "next_to_retire": candidate,
-        "above_limit": max(0, len(copies) - RETAIN),
-    }
+    return predecessors
 
 
-def manage(url: URL, action: str, operation_id: str | None) -> dict[str, Any]:
-    target = url.database or ""
-    with maintenance(url) as db:
-        if action == "inventory" and operation_id is None:
-            return inventory(catalog(db, target), target)
+def rotate(url: URL, completed: RestoreOperation) -> tuple[list[str], str | None]:
+    retired: list[str] = []
+    try:
+        with maintenance(url) as db:
+            lock_cutover(db, completed)
+            db.execution_options(isolation_level="AUTOCOMMIT")
+            db.exec_driver_sql("SET synchronous_commit = on")
+            rows = _catalog(db, completed.target)
+            predecessors = _verified_predecessors(rows, completed)
+            for name in reversed(predecessors[RETAIN:]):
+                row = rows[name]
+                if row.connected or row.protected:
+                    return retired, f"{name} has live clients or is protected."
 
-        if action not in {"accept", "retire"} or operation_id is None:
-            raise ValueError("Choose inventory, accept OPERATION, or retire OPERATION")
-
-        operation = RestoreOperation(operation_id, target)
-        lock_cutover(db, target)
-        with db.begin():
-            rows = catalog(db, target)
-            row = rows.get(operation.previous)
-            if row is None:
-                raise ValueError("The named predecessor does not exist")
-            record = row.predecessor(target)
-            if record is None:
-                raise ValueError("The named predecessor lacks verified restore evidence")
-
-            if action == "accept":
-                active = rows.get(target)
-                if (
-                    active is None
-                    or not active_verification(active, record)
-                    or operation.staged in rows
-                ):
-                    raise ValueError(
-                        "Accept only the currently active restore with clean verification"
+                # The engine refuses DROP with clients, including new ones after the catalog read.
+                identifier = db.dialect.identifier_preparer.quote_identifier(name)
+                try:
+                    db.exec_driver_sql(f"DROP DATABASE {identifier}")
+                except SQLAlchemyError:
+                    return (
+                        retired,
+                        f"PostgreSQL could not retire {name}. Review the retained copies.",
                     )
 
-                db.exec_driver_sql("SET LOCAL synchronous_commit = on")
-                replace(record, accepted=True).write(db, row.name)
+                retired.append(name)
+    except ValueError as error:
+        return retired, str(error)
+    except SQLAlchemyError:
+        return retired, "Could not verify the predecessor catalog. Review the retained copies."
 
-                return {"accepted": operation_id, **inventory(catalog(db, target), target)}
-
-            if inventory(rows, target)["next_to_retire"] != row.name:
-                raise ValueError("This predecessor is not next to retire. Review a new inventory.")
-
-        # PostgreSQL itself refuses a DROP with clients, including clients that arrived after
-        # the inventory query. Keep the session lock and never use FORCE or IF EXISTS.
-        db.execution_options(isolation_level="AUTOCOMMIT")
-        db.exec_driver_sql("SET synchronous_commit = on")
-        name = db.dialect.identifier_preparer.quote_identifier(row.name)
-        db.exec_driver_sql(f"DROP DATABASE {name}")
-
-        return {
-            "retired": row.name,
-            "rollback_protection_retained": record.rollback_protection,
-            **inventory(catalog(db, target), target),
-        }
-
-
-def require_releasable_pins(db: Connection, target: str, root: Path, release: set[str]) -> None:
-    for name, row in catalog(db, target).items():
-        if name == target:
-            continue
-        record = row.predecessor(target)
-        if record is None:
-            raise ValueError(f"Reconcile {name} before releasing rollback media protections")
-        if record.rollback_protection in release:
-            raise ValueError(f"{name} still needs {record.rollback_protection}")
-        if not (root / PINS / f"{record.rollback_protection}.json").is_file():
-            raise ValueError(
-                f"Restore the missing media protection for {name} before releasing pins"
-            )
+    return retired, None

@@ -321,7 +321,7 @@ def test_cross_environment_restore_cleans_staging_and_keeps_predecessor(
             assert lookups == [(59, 15)]
 
             with maintenance(engine.url) as control:
-                lock_cutover(control, destination)
+                lock_cutover(control, RestoreOperation(uuid4().hex[:24], destination))
                 busy = reconcile_restore(target, report, operation)
                 assert busy.code == 1
                 assert busy.details["Prior verification"] == "Passed"
@@ -377,19 +377,16 @@ def test_live_restore_rejects_an_older_destination_endpoint(
 
 
 @pytest.mark.parametrize("environment", ["dev", "prod"])
-def test_vps_retention_requires_acceptance_and_keeps_three_newest(
+def test_vps_rotation_keeps_three_newest_without_changing_media(
     native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, environment: str
 ) -> None:
     engine, _, root = native_media
     destination = engine.url.database or ""
-    other_environment = "prod"
-    if environment == "prod":
-        other_environment = "dev"
     output = tmp_path / "restore.zip"
     # Reverse lexical order so it cannot coincidentally match cutover order.
-    operations = [RestoreOperation(char * 24, destination) for char in "dcba"]
-    oldest = operations[0]
-    staging = RestoreOperation("e" * 24, destination).staged
+    operations = [RestoreOperation(char * 24, destination) for char in "edcba"]
+    oldest, second, third, fourth, latest = operations
+    staging = RestoreOperation("f" * 24, destination).staged
 
     with Reporter(stream=StringIO()) as report, maintenance(engine.url) as admin:
         admin.execution_options(isolation_level="AUTOCOMMIT")
@@ -398,18 +395,22 @@ def test_vps_retention_requires_acceptance_and_keeps_three_newest(
         target.standalone_restore = True
         monkeypatch.setenv("DEPLOYMENT_ENVIRONMENT", environment)
         archive(native_media, target, output, HEAD, HEAD, source_environment=environment)
+        original_archive = output.read_bytes()
         engine.dispose()
 
-        def retention(action: str, *args: str) -> dict[str, Any]:
+        def rotate(operation: RestoreOperation) -> dict[str, Any]:
             result = json.loads(
-                target.backend("restore-retention", b"", environment, action, *args)
+                target.backend("restore-rotate", b"", environment, operation.id, destination)
             )
             assert isinstance(result, dict)
 
             return result
 
+        def exists(operation: RestoreOperation) -> bool:
+            return operation.previous in databases(admin, operation)
+
         try:
-            for position, operation in enumerate(operations, 1):
+            for operation in operations:
                 monkeypatch.setattr(
                     "knut_vandrar_backend.media.cli.uuid4",
                     lambda op=operation: UUID(hex=op.id + "0" * 8),
@@ -420,73 +421,76 @@ def test_vps_retention_requires_acceptance_and_keeps_three_newest(
                 )
                 assert result.code == 0, result
                 assert result.details["Restore operation"] == operation.id
-                pending = retention("inventory")
-                assert pending["next_to_retire"] is None and not pending["active_accepted"]
-                latest = next(
-                    row for row in pending["predecessors"] if row["operation"] == operation.id
-                )
-                assert latest["position"] == position and latest["status"] == "awaiting-acceptance"
-                if operation == operations[-1]:
-                    with pytest.raises(ValueError):
-                        retention("retire", oldest.id)
+                if operation in (oldest, second, third):
+                    assert rotate(operation) == {"retired": [], "warning": None}
+                elif operation == fourth and environment == "dev":
+                    assert rotate(operation) == {"retired": [oldest.previous], "warning": None}
+                elif operation == fourth:
+                    client_engine = create_database_engine(engine.url.set(database=oldest.previous))
+                    try:
+                        with client_engine.connect() as client:
+                            outcome = rotate(operation)
+                            assert outcome["warning"] and outcome["retired"] == []
+                            assert all(exists(op) for op in operations[:4])
+                            assert client.exec_driver_sql("SELECT 1").scalar_one() == 1
+                    finally:
+                        client_engine.dispose()
 
-                assert retention("accept", operation.id)["active_accepted"]
+            remaining = operations
+            if environment == "dev":
+                remaining = operations[1:]
+            assert all(exists(op) for op in remaining)
+            stale = rotate(fourth)
+            assert stale["warning"] and stale["retired"] == []
 
-            with pytest.raises(ValueError, match="different|differs"):
-                target.backend("restore-retention", b"", other_environment, "retire", oldest.id)
-            with pytest.raises(ValueError):
-                retention("retire", operations[1].id)
+            other_environment = "prod"
+            if environment == "prod":
+                other_environment = "dev"
+
+            with pytest.raises(ValueError, match="environment"):
+                target.backend("restore-rotate", b"", other_environment, latest.id, destination)
+            assert all(exists(op) for op in remaining)
 
             admin.exec_driver_sql(f"CREATE DATABASE {staging}")
-            assert retention("inventory")["staging"] == [staging]
-            with pytest.raises(ValueError):
-                retention("retire", oldest.id)
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
             admin.exec_driver_sql(f"DROP DATABASE {staging}")
 
-            saved = databases(admin, oldest)[oldest.previous]
-            record = RestoreEvidence.read(saved[1])
-            assert record is not None
-            replace(record, original_oid=record.original_oid + 1).write(admin, oldest.previous)
-            unknown = next(
-                row
-                for row in retention("inventory")["predecessors"]
-                if row["database"] == oldest.previous
+            active = RestoreEvidence.read(databases(admin, latest)[destination][1])
+            assert active is not None
+            replace(active, media={"valid": 0, "missing": 1, "corrupt": 0}).write(
+                admin, destination
             )
-            assert unknown["status"] == "reconcile-provenance"
-            with pytest.raises(ValueError):
-                retention("retire", oldest.id)
-            record.write(admin, oldest.previous)
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            active.write(admin, destination)
 
-            admin.exec_driver_sql(f"ALTER DATABASE {oldest.previous} ALLOW_CONNECTIONS false")
-            with pytest.raises(ValueError):
-                retention("retire", oldest.id)
-            admin.exec_driver_sql(f"ALTER DATABASE {oldest.previous} ALLOW_CONNECTIONS true")
+            protected = remaining[0].previous
+            admin.exec_driver_sql(f"ALTER DATABASE {protected} ALLOW_CONNECTIONS false")
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            admin.exec_driver_sql(f"ALTER DATABASE {protected} ALLOW_CONNECTIONS true")
 
-            connected = create_database_engine(engine.url.set(database=oldest.previous))
-            try:
-                with connected.connect() as client:
-                    with pytest.raises(ValueError):
-                        retention("retire", oldest.id)
-                    assert client.exec_driver_sql("SELECT 1").scalar_one() == 1
-            finally:
-                connected.dispose()
+            # The third predecessor carries the evidence that identifies the second.
+            record = RestoreEvidence.read(databases(admin, third)[third.previous][1])
+            assert record is not None
+            replace(record, original_oid=record.original_oid + 1).write(admin, third.previous)
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            record.write(admin, third.previous)
 
-            plan = retention("inventory")
-            assert plan["next_to_retire"] == oldest.previous and plan["above_limit"] == 1
-            retired = retention("retire", oldest.id)
-            assert retired["retired"] == oldest.previous and retired["above_limit"] == 0
-            assert {row["database"] for row in retired["predecessors"]} == {
-                operation.previous for operation in operations[1:]
+            pins = pins_in(root)
+            assert pins
+            excess = [op.previous for op in remaining[:-3]]
+            assert rotate(latest) == {
+                "retired": excess,
+                "warning": None,
             }
-            assert oldest.previous not in databases(admin, oldest)
-            assert databases(admin, operations[-1])[destination][0] != saved[0]
-            pin = retired["rollback_protection_retained"]
-            assert pin in pins_in(root)
-            # Identical media inventories share this pin across all four restores.
-            options = json.dumps({"release": [pin], "retire_legacy": False}).encode()
-            with pytest.raises(ValueError, match="still needs"):
-                target.backend("cleanup", options)
-            assert pin in pins_in(root)
+            assert all(exists(op) for op in (third, fourth, latest))
+            assert not exists(oldest) and not exists(second)
+            assert pins_in(root) == pins
+            assert output.read_bytes() == original_archive
+            assert rotate(latest) == {"retired": [], "warning": None}
         finally:
             for name in (
                 staging,

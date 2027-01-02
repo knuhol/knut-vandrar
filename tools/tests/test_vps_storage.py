@@ -1,6 +1,7 @@
 """Verify deployment and operation arguments without a Docker daemon or credentials."""
 
 import fcntl
+import json
 import os
 import signal
 import subprocess
@@ -193,7 +194,7 @@ class DevelopmentStorage(unittest.TestCase):
     def automation_fixture(self, *services):
         (self.root / "running").write_text("\n".join(services))
         (self.root / "automation.py").write_text(
-            """import json, time
+            """import fcntl, json, time
 args = sys.argv[1:]
 if 'ps' in args:
     ids = {'backend': 'a' * 64, 'translation-worker': 'b' * 64}
@@ -209,12 +210,28 @@ elif 'cutover-quiesced' in args:
         time.sleep(0.05)
     if Path('failed-switch').exists():
         raise SystemExit(1)
-    print(json.dumps({'integrity': {}, 'rollback_protection': 'fixture'}))
+    print(json.dumps({'integrity': {'valid': [], 'missing': [], 'corrupt': []}, 'rollback_protection': 'fixture'}))
 elif 'restore-reconcile' in args:
-    print(json.dumps({'status': 'before-cutover', 'cutover_in_progress': False}))
-elif 'restore-retention' in args:
-    position = args.index('restore-retention')
-    print(json.dumps({'request': args[position + 2:]}))
+    state = Path('reconcile-status')
+    status = state.read_text() if state.exists() else 'before-cutover'
+    print(json.dumps({'status': status, 'cutover_in_progress': False}))
+elif 'restore-rotate' in args:
+    environment, operation, database = args[-3:]
+    assert database == 'fixture' and operation == 'a' * 24
+    assert not Path(f'knut-vandrar/{environment}.restore').exists()
+    with Path(f'knut-vandrar/{environment}.lock').open() as lease:
+        try:
+            fcntl.flock(lease, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError('rotation must hold the destination deployment lock')
+    with Path('events').open('a') as log:
+        log.write(f'rotate {environment}\\n')
+    warning = 'fixture retirement refused' if Path('rotation-warning').exists() else None
+    if warning:
+        print('KV_OPERATION_EVENT ' + json.dumps({'notice': warning}), file=sys.stderr)
+    print(json.dumps({'retired': [], 'warning': warning}))
 else:
     raise SystemExit(2)
 """
@@ -226,7 +243,11 @@ import sys
 from pathlib import Path
 action = sys.argv[1]
 ids = {'a' * 64: 'backend', 'b' * 64: 'translation-worker'}
-if action == 'inspect':
+if action == 'ps':
+    assert sys.argv[2:] == ['--all', '--quiet', '--filter', 'label=org.knut-vandrar.restore-operation=' + 'a' * 24]
+    if Path('restore-helper-running').exists():
+        print('f' * 12)
+elif action == 'inspect':
     assert ids[sys.argv[-1]] in Path('running').read_text().splitlines()
     if Path('flapping-worker').exists():
         count = Path('startup-polls')
@@ -283,7 +304,7 @@ except BlockingIOError:
         self.assertEqual((self.root / "running").read_text(), "translation-worker")
         self.assertEqual(
             (self.root / "events").read_text().splitlines(),
-            ["stop translation-worker", "cutover", "start translation-worker"],
+            ["stop translation-worker", "cutover", "start translation-worker", "rotate dev"],
         )
 
     def test_same_environment_recovery_leaves_api_and_paid_worker_offline(self):
@@ -355,33 +376,56 @@ except BlockingIOError:
                 self.assertIn("deployment or restore is already running", error.exception.stderr)
                 self.assertFalse((self.root / "events").exists())
 
-    def test_retention_inventory_and_mutations_use_the_destination_lock_and_hold(self):
+    def test_restore_finish_rotates_only_after_verified_hold_release(self):
         self.automation_fixture()
-        for environment in ("dev", "prod"):
+        for environment, status in (("dev", "before-cutover"), ("prod", "verified")):
             hold = self.state / f"{environment}.restore"
-            hold.touch()
-            request = (environment, "restore-backend", "restore-retention")
-            response = yaml.safe_load(
-                "\n".join(self.operation_args(*request, "inventory", automation=True))
+            hold.write_text(
+                json.dumps(
+                    {"operation": "a" * 24, "database": "fixture", "mode": "recovery", "containers": []}
+                )
             )
-            self.assertTrue(response["maintenance_hold"])
-            self.assertEqual(response["request"], [environment, "inventory"])
-            for action in ("accept", "retire"):
-                with self.assertRaises(subprocess.CalledProcessError) as error:
-                    self.operation_args(*request, action, "d" * 24, automation=True)
-                self.assertIn("maintenance hold", error.exception.stderr)
-
-            hold.unlink()
+            reconcile_status = self.root / "reconcile-status"
+            reconcile_status.write_text("unknown")
+            finish = (environment, "restore-backend", "restore-finish")
             with (self.state / f"{environment}.lock").open("w") as lease:
                 fcntl.flock(lease, fcntl.LOCK_SH)
                 with self.assertRaises(subprocess.CalledProcessError) as error:
-                    self.operation_args(*request, "retire", "d" * 24, automation=True)
+                    self.operation_args(*finish, automation=True)
                 self.assertIn("deployment or restore is already running", error.exception.stderr)
+            helper = self.root / "restore-helper-running"
+            helper.touch()
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.operation_args(*finish, automation=True)
+            self.assertTrue(hold.exists())
+            self.assertFalse((self.root / "events").exists())
+            helper.unlink()
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                self.operation_args(*finish, automation=True)
+            self.assertIn("unresolved", error.exception.stderr)
+            self.assertTrue(hold.exists())
 
-            response = yaml.safe_load(
-                "\n".join(self.operation_args(*request, "retire", "d" * 24, automation=True))
-            )
-            self.assertEqual(response["request"], [environment, "retire", "d" * 24])
+            reconcile_status.write_text(status)
+            self.operation_args(*finish, automation=True)
+            self.assertFalse(hold.exists())
+
+        self.assertEqual((self.root / "events").read_text().splitlines(), ["rotate prod"])
+
+    def test_rotation_warning_preserves_successful_restore_result(self):
+        self.automation_fixture()
+        (self.root / "rotation-warning").touch()
+        result = subprocess.run(
+            self.operation_command(
+                "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "3"
+            ),
+            cwd=self.root,
+            env=self.fixture_environment(True),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("fixture retirement refused", result.stderr)
+        self.assertFalse(json.loads(result.stdout)["maintenance_hold"])
 
     def test_interrupted_destination_cannot_restart_without_its_lock(self):
         self.automation_fixture("backend")

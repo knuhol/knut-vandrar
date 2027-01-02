@@ -69,9 +69,9 @@ receipts, queued work and tracking before reopening. A durable VPS restore hold 
 deployment and further cutover while owner recovery is pending. Keep writers offline when the
 active database identity or service health is uncertain. [Restore and cutover](docs/database-backups.md#restore-and-cutover)
 
-Only the owner can accept a verified VPS restore and retire its eligible predecessors under the
-destination deployment lock. Reconcile unresolved copies and keep matched media protections until
-the corresponding recovery sets have been reviewed. [VPS predecessor retention](docs/database-backups.md#retain-and-retire-vps-predecessors)
+VPS restore completion retires eligible predecessors under the destination deployment lock after
+verification and hold release. Keep unresolved copies for owner reconciliation.
+[VPS predecessor retention](docs/database-backups.md#automatic-vps-predecessor-retention)
 
 ## Reviewing changes
 

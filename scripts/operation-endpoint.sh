@@ -39,7 +39,7 @@ restore_lock() {
 
 require_no_restore_hold() {
   if [[ -e "$restore_hold" ]]; then
-    printf 'A %s restore maintenance hold needs owner reconciliation before continuing.\n' "$environment" >&2
+    printf 'A %s restore maintenance hold needs owner reconciliation before another restore.\n' "$environment" >&2
     return 1
   fi
 }
@@ -77,6 +77,54 @@ restore_backend() {
     runner+=(--label "org.knut-vandrar.restore-operation=$2")
   fi
   "${compose[@]}" "${runner[@]}" backend python -m knut_vandrar_backend.media.endpoint "$1" "$revision" "${@:2}"
+}
+
+rotate_restore_predecessors() {
+  if ! restore_backend restore-rotate "$environment" "$1" "$2" </dev/null >/dev/null; then
+    restore_notice 'Warning: Could not complete restore predecessor rotation. Review the retained copies.'
+  fi
+}
+
+finish_held_restore() {
+  local identity operation database helpers evidence outcome
+  restore_lock -x
+  identity="$(python3 -c '
+import json, re, sys
+from pathlib import Path
+try:
+    record = json.loads(Path(sys.argv[1]).read_text())
+    operation = record["operation"]
+    database = record["database"]
+    if not re.fullmatch("[0-9a-f]{24}", operation) or not database or not database.isprintable():
+        raise ValueError
+except (OSError, KeyError, TypeError, ValueError, AttributeError):
+    sys.exit("No readable restore hold for this environment. Check the recovery record.")
+print(operation)
+print(database)
+' "$restore_hold")" || return
+  operation="${identity%%$'\n'*}"
+  database="${identity#*$'\n'}"
+  helpers="$(docker ps --all --quiet --filter "label=org.knut-vandrar.restore-operation=$operation")" || return
+  if [[ -n "$helpers" ]]; then
+    printf 'A restore helper still exists. Keep the maintenance hold and reconcile the operation.\n' >&2
+    return 1
+  fi
+
+  evidence="$(restore_backend restore-reconcile "$operation" "$database" "$environment" </dev/null)" || return
+  outcome="$(python3 -c '
+import json, sys
+result = json.load(sys.stdin)
+if result["cutover_in_progress"] or result["status"] not in {"before-cutover", "switched", "verified"}:
+    sys.exit("The restore outcome is unresolved. Keep the maintenance hold and reconcile the operation.")
+print(result["status"])
+' <<<"$evidence")" || return
+  rm -- "$restore_hold"
+  printf 'Released the %s restore maintenance hold.\n' "$environment"
+  case "$outcome" in
+    verified) rotate_restore_predecessors "$operation" "$database" ;;
+    switched) restore_notice 'Warning: The restored database has no final verification record. All predecessors were retained.' ;;
+    before-cutover) restore_notice 'The original database is active. All predecessors were retained.' ;;
+  esac
 }
 
 restore_container_state() {
@@ -181,7 +229,10 @@ vps_cutover() {
           service_state=restart-failed
         fi
       fi
-      if [[ "$service_state" != restart-failed ]]; then rm -- "$restore_hold"; fi
+      if [[ "$service_state" != restart-failed ]]; then
+        rm -- "$restore_hold"
+        rotate_restore_predecessors "$operation" "$database"
+      fi
     fi
     printf '%s\n' "$response" | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data.update(services=sys.argv[1], maintenance_hold=pathlib.Path(sys.argv[2]).exists()); print(json.dumps(data))' "$service_state" "$restore_hold"
   else
@@ -209,8 +260,8 @@ case "$service" in
     action="$1"
     shift
     backend_runner=(exec -T)
-    if [[ "$service:$action" == backend:restore-retention ]]; then
-      printf 'Use the VPS restore maintenance launcher for retention.\n' >&2
+    if [[ "$action" == restore-rotate || "$service:$action" == backend:restore-finish ]]; then
+      printf 'This operation requires the VPS restore maintenance workflow.\n' >&2
       exit 2
     fi
     if [[ "$service" == restore-backend ]]; then
@@ -222,7 +273,7 @@ case "$service" in
         check-maintenance) check_maintenance; exit ;;
         check-restore-hold) restore_lock -s; require_no_restore_hold; exit ;;
         restore-reconcile) restore_lock -s ;;
-        identity|restore-schema|probe|cutover|restore-retention) ;;
+        identity|restore-schema|probe|cutover|restore-finish) ;;
         *) printf 'Unsupported standalone restore operation.\n' >&2; exit 2 ;;
       esac
       backend_runner=(run --rm --no-deps --pull never --label traefik.enable=false -T)
@@ -237,19 +288,9 @@ case "$service" in
       restore_backend "$action" "$@" | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data["maintenance_hold"] = pathlib.Path(sys.argv[1]).exists(); print(json.dumps(data))' "$restore_hold"
       exit
     fi
-    if [[ "$service:$action" == restore-backend:restore-retention ]]; then
-      case "$#:${1:-}" in
-        1:inventory)
-          restore_lock -s
-          restore_backend "$action" "$environment" "$@" </dev/null | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data["maintenance_hold"] = pathlib.Path(sys.argv[1]).exists(); print(json.dumps(data, indent=2))' "$restore_hold"
-          ;;
-        2:accept|2:retire)
-          restore_lock -x
-          require_no_restore_hold
-          restore_backend "$action" "$environment" "$@" </dev/null | python3 -m json.tool
-          ;;
-        *) printf 'Use inventory, accept OPERATION, or retire OPERATION.\n' >&2; exit 2 ;;
-      esac
+    if [[ "$service:$action" == restore-backend:restore-finish ]]; then
+      if [[ $# != 0 ]]; then exit 2; fi
+      finish_held_restore
       exit
     fi
     exec "${compose[@]}" "${backend_runner[@]}" backend python -m knut_vandrar_backend.media.endpoint "$action" "$revision" "$@"
