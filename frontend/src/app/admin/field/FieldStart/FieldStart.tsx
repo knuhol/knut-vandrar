@@ -127,7 +127,7 @@ export function FieldStart({
               }}
               status={
                 !validity && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {status}
                   </Typography>
                 )
@@ -150,7 +150,7 @@ export function FieldStart({
           />
           {armed && (
             <>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {(snapshot.polling && pollNotice(snapshot.polling.health)) ??
                   messages.garmin.discovering}
               </Typography>
@@ -171,14 +171,14 @@ export function FieldStart({
       </Panel>
       <Panel title={labels.planned} entity="hike" icon={entityIcons.hike}>
         {armed && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {labels.disarmToStart}
           </Typography>
         )}
         {!armed &&
           snapshot.can_start_live !== true &&
           planned.some((hike) => !hike.replay_test) && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {labels.configureTrackingToStart}
             </Typography>
           )}
@@ -194,7 +194,7 @@ export function FieldStart({
               >
                 <Box className={styles.identity}>
                   <Typography variant="listingName">{hike.name || labels.untitled}</Typography>
-                  <Typography variant="listingMetadata" color="text.secondary" component="div">
+                  <Typography variant="listingMetadata" color="textSecondary" component="div">
                     {hike.planned_start_at
                       ? fieldDate(hike.time_zone).format(Date.parse(hike.planned_start_at))
                       : labels.noDate}

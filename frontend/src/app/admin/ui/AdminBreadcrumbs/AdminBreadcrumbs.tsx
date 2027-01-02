@@ -59,7 +59,7 @@ export function AdminBreadcrumbs({
             component="span"
             aria-current="page"
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             className={styles.currentLabel}
           >
             {adminBreadcrumbLabel(route, savedName)}

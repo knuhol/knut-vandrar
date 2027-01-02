@@ -530,7 +530,7 @@ export function TagGroupEditor({
           </Typography>
           <Typography
             variant="listingMetadata"
-            color="text.secondary"
+            color="textSecondary"
             noWrap
             className={styles.usage}
           >
@@ -663,7 +663,7 @@ export function TagGroupEditor({
                   setScope(next)
                 }}
               />
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {labels.groupHint}
               </Typography>
             </Panel>

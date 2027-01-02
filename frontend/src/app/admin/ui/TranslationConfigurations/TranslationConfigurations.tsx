@@ -203,7 +203,7 @@ export function TranslationConfigurations({
 
 function ConfigDirectory({ configurations }: { configurations: Config[] }) {
   if (configurations.length === 0) {
-    return <Typography color="text.secondary">{m.noConfigurations}</Typography>
+    return <Typography color="textSecondary">{m.noConfigurations}</Typography>
   }
   return (
     <TranslationSurface>
@@ -218,10 +218,10 @@ function ConfigDirectory({ configurations }: { configurations: Config[] }) {
             <WorkspaceIcon resource={WORKSPACE} />
           </Box>
           <Stack className={styles.copy}>
-            <Typography variant="listingName" color="primary.main">
+            <Typography variant="listingName" color="primary">
               {config.name}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {usage(config.field_types?.length ?? 0)}
             </Typography>
           </Stack>
@@ -443,7 +443,7 @@ function ConfigEditor({
                   </Button>
                 </Stack>
                 {assigned > 0 && (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     {m.reassignToDelete}
                   </Typography>
                 )}
@@ -881,7 +881,7 @@ function FieldAssignments({
                         <Typography>{fieldName}</Typography>
                         {conflicts.has(policy.field_type) && (
                           <Stack className={styles.warning}>
-                            <Typography variant="caption" color="warning.main">
+                            <Typography variant="caption" color="warning">
                               {m.savedAssignment.replace(
                                 '{configuration}',
                                 configurations.find(({ id }) => id === policy.configuration_id)

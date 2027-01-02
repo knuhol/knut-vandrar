@@ -35,7 +35,7 @@ export function FieldIconText({
       <FieldIcon icon={icon} entity={entity} color={color} />
       {children}
       {secondary && (
-        <Typography variant="body2" color="text.secondary" className={styles.secondary}>
+        <Typography variant="body2" color="textSecondary" className={styles.secondary}>
           {secondary}
         </Typography>
       )}
@@ -83,7 +83,7 @@ export function FieldMetric({
       <Typography
         component="dt"
         variant="body2"
-        color="text.secondary"
+        color="textSecondary"
         className={styles.metricLabel}
       >
         {label}
@@ -106,7 +106,7 @@ export function FieldInformationRow({
 }) {
   return (
     <Stack direction="row" className={styles.informationRow}>
-      <Typography color="text.secondary">{label}</Typography>
+      <Typography color="textSecondary">{label}</Typography>
       <Box className={styles.value} data-freshness={freshness}>
         {value}
       </Box>

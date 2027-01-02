@@ -52,7 +52,7 @@ export function OperationStatus({ label, top = false }: { label: string; top?: b
 
 export function PersistenceValidation({ message = labels.invalid }: { message?: string }) {
   return (
-    <Typography variant="body2" color="error.main" role="status">
+    <Typography variant="body2" color="error" role="status">
       {message}
     </Typography>
   )
@@ -185,7 +185,7 @@ export function PersistenceControls({
             ))}
           <Stack>
             {showMode && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {auto ? labels.autosave : labels.explicit}
               </Typography>
             )}
@@ -221,7 +221,7 @@ export function PersistenceControls({
           data-background-lock={detail === labels.waitOperation || undefined}
           role={failure ? 'alert' : undefined}
           variant="body2"
-          color={failure ? 'error' : 'text.secondary'}
+          color={failure ? 'error' : 'textSecondary'}
           className={styles.feedback}
         >
           {detail}

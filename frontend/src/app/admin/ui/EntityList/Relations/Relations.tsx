@@ -43,7 +43,7 @@ export function RelationshipDisclosure({
   })
   if (!count) {
     return (
-      <Typography variant="listingMetadata" color="text.secondary" className={styles.empty}>
+      <Typography variant="listingMetadata" color="textSecondary" className={styles.empty}>
         {text}
       </Typography>
     )
@@ -81,7 +81,7 @@ export function RelationshipDisclosure({
           <EntityIcon entity={entity} />
         )}
         <Stack component="span" className={styles.labels}>
-          <Typography noWrap component="span" variant="listingMetadata" color="text.secondary">
+          <Typography noWrap component="span" variant="listingMetadata" color="textSecondary">
             {labels.many}
           </Typography>
           <Typography noWrap component="span" variant="listingRelationship">
@@ -144,7 +144,7 @@ function RelationshipCard({
       data-padded={padded || undefined}
       style={{ '--relation-accent': adminColor('entity', entity) } as CSSProperties}
     >
-      <Typography variant="listingMetadata" color="text.secondary" className={styles.heading}>
+      <Typography variant="listingMetadata" color="textSecondary" className={styles.heading}>
         <EntityIcon entity={entity} />
         <Box component="span" className={styles.title}>
           {heading}

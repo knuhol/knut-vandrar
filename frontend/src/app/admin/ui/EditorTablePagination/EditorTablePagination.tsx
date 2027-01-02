@@ -17,7 +17,7 @@ export function OrderPageSize({
 }) {
   return (
     <Stack direction="row" className={styles.pageSize}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" color="textSecondary">
         {label}
       </Typography>
       <TextField

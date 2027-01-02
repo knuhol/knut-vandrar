@@ -95,7 +95,7 @@ export function EditorComparison({
           <Stack key={column} data-comparison-group className={styles.column}>
             <Typography
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               className={styles.columnHeading}
               style={{ '--admin-cell-column': firstColumn + index }}
             >
@@ -127,7 +127,7 @@ export function EditorComparison({
             ))}
             {summary?.column === index && (
               <Box className={styles.stackedSummary}>
-                <Typography color="text.secondary">{summary.label}</Typography>
+                <Typography color="textSecondary">{summary.label}</Typography>
                 {summary.content}
               </Box>
             )}
@@ -136,7 +136,7 @@ export function EditorComparison({
         {children && <Box className={styles.attachments}>{children}</Box>}
         {summary && (
           <Box className={styles.summary}>
-            <Typography color="text.secondary" className={styles.summaryLabel}>
+            <Typography color="textSecondary" className={styles.summaryLabel}>
               {summary.label}
             </Typography>
             <Box

@@ -288,9 +288,9 @@ export function RecordText({
 }) {
   return (
     <Stack className={styles.text}>
-      <Typography color={invalid ? 'error.light' : undefined}>{primary}</Typography>
+      <Typography sx={invalid ? { color: 'error.light' } : undefined}>{primary}</Typography>
       {secondary && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {secondary}
         </Typography>
       )}

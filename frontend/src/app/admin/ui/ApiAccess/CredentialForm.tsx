@@ -150,7 +150,7 @@ export function CredentialForm({
           })}
           <FieldHelp>{copy.ownerPublication}</FieldHelp>
         </FormControl>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {copy.once}
         </Typography>
         {error && <AdminMessage severity="error" message={error} />}

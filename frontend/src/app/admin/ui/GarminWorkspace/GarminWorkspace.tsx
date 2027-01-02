@@ -427,11 +427,14 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
           <Stack>
             <Panel title={labels.activity} icon={IconActivity} entity="garmin">
               <Stack spacing={0.5}>
-                <Typography variant="body2" color={pollError ? 'error.light' : 'text.secondary'}>
+                <Typography
+                  variant="body2"
+                  sx={{ color: pollError ? 'error.light' : 'text.secondary' }}
+                >
                   {pollError ? pollNotice(health, current.poll_error) : mode.detail}
                 </Typography>
                 {health === 'waiting' && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {pollNotice(health)}
                   </Typography>
                 )}
@@ -451,7 +454,7 @@ export function GarminWorkspace({ onDirtyChange }: { onDirtyChange: (dirty: bool
                 </Button>
               </EditorActionRow>
               {discoveryHint && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {discoveryHint}
                 </Typography>
               )}

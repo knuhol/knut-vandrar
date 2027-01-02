@@ -83,7 +83,7 @@ export function Applicability({
           />
         ))}
       </Stack>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {inherited ? (
           <>
             {labels.inherited}{' '}

@@ -149,7 +149,7 @@ export function LiveTracking({
       </FieldGroup>
       {!replay && polling && <FieldPolling polling={polling} now={now} />}
       {pollProblem && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {pollProblem}
         </Typography>
       )}
@@ -217,7 +217,7 @@ export function FieldHikeOverview({
         {stages && currentStage && (
           <FieldGroup spaced={primary}>
             <Stack className={styles.stage}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {fill(labels.stageOfTotal, { number: currentStage.ordinal, total: stages.total })}
               </Typography>
               <Typography className={styles.stageName}>{stageName(currentStage)}</Typography>
@@ -248,7 +248,7 @@ export function FieldHikeOverview({
           </FieldGroup>
         )}
         {!primary && !currentStage && !averageProgress && !estimate && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {labels.noHikingStatistics}
           </Typography>
         )}

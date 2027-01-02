@@ -120,7 +120,7 @@ export function HikeCards({
                         {messages.persistence.invalid}
                       </Typography>
                     )}
-                    <Typography noWrap color="text.secondary" variant="body2">
+                    <Typography noWrap color="textSecondary" variant="body2">
                       {text(record(entry).url)}
                     </Typography>
                   </Stack>

@@ -13,11 +13,11 @@ export function PageLocaleIdentity({
     <Stack direction="row" className={styles.identity}>
       <Stack direction="row" className={styles.locale}>
         <LanguageIndicator locale={identity.locale} />
-        <Typography color="text.secondary">
+        <Typography color="textSecondary">
           {identity.page} · {identity.language}
         </Typography>
       </Stack>
-      <Typography component="code" color="text.secondary" className={styles.code}>
+      <Typography component="code" color="textSecondary" className={styles.code}>
         {identity.pathname}
       </Typography>
     </Stack>
