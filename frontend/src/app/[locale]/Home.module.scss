@@ -3,8 +3,7 @@
   --ease-entrance: ease-in-out;
 
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    --positioned-rise: clamp(16px, 1.8vw, 26px);
-    --ease-positioned-rise: cubic-bezier(0.2, 0.7, 0.2, 1);
+    overflow-x: clip;
 
     [data-home-positioned-art] {
       transition: opacity var(--duration-home-positioned-reveal) ease-out;
@@ -14,23 +13,21 @@
       }
     }
 
-    [data-home-rise] {
-      transition:
-        opacity var(--duration-home-positioned-reveal) ease-out,
-        translate var(--duration-home-positioned-reveal) var(--ease-positioned-rise);
-
-      @starting-style {
-        translate: 0 var(--positioned-rise);
-      }
+    &[data-home-positioned='false'] [data-home-positioned-art] {
+      opacity: 0;
     }
 
-    &[data-home-positioned='false'] {
-      [data-home-positioned-art] {
-        opacity: 0;
+    &[data-home-positioned='true'] {
+      [data-home-swing] {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: home-compass-swing var(--duration-home-positioned-reveal)
+          cubic-bezier(0.35, 0.12, 0.65, 0.9);
       }
 
-      [data-home-rise] {
-        translate: 0 var(--positioned-rise);
+      [data-home-scene-flight] {
+        animation: home-scene-flight var(--duration-home-positioned-reveal)
+          cubic-bezier(0.55, 0.05, 0.84, 0.55);
       }
     }
 
@@ -54,6 +51,34 @@
         opacity: 0;
       }
     }
+  }
+}
+
+@keyframes home-compass-swing {
+  from {
+    translate: var(--flight-x) var(--flight-y);
+    rotate: 0deg;
+  }
+  34% {
+    translate: calc(var(--flight-x) * 0.74) calc(var(--flight-y) * 0.26);
+    rotate: -12deg;
+  }
+  74% {
+    translate: -12px 9px;
+    rotate: 4deg;
+  }
+  to {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+@keyframes home-scene-flight {
+  from {
+    translate: var(--flight-x) 0;
+  }
+  to {
+    translate: 0 0;
   }
 }
 

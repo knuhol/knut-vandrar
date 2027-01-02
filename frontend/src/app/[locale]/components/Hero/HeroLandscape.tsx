@@ -71,6 +71,7 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
     if (!intro || !updates || !trail) {
       return
     }
+    const swing = svg.querySelector<SVGGElement>('[data-home-swing]')
     const [dial, word] = svg.querySelectorAll<SVGSVGElement>('[data-cue]')
     const layout = () => {
       const width = hero.clientWidth
@@ -99,6 +100,14 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
         image.setAttribute('height', String(size * (index === 0 ? 128 / 120 : ratio)))
       }
       svg.querySelector('[data-arrow]')?.setAttribute('d', arrow)
+      if (swing && svg.closest('[data-home-positioned="false"]')) {
+        const bounds = swing.getBoundingClientRect()
+        swing.style.setProperty(
+          '--flight-x',
+          String(document.documentElement.clientWidth - bounds.left + 10) + 'px',
+        )
+        swing.style.setProperty('--flight-y', String(-bounds.bottom - 10) + 'px')
+      }
       delete svg.dataset.homePositionPending
     }
     const observer = new ResizeObserver(layout)
@@ -130,13 +139,15 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
         <circle r="13" stroke="#fff9e3" strokeWidth="1.5" />
         <circle r="9" stroke="#fff9e3" strokeWidth="3" fill="var(--color-orange)" />
       </g>
-      <svg viewBox="0 0 120 128" data-cue="" data-home-rise="">
-        {compass}
-      </svg>
-      <svg viewBox="0 0 166 38" data-cue="" data-cue-word="wide" data-home-rise="">
-        {label}
-      </svg>
-      <path data-arrow="" data-home-rise="" stroke="#fff9e8" strokeWidth="2.6" />
+      <g data-home-swing="">
+        <svg viewBox="0 0 120 128" data-cue="">
+          {compass}
+        </svg>
+        <svg viewBox="0 0 166 38" data-cue="" data-cue-word="wide">
+          {label}
+        </svg>
+        <path data-arrow="" stroke="#fff9e8" strokeWidth="2.6" />
+      </g>
     </svg>
   )
 }

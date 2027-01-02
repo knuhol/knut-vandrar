@@ -9,6 +9,24 @@ import { trackWalker } from './walker'
 import styles from './Trail.module.scss'
 import type { Locale } from '@/i18n/routing'
 
+const sceneLabels = { forest: 'shelter', mountain: 'tent', bog: 'bog' } as const
+
+function positionSceneFlights(trail: SVGSVGElement) {
+  const viewportWidth = document.documentElement.clientWidth
+  for (const scene of Object.keys(sceneLabels)) {
+    const layers = trail.querySelectorAll<SVGGElement>(`[data-home-scene-flight="${scene}"]`)
+    const bounds = Array.from(layers, (layer) => layer.getBoundingClientRect())
+    const offset =
+      scene === 'mountain'
+        ? -Math.max(...bounds.map((rect) => rect.right)) - 10
+        : viewportWidth - Math.min(...bounds.map((rect) => rect.left)) + 10
+
+    for (const layer of layers) {
+      layer.style.setProperty('--flight-x', String(offset) + 'px')
+    }
+  }
+}
+
 function sceneImage(name: string) {
   return <image href={'/trail/' + name + '.svg'} x="-30" y="-30" width="680" height="460" />
 }
@@ -58,9 +76,16 @@ export function Trail({ locale }: { locale: Locale }) {
     }
   }, [])
   useLayoutEffect(() => {
-    if (layout && svg.current) {
-      return trackWalker(svg.current, route(layout))
+    const trail = svg.current
+    if (!layout || !trail) {
+      return
     }
+
+    if (trail.closest('[data-home-positioned="false"]')) {
+      positionSceneFlights(trail)
+    }
+
+    return trackWalker(trail, route(layout))
   }, [layout])
 
   const stacked = layout?.stacked
@@ -120,17 +145,25 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
         </g>
       </defs>
       <path data-walk="" d={walk} fill="none" />
-      <g transform={forest.transform} data-home-positioned-art="" data-home-rise="">
+      <g transform={forest.transform} data-home-positioned-art="" data-home-scene-flight="forest">
         {sceneImage('spruce')}
       </g>
       <path className={styles.approach} d={start} data-home-positioned-art="" />
       <use href="#walker" data-layer="forest" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
       <path className={styles.path} d={middle} data-home-positioned-art="" />
       <use href="#walker" data-layer="behind" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
         {sceneImage('fjall')}
       </g>
       <g data-ground="">
@@ -139,28 +172,32 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       <path className={styles.path} d={lower} data-home-positioned-art="" />
       <path className={styles.path} d={finish} data-home-positioned-art="" />
       <use href="#walker" data-layer="far" data-home-positioned-art="" visibility="hidden" />
-      <g transform={bog.transform} data-home-positioned-art="" data-home-rise="">
+      <g transform={bog.transform} data-home-positioned-art="" data-home-scene-flight="bog">
         {sceneImage('mire')}
       </g>
       <use href="#walker" data-layer="near" data-home-positioned-art="" visibility="hidden" />
-      <g transform={forest.transform} data-home-positioned-art="" data-home-rise="">
+      <g transform={forest.transform} data-home-positioned-art="" data-home-scene-flight="forest">
         {sceneImage('spruce-front')}
         <Fire />
       </g>
-      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
         {sceneImage('fjall-front')}
         <Swarm />
       </g>
-      <g transform={bog.transform} data-home-positioned-art="" data-home-rise="">
+      <g transform={bog.transform} data-home-positioned-art="" data-home-scene-flight="bog">
         {sceneImage('mire-front')}
         <Moose />
       </g>
-      {['shelter', 'tent', 'bog'].map((name, index) => (
+      {Object.entries(sceneLabels).map(([scene, name], index) => (
         <g
           key={name}
           transform={String.raw`translate(${left[index]} ${top[index]}) scale(${k})`}
           data-home-positioned-art=""
-          data-home-rise=""
+          data-home-scene-flight={scene}
         >
           <image
             href={`/trail/${locale}-${mode}-${name}.svg`}
