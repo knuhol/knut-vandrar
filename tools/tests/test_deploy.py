@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "1" * 40
 
@@ -87,6 +86,7 @@ class DeploymentTest(unittest.TestCase):
                 result = self.invoke(fixture, env, environment)
             events = (fixture / "events").read_text().splitlines()
             hold = (fixture / "deployment-hold").exists()
+
             return result, events, hold
 
     @staticmethod
@@ -139,7 +139,9 @@ class DeploymentTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(hold)
         self.assertIn("compose up --build --detach", events)
-        self.assertFalse(any(line.startswith(("sudo ", "curl ", "compose build")) for line in events))
+        self.assertFalse(
+            any(line.startswith(("sudo ", "curl ", "compose build")) for line in events)
+        )
 
 
 if __name__ == "__main__":

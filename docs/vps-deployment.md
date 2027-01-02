@@ -131,9 +131,11 @@ a storage change. Use [matched recovery](database-backups.md) for rollback.
 
 ### Production deployment page
 
-The owner provisions the responder and the scoped `knut-vandrar-deployment-maintenance` helper
-before deploying application code that calls it. Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
-for provisioning and recovery. No new application environment variables or DEV privileges are required.
+Before promoting this change, the owner verifies that the production GitHub environment uses a
+production-only Unix identity and SSH key. The owner provisions the responder and grants that identity
+access to the scoped `knut-vandrar-deployment-maintenance` helper. The existing `SERVER_USER` and
+`SERVER_SSH_KEY` settings identify the caller. Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
+for provisioning, responder verification and recovery.
 
 Production builds its images while the current containers continue serving. The deploy script then
 activates its own 503 hold, confirms Traefik serves it, and replaces the containers. Compose health

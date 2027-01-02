@@ -253,6 +253,11 @@ class ReleaseGit(unittest.TestCase):
         for name, body in (
             ("flock", "exit 0"),
             (
+                "sudo",
+                'test "$1" = -n && test "$2" = /usr/local/sbin/knut-vandrar-deployment-maintenance',
+            ),
+            ("curl", "printf 'HTTP/2 503\\r\\nX-Knut-Deployment: active\\r\\n'"),
+            (
                 "docker",
                 'printf "%s %s\\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"\n'
                 'case " $* " in\n'
@@ -326,10 +331,19 @@ class ReleaseGit(unittest.TestCase):
                     f"{revision} compose --profile translations --project-name {project} "
                     f"-f docker-compose.vps.yml -f docker-compose.vps.{environment}.yml "
                 )
+                expected_rollout = [
+                    prefix + "up --build --detach --wait --wait-timeout 240 --remove-orphans"
+                ]
+                if environment == "prod":
+                    expected_rollout = [
+                        prefix + "build",
+                        prefix
+                        + "up --no-build --detach --wait --wait-timeout 240 --remove-orphans",
+                    ]
                 self.assertEqual(
                     calls.read_text().splitlines(),
                     [
-                        prefix + "up --build --detach --wait --wait-timeout 240 --remove-orphans",
+                        *expected_rollout,
                         prefix + 'exec -T translation-worker sh -c test -n "$OPENAI_API_KEY"',
                     ],
                 )
