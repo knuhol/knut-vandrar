@@ -6,6 +6,7 @@ import { RevealImage } from '@/components/RevealImage/RevealImage'
 export function HighlightCover({ src, fallback }: { src: string; fallback: string }) {
   const [failed, setFailed] = useState(false)
   const source = failed ? fallback : src
+
   return (
     <RevealImage
       key={source}
