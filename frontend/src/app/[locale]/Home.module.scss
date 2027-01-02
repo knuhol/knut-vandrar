@@ -1,8 +1,20 @@
 .entrance {
-  --duration-image-reveal: 520ms;
+  --duration-image-reveal: 240ms;
   --ease-entrance: ease-in-out;
 
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    [data-home-positioned-art] {
+      transition: opacity var(--duration-home-positioned-reveal) var(--ease-entrance);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    &[data-home-positioned='false'] [data-home-positioned-art] {
+      opacity: 0;
+    }
+
     [data-home-reveal],
     [data-home-outline] > svg {
       transition: opacity var(--duration-image-reveal) var(--ease-entrance);

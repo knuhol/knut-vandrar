@@ -1,9 +1,18 @@
 'use client'
 
-import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
-export const HomeEntranceReady = createContext(false)
+const POSITIONED_FADE_MS = 160
+type EntrancePhase = 'initial' | 'positioned' | 'ready'
+export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
 export function decodeHomeImage(source: string) {
   const image = new window.Image()
@@ -14,7 +23,7 @@ export function decodeHomeImage(source: string) {
 
 export function HomeEntrance({ className, children }: { className: string; children: ReactNode }) {
   const entrance = useRef<HTMLDivElement>(null)
-  const [ready, setReady] = useState(false)
+  const [phase, setPhase] = useState<EntrancePhase>('initial')
 
   useEffect(() => {
     const home = entrance.current
@@ -25,6 +34,8 @@ export function HomeEntrance({ className, children }: { className: string; child
     const motion = window.matchMedia(HOME_MOTION_QUERY)
     const imageDecodes = new WeakMap<HTMLImageElement, { source: string; settled: boolean }>()
     let frame = 0
+    let positionedTimer = 0
+    let positioned = false
     let disposed = false
 
     const imagePending = (image: HTMLImageElement) => {
@@ -72,19 +83,27 @@ export function HomeEntrance({ className, children }: { className: string; child
       frame = window.requestAnimationFrame(() => {
         frame = 0
         if (motion.matches) {
+          if (!positionedTimer && !home.querySelector('[data-home-position-pending]')) {
+            setPhase('positioned')
+            positionedTimer = window.setTimeout(() => {
+              positioned = true
+              check()
+            }, POSITIONED_FADE_MS)
+          }
+
           const pendingArtwork = home.querySelector(
             '[data-home-pending], [data-home-outline]:not(:has(> svg))',
           )
           const pendingImages = [
             ...home.querySelectorAll<HTMLImageElement>('[data-home-image] img'),
           ].map((image) => imagePending(image))
-          if (pendingArtwork || pendingImages.includes(true)) {
+          if (!positioned || pendingArtwork || pendingImages.includes(true)) {
             return
           }
         }
 
         stop()
-        setReady(true)
+        setPhase('ready')
       })
     }
 
@@ -96,12 +115,20 @@ export function HomeEntrance({ className, children }: { className: string; child
       home.removeEventListener('load', check, true)
       home.removeEventListener('error', check, true)
       window.cancelAnimationFrame(frame)
+      window.clearTimeout(positionedTimer)
     }
     observer.observe(home, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-home-pending', 'data-image-ready', 'hidden', 'src', 'srcset'],
+      attributeFilter: [
+        'data-home-pending',
+        'data-home-position-pending',
+        'data-image-ready',
+        'hidden',
+        'src',
+        'srcset',
+      ],
     })
     motion.addEventListener('change', check)
     home.addEventListener('load', check, true)
@@ -112,10 +139,20 @@ export function HomeEntrance({ className, children }: { className: string; child
   }, [])
 
   return (
-    <HomeEntranceReady value={ready}>
-      <div ref={entrance} className={className} data-home-ready={ready}>
+    <HomeEntrancePhase value={phase}>
+      <div
+        ref={entrance}
+        className={className}
+        data-home-positioned={phase !== 'initial'}
+        data-home-ready={phase === 'ready'}
+        style={
+          {
+            '--duration-home-positioned-reveal': `${String(POSITIONED_FADE_MS)}ms`,
+          } as CSSProperties
+        }
+      >
         {children}
       </div>
-    </HomeEntranceReady>
+    </HomeEntrancePhase>
   )
 }

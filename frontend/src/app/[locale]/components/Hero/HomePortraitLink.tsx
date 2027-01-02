@@ -2,7 +2,7 @@
 
 import { useContext, type ReactNode } from 'react'
 
-import { HomeEntranceReady } from '../HomeEntrance'
+import { HomeEntrancePhase } from '../HomeEntrance'
 import styles from './Hero.module.scss'
 
 import { PhotoPlaceholder } from '@/components/PhotoPlaceholder/PhotoPlaceholder'
@@ -12,7 +12,7 @@ import { Link } from '@/i18n/navigation'
 import { prefetchAuthorPortrait } from '@/navigation/prefetchAuthorPortrait'
 
 export function HomePortraitLink({ label, children }: { label: string; children: ReactNode }) {
-  const entranceReady = useContext(HomeEntranceReady)
+  const entranceReady = useContext(HomeEntrancePhase) === 'ready'
 
   return (
     <Link

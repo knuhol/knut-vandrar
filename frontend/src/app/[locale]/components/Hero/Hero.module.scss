@@ -591,13 +591,20 @@
       stroke-dasharray: 8 11;
     }
   }
-  image,
-  g,
+  > g,
+  [data-cue] > g,
   [data-arrow] {
     filter: drop-shadow(0 1px 3px #14271bf7);
   }
+  [data-cue-label] {
+    display: none;
+  }
+  [data-cue-word='wide'] [data-cue-label='wide'],
+  [data-cue-word='stacked'] [data-cue-label='stacked'] {
+    display: inline;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    circle:first-child {
+    > g > circle:first-child {
       animation: pulse 1.8s ease-out infinite;
     }
   }
@@ -613,7 +620,7 @@
   }
 }
 
-.route:not(:has(path[d])) {
+.route:not(:has(> path[data-route][d])) {
   visibility: hidden;
 }
 // Keep the landscape above the text when the hero grows taller on narrow screens.
@@ -695,7 +702,7 @@
   .artwork[data-playing='false'] {
     .sky,
     .mist span,
-    ~ .route circle:first-child {
+    ~ .route > g > circle:first-child {
       animation-play-state: paused;
     }
   }

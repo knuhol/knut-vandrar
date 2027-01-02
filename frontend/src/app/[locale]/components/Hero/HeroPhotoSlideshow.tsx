@@ -13,7 +13,7 @@ import {
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 
-import { decodeHomeImage, HOME_MOTION_QUERY, HomeEntranceReady } from '../HomeEntrance'
+import { decodeHomeImage, HOME_MOTION_QUERY, HomeEntrancePhase } from '../HomeEntrance'
 import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
 import { responsiveMedia } from '@/config/breakpoints'
@@ -66,7 +66,9 @@ export function HeroPhotoSlideshow({
     () => !document.hidden,
     () => false,
   )
-  const entranceReady = useContext(HomeEntranceReady)
+  const entrancePhase = useContext(HomeEntrancePhase)
+  const entranceReady = entrancePhase === 'ready'
+  const positioned = entrancePhase !== 'initial'
   const artwork = useRef<HTMLDivElement>(null)
   const t = useTranslations('Site.homepage')
   const playing = useRef<Animation[]>([])
@@ -163,7 +165,7 @@ export function HeroPhotoSlideshow({
   ])
 
   useEffect(() => {
-    if (!entranceReady || !activeReady || !motionAllowed) {
+    if (!positioned || !motionAllowed) {
       return
     }
     entrance.current = settleNeedle(artwork.current, 0)
@@ -172,7 +174,7 @@ export function HeroPhotoSlideshow({
       entrance.current?.cancel()
       entrance.current = undefined
     }
-  }, [entranceReady, activeReady, motionAllowed])
+  }, [positioned, motionAllowed])
 
   useLayoutEffect(() => {
     const next = artwork.current?.querySelector('[data-slide="inactive"]')
@@ -252,7 +254,7 @@ export function HeroPhotoSlideshow({
         animation.pause()
       }
     }
-  }, [motionAllowed, pageVisible, heroVisible, pendingReady, activeReady])
+  }, [motionAllowed, pageVisible, heroVisible, positioned, pendingReady, activeReady])
 
   return (
     <div
