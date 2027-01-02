@@ -100,6 +100,11 @@ Previously cached or downloaded public images can outlive a withdrawal.
   lease when rewriting `dev`. GitHub rules require pull requests and status checks on both protected
   branches, with a deployment rule on `main`. Owner-only merges are a repository rule. The app’s
   bypass scope, environment secret scoping, and key custody depend on owner-managed settings.
+  The existing deploy account already operates on the shared trusted Docker host. It receives
+  a sudo rule for one owner-installed helper that publishes the fixed production deployment route
+  and releases only the override owned by that rollout. The DEV launcher does not call it.
+  The existing PROD deploy and restore lock still serializes operations. The owner verifies
+  readiness before clearing an unverified deployment hold.
   [Workflows](../.github/workflows) · [GitHub setup](vps-deployment.md#github-setup)
 - **Dependency alerts.** The opt-in `main` workflow reads Dependabot alerts with the built-in
   read-only token and writes finding details to Linear with a separate app secret. It mentions the

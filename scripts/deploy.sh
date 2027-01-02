@@ -44,11 +44,50 @@ git -C "$repo_root" checkout --detach "$commit_sha"
 cd "$repo_root"
 source scripts/vps-compose.sh
 select_vps_compose "$environment"
-"${compose[@]}" up --build --detach --wait --wait-timeout 240 --remove-orphans
+
+if [[ "$environment" == prod ]]; then
+  # Building these images leaves the currently running services in place.
+  "${compose[@]}" build
+  deployment_id="$(python3 -c 'from uuid import uuid4; print(uuid4())')"
+  maintenance_helper=/usr/local/sbin/knut-vandrar-deployment-maintenance
+  sudo -n "$maintenance_helper" begin "$deployment_id"
+
+  # Traefik reloads asynchronously. Confirm the deployment page is serving
+  # before replacing the first running container.
+  deployment_page_active() {
+    curl --silent --show-error --head --max-time 3 \
+      -H 'Accept: text/html' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' \
+      https://knut.vandrar.se/en |
+      awk '
+        /^HTTP\// { unavailable = ($2 == 503); deployment = html = 0 }
+        tolower($0) ~ /^x-knut-deployment:[[:space:]]+active[[:space:]]*$/ { deployment = 1 }
+        tolower($0) ~ /^content-type:[[:space:]]+text\/html([[:space:];]|$)/ { html = 1 }
+        END { exit !(unavailable && deployment && html) }
+      '
+  }
+  for attempt in {1..10}; do
+    if deployment_page_active; then
+      break
+    fi
+    if [[ "$attempt" == 10 ]]; then
+      echo "Deployment page could not be verified. The hold requires owner reconciliation." >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  # Failures and cancellation leave the hold active for owner reconciliation.
+  trap 'exit 1' HUP INT TERM
+  "${compose[@]}" up --no-build --detach --wait --wait-timeout 240 --remove-orphans
+else
+  "${compose[@]}" up --build --detach --wait --wait-timeout 240 --remove-orphans
+fi
 if ! "${compose[@]}" exec -T translation-worker sh -c 'test -n "$OPENAI_API_KEY"' </dev/null; then
   echo "Deployment requires a running translation-worker with an OpenAI API key." >&2
   exit 1
 fi
 
 echo "Verified translation-worker is running with a configured provider credential."
+if [[ "$environment" == prod ]]; then
+  sudo -n "$maintenance_helper" finish "$deployment_id"
+fi
 echo "Deployed $environment at $commit_sha"
