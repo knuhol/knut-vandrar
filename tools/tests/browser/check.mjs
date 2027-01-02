@@ -128,7 +128,7 @@ async function signIn(context) {
 }
 
 async function checkAnalyticsOptOut() {
-  const context = await contextFor(390, false, 'en')
+  const context = await contextFor(390, false, 'cs')
   const url = origin + '/analytics/opt-out'
   try {
     const anonymous = await context.request.get(url, { maxRedirects: 0 })
@@ -137,9 +137,13 @@ async function checkAnalyticsOptOut() {
     assert.match(anonymous.headers()['x-robots-tag'], /noindex/)
 
     await signIn(context)
+    await context.addCookies([{ name: 'NEXT_LOCALE', value: 'sv', url: origin }])
     const page = await context.newPage()
     const response = await page.goto(url)
     assert.equal(response?.status(), 200)
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert.match(await page.title(), /^Website analytics/)
+    assert.equal(await page.getByRole('link', { name: 'Home', exact: true }).getAttribute('href'), '/sv')
     assert.match(response.headers()['cache-control'], /no-store/)
     assert.match(response.headers()['x-robots-tag'], /noindex/)
     assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/)
