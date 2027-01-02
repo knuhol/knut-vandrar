@@ -104,23 +104,9 @@ export function Trail({ locale }: { locale: Locale }) {
 }
 
 function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
-  const { k, height, width, stacked, left, top } = layout
+  const { k, stacked, left, top } = layout
   const { forest, mountain, bog, start, middle, lower, finish, walk } = route(layout)
   const mode = stacked ? 'narrow' : 'wide'
-  const full = document.documentElement.clientWidth
-  const side = (width - full) / 2
-  const treeSize = k * (stacked ? 0.32 : 1)
-  const edge = (name: string, y: number, h: number) => (
-    <image
-      href={'/trail/' + mode + '-' + name + '.svg'}
-      data-home-positioned-art=""
-      x={side}
-      y={y}
-      width={full}
-      height={h}
-      preserveAspectRatio="none"
-    />
-  )
 
   return (
     <>
@@ -184,24 +170,6 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           />
         </g>
       ))}
-      {edge('hills', height - 190 * k, 190 * k + 1)}
-      <image
-        href="/trail/west.svg"
-        data-home-positioned-art=""
-        x={side}
-        y={height - 190 * treeSize}
-        width={180 * treeSize}
-        height={190 * treeSize}
-      />
-      <image
-        href="/trail/east.svg"
-        data-home-positioned-art=""
-        x={side + full - 180 * treeSize}
-        y={height - 190 * treeSize}
-        width={180 * treeSize}
-        height={190 * treeSize}
-      />
-      {edge('foreground', height - 190 * k, 190 * k + 1)}
     </>
   )
 }

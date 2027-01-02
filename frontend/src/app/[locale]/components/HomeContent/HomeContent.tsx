@@ -7,6 +7,7 @@ import { typography } from '../../typography'
 import { featureIcons } from '../Trail/FeatureIcons'
 import { Trail } from '../Trail/Trail'
 import { StoryPhoto } from './StoryPhoto'
+import { TrailFooter } from './TrailFooter'
 import { TrailWave } from './TrailWave'
 import type { homeEditorial } from './content'
 import styles from './HomeContent.module.scss'
@@ -32,6 +33,7 @@ export function HomeContent({ locale, content, picks }: Props) {
     <div className={styles.frame} data-trail="">
       <TrailWave />
       <Trail locale={locale} />
+      <TrailFooter />
       {(['stories', 'learn', 'plan'] as const).map((section) => (
         <span
           className="visually-hidden"
