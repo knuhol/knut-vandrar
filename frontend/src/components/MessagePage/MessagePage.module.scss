@@ -43,7 +43,11 @@
 
   @include viewport.from(desktop) {
     grid-area: 1 / 1;
-    min-block-size: clamp(520px, 47.33vw, 920px);
+    // Leave room for the header, footer hills and the first 64px of the footer.
+    min-block-size: max(
+      0px,
+      calc(100svh - var(--header-height) - var(--footer-hills-height) - var(--spacing) * 16)
+    );
     padding: calc(var(--spacing) * 8);
   }
 }
