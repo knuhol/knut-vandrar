@@ -14,6 +14,9 @@ redacted errors. Keep credentials, raw configuration, private paths, backups and
 out of chat and Linear. The existing restricted Codex credential and permissions remain as defined
 in [repository authority](../AGENTS.md#restricted-vps-access).
 
+Use [knut-infra](https://github.com/knuhol/knut-infra) for shared service configuration and operating
+procedures. Use this runbook to coordinate the monthly window and verify the host and application.
+
 ## 1. Confirm the window and current state
 
 - Record the date, selected environment, running application revision and maintenance window.
@@ -84,6 +87,10 @@ in [repository authority](../AGENTS.md#restricted-vps-access).
    repeated errors. If verification fails or the resulting state is uncertain, stop, keep recovery
    material intact and determine which revision and stores are active before retrying. The owner
    decides whether to roll back using the matched recovery procedure.
+4. If the window changed a shared infrastructure service's configuration or version, update
+   [knut-infra](https://github.com/knuhol/knut-infra) to match the verified running state before
+   closing the maintenance ticket. Record the matching `knut-infra` commit in the maintenance
+   record.
 
 At each checkpoint record the step, environment, nonsecret result and decision to proceed, defer
 or stop. At the end, record versions changed, verified checks, backup verification date, any

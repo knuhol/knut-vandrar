@@ -12,9 +12,11 @@ Use separate checkouts at `/srv/knut-vandrar/dev` and `/srv/knut-vandrar/prod`. 
 account needs Docker access and a read-only deploy key if the repository is private. Provision the
 matching encrypted [environment files and keys](configuration.md) before deployment.
 
-Attach Traefik to the external `vandrar_web-net` network. The Compose routing overlays specify the
-routers, domains, entrypoints, and resolver. Traefik routes public backend API paths to FastAPI. The
-Next.js server handles the website and its own routes, including the admin proxy and language
+Shared Traefik configuration and operations are maintained in
+[knut-infra](https://github.com/knuhol/knut-infra). This repository's Compose routing overlays attach
+the application to the external `vandrar_web-net` network and specify its routers, domains,
+entrypoints, and resolver. Traefik routes public backend API paths to FastAPI. The Next.js server
+handles the website and its own routes, including the admin proxy and language
 endpoint. PostgreSQL publishes only to loopback, normally 5433 for development and 5432 for
 production. Use an SSH tunnel for authorized external database access.
 
