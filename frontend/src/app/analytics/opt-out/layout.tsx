@@ -1,16 +1,13 @@
 import styles from '../../PublicLayout.module.scss'
 import { PublicFontPreloads } from '@/styles/PublicFontPreloads'
 import { FocusIndicator } from '@/components/FocusIndicator'
-import { getSavedLocale } from '@/i18n/savedLocale'
 
 import '../../globals.css'
 import '@/styles/publicLayout.scss'
 
-export default async function AnalyticsOptOutLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getSavedLocale()
-
+export default function AnalyticsOptOutLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang={locale}>
+    <html lang="en">
       <body className={styles.page}>
         <PublicFontPreloads statistics={false} />
         <FocusIndicator />
