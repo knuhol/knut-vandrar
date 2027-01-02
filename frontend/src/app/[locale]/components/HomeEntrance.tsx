@@ -10,7 +10,7 @@ import {
 } from 'react'
 
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
-const POSITIONED_FADE_MS = 160
+const POSITIONED_REVEAL_MS = 300
 type EntrancePhase = 'initial' | 'positioned' | 'ready'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
@@ -88,7 +88,7 @@ export function HomeEntrance({ className, children }: { className: string; child
             positionedTimer = window.setTimeout(() => {
               positioned = true
               check()
-            }, POSITIONED_FADE_MS)
+            }, POSITIONED_REVEAL_MS)
           }
 
           const pendingArtwork = home.querySelector(
@@ -147,7 +147,7 @@ export function HomeEntrance({ className, children }: { className: string; child
         data-home-ready={phase === 'ready'}
         style={
           {
-            '--duration-home-positioned-reveal': `${String(POSITIONED_FADE_MS)}ms`,
+            '--duration-home-positioned-reveal': `${String(POSITIONED_REVEAL_MS)}ms`,
           } as CSSProperties
         }
       >

@@ -130,13 +130,13 @@ export function HeroLandscape({ compass, label }: { compass: ReactNode; label: R
         <circle r="13" stroke="#fff9e3" strokeWidth="1.5" />
         <circle r="9" stroke="#fff9e3" strokeWidth="3" fill="var(--color-orange)" />
       </g>
-      <svg viewBox="0 0 120 128" data-cue="">
+      <svg viewBox="0 0 120 128" data-cue="" data-home-rise="">
         {compass}
       </svg>
-      <svg viewBox="0 0 166 38" data-cue="" data-cue-word="wide">
+      <svg viewBox="0 0 166 38" data-cue="" data-cue-word="wide" data-home-rise="">
         {label}
       </svg>
-      <path data-arrow="" stroke="#fff9e8" strokeWidth="2.6" />
+      <path data-arrow="" data-home-rise="" stroke="#fff9e8" strokeWidth="2.6" />
     </svg>
   )
 }

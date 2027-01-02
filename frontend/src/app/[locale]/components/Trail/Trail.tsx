@@ -120,17 +120,17 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
         </g>
       </defs>
       <path data-walk="" d={walk} fill="none" />
-      <g transform={forest.transform} data-home-positioned-art="">
+      <g transform={forest.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('spruce')}
       </g>
       <path className={styles.approach} d={start} data-home-positioned-art="" />
       <use href="#walker" data-layer="forest" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-positioned-art="">
+      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
       <path className={styles.path} d={middle} data-home-positioned-art="" />
       <use href="#walker" data-layer="behind" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-positioned-art="">
+      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('fjall')}
       </g>
       <g data-ground="">
@@ -139,19 +139,19 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       <path className={styles.path} d={lower} data-home-positioned-art="" />
       <path className={styles.path} d={finish} data-home-positioned-art="" />
       <use href="#walker" data-layer="far" data-home-positioned-art="" visibility="hidden" />
-      <g transform={bog.transform} data-home-positioned-art="">
+      <g transform={bog.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('mire')}
       </g>
       <use href="#walker" data-layer="near" data-home-positioned-art="" visibility="hidden" />
-      <g transform={forest.transform} data-home-positioned-art="">
+      <g transform={forest.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('spruce-front')}
         <Fire />
       </g>
-      <g transform={mountain.transform} data-home-positioned-art="">
+      <g transform={mountain.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('fjall-front')}
         <Swarm />
       </g>
-      <g transform={bog.transform} data-home-positioned-art="">
+      <g transform={bog.transform} data-home-positioned-art="" data-home-rise="">
         {sceneImage('mire-front')}
         <Moose />
       </g>
@@ -160,6 +160,7 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           key={name}
           transform={String.raw`translate(${left[index]} ${top[index]}) scale(${k})`}
           data-home-positioned-art=""
+          data-home-rise=""
         >
           <image
             href={`/trail/${locale}-${mode}-${name}.svg`}
