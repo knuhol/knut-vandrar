@@ -23,7 +23,7 @@ export default async function AnalyticsOptOutPage() {
 
   return (
     <Container>
-      <div className={styles.content}>
+      <div className={`content-enter ${styles.content}`}>
         <Heading>{t.analyticsOptOut.title}</Heading>
         <AnalyticsPreference messages={t.analyticsOptOut} />
         <a href={`/${locale}`}>{t.home}</a>
