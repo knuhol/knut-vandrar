@@ -26,13 +26,11 @@ type Props = {
   ongoing: boolean
 }
 
-const routeIcon = <IconRoute className={styles.route} aria-hidden />
-
 async function PlannedRoute({ id, locale }: { id: string; locale: Locale }) {
   const path = await plannedOutline(id, locale)
 
   return path ? (
-    <svg className={styles.route} viewBox="0 0 100 80" aria-hidden="true">
+    <svg viewBox="0 0 100 80">
       <path
         d={path}
         fill="none"
@@ -43,7 +41,7 @@ async function PlannedRoute({ id, locale }: { id: string; locale: Locale }) {
       />
     </svg>
   ) : (
-    routeIcon
+    <IconRoute />
   )
 }
 
@@ -114,8 +112,8 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
               prefetch={false}
               href={locationPath(locale, location)}
             >
-              <div className={styles.media}>
-                <LocationPhoto item={pick} />
+              <div className={styles.media} data-home-image="">
+                <LocationPhoto item={pick} loading="eager" />
               </div>
               <div>
                 <small>
@@ -157,11 +155,19 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
             href={hikePath(locale, hike.slug)}
           >
             {planned ? (
-              <Suspense fallback={routeIcon}>
-                <PlannedRoute id={hike.id} locale={locale} />
-              </Suspense>
+              <span className={styles.route} aria-hidden="true" data-home-outline="">
+                <Suspense
+                  fallback={
+                    <noscript>
+                      <IconRoute />
+                    </noscript>
+                  }
+                >
+                  <PlannedRoute id={hike.id} locale={locale} />
+                </Suspense>
+              </span>
             ) : (
-              <div className={styles.media}>
+              <div className={styles.media} data-home-image="">
                 <HighlightCover
                   src={cover.card}
                   fallback={fallbackCoverFor(hike.location_is_mountain).card}

@@ -10,6 +10,7 @@
   background: #192921;
   padding-top: var(--sky);
 }
+
 .artwork,
 .sky,
 .slide,
@@ -32,6 +33,7 @@
   }
   bottom: 42px;
   overflow: clip;
+  background: linear-gradient(var(--color-eucalyptus), var(--color-forest-dark) 56%, transparent);
   &::after {
     content: '';
     position: absolute;
@@ -65,8 +67,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: url('/brand/forest.svg#transparent-sky') center bottom/max(100%, 1170px) auto
-      no-repeat;
+    background: var(--hero-forest-image) center bottom/max(100%, 1170px) auto no-repeat;
     opacity: 0.7;
   }
   &::after {
@@ -229,13 +230,15 @@
     0 calc(0.72 * var(--unit)) 0 #c6bfad,
     calc(0.6 * var(--unit)) calc(1.6 * var(--unit)) calc(2.4 * var(--unit)) #050c0a55,
     calc(3.9 * var(--unit)) calc(6.6 * var(--unit)) calc(9 * var(--unit)) #02090480;
-  svg {
+  > svg {
     width: 47%;
     margin: 1% auto 2.2%;
   }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     img {
-      transition: scale 300ms ease;
+      transition:
+        opacity var(--duration-image-reveal) var(--ease-entrance),
+        scale 300ms ease;
     }
     &:hover img {
       scale: 1.025;
@@ -252,6 +255,7 @@
   width: 91%;
   margin: 4.5% auto 0;
   aspect-ratio: 1;
+  background: var(--color-beige);
   position: relative;
   overflow: clip;
   img {
@@ -587,13 +591,20 @@
       stroke-dasharray: 8 11;
     }
   }
-  image,
-  g,
+  > g:first-of-type,
+  [data-cue] > g,
   [data-arrow] {
     filter: drop-shadow(0 1px 3px #14271bf7);
   }
+  [data-cue-label] {
+    display: none;
+  }
+  [data-cue-word='wide'] [data-cue-label='wide'],
+  [data-cue-word='stacked'] [data-cue-label='stacked'] {
+    display: inline;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    circle:first-child {
+    > g > circle:first-child {
       animation: pulse 1.8s ease-out infinite;
     }
   }
@@ -609,7 +620,7 @@
   }
 }
 
-.route:not(:has(path[d])) {
+.route:not(:has(> path[data-route][d])) {
   visibility: hidden;
 }
 // Keep the landscape above the text when the hero grows taller on narrow screens.
@@ -663,17 +674,14 @@
     background-size: 100% 100%;
   }
   span:first-child {
-    background-image: url('/trail/mist-0.webp');
     opacity: 0.87;
     translate: -12% 0;
   }
   span:nth-child(2) {
-    background-image: url('/trail/mist-1.webp');
     opacity: 0.6;
     translate: 16% 0;
   }
   span:nth-child(3) {
-    background-image: url('/trail/mist-2.webp');
     opacity: 0.85;
     translate: -14% 0;
   }
@@ -694,7 +702,7 @@
   .artwork[data-playing='false'] {
     .sky,
     .mist span,
-    ~ .route circle:first-child {
+    ~ .route > g > circle:first-child {
       animation-play-state: paused;
     }
   }

@@ -1,6 +1,6 @@
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
-import Image from 'next/image'
+import { CompassArtwork, TrailCueLabel } from './HeroCueArtwork'
 import { HeroLandscape } from './HeroLandscape'
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
@@ -8,7 +8,7 @@ import { Introduction } from './Introduction'
 import type { OngoingFacts } from './ongoing'
 import styles from './Hero.module.scss'
 import { Signature } from '@/components/Signature/Signature'
-import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
+import type { Locale } from '@/i18n/routing'
 
 export function Hero({
   initialPhotoOrder,
@@ -19,7 +19,9 @@ export function Hero({
   facts?: OngoingFacts
   children: ReactNode
 }) {
+  const locale = useLocale() as Locale
   const t = useTranslations('Site.homepage')
+
   return (
     <section
       className={styles.hero}
@@ -30,22 +32,12 @@ export function Hero({
       <HeroPhotoSlideshow initialPhotoOrder={initialPhotoOrder} />
       <div className={styles.copy} data-intro="">
         <HomePortraitLink label={t('about')}>
-          <span className={styles.pin} />
-          <span className={styles.crop}>
-            <Image
-              {...authorPortrait}
-              sizes={homePortraitSizes}
-              alt=""
-              loading="lazy"
-              fetchPriority="high"
-            />
-          </span>
           <Signature variant="firstName" />
         </HomePortraitLink>
         <Introduction facts={facts} />
       </div>
       {children}
-      <HeroLandscape />
+      <HeroLandscape compass={<CompassArtwork />} label={<TrailCueLabel locale={locale} />} />
     </section>
   )
 }

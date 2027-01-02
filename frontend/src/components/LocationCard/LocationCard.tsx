@@ -34,7 +34,15 @@ const SCORES = [
   ['difficulty', 'difficulty'],
 ] as const
 
-export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: boolean }) {
+export function LocationPhoto({
+  item,
+  hero = false,
+  loading = hero ? 'eager' : 'lazy',
+}: {
+  item: CardData
+  hero?: boolean
+  loading?: 'eager' | 'lazy'
+}) {
   const t = useTranslations('Site.locations')
   const [failed, setFailed] = useState(false)
   const mountain = item.terrain === 'mountain'
@@ -42,20 +50,26 @@ export function LocationPhoto({ item, hero = false }: { item: CardData; hero?: b
     return <HikeCoverPicture covers={null} mountainLocation={mountain} title="" />
   }
   const variant = hero ? 'desktop' : 'card'
-  const source = failed ? fallbackCoverFor(mountain).card : locationCover(item, variant)
+  const fallback = fallbackCoverFor(mountain).card
+  const source = failed ? fallback : locationCover(item, variant)
   const picture = (
     <picture>
       {hero && <source media="(max-width: 640px)" srcSet={locationCover(item, 'mobile')} />}
       <RevealImage
+        key={source}
         src={source}
         alt={hero ? item.location.name || t('untitled') : ''}
         fill
         unoptimized
         fit="cover"
-        loading={hero ? 'eager' : 'lazy'}
+        loading={loading}
         fetchPriority={hero ? 'high' : 'auto'}
-        onError={() => {
-          setFailed(true)
+        onError={(event) => {
+          if (source === fallback) {
+            event.currentTarget.hidden = true
+          } else {
+            setFailed(true)
+          }
         }}
       />
     </picture>

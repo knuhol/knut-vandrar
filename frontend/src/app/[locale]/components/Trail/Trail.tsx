@@ -1,16 +1,43 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { decodeHomeImage } from '../HomeEntrance'
 import { Fire, Moose, Swarm } from './SceneDetails'
 import { frameLayout, route, type Layout } from './geometry'
 import { trackWalker } from './walker'
 import styles from './Trail.module.scss'
-import { scrollAlignmentOffset } from '@/navigation/motion'
 import type { Locale } from '@/i18n/routing'
 
+const sceneLabels = { forest: 'shelter', mountain: 'tent', bog: 'bog' } as const
+
+function positionSceneFlights(trail: SVGSVGElement) {
+  const viewportWidth = document.documentElement.clientWidth
+  for (const scene of Object.keys(sceneLabels)) {
+    const layers = trail.querySelectorAll<SVGGElement>(`[data-home-scene-flight="${scene}"]`)
+    const bounds = Array.from(layers, (layer) => layer.getBoundingClientRect())
+    const offset =
+      scene === 'mountain'
+        ? -Math.max(...bounds.map((rect) => rect.right)) - 10
+        : viewportWidth - Math.min(...bounds.map((rect) => rect.left)) + 10
+
+    for (const layer of layers) {
+      layer.style.setProperty('--flight-x', String(offset) + 'px')
+    }
+  }
+}
+
 function sceneImage(name: string) {
-  return <image href={'/trail/' + name + '.svg'} x="-30" y="-30" width="680" height="460" />
+  return (
+    <image
+      data-home-scene-image=""
+      href={'/trail/' + name + '.svg'}
+      x="-30"
+      y="-30"
+      width="680"
+      height="460"
+    />
+  )
 }
 
 export function Trail({ locale }: { locale: Locale }) {
@@ -21,33 +48,20 @@ export function Trail({ locale }: { locale: Locale }) {
     if (!frame) {
       return
     }
-    const sections = [...frame.querySelectorAll('section')]
+    const scenes = frame.querySelectorAll<HTMLElement>('[data-trail-scene]')
     const measure = () => {
-      // Keep a completed anchor jump aligned when the stories arrive late.
-      // Leave the reader alone once they have scrolled away from the target.
-      const target = sections.find(
-        (section) =>
-          section === document.activeElement && window.location.hash === '#' + section.id,
-      )
-      const aligned =
-        target && Math.abs(target.getBoundingClientRect().top - scrollAlignmentOffset(target)) < 2
-      const next = frameLayout(
-        frame.clientWidth,
-        sections.map((element) => element.offsetHeight),
-        sections[2].dataset.picks === '0',
-      )
-      frame.style.height = String(next.height) + 'px'
-      sections.forEach((section, index) => {
-        section.style.top = String(next.text[index]) + 'px'
+      const frameTop = frame.getBoundingClientRect().top
+      const layout = Array.from(scenes, (scene) => {
+        const section = scene.querySelector('section')?.getBoundingClientRect()
+
+        return {
+          textTop: section ? section.top - frameTop : 0,
+          textHeight: section?.height ?? 0,
+          height: scene.getBoundingClientRect().height,
+        }
       })
-      frame.dataset.ready = ''
-      if (aligned) {
-        target.scrollIntoView({ block: 'start', behavior: 'instant' })
-      }
-      setLayout(next)
+      setLayout(frameLayout(frame.clientWidth, frame.clientHeight, layout))
     }
-    // The header observes main. Resize the trail outside the section
-    // observer's delivery cycle so the parent can report its new height.
     let pending: number | undefined
     const schedule = () => {
       pending ??= requestAnimationFrame(() => {
@@ -57,7 +71,7 @@ export function Trail({ locale }: { locale: Locale }) {
     }
     const resize = new ResizeObserver(schedule)
     window.addEventListener('resize', schedule)
-    for (const element of sections) {
+    for (const element of scenes) {
       resize.observe(element)
     }
     measure()
@@ -71,14 +85,59 @@ export function Trail({ locale }: { locale: Locale }) {
     }
   }, [])
   useLayoutEffect(() => {
-    if (layout && svg.current) {
-      return trackWalker(svg.current, route(layout))
+    const trail = svg.current
+    if (!layout || !trail) {
+      return
     }
+
+    if (trail.closest('[data-home-positioned="false"]')) {
+      positionSceneFlights(trail)
+    }
+
+    return trackWalker(trail, route(layout))
   }, [layout])
+
+  const stacked = layout?.stacked
+  useEffect(() => {
+    const trail = svg.current
+    if (stacked === undefined || !trail?.parentElement) {
+      return
+    }
+
+    const images = [...trail.querySelectorAll<SVGImageElement>('[data-home-scene-image]')]
+    let mounted = true
+    trail.dataset.homeScenesPending = ''
+    const decodeScene = async (image: SVGImageElement) => {
+      const source = image.href.baseVal
+      if (image.dataset.homeSceneReady === source) {
+        return
+      }
+
+      await decodeHomeImage(source)
+      if (mounted && image.href.baseVal === source) {
+        if (trail.closest('[data-home-positioned="true"]')) {
+          image.dataset.homeSceneLate = ''
+        }
+        image.dataset.homeSceneReady = source
+      }
+    }
+
+    void Promise.allSettled(images.map((image) => decodeScene(image))).finally(() => {
+      if (mounted) {
+        delete trail.dataset.homeScenesPending
+      }
+    })
+
+    return () => {
+      mounted = false
+    }
+  }, [locale, stacked])
 
   return (
     <svg
       ref={svg}
+      data-home-position-pending={layout ? undefined : ''}
+      data-home-scenes-pending=""
       className={styles.land}
       aria-hidden="true"
       strokeLinecap="round"
@@ -90,22 +149,9 @@ export function Trail({ locale }: { locale: Locale }) {
 }
 
 function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
-  const { k, height, width, stacked, left, top } = layout
+  const { k, stacked, left, top } = layout
   const { forest, mountain, bog, start, middle, lower, finish, walk } = route(layout)
   const mode = stacked ? 'narrow' : 'wide'
-  const full = document.documentElement.clientWidth
-  const side = (width - full) / 2
-  const treeSize = k * (stacked ? 0.32 : 1)
-  const edge = (name: string, y: number, h: number) => (
-    <image
-      href={'/trail/' + mode + '-' + name + '.svg'}
-      x={side}
-      y={y}
-      width={full}
-      height={h}
-      preserveAspectRatio="none"
-    />
-  )
 
   return (
     <>
@@ -118,40 +164,64 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           <circle r="4.8" fill="#f39200" />
         </g>
       </defs>
-      {edge('top', -1, 110 * k + 1)}
       <path data-walk="" d={walk} fill="none" />
-      <g transform={forest.transform}>{sceneImage('spruce')}</g>
-      <path className={styles.approach} d={start} />
-      <use href="#walker" data-layer="forest" visibility="hidden" />
-      <g transform={mountain.transform}>
+      <g transform={forest.transform} data-home-positioned-art="" data-home-scene-flight="forest">
+        {sceneImage('spruce')}
+      </g>
+      <path className={styles.approach} d={start} data-home-path="body" />
+      <use href="#walker" data-layer="forest" data-home-positioned-art="" visibility="hidden" />
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
-      <path className={styles.path} d={middle} />
-      <use href="#walker" data-layer="behind" visibility="hidden" />
-      <g transform={mountain.transform}>{sceneImage('fjall')}</g>
-      <g data-ground="">
-        <use href="#walker" data-layer="ground" visibility="hidden" />
+      <path className={styles.path} d={middle} data-home-path="body" />
+      <use href="#walker" data-layer="behind" data-home-positioned-art="" visibility="hidden" />
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
+        {sceneImage('fjall')}
       </g>
-      <path className={styles.path} d={lower} />
-      <path className={styles.path} d={finish} />
-      <use href="#walker" data-layer="far" visibility="hidden" />
-      <g transform={bog.transform}>{sceneImage('mire')}</g>
-      <use href="#walker" data-layer="near" visibility="hidden" />
-      <g transform={forest.transform}>
+      <g data-ground="">
+        <use href="#walker" data-layer="ground" data-home-positioned-art="" visibility="hidden" />
+      </g>
+      <path className={styles.path} d={lower} data-home-path="body" />
+      <path className={styles.path} d={finish} data-home-path="body" />
+      <use href="#walker" data-layer="far" data-home-positioned-art="" visibility="hidden" />
+      <g transform={bog.transform} data-home-positioned-art="" data-home-scene-flight="bog">
+        {sceneImage('mire')}
+      </g>
+      <use href="#walker" data-layer="near" data-home-positioned-art="" visibility="hidden" />
+      <g transform={forest.transform} data-home-positioned-art="" data-home-scene-flight="forest">
         {sceneImage('spruce-front')}
         <Fire />
       </g>
-      <g transform={mountain.transform}>
+      <g
+        transform={mountain.transform}
+        data-home-positioned-art=""
+        data-home-scene-flight="mountain"
+      >
         {sceneImage('fjall-front')}
         <Swarm />
       </g>
-      <g transform={bog.transform}>
+      <g transform={bog.transform} data-home-positioned-art="" data-home-scene-flight="bog">
         {sceneImage('mire-front')}
         <Moose />
       </g>
-      {['shelter', 'tent', 'bog'].map((name, index) => (
-        <g key={name} transform={String.raw`translate(${left[index]} ${top[index]}) scale(${k})`}>
+      {Object.entries(sceneLabels).map(([scene, name], index) => (
+        <g
+          key={name}
+          transform={String.raw`translate(${left[index]} ${top[index]}) scale(${k})`}
+          data-home-positioned-art=""
+          data-home-scene-flight={scene}
+        >
           <image
+            key={locale + '-' + mode}
+            data-home-scene-image=""
             href={`/trail/${locale}-${mode}-${name}.svg`}
             x={stacked || index === 1 ? 0 : 680}
             y={(stacked ? [0, 780, 1408] : [0, 500, 1000])[index]}
@@ -160,22 +230,6 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           />
         </g>
       ))}
-      {edge('hills', height - 190 * k, 190 * k + 1)}
-      <image
-        href="/trail/west.svg"
-        x={side}
-        y={height - 190 * treeSize}
-        width={180 * treeSize}
-        height={190 * treeSize}
-      />
-      <image
-        href="/trail/east.svg"
-        x={side + full - 180 * treeSize}
-        y={height - 190 * treeSize}
-        width={180 * treeSize}
-        height={190 * treeSize}
-      />
-      {edge('foreground', height - 190 * k, 190 * k + 1)}
     </>
   )
 }
