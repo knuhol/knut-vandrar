@@ -258,7 +258,6 @@ export function HeroPhotoSlideshow({
     <div
       className={styles.artwork}
       data-playing={entranceReady && motionAllowed && pageVisible && heroVisible}
-      data-home-reveal=""
       data-home-pending={!backdropReady || (!activeReady && available.length > 0) ? '' : undefined}
       ref={artwork}
       aria-hidden="true"
@@ -275,6 +274,7 @@ export function HeroPhotoSlideshow({
             <picture
               key={medium.src}
               className={styles.slide}
+              data-home-reveal=""
               data-photo={index}
               data-slide={isActive ? 'active' : 'inactive'}
               data-ready={isActive ? activeReady : Boolean(pendingReady)}
@@ -326,7 +326,7 @@ export function HeroPhotoSlideshow({
             </picture>
           )
         })}
-        <div className={styles.mist}>
+        <div className={styles.mist} data-home-reveal="">
           {MIST_IMAGES.map((source) => (
             <span key={source} style={{ backgroundImage: `url(${source})` }} />
           ))}
@@ -335,10 +335,11 @@ export function HeroPhotoSlideshow({
       </div>
       <div
         className={styles.forest}
+        data-home-reveal=""
         style={{ '--hero-forest-image': `url(${FOREST_IMAGE})` } as CSSProperties}
       />
       <div className={styles.scrim} />
-      <div className={styles.place}>
+      <div className={styles.place} data-home-reveal="">
         {activeReady && <span data-label="">{t(`photoLabels.${String(active)}`)}</span>}
         {pendingReady && <span>{t(`photoLabels.${String(pendingIndex)}`)}</span>}
       </div>

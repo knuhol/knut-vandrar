@@ -2,13 +2,9 @@
 
 import { useLayoutEffect, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { decodeHomeImage } from '../HomeEntrance'
 import { heroPath, pointAtY } from './heroPath'
 import styles from './Hero.module.scss'
 import type { Locale } from '@/i18n/routing'
-
-const COMPASS_IMAGE = '/trail/compass.svg'
-const NEEDLE_IMAGE = '/trail/needle.svg'
 
 function cue(width: number, x: number, y: number, trail: SVGPathElement) {
   const length = trail.getTotalLength()
@@ -76,8 +72,6 @@ export function HeroLandscape() {
       return
     }
     const [dial, word] = svg.querySelectorAll('[data-cue]')
-    let mounted = true
-    let wordSource = ''
     const layout = () => {
       const width = hero.clientWidth
       const { x, y, path } = heroPath(hero, intro, updates, locale)
@@ -94,19 +88,7 @@ export function HeroLandscape() {
       svg.querySelector('g')?.setAttribute('transform', String.raw`translate(${x} ${y})`)
       const { dial: compass, word: label, arrow } = cue(width, x, y, trail)
       const stacked = width > 640 && width < 1150
-      const source = '/trail/' + locale + (stacked ? '-stacked' : '') + '-cue.svg'
-      if (source !== wordSource) {
-        wordSource = source
-        svg.dataset.homePending = ''
-        word.setAttribute('href', source)
-        void Promise.allSettled(
-          [COMPASS_IMAGE, NEEDLE_IMAGE, source].map((source) => decodeHomeImage(source)),
-        ).finally(() => {
-          if (mounted && wordSource === source) {
-            delete svg.dataset.homePending
-          }
-        })
-      }
+      word.setAttribute('href', '/trail/' + locale + (stacked ? '-stacked' : '') + '-cue.svg')
       for (const [index, image] of [dial, word].entries()) {
         const [left, top, size] = index === 0 ? compass : label
         image.setAttribute('x', String(left))
@@ -124,7 +106,6 @@ export function HeroLandscape() {
     layout()
 
     return () => {
-      mounted = false
       observer.disconnect()
     }
   }, [locale])
@@ -133,8 +114,6 @@ export function HeroLandscape() {
     <svg
       ref={route}
       className={styles.route}
-      data-home-reveal=""
-      data-home-pending=""
       role="img"
       aria-label={t('scroll')}
       fill="none"
@@ -148,9 +127,9 @@ export function HeroLandscape() {
         <circle r="9" stroke="#fff9e3" strokeWidth="3" fill="var(--color-orange)" />
       </g>
       <svg viewBox="0 0 120 128" data-cue="">
-        <image href={COMPASS_IMAGE} width="120" height="128" />
+        <image href="/trail/compass.svg" width="120" height="128" />
         <image
-          href={NEEDLE_IMAGE}
+          href="/trail/needle.svg"
           width="120"
           height="128"
           data-needle=""

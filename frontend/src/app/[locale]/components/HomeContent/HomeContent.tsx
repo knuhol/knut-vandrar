@@ -1,4 +1,4 @@
-import { Suspense, use } from 'react'
+import { Suspense } from 'react'
 import { IconArrowRight, IconCalendar } from '@tabler/icons-react'
 import { useFormatter, useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -7,6 +7,7 @@ import { typography } from '../../typography'
 import { featureIcons } from '../Trail/FeatureIcons'
 import { Trail } from '../Trail/Trail'
 import { StoryPhoto } from './StoryPhoto'
+import { TrailWave } from './TrailWave'
 import type { homeEditorial } from './content'
 import styles from './HomeContent.module.scss'
 import { LocationPhoto } from '@/components/LocationCard/LocationCard'
@@ -17,7 +18,7 @@ import type { Locale } from '@/i18n/routing'
 import { hikePath, locationPath } from '@/seo/urls'
 import { monthRange, type CardData } from '@/locations/presentation'
 
-type Editorial = { locale: Locale; content: ReturnType<typeof homeEditorial> }
+type Editorial = { locale: Locale; content: Awaited<ReturnType<typeof homeEditorial>> }
 type Props = Editorial & { picks: CardData[] }
 
 export function HomeContent({ locale, content, picks }: Props) {
@@ -28,7 +29,8 @@ export function HomeContent({ locale, content, picks }: Props) {
   const arrow = <IconArrowRight className={styles.arrow} aria-hidden size={21} />
 
   return (
-    <div className={styles.frame} data-trail="" data-home-frame="">
+    <div className={styles.frame} data-trail="">
+      <TrailWave />
       <Trail locale={locale} />
       {(['stories', 'learn', 'plan'] as const).map((section) => (
         <span
@@ -38,73 +40,68 @@ export function HomeContent({ locale, content, picks }: Props) {
           key={section}
         />
       ))}
-      <section tabIndex={-1} id="stories" className={styles.stories}>
-        <SectionIntro locale={locale} section="stories" tag={t('storiesTag')} />
-        <Suspense fallback={<span hidden data-home-pending="" />}>
+      <div className={`${styles.scene} ${styles.storiesScene}`} data-trail-scene="">
+        <section tabIndex={-1} id="stories" className={styles.stories}>
+          <SectionIntro locale={locale} section="stories" tag={t('storiesTag')} />
           <Stories locale={locale} content={content} />
-        </Suspense>
-        <ButtonLink size="small" data-home-action="stories_all" href="/hikes">
-          {display(t('stories.action'))}
-        </ButtonLink>
-      </section>
-      <section id="learn" className={styles.learn}>
-        <Suspense
-          fallback={
-            <>
-              <span hidden data-home-pending="" />
-              <SectionIntro section="learn" tag={t('learnTag')} locale={locale} />
-            </>
-          }
-        >
+          <ButtonLink size="small" data-home-action="stories_all" href="/hikes">
+            {display(t('stories.action'))}
+          </ButtonLink>
+        </section>
+      </div>
+      <div className={`${styles.scene} ${styles.noteScene}`} data-trail-scene="">
+        <section id="learn" className={styles.learn}>
           <FieldNote locale={locale} content={content} />
-        </Suspense>
-      </section>
-      <section tabIndex={-1} id="plan" data-picks={picks.length} className={styles.plan}>
-        <SectionIntro
-          locale={locale}
-          section="plan"
-          tag={t(picks.length > 0 ? 'planTag' : 'emptyTag')}
-        />
-        {picks.length > 0 && (
-          <div className={styles.pair}>
-            {picks.map((item, featureIndex) => {
-              const { location } = item
-              const months = location.hiking_months
+        </section>
+      </div>
+      <div className={`${styles.scene} ${styles.planScene}`} data-trail-scene="">
+        <section tabIndex={-1} id="plan" data-picks={picks.length} className={styles.plan}>
+          <SectionIntro
+            locale={locale}
+            section="plan"
+            tag={t(picks.length > 0 ? 'planTag' : 'emptyTag')}
+          />
+          {picks.length > 0 && (
+            <div className={styles.pair}>
+              {picks.map((item, featureIndex) => {
+                const { location } = item
+                const months = location.hiking_months
 
-              return (
-                <Link
-                  key={location.id}
-                  className={styles.card}
-                  href={locationPath(locale, location)}
-                  data-home-action={'plan_pick_' + String(featureIndex + 1)}
-                  data-link-kind="location"
-                  data-home-image=""
-                  prefetch={false}
-                >
-                  <LocationPhoto item={item} loading="eager" />
-                  <div className={styles.meta}>{site(`locationKind.${location.kind}`)}</div>
-                  <Heading as="h3">
-                    {location.name}
-                    {arrow}
-                  </Heading>
-                  {months && months.length > 0 && (
-                    <span>
-                      <IconCalendar aria-hidden size="1.14em" />
-                      <span className="visually-hidden">{site('locations.onFoot')}</span>
-                      {months.length === 12
-                        ? site('locations.yearRound')
-                        : monthRange(format, months)}
-                    </span>
-                  )}
-                </Link>
-              )
-            })}
-          </div>
-        )}
-        <ButtonLink size="small" data-home-action="plan_all" href="/locations">
-          {display(t('plan.action'))}
-        </ButtonLink>
-      </section>
+                return (
+                  <Link
+                    key={location.id}
+                    className={styles.card}
+                    href={locationPath(locale, location)}
+                    data-home-action={'plan_pick_' + String(featureIndex + 1)}
+                    data-link-kind="location"
+                    data-home-image=""
+                    prefetch={false}
+                  >
+                    <LocationPhoto item={item} loading="eager" />
+                    <div className={styles.meta}>{site(`locationKind.${location.kind}`)}</div>
+                    <Heading as="h3">
+                      {location.name}
+                      {arrow}
+                    </Heading>
+                    {months && months.length > 0 && (
+                      <span>
+                        <IconCalendar aria-hidden size="1.14em" />
+                        <span className="visually-hidden">{site('locations.onFoot')}</span>
+                        {months.length === 12
+                          ? site('locations.yearRound')
+                          : monthRange(format, months)}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+          <ButtonLink size="small" data-home-action="plan_all" href="/locations">
+            {display(t('plan.action'))}
+          </ButtonLink>
+        </section>
+      </div>
     </div>
   )
 }
@@ -143,7 +140,7 @@ function SectionIntro({
 }
 
 function Stories({ locale, content }: Editorial) {
-  const { rows } = use(content)
+  const { rows } = content
   const display = (text: string) => typography(locale, text)
   const arrow = <IconArrowRight className={styles.arrow} aria-hidden size={21} />
 
@@ -159,17 +156,11 @@ function Stories({ locale, content }: Editorial) {
             data-link-kind="story"
             className={styles.story}
           >
-            {image && (
-              <StoryPhoto
-                image={{
-                  width: image.width,
-                  height: image.height,
-                  thumbnail_url: image.thumbnail_url,
-                  sources: image.sources,
-                  alt: image.alt,
-                }}
-              />
-            )}
+            <span className={styles.shot} data-home-image="">
+              <Suspense fallback={<span hidden data-home-pending="" />}>
+                <StoryThumbnail image={image} />
+              </Suspense>
+            </span>
             <div>
               <div className={styles.meta}>
                 {place}
@@ -185,8 +176,28 @@ function Stories({ locale, content }: Editorial) {
     )
   )
 }
+async function StoryThumbnail({ image }: { image: Editorial['content']['rows'][number]['image'] }) {
+  const photo = await image
+
+  if (!photo) {
+    return null
+  }
+
+  return (
+    <StoryPhoto
+      image={{
+        width: photo.width,
+        height: photo.height,
+        thumbnail_url: photo.thumbnail_url,
+        sources: photo.sources,
+        alt: photo.alt,
+      }}
+    />
+  )
+}
+
 function FieldNote({ locale, content }: Editorial) {
-  const { index, note } = use(content)
+  const { index, note } = content
   const t = useTranslations('Site.homepage')
   const display = (text: string) => typography(locale, text)
 

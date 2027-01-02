@@ -7,7 +7,6 @@ import { Fire, Moose, Swarm } from './SceneDetails'
 import { frameLayout, route, type Layout } from './geometry'
 import { trackWalker } from './walker'
 import styles from './Trail.module.scss'
-import { scrollAlignmentOffset } from '@/navigation/motion'
 import type { Locale } from '@/i18n/routing'
 
 function sceneImage(name: string) {
@@ -22,33 +21,20 @@ export function Trail({ locale }: { locale: Locale }) {
     if (!frame) {
       return
     }
-    const sections = [...frame.querySelectorAll('section')]
+    const scenes = frame.querySelectorAll<HTMLElement>('[data-trail-scene]')
     const measure = () => {
-      // Keep a completed anchor jump aligned when the stories arrive late.
-      // Leave the reader alone once they have scrolled away from the target.
-      const target = sections.find(
-        (section) =>
-          section === document.activeElement && window.location.hash === '#' + section.id,
-      )
-      const aligned =
-        target && Math.abs(target.getBoundingClientRect().top - scrollAlignmentOffset(target)) < 2
-      const next = frameLayout(
-        frame.clientWidth,
-        sections.map((element) => element.offsetHeight),
-        sections[2].dataset.picks === '0',
-      )
-      frame.style.height = String(next.height) + 'px'
-      sections.forEach((section, index) => {
-        section.style.top = String(next.text[index]) + 'px'
+      const frameTop = frame.getBoundingClientRect().top
+      const layout = Array.from(scenes, (scene) => {
+        const section = scene.querySelector('section')?.getBoundingClientRect()
+
+        return {
+          textTop: section ? section.top - frameTop : 0,
+          textHeight: section?.height ?? 0,
+          height: scene.getBoundingClientRect().height,
+        }
       })
-      frame.dataset.ready = ''
-      if (aligned) {
-        target.scrollIntoView({ block: 'start', behavior: 'instant' })
-      }
-      setLayout(next)
+      setLayout(frameLayout(frame.clientWidth, frame.clientHeight, layout))
     }
-    // The header observes main. Resize the trail outside the section
-    // observer's delivery cycle so the parent can report its new height.
     let pending: number | undefined
     const schedule = () => {
       pending ??= requestAnimationFrame(() => {
@@ -58,7 +44,7 @@ export function Trail({ locale }: { locale: Locale }) {
     }
     const resize = new ResizeObserver(schedule)
     window.addEventListener('resize', schedule)
-    for (const element of sections) {
+    for (const element of scenes) {
       resize.observe(element)
     }
     measure()
@@ -84,13 +70,10 @@ export function Trail({ locale }: { locale: Locale }) {
       return
     }
 
-    const urls = Array.from(trail.querySelectorAll('image'), (image) => image.href.baseVal)
-    for (const side of ['::before', '::after']) {
-      const background = getComputedStyle(trail.parentElement, side).backgroundImage
-      if (background.startsWith('url("')) {
-        urls.push(background.slice(5, -2))
-      }
-    }
+    const urls = Array.from(
+      trail.querySelectorAll<SVGImageElement>('[data-home-reveal] image'),
+      (image) => image.href.baseVal,
+    )
 
     let mounted = true
     trail.dataset.homePending = ''
@@ -148,34 +131,39 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           <circle r="4.8" fill="#f39200" />
         </g>
       </defs>
-      {edge('top', -1, 110 * k + 1)}
       <path data-walk="" d={walk} fill="none" />
-      <g transform={forest.transform}>{sceneImage('spruce')}</g>
+      <g transform={forest.transform} data-home-reveal="">
+        {sceneImage('spruce')}
+      </g>
       <path className={styles.approach} d={start} />
       <use href="#walker" data-layer="forest" visibility="hidden" />
-      <g transform={mountain.transform}>
+      <g transform={mountain.transform} data-home-reveal="">
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
       <path className={styles.path} d={middle} />
       <use href="#walker" data-layer="behind" visibility="hidden" />
-      <g transform={mountain.transform}>{sceneImage('fjall')}</g>
+      <g transform={mountain.transform} data-home-reveal="">
+        {sceneImage('fjall')}
+      </g>
       <g data-ground="">
         <use href="#walker" data-layer="ground" visibility="hidden" />
       </g>
       <path className={styles.path} d={lower} />
       <path className={styles.path} d={finish} />
       <use href="#walker" data-layer="far" visibility="hidden" />
-      <g transform={bog.transform}>{sceneImage('mire')}</g>
+      <g transform={bog.transform} data-home-reveal="">
+        {sceneImage('mire')}
+      </g>
       <use href="#walker" data-layer="near" visibility="hidden" />
-      <g transform={forest.transform}>
+      <g transform={forest.transform} data-home-reveal="">
         {sceneImage('spruce-front')}
         <Fire />
       </g>
-      <g transform={mountain.transform}>
+      <g transform={mountain.transform} data-home-reveal="">
         {sceneImage('fjall-front')}
         <Swarm />
       </g>
-      <g transform={bog.transform}>
+      <g transform={bog.transform} data-home-reveal="">
         {sceneImage('mire-front')}
         <Moose />
       </g>

@@ -70,11 +70,12 @@ export default async function Home({ params, searchParams }: Props) {
     .map((item) => cardData(item))
   const film = resolveFilm(featuredFilm, locale)
   const selection = selectHighlights(rows, film, picks.length > 0)
-  const content = homeEditorial(locale, selection.historical)
-  const facts =
+  const [content, facts] = await Promise.all([
+    homeEditorial(locale, selection.historical),
     ongoing?.slug && (ongoing.locale === locale || ongoing.announcement?.private_cover)
-      ? await ongoingFacts(locale, ongoing, rows)
-      : undefined
+      ? ongoingFacts(locale, ongoing, rows)
+      : undefined,
+  ])
 
   return (
     <>

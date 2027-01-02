@@ -32,7 +32,7 @@ export async function homeEditorial(locale: Locale, historical: CollectionHike[]
     if (!slug) {
       return
     }
-    const image = await getPublicPhoto(id, photo, locale).catch(() => undefined)
+    const image = getPublicPhoto(id, photo, locale).catch(() => undefined)
 
     return { index, slug, ...copy.stories[article], image }
   }

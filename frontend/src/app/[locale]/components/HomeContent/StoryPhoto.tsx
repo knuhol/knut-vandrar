@@ -1,6 +1,5 @@
 'use client'
 
-import styles from './HomeContent.module.scss'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { imageUrl } from '@/api/images'
 import type { HikeGalleryPhoto } from '@/api/hikes'
@@ -17,7 +16,7 @@ export function StoryPhoto({
   }
 
   return (
-    <picture className={styles.shot} data-home-image="">
+    <picture>
       {sources?.length ? (
         <source
           sizes="(max-width:640px) 18vw,104px"
