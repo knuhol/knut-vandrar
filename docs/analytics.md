@@ -7,9 +7,14 @@ collection. Analytics is limited to the public frontend with `DEPLOYMENT_ENVIRON
 
 ## Collection and privacy
 
-The tracker initializes after hydration and the site operates without an analytics banner or consent
-preference store. The localized privacy policy is editorial content and describes the collection.
-Preserve existing published policy records when changing defaults.
+The tracker initializes after hydration. The localized privacy policy is editorial content and
+describes the collection. Preserve existing published policy records when changing defaults.
+
+Sign in to Admin on the same origin, then open `/analytics/opt-out` to exclude visits in the
+current browser profile. The unlisted page requires a valid Admin session, serves `noindex`, and
+never loads the tracker. The page saves Umami's `umami.disabled` flag in local storage, where it
+persists after signing out. Use the button on that page while signed in to clear the flag and
+turn collection back on for the current browser profile.
 
 Umami processes connection and browser information, derives session identifiers with a rotating
 salt, and writes to its own database. Manage analytics retention and backups separately from

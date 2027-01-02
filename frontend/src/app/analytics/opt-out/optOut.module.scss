@@ -1,0 +1,6 @@
+.content {
+  display: grid;
+  max-width: 40rem;
+  gap: calc(var(--spacing) * 4);
+  padding-block: clamp(2rem, 8vw, 5rem);
+}
