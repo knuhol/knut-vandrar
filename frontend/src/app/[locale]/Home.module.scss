@@ -64,8 +64,9 @@
     rotate: -12deg;
   }
   74% {
-    translate: -12px 9px;
-    rotate: 4deg;
+    translate: calc(var(--flight-x) * 0.1) calc(var(--flight-y) * 0.035);
+    rotate: -3deg;
+    animation-timing-function: ease-out;
   }
   to {
     translate: 0 0;
