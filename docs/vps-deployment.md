@@ -137,6 +137,12 @@ access to the scoped `knut-vandrar-deployment-maintenance` helper. The existing 
 `SERVER_SSH_KEY` settings identify the caller. Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
 for provisioning, responder verification and recovery.
 
+Verify that production deployment and the owner’s production restore procedure use the same
+effective state directory and can both see `prod.lock` and `prod.restore`. If changing the
+production Unix identity, first pause deployment and restore and reconcile any existing hold
+under its current lock. Bring both callers onto the same owner-verified state and permissions
+before enabling the new identity in GitHub. Follow the [restore lock procedure](database-backups.md#restore-and-cutover).
+
 Production builds its images while the current containers continue serving. The deploy script then
 activates its own 503 hold, confirms Traefik serves it, and replaces the containers. Compose health
 and the existing translation-worker credential check must pass before the script clears its hold.
