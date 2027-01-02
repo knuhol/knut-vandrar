@@ -143,9 +143,10 @@ async function checkAnalyticsOptOut() {
     assert.match(response.headers()['cache-control'], /no-store/)
     assert.match(response.headers()['x-robots-tag'], /noindex/)
     assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/)
-    await page.getByText('Analytics is off for this website in this browser.').waitFor()
+    await page.getByText('Your analytics opt-out was saved in this browser.').waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), '1')
     await page.getByRole('button', { name: 'Turn analytics back on' }).click()
+    await page.getByText('Your analytics opt-out was removed from this browser.').waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), null)
 
     const cookies = await context.cookies(url)

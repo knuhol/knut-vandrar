@@ -14,7 +14,7 @@ Sign in to Admin on the same origin, then open `/analytics/opt-out` to exclude v
 current browser profile. The unlisted page requires a valid Admin session, serves `noindex`, and
 never loads the tracker. The page saves Umami's `umami.disabled` flag in local storage, where it
 persists after signing out. Use the button on that page while signed in to clear the flag and
-resume collection on subsequent visits.
+turn collection back on for the current browser profile.
 
 Umami processes connection and browser information, derives session identifiers with a rotating
 salt, and writes to its own database. Manage analytics retention and backups separately from

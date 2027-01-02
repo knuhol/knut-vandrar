@@ -618,7 +618,10 @@ export default typescriptEslint.config(
     rules: {
       'unicorn/filename-case': [
         'error',
-        { cases: { camelCase: true, pascalCase: true }, ignore: ['^opt-out$'] },
+        {
+          cases: { camelCase: true, pascalCase: true },
+          directoryRoots: ['src/app/analytics/opt-out'],
+        },
       ],
     },
   },

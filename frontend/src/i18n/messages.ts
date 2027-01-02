@@ -193,8 +193,8 @@ export const messages = {
       analyticsOptOut: {
         title: 'Webbplatsanalys',
         pending: 'Stänger av analys i den här webbläsaren…',
-        disabled: 'Analys är avstängd för den här webbplatsen i den här webbläsaren.',
-        enabled: 'Analys är aktiverad igen och återupptas vid nästa besök.',
+        disabled: 'Ditt val att stänga av analys sparades i den här webbläsaren.',
+        enabled: 'Ditt val att stänga av analys togs bort från den här webbläsaren.',
         disableFailed:
           'Det gick inte att stänga av analys. Tillåt lokal lagring för den här webbplatsen och ladda om sidan.',
         enableFailed:
@@ -595,8 +595,8 @@ export const messages = {
       analyticsOptOut: {
         title: 'Website analytics',
         pending: 'Turning off analytics in this browser…',
-        disabled: 'Analytics is off for this website in this browser.',
-        enabled: 'Analytics is back on and will resume on your next visit.',
+        disabled: 'Your analytics opt-out was saved in this browser.',
+        enabled: 'Your analytics opt-out was removed from this browser.',
         disableFailed:
           'Could not turn off analytics. Allow local storage for this website and reload the page.',
         enableFailed:
@@ -1010,8 +1010,8 @@ export const messages = {
       analyticsOptOut: {
         title: 'Analytika webu',
         pending: 'Vypínám analytiku v tomto prohlížeči…',
-        disabled: 'Analytika tohoto webu je v tomto prohlížeči vypnutá.',
-        enabled: 'Analytika je znovu zapnutá a bude fungovat od příští návštěvy.',
+        disabled: 'Vypnutí analytiky bylo uloženo v tomto prohlížeči.',
+        enabled: 'Vypnutí analytiky bylo zrušeno v tomto prohlížeči.',
         disableFailed:
           'Analytiku se nepodařilo vypnout. Povol pro tento web místní úložiště a načti stránku znovu.',
         enableFailed:
