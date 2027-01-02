@@ -1,12 +1,12 @@
 import { useTranslations } from 'next-intl'
 import type { ReactNode } from 'react'
+import homeStyles from '../../Home.module.scss'
 import { HeroLandscape } from './HeroLandscape'
 import { HomePortraitLink } from './HomePortraitLink'
 import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
 import { Introduction } from './Introduction'
 import type { OngoingFacts } from './ongoing'
 import styles from './Hero.module.scss'
-import homeStyles from '../../Home.module.scss'
 import { Signature } from '@/components/Signature/Signature'
 
 export function Hero({
