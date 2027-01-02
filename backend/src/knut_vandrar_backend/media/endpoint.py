@@ -45,6 +45,7 @@ from knut_vandrar_backend.media.restore_identity import (
     RestoreOperation,
     require_restore_schema,
 )
+from knut_vandrar_backend.media.restore_retention import rotate
 from knut_vandrar_backend.media.storage import (
     DIGEST,
     media_path,
@@ -378,6 +379,17 @@ def _read_volume(root: Path) -> Iterator[None]:
         yield
 
 
+def require_vps_restore_identity(environment: str, database: str) -> None:
+    if (
+        environment not in {"dev", "prod"}
+        or environment != settings.deployment_environment
+        or database != settings.database_url.database
+    ):
+        raise ValueError(
+            "The selected environment or database differs from the restore destination"
+        )
+
+
 def serve(action: str, application: str, args: list[str]) -> None:
     root = settings.media_root
     if action in {
@@ -422,7 +434,25 @@ def serve(action: str, application: str, args: list[str]) -> None:
             quiesced=action == "cutover-quiesced",
         )
     elif action == "restore-reconcile":
+        if len(args) == 3:
+            require_vps_restore_identity(args[2], args[1])
+
         reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
+    elif action == "restore-rotate":
+        environment, operation, database, state_dir = args
+        require_vps_restore_identity(environment, database)
+        retired, warning = rotate(
+            settings.database_url,
+            RestoreOperation(operation, database),
+            Path(state_dir),
+            environment,
+        )
+        for name in retired:
+            event(notice=f"Retired verified restore predecessor {name}.")
+        if warning:
+            event(notice=f"Warning: Restore predecessor rotation stopped. {warning}")
+
+        reply({"retired": retired, "warning": warning})
     elif action == "restore-schema":
         with snapshot() as db:
             schema = require_current_schema(db)

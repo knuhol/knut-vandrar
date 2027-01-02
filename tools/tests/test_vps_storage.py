@@ -1,6 +1,7 @@
 """Verify deployment and operation arguments without a Docker daemon or credentials."""
 
 import fcntl
+import json
 import os
 import signal
 import subprocess
@@ -193,7 +194,7 @@ class DevelopmentStorage(unittest.TestCase):
     def automation_fixture(self, *services):
         (self.root / "running").write_text("\n".join(services))
         (self.root / "automation.py").write_text(
-            """import json, time
+            """import fcntl, json, time
 args = sys.argv[1:]
 if 'ps' in args:
     ids = {'backend': 'a' * 64, 'translation-worker': 'b' * 64}
@@ -209,9 +210,28 @@ elif 'cutover-quiesced' in args:
         time.sleep(0.05)
     if Path('failed-switch').exists():
         raise SystemExit(1)
-    print(json.dumps({'integrity': {}, 'rollback_protection': 'fixture'}))
+    print(json.dumps({'integrity': {'valid': [], 'missing': [], 'corrupt': []}, 'rollback_protection': 'fixture'}))
 elif 'restore-reconcile' in args:
-    print(json.dumps({'status': 'before-cutover', 'cutover_in_progress': False}))
+    state = Path('reconcile-status')
+    status = state.read_text() if state.exists() else 'before-cutover'
+    print(json.dumps({'status': status, 'cutover_in_progress': False}))
+elif 'restore-rotate' in args:
+    environment, operation, database, state_mount = args[-4:]
+    assert database == 'fixture' and operation == 'a' * 24
+    source, destination, mode = args[args.index('--volume') + 1].rsplit(':', 2)
+    assert Path(source).resolve() == (Path.cwd() / 'knut-vandrar').resolve()
+    assert destination == state_mount and mode == 'ro'
+    with Path(f'knut-vandrar/{environment}.lock').open('rb') as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert not Path(f'knut-vandrar/{environment}.restore').exists()
+        with Path('events').open('a') as log:
+            log.write(f'rotate {environment}\\n')
+        while Path('hold-rotation').exists():
+            time.sleep(0.05)
+        warning = 'fixture retirement refused' if Path('rotation-warning').exists() else None
+        if warning:
+            print('KV_OPERATION_EVENT ' + json.dumps({'notice': warning}), file=sys.stderr)
+        print(json.dumps({'retired': [], 'warning': warning}))
 else:
     raise SystemExit(2)
 """
@@ -223,7 +243,11 @@ import sys
 from pathlib import Path
 action = sys.argv[1]
 ids = {'a' * 64: 'backend', 'b' * 64: 'translation-worker'}
-if action == 'inspect':
+if action == 'ps':
+    assert sys.argv[2:] == ['--all', '--quiet', '--filter', 'label=org.knut-vandrar.restore-operation=' + 'a' * 24]
+    if Path('restore-helper-running').exists():
+        print('f' * 12)
+elif action == 'inspect':
     assert ids[sys.argv[-1]] in Path('running').read_text().splitlines()
     if Path('flapping-worker').exists():
         count = Path('startup-polls')
@@ -280,7 +304,7 @@ except BlockingIOError:
         self.assertEqual((self.root / "running").read_text(), "translation-worker")
         self.assertEqual(
             (self.root / "events").read_text().splitlines(),
-            ["stop translation-worker", "cutover", "start translation-worker"],
+            ["stop translation-worker", "cutover", "start translation-worker", "rotate dev"],
         )
 
     def test_same_environment_recovery_leaves_api_and_paid_worker_offline(self):
@@ -351,6 +375,107 @@ except BlockingIOError:
                     self.cutover(environment, "sanitized")
                 self.assertIn("deployment or restore is already running", error.exception.stderr)
                 self.assertFalse((self.root / "events").exists())
+
+    def test_restore_finish_rotates_only_after_verified_hold_release(self):
+        self.automation_fixture()
+        for environment, status in (("dev", "before-cutover"), ("prod", "verified")):
+            hold = self.state / f"{environment}.restore"
+            hold.write_text(
+                json.dumps(
+                    {
+                        "operation": "a" * 24,
+                        "database": "fixture",
+                        "mode": "recovery",
+                        "containers": [],
+                    }
+                )
+            )
+            reconcile_status = self.root / "reconcile-status"
+            reconcile_status.write_text("unknown")
+            finish = (environment, "restore-backend", "restore-finish")
+            with (self.state / f"{environment}.lock").open("w") as lease:
+                fcntl.flock(lease, fcntl.LOCK_SH)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.operation_args(*finish, automation=True)
+                self.assertIn("deployment or restore is already running", error.exception.stderr)
+            helper = self.root / "restore-helper-running"
+            helper.touch()
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.operation_args(*finish, automation=True)
+            self.assertTrue(hold.exists())
+            self.assertFalse((self.root / "events").exists())
+            helper.unlink()
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                self.operation_args(*finish, automation=True)
+            self.assertIn("unresolved", error.exception.stderr)
+            self.assertTrue(hold.exists())
+
+            reconcile_status.write_text(status)
+            self.operation_args(*finish, automation=True)
+            self.assertFalse(hold.exists())
+
+        self.assertEqual((self.root / "events").read_text().splitlines(), ["rotate prod"])
+
+    def test_rotation_warning_preserves_successful_restore_result(self):
+        self.automation_fixture()
+        (self.root / "rotation-warning").touch()
+        result = subprocess.run(
+            self.operation_command(
+                "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "3"
+            ),
+            cwd=self.root,
+            env=self.fixture_environment(True),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("fixture retirement refused", result.stderr)
+        self.assertFalse(json.loads(result.stdout)["maintenance_hold"])
+
+    def test_rotation_helper_keeps_lock_after_launcher_exits(self):
+        self.automation_fixture()
+        pause = self.root / "hold-rotation"
+        pause.touch()
+        command = self.operation_command(
+            "dev", "restore-backend", "cutover", "a" * 24, "fixture", "sanitized", "3"
+        )
+        with subprocess.Popen(
+            command,
+            cwd=self.root,
+            env=self.fixture_environment(True),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        ) as process:
+            try:
+                events = self.root / "events"
+                deadline = time.monotonic() + 10
+                while not events.exists() or "rotate dev" not in events.read_text():
+                    self.assertIsNone(process.poll())
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+
+                # Stop the launcher alone. The fixture models the daemon-owned helper surviving.
+                process.kill()
+                process.wait(timeout=10)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.cutover("dev", "sanitized")
+                self.assertIn("deployment or restore is already running", error.exception.stderr)
+            finally:
+                pause.unlink()
+                if process.poll() is None:
+                    process.kill()
+
+        with (self.state / "dev.lock").open("rb") as lease:
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                else:
+                    break
 
     def test_interrupted_destination_cannot_restart_without_its_lock(self):
         self.automation_fixture("backend")

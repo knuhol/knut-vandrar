@@ -66,6 +66,9 @@ in [repository authority](../AGENTS.md#restricted-vps-access).
    [backup and recovery procedure](database-backups.md) and its database-generation rules.
 3. Record the intended changes, affected services, acceptable downtime, recovery point and explicit
    stop conditions. Proceed only after the owner confirms them.
+4. Review [automatic predecessor retention](database-backups.md#automatic-vps-predecessor-retention)
+   results for DEV and PROD. Check any warnings and record unresolved holds, staging copies or
+   excess predecessors that need owner reconciliation.
 
 ## 3. Apply and verify one change at a time
 

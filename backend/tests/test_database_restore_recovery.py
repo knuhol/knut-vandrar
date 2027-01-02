@@ -1,6 +1,8 @@
 """Exercise the restore CLI with genuine PostgreSQL archives and killed endpoints."""
 
 import argparse
+import fcntl
+import json
 import os
 import shutil
 import signal
@@ -8,6 +10,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stdout
+from dataclasses import replace
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
@@ -23,10 +26,11 @@ from knut_vandrar_backend.database.session import create_database_engine
 from knut_vandrar_backend.media import endpoint
 from knut_vandrar_backend.media.cli import Endpoint, database_restore, reconcile_restore
 from knut_vandrar_backend.media.database_backup import write_database_zip
+from knut_vandrar_backend.media.inventory import pins_in
 from knut_vandrar_backend.media.manifest import Manifest
 from knut_vandrar_backend.media.presentation import Reporter
 from knut_vandrar_backend.media.progress import Progress
-from knut_vandrar_backend.media.restore import lock_cutover, maintenance
+from knut_vandrar_backend.media.restore import RestoreEvidence, databases, lock_cutover, maintenance
 from knut_vandrar_backend.media.restore_identity import RestoreOperation
 from knut_vandrar_backend.models.hike import Hike
 from knut_vandrar_backend.models.overnight import OvernightStay
@@ -371,6 +375,149 @@ def test_live_restore_rejects_an_older_destination_endpoint(
             )
 
         assert database_names(engine.connect()) == before
+
+
+@pytest.mark.parametrize("environment", ["dev", "prod"])
+def test_vps_rotation_keeps_three_newest_without_changing_media(
+    native_media: Native, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, environment: str
+) -> None:
+    engine, _, root = native_media
+    destination = engine.url.database or ""
+    output = tmp_path / "restore.zip"
+    state = tmp_path / "restore-state"
+    state.mkdir()
+    lock_file = state / f"{environment}.lock"
+    lock_file.touch()
+    # Reverse lexical order so it cannot coincidentally match cutover order.
+    operations = [RestoreOperation(char * 24, destination) for char in "edcba"]
+    oldest, second, third, fourth, latest = operations
+    staging = RestoreOperation("f" * 24, destination).staged
+
+    with Reporter(stream=StringIO()) as report, maintenance(engine.url) as admin:
+        admin.execution_options(isolation_level="AUTOCOMMIT")
+        target = native_endpoint(native_media, monkeypatch, report)
+        target.environment = environment
+        target.standalone_restore = True
+        monkeypatch.setenv("DEPLOYMENT_ENVIRONMENT", environment)
+        archive(native_media, target, output, HEAD, HEAD, source_environment=environment)
+        original_archive = output.read_bytes()
+        engine.dispose()
+
+        def rotate(operation: RestoreOperation) -> dict[str, Any]:
+            result = json.loads(
+                target.backend(
+                    "restore-rotate", b"", environment, operation.id, destination, str(state)
+                )
+            )
+            assert isinstance(result, dict)
+
+            return result
+
+        def exists(operation: RestoreOperation) -> bool:
+            return operation.previous in databases(admin, operation)
+
+        try:
+            for operation in operations:
+                monkeypatch.setattr(
+                    "knut_vandrar_backend.media.cli.uuid4",
+                    lambda op=operation: UUID(hex=op.id + "0" * 8),
+                )
+                monkeypatch.setattr(sys, "stdin", StringIO(f"restore local {destination}\n"))
+                result = database_restore(
+                    target, argparse.Namespace(source=output, dry_run=False), report, destination
+                )
+                assert result.code == 0, result
+                assert result.details["Restore operation"] == operation.id
+                if operation in (oldest, second, third):
+                    assert rotate(operation) == {"retired": [], "warning": None}
+                elif operation == fourth and environment == "dev":
+                    assert rotate(operation) == {"retired": [oldest.previous], "warning": None}
+                elif operation == fourth:
+                    client_engine = create_database_engine(engine.url.set(database=oldest.previous))
+                    try:
+                        with client_engine.connect() as client:
+                            outcome = rotate(operation)
+                            assert outcome["warning"] and outcome["retired"] == []
+                            assert all(exists(op) for op in operations[:4])
+                            assert client.exec_driver_sql("SELECT 1").scalar_one() == 1
+                    finally:
+                        client_engine.dispose()
+
+            remaining = operations
+            if environment == "dev":
+                remaining = operations[1:]
+            assert all(exists(op) for op in remaining)
+            stale = rotate(fourth)
+            assert stale["warning"] and stale["retired"] == []
+
+            other_environment = "prod"
+            if environment == "prod":
+                other_environment = "dev"
+
+            with pytest.raises(ValueError, match="environment"):
+                target.backend(
+                    "restore-rotate", b"", other_environment, latest.id, destination, str(state)
+                )
+            assert all(exists(op) for op in remaining)
+
+            hold = state / f"{environment}.restore"
+            hold.touch()
+            assert "maintenance hold" in rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            hold.unlink()
+
+            with lock_file.open("rb") as lease:
+                fcntl.flock(lease, fcntl.LOCK_SH)
+                assert "acquired the lock" in rotate(latest)["warning"]
+                assert all(exists(op) for op in remaining)
+
+            admin.exec_driver_sql(f"CREATE DATABASE {staging}")
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            admin.exec_driver_sql(f"DROP DATABASE {staging}")
+
+            active = RestoreEvidence.read(databases(admin, latest)[destination][1])
+            assert active is not None
+            replace(active, media={"valid": 0, "missing": 1, "corrupt": 0}).write(
+                admin, destination
+            )
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            active.write(admin, destination)
+
+            protected = remaining[0].previous
+            admin.exec_driver_sql(f"ALTER DATABASE {protected} ALLOW_CONNECTIONS false")
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            admin.exec_driver_sql(f"ALTER DATABASE {protected} ALLOW_CONNECTIONS true")
+
+            # The third predecessor carries the evidence that identifies the second.
+            record = RestoreEvidence.read(databases(admin, third)[third.previous][1])
+            assert record is not None
+            replace(record, original_oid=record.original_oid + 1).write(admin, third.previous)
+            assert rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            record.write(admin, third.previous)
+
+            pins = pins_in(root)
+            assert pins
+            excess = [op.previous for op in remaining[:-3]]
+            assert rotate(latest) == {
+                "retired": excess,
+                "warning": None,
+            }
+            assert all(exists(op) for op in (third, fourth, latest))
+            assert not exists(oldest) and not exists(second)
+            assert pins_in(root) == pins
+            assert output.read_bytes() == original_archive
+            assert rotate(latest) == {"retired": [], "warning": None}
+        finally:
+            for name in (
+                staging,
+                *(op.staged for op in operations),
+                *(op.previous for op in operations),
+            ):
+                admin.exec_driver_sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
 
 
 def test_vps_cutover_refuses_a_writer_returning_during_staging(
