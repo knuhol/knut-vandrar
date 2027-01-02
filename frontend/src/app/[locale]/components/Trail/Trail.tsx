@@ -93,10 +93,10 @@ export function Trail({ locale }: { locale: Locale }) {
     }
 
     let mounted = true
-    trail.setAttribute('data-home-pending', '')
-    void Promise.allSettled(urls.map(decodeHomeImage)).then(() => {
+    trail.dataset.homePending = ''
+    void Promise.allSettled(urls.map((source) => decodeHomeImage(source))).finally(() => {
       if (mounted) {
-        trail.removeAttribute('data-home-pending')
+        delete trail.dataset.homePending
       }
     })
 

@@ -97,15 +97,15 @@ export function HeroLandscape() {
       const source = '/trail/' + locale + (stacked ? '-stacked' : '') + '-cue.svg'
       if (source !== wordSource) {
         wordSource = source
-        svg.setAttribute('data-home-pending', '')
+        svg.dataset.homePending = ''
         word.setAttribute('href', source)
-        void Promise.allSettled([COMPASS_IMAGE, NEEDLE_IMAGE, source].map(decodeHomeImage)).then(
-          () => {
-            if (mounted && wordSource === source) {
-              svg.removeAttribute('data-home-pending')
-            }
-          },
-        )
+        void Promise.allSettled(
+          [COMPASS_IMAGE, NEEDLE_IMAGE, source].map((source) => decodeHomeImage(source)),
+        ).finally(() => {
+          if (mounted && wordSource === source) {
+            delete svg.dataset.homePending
+          }
+        })
       }
       for (const [index, image] of [dial, word].entries()) {
         const [left, top, size] = index === 0 ? compass : label

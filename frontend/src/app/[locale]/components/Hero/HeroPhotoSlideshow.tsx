@@ -109,7 +109,9 @@ export function HeroPhotoSlideshow({
     }
 
     let mounted = true
-    void Promise.allSettled([FOREST_IMAGE, ...MIST_IMAGES].map(decodeHomeImage)).then(() => {
+    void Promise.allSettled(
+      [FOREST_IMAGE, ...MIST_IMAGES].map((source) => decodeHomeImage(source)),
+    ).finally(() => {
       if (mounted) {
         setBackdropReady(true)
       }
@@ -325,8 +327,8 @@ export function HeroPhotoSlideshow({
           )
         })}
         <div className={styles.mist}>
-          {MIST_IMAGES.map((src) => (
-            <span key={src} style={{ backgroundImage: `url(${src})` }} />
+          {MIST_IMAGES.map((source) => (
+            <span key={source} style={{ backgroundImage: `url(${source})` }} />
           ))}
         </div>
         <div className={styles.cloudWash} data-mist="" />
