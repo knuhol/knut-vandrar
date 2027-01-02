@@ -32,7 +32,7 @@
   }
   bottom: 42px;
   overflow: clip;
-  background: linear-gradient(#43564e, #263d32 56%, #192921);
+  background: linear-gradient(var(--color-eucalyptus), var(--color-forest-dark) 56%, transparent);
   &::after {
     content: '';
     position: absolute;
@@ -52,7 +52,7 @@
       content: '';
       position: absolute;
       inset: 0;
-      background: #43564e;
+      background: var(--color-eucalyptus);
       opacity: 0;
       transition: opacity var(--duration-image-reveal) var(--ease-entrance);
     }
