@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 
 import {
   initializeAnalytics,
+  isAnalyticsDisabled,
   stopAnalytics,
   trackHomeAction,
   trackPageView,
@@ -13,8 +14,24 @@ import {
 
 type AnalyticsConfig = { websiteId: string; scriptUrl: string }
 
+function subscribeToPreference(notify: () => void) {
+  window.addEventListener('storage', notify)
+  window.addEventListener('pageshow', notify)
+
+  return () => {
+    window.removeEventListener('storage', notify)
+    window.removeEventListener('pageshow', notify)
+  }
+}
+
 export function Analytics({ config }: { config: AnalyticsConfig | null }) {
+  return config && <AnalyticsTracker configured={config} />
+}
+
+function AnalyticsTracker({ configured }: { configured: AnalyticsConfig }) {
   const pathname = usePathname()
+  const disabled = useSyncExternalStore(subscribeToPreference, isAnalyticsDisabled, () => true)
+  const config = disabled ? null : configured
 
   useEffect(() => {
     if (!config) {

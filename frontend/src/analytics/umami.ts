@@ -12,6 +12,30 @@ let activeId: string | null = null
 let lastPage: string | null = null
 let previousPage: string | null = null
 const campaignParameters = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
+const OPT_OUT_KEY = 'umami.disabled'
+
+export function isAnalyticsDisabled() {
+  try {
+    return Boolean(window.localStorage.getItem(OPT_OUT_KEY))
+  } catch {
+    return false
+  }
+}
+
+export function saveAnalyticsPreference(disabled: boolean) {
+  try {
+    const storage = window.localStorage
+    if (disabled) {
+      storage.setItem(OPT_OUT_KEY, '1')
+    } else {
+      storage.removeItem(OPT_OUT_KEY)
+    }
+
+    return storage.getItem(OPT_OUT_KEY) === (disabled ? '1' : null)
+  } catch {
+    return false
+  }
+}
 
 export function analyticsUrl(input: string, keepCampaign = false) {
   const url = new URL(input, window.location.origin)
@@ -37,7 +61,7 @@ export function initializeAnalytics(id: string) {
   activeId = id
   // Guard every outgoing request, including requests made by the vendor tracker.
   window.umamiBeforeSend = (_type, payload) => {
-    if (!activeId) {
+    if (!activeId || isAnalyticsDisabled()) {
       return false
     }
     return {
@@ -64,7 +88,7 @@ function pagePayload(): Payload {
 }
 
 export function sendAnalyticsEvent(name: string, parameters: Parameters) {
-  if (!activeId) {
+  if (!activeId || isAnalyticsDisabled()) {
     return
   }
   const page = parameters.page_location
@@ -78,7 +102,7 @@ export function sendAnalyticsEvent(name: string, parameters: Parameters) {
 
 export function trackPageView() {
   const location = analyticsUrl(window.location.href, true)
-  if (!activeId || !window.umami || lastPage === location) {
+  if (!activeId || !window.umami || lastPage === location || isAnalyticsDisabled()) {
     return
   }
   window.umami.track(pagePayload())

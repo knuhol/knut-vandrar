@@ -57,14 +57,32 @@ test('starts disabled, tracks readiness and navigation, and ignores callbacks af
   expect(window.umamiBeforeSend?.('event', {})).toBe(false)
 })
 
-test('legacy consent and unavailable storage do not gate cookie-free analytics', () => {
+test('unavailable storage does not prevent loading the cookie-free tracker', () => {
   window.localStorage.setItem('knut-analytics-consent', JSON.stringify({ choice: 'rejected' }))
   const storage = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new Error('Storage unavailable')
   })
   render(<Analytics config={config} />)
   expect(screen.getByTestId('umami-script')).toBeInTheDocument()
-  expect(storage).not.toHaveBeenCalled()
+  expect(storage).toHaveBeenCalledWith('umami.disabled')
+})
+
+test('a saved opt-out skips the tracker across locales until the flag is removed', () => {
+  window.localStorage.setItem('umami.disabled', '1')
+  const view = render(<Analytics config={config} />)
+
+  for (const locale of ['sv', 'cs', 'en']) {
+    mockPathname = '/' + locale
+    window.history.pushState(null, '', mockPathname)
+    view.rerender(<Analytics config={config} />)
+    expect(screen.queryByTestId('umami-script')).not.toBeInTheDocument()
+  }
+
+  act(() => {
+    window.localStorage.removeItem('umami.disabled')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'umami.disabled' }))
+  })
+  expect(screen.getByTestId('umami-script')).toBeInTheDocument()
 })
 
 test.each(['en', 'sv', 'cs'])(
