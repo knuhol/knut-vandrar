@@ -1,3 +1,5 @@
+import { isAnalyticsDisabled } from './preference'
+
 type Parameters = Record<string, string | number | boolean>
 type Payload = Record<string, unknown>
 
@@ -37,7 +39,7 @@ export function initializeAnalytics(id: string) {
   activeId = id
   // Guard every outgoing request, including requests made by the vendor tracker.
   window.umamiBeforeSend = (_type, payload) => {
-    if (!activeId) {
+    if (!activeId || isAnalyticsDisabled()) {
       return false
     }
     return {
@@ -64,7 +66,7 @@ function pagePayload(): Payload {
 }
 
 export function sendAnalyticsEvent(name: string, parameters: Parameters) {
-  if (!activeId) {
+  if (!activeId || isAnalyticsDisabled()) {
     return
   }
   const page = parameters.page_location
@@ -78,7 +80,7 @@ export function sendAnalyticsEvent(name: string, parameters: Parameters) {
 
 export function trackPageView() {
   const location = analyticsUrl(window.location.href, true)
-  if (!activeId || !window.umami || lastPage === location) {
+  if (!activeId || !window.umami || lastPage === location || isAnalyticsDisabled()) {
     return
   }
   window.umami.track(pagePayload())

@@ -190,6 +190,18 @@ export const messages = {
         limited: 'För många försök. Försök igen om 15 minuter.',
         unavailable: 'Förhandsvisningen är inte tillgänglig just nu.',
       },
+      analyticsOptOut: {
+        title: 'Webbplatsanalys',
+        pending: 'Stänger av analys i den här webbläsaren…',
+        disabled: 'Analys är avstängd för den här webbplatsen i den här webbläsaren.',
+        enabled: 'Analys är aktiverad igen och återupptas vid nästa besök.',
+        disableFailed:
+          'Det gick inte att stänga av analys. Tillåt lokal lagring för den här webbplatsen och ladda om sidan.',
+        enableFailed:
+          'Det gick inte att aktivera analys igen. Kontrollera webbläsarens inställningar för lokal lagring och försök igen.',
+        enable: 'Aktivera analys igen',
+        requiresJavaScript: 'Aktivera JavaScript och ladda om sidan för att stänga av analys.',
+      },
       privacyPolicy: 'Integritetspolicy',
       sourceCode: 'Källkod',
       softwareLicense: 'Programvarulicens',
@@ -579,6 +591,18 @@ export const messages = {
         invalid: 'Incorrect password. Try again.',
         limited: 'Too many attempts. Try again in 15 minutes.',
         unavailable: 'The preview is currently unavailable.',
+      },
+      analyticsOptOut: {
+        title: 'Website analytics',
+        pending: 'Turning off analytics in this browser…',
+        disabled: 'Analytics is off for this website in this browser.',
+        enabled: 'Analytics is back on and will resume on your next visit.',
+        disableFailed:
+          'Could not turn off analytics. Allow local storage for this website and reload the page.',
+        enableFailed:
+          'Could not turn analytics back on. Check your browser’s local storage settings and try again.',
+        enable: 'Turn analytics back on',
+        requiresJavaScript: 'Enable JavaScript and reload the page to turn off analytics.',
       },
       privacyPolicy: 'Privacy policy',
       sourceCode: 'Source code',
@@ -982,6 +1006,19 @@ export const messages = {
         invalid: 'Nesprávné heslo. Zkus to znovu.',
         limited: 'Příliš mnoho pokusů. Zkus to znovu za 15 minut.',
         unavailable: 'Náhled je momentálně nedostupný.',
+      },
+      analyticsOptOut: {
+        title: 'Analytika webu',
+        pending: 'Vypínám analytiku v tomto prohlížeči…',
+        disabled: 'Analytika tohoto webu je v tomto prohlížeči vypnutá.',
+        enabled: 'Analytika je znovu zapnutá a bude fungovat od příští návštěvy.',
+        disableFailed:
+          'Analytiku se nepodařilo vypnout. Povol pro tento web místní úložiště a načti stránku znovu.',
+        enableFailed:
+          'Analytiku se nepodařilo znovu zapnout. Zkontroluj nastavení místního úložiště v prohlížeči a zkus to znovu.',
+        enable: 'Znovu zapnout analytiku',
+        requiresJavaScript:
+          'Pokud chceš vypnout analytiku, povol JavaScript a načti stránku znovu.',
       },
       privacyPolicy: 'Zásady ochrany soukromí',
       sourceCode: 'Zdrojový kód',

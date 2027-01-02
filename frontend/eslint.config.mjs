@@ -613,6 +613,15 @@ export default typescriptEslint.config(
     files: ['src/app/**/{not-found,global-not-found}.tsx'],
     rules: { 'unicorn/filename-case': 'off' },
   },
+  {
+    files: ['src/app/analytics/opt-out/**/*.{ts,tsx}'],
+    rules: {
+      'unicorn/filename-case': [
+        'error',
+        { cases: { camelCase: true, pascalCase: true }, ignore: ['^opt-out$'] },
+      ],
+    },
+  },
 
   {
     files: ['{src,tests}/**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}'],

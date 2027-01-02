@@ -97,3 +97,15 @@ test('preserves native performance metrics and sanitizes their URL without conve
   stopAnalytics()
   expect(window.umamiBeforeSend?.('performance', { data: metrics })).toBe(false)
 })
+
+test('a newly saved opt-out blocks pageviews, custom events and vendor performance requests', () => {
+  initializeAnalytics(ID)
+  window.umami = { track: jest.fn() }
+  window.localStorage.setItem('umami.disabled', '1')
+
+  trackPageView()
+  sendAnalyticsEvent('gallery_open', {})
+
+  expect(window.umami.track).not.toHaveBeenCalled()
+  expect(window.umamiBeforeSend?.('performance', {})).toBe(false)
+})

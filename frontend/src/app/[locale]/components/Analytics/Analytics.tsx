@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 
+import { isAnalyticsDisabled, subscribeToAnalyticsPreference } from '@/analytics/preference'
 import {
   initializeAnalytics,
   stopAnalytics,
@@ -13,13 +14,28 @@ import {
 
 type AnalyticsConfig = { websiteId: string; scriptUrl: string }
 
+function canTrack() {
+  return !isAnalyticsDisabled()
+}
+
+function canTrackOnServer() {
+  return false
+}
+
 export function Analytics({ config }: { config: AnalyticsConfig | null }) {
+  return config && <AnalyticsPreferenceGate config={config} />
+}
+
+function AnalyticsPreferenceGate({ config }: { config: AnalyticsConfig }) {
+  const enabled = useSyncExternalStore(subscribeToAnalyticsPreference, canTrack, canTrackOnServer)
+
+  return enabled && <AnalyticsTracker config={config} />
+}
+
+function AnalyticsTracker({ config }: { config: AnalyticsConfig }) {
   const pathname = usePathname()
 
   useEffect(() => {
-    if (!config) {
-      return
-    }
     initializeAnalytics(config.websiteId)
 
     return () => {
@@ -28,9 +44,6 @@ export function Analytics({ config }: { config: AnalyticsConfig | null }) {
   }, [config])
 
   useEffect(() => {
-    if (!config) {
-      return
-    }
     trackPageView()
     function action(event: MouseEvent) {
       if (!(event.target instanceof Element)) {
@@ -47,10 +60,6 @@ export function Analytics({ config }: { config: AnalyticsConfig | null }) {
       document.removeEventListener('click', action, true)
     }
   }, [config, pathname])
-
-  if (!config) {
-    return null
-  }
 
   return (
     <Script
