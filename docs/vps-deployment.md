@@ -13,11 +13,11 @@ account needs Docker access and a read-only deploy key if the repository is priv
 matching encrypted [environment files and keys](configuration.md) before deployment.
 
 Shared Traefik configuration and operations are maintained in
-[knut-infra](https://github.com/knuhol/knut-infra). This repository's Compose routing overlays attach
-the application to the external `vandrar_web-net` network and specify its routers, domains,
-entrypoints, and resolver. Traefik routes public backend API paths to FastAPI. The Next.js server
-handles the website and its own routes, including the admin proxy and language
-endpoint. PostgreSQL publishes only to loopback, normally 5433 for development and 5432 for
+[knut-infra](https://github.com/knuhol/knut-infra). The base VPS Compose file attaches the frontend
+and backend to the external `vandrar_web-net` network. The routing overlays specify the routers,
+domains, entrypoints, and resolver. Traefik routes public backend API paths to FastAPI. The Next.js
+server handles the website and its own routes, including the admin proxy and language endpoint.
+PostgreSQL publishes only to loopback, normally 5433 for development and 5432 for
 production. Use an SSH tunnel for authorized external database access.
 
 ### Frontend connections
