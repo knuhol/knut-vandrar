@@ -28,7 +28,7 @@ export function FeaturedFilm({ film }: { film: Omit<Film, 'hikeId'> }) {
         aria-label={t('watchLabel', { title: film.title })}
         aria-haspopup="dialog"
       />
-      <div className={styles.media}>
+      <div className={styles.media} data-home-image="">
         <RevealImage
           fit="cover"
           onError={(event) => {
@@ -36,6 +36,7 @@ export function FeaturedFilm({ film }: { film: Omit<Film, 'hikeId'> }) {
           }}
           {...film.thumbnail}
           alt=""
+          loading="eager"
           sizes="126px"
         />
         <span className={styles.play}>

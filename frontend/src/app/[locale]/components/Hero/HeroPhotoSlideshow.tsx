@@ -1,17 +1,28 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react'
 import { useTranslations } from 'next-intl'
 import Image from 'next/image'
 
+import { decodeHomeImage, HOME_MOTION_QUERY, HomeEntranceReady } from '../HomeEntrance'
 import { heroPhotos, shuffleHeroPhotos } from './homeHeroPhotos'
 import styles from './Hero.module.scss'
 import { responsiveMedia } from '@/config/breakpoints'
 
-const MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
+const FOREST_IMAGE = '/brand/forest.svg#transparent-sky'
+const MIST_IMAGES = ['/trail/mist-0.webp', '/trail/mist-1.webp', '/trail/mist-2.webp']
 
 function subscribeToMotion(change: () => void) {
-  const preference = window.matchMedia(MOTION_QUERY)
+  const preference = window.matchMedia(HOME_MOTION_QUERY)
   preference.addEventListener('change', change)
 
   return () => {
@@ -47,7 +58,7 @@ export function HeroPhotoSlideshow({
 }) {
   const motionAllowed = useSyncExternalStore(
     subscribeToMotion,
-    () => window.matchMedia(MOTION_QUERY).matches,
+    () => window.matchMedia(HOME_MOTION_QUERY).matches,
     () => false,
   )
   const pageVisible = useSyncExternalStore(
@@ -55,10 +66,12 @@ export function HeroPhotoSlideshow({
     () => !document.hidden,
     () => false,
   )
+  const entranceReady = useContext(HomeEntranceReady)
   const artwork = useRef<HTMLDivElement>(null)
   const t = useTranslations('Site.homepage')
   const playing = useRef<Animation[]>([])
   const entrance = useRef<Animation | undefined>(undefined)
+  const [backdropReady, setBackdropReady] = useState(false)
   const [heroVisible, setHeroVisible] = useState(false)
   const [order, setOrder] = useState(initialPhotoOrder)
   const [active, setActive] = useState(initialPhotoOrder[0])
@@ -91,7 +104,25 @@ export function HeroPhotoSlideshow({
   }, [])
 
   useEffect(() => {
+    if (!motionAllowed) {
+      return
+    }
+
+    let mounted = true
+    void Promise.allSettled([FOREST_IMAGE, ...MIST_IMAGES].map(decodeHomeImage)).then(() => {
+      if (mounted) {
+        setBackdropReady(true)
+      }
+    })
+
+    return () => {
+      mounted = false
+    }
+  }, [motionAllowed])
+
+  useEffect(() => {
     if (
+      !entranceReady ||
       !motionAllowed ||
       !pageVisible ||
       !heroVisible ||
@@ -122,6 +153,7 @@ export function HeroPhotoSlideshow({
     activeReady,
     available,
     currentPosition,
+    entranceReady,
     heroVisible,
     motionAllowed,
     pageVisible,
@@ -129,7 +161,7 @@ export function HeroPhotoSlideshow({
   ])
 
   useEffect(() => {
-    if (!activeReady || !motionAllowed) {
+    if (!entranceReady || !activeReady || !motionAllowed) {
       return
     }
     entrance.current = settleNeedle(artwork.current, 0)
@@ -138,7 +170,7 @@ export function HeroPhotoSlideshow({
       entrance.current?.cancel()
       entrance.current = undefined
     }
-  }, [activeReady, motionAllowed])
+  }, [entranceReady, activeReady, motionAllowed])
 
   useLayoutEffect(() => {
     const next = artwork.current?.querySelector('[data-slide="inactive"]')
@@ -223,7 +255,9 @@ export function HeroPhotoSlideshow({
   return (
     <div
       className={styles.artwork}
-      data-playing={motionAllowed && pageVisible && heroVisible}
+      data-playing={entranceReady && motionAllowed && pageVisible && heroVisible}
+      data-home-reveal=""
+      data-home-pending={!backdropReady || (!activeReady && available.length > 0) ? '' : undefined}
       ref={artwork}
       aria-hidden="true"
     >
@@ -253,7 +287,7 @@ export function HeroPhotoSlideshow({
                 unoptimized
                 loading={isBackground ? 'lazy' : 'eager'}
                 fetchPriority={isBackground ? 'low' : 'high'}
-                style={{ '--position': photo.position } as React.CSSProperties}
+                style={{ '--position': photo.position } as CSSProperties}
                 onLoad={(event) => {
                   if (event.currentTarget.naturalWidth === 0) {
                     return
@@ -291,13 +325,16 @@ export function HeroPhotoSlideshow({
           )
         })}
         <div className={styles.mist}>
-          <span />
-          <span />
-          <span />
+          {MIST_IMAGES.map((src) => (
+            <span key={src} style={{ backgroundImage: `url(${src})` }} />
+          ))}
         </div>
         <div className={styles.cloudWash} data-mist="" />
       </div>
-      <div className={styles.forest} />
+      <div
+        className={styles.forest}
+        style={{ '--hero-forest-image': `url(${FOREST_IMAGE})` } as CSSProperties}
+      />
       <div className={styles.scrim} />
       <div className={styles.place}>
         {activeReady && <span data-label="">{t(`photoLabels.${String(active)}`)}</span>}

@@ -1,15 +1,19 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 
+import { HomeEntranceReady } from '../HomeEntrance'
 import styles from './Hero.module.scss'
 
+import { PhotoPlaceholder } from '@/components/PhotoPlaceholder/PhotoPlaceholder'
 import { RevealImage } from '@/components/RevealImage/RevealImage'
 import { authorPortrait, homePortraitSizes } from '@/config/authorPortrait'
 import { Link } from '@/i18n/navigation'
 import { prefetchAuthorPortrait } from '@/navigation/prefetchAuthorPortrait'
 
 export function HomePortraitLink({ label, children }: { label: string; children: ReactNode }) {
+  const entranceReady = useContext(HomeEntranceReady)
+
   return (
     <Link
       href="/about"
@@ -21,11 +25,13 @@ export function HomePortraitLink({ label, children }: { label: string; children:
       className={styles.portraitLink}
     >
       <span className={styles.pin} />
-      <span className={styles.crop}>
+      <span className={styles.crop} data-home-image="">
+        <PhotoPlaceholder hold={!entranceReady} portrait />
         <RevealImage
           {...authorPortrait}
           sizes={homePortraitSizes}
           alt=""
+          loading="eager"
           fit="cover"
           onError={(event) => {
             event.currentTarget.hidden = true

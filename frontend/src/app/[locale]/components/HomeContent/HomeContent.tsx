@@ -28,7 +28,7 @@ export function HomeContent({ locale, content, picks }: Props) {
   const arrow = <IconArrowRight className={styles.arrow} aria-hidden size={21} />
 
   return (
-    <div className={styles.frame} data-trail="">
+    <div className={styles.frame} data-trail="" data-home-frame="">
       <Trail locale={locale} />
       {(['stories', 'learn', 'plan'] as const).map((section) => (
         <span
@@ -40,7 +40,7 @@ export function HomeContent({ locale, content, picks }: Props) {
       ))}
       <section tabIndex={-1} id="stories" className={styles.stories}>
         <SectionIntro locale={locale} section="stories" tag={t('storiesTag')} />
-        <Suspense fallback={null}>
+        <Suspense fallback={<span hidden data-home-pending="" />}>
           <Stories locale={locale} content={content} />
         </Suspense>
         <ButtonLink size="small" data-home-action="stories_all" href="/hikes">
@@ -48,7 +48,14 @@ export function HomeContent({ locale, content, picks }: Props) {
         </ButtonLink>
       </section>
       <section id="learn" className={styles.learn}>
-        <Suspense fallback={<SectionIntro section="learn" tag={t('learnTag')} locale={locale} />}>
+        <Suspense
+          fallback={
+            <>
+              <span hidden data-home-pending="" />
+              <SectionIntro section="learn" tag={t('learnTag')} locale={locale} />
+            </>
+          }
+        >
           <FieldNote locale={locale} content={content} />
         </Suspense>
       </section>
@@ -71,9 +78,10 @@ export function HomeContent({ locale, content, picks }: Props) {
                   href={locationPath(locale, location)}
                   data-home-action={'plan_pick_' + String(featureIndex + 1)}
                   data-link-kind="location"
+                  data-home-image=""
                   prefetch={false}
                 >
-                  <LocationPhoto item={item} />
+                  <LocationPhoto item={item} loading="eager" />
                   <div className={styles.meta}>{site(`locationKind.${location.kind}`)}</div>
                   <Heading as="h3">
                     {location.name}

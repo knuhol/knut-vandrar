@@ -112,8 +112,8 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
               prefetch={false}
               href={locationPath(locale, location)}
             >
-              <div className={styles.media}>
-                <LocationPhoto item={pick} />
+              <div className={styles.media} data-home-image="">
+                <LocationPhoto item={pick} loading="eager" />
               </div>
               <div>
                 <small>
@@ -155,7 +155,7 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
             href={hikePath(locale, hike.slug)}
           >
             {planned ? (
-              <span className={styles.route} aria-hidden="true">
+              <span className={styles.route} aria-hidden="true" data-home-outline="">
                 <Suspense
                   fallback={
                     <noscript>
@@ -167,7 +167,7 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
                 </Suspense>
               </span>
             ) : (
-              <div className={styles.media}>
+              <div className={styles.media} data-home-image="">
                 <HighlightCover
                   src={cover.card}
                   fallback={fallbackCoverFor(hike.location_is_mountain).card}

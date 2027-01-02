@@ -17,7 +17,7 @@ export function StoryPhoto({
   }
 
   return (
-    <picture className={styles.shot}>
+    <picture className={styles.shot} data-home-image="">
       {sources?.length ? (
         <source
           sizes="(max-width:640px) 18vw,104px"
@@ -31,6 +31,7 @@ export function StoryPhoto({
         src={imageUrl(url)}
         fill
         alt={image.alt}
+        loading="eager"
         fit="cover"
         unoptimized
         onError={(event) => {

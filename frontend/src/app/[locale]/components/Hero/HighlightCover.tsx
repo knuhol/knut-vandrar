@@ -12,6 +12,7 @@ export function HighlightCover({ src, fallback }: { src: string; fallback: strin
       key={source}
       src={source}
       alt=""
+      loading="eager"
       fit="cover"
       fill
       unoptimized

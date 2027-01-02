@@ -1,9 +1,36 @@
-// Match the landscape and thumbnail fades without changing other pages.
-.imageMotion {
+.entrance {
   --duration-image-reveal: 520ms;
   --ease-entrance: ease-in-out;
 
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    :is([data-home-reveal], [data-home-outline] > svg, [data-home-frame]) {
+      transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    // Lower photos are revealed by the frame's opacity, along with the copy and illustrations.
+    [data-home-frame] [data-home-image] {
+      --duration-image-reveal: 0ms;
+    }
+
+    &[data-home-ready='false'] {
+      :is([data-home-reveal], [data-home-outline] > svg, [data-home-image] img) {
+        opacity: 0;
+      }
+
+      [data-home-frame]:not(:focus-within) {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      [data-home-frame]:focus-within {
+        transition: none;
+      }
+    }
+
     @starting-style {
       img[data-image-ready] {
         opacity: 0;

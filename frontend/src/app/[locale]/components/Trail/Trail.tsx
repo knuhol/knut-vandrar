@@ -1,7 +1,8 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { decodeHomeImage } from '../HomeEntrance'
 import { Fire, Moose, Swarm } from './SceneDetails'
 import { frameLayout, route, type Layout } from './geometry'
 import { trackWalker } from './walker'
@@ -76,9 +77,38 @@ export function Trail({ locale }: { locale: Locale }) {
     }
   }, [layout])
 
+  const stacked = layout?.stacked
+  useEffect(() => {
+    const trail = svg.current
+    if (stacked === undefined || !trail?.parentElement) {
+      return
+    }
+
+    const urls = Array.from(trail.querySelectorAll('image'), (image) => image.href.baseVal)
+    for (const side of ['::before', '::after']) {
+      const background = getComputedStyle(trail.parentElement, side).backgroundImage
+      if (background.startsWith('url("')) {
+        urls.push(background.slice(5, -2))
+      }
+    }
+
+    let mounted = true
+    trail.setAttribute('data-home-pending', '')
+    void Promise.allSettled(urls.map(decodeHomeImage)).then(() => {
+      if (mounted) {
+        trail.removeAttribute('data-home-pending')
+      }
+    })
+
+    return () => {
+      mounted = false
+    }
+  }, [locale, stacked])
+
   return (
     <svg
       ref={svg}
+      data-home-pending=""
       className={styles.land}
       aria-hidden="true"
       strokeLinecap="round"
