@@ -14,6 +14,7 @@ import { drawTrail } from './Trail/drawTrail'
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 const POSITIONED_REVEAL_MS = 150
 const COMPASS_DELAY_MS = 120
+const PHOTO_SYNC_GRACE_MS = 400
 type EntrancePhase = 'initial' | 'positioned' | 'scenes-ready' | 'ready' | 'complete'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
@@ -39,6 +40,8 @@ export function HomeEntrance({ className, children }: { className: string; child
     const imageDecodes = new WeakMap<HTMLImageElement, { source: string; settled: boolean }>()
     let frame = 0
     let positioning = false
+    let photoGraceTimer = 0
+    let photoGraceExpired = false
     let disposed = false
 
     const imagePending = (image: HTMLImageElement) => {
@@ -97,11 +100,18 @@ export function HomeEntrance({ className, children }: { className: string; child
           const pendingImages = [
             ...home.querySelectorAll<HTMLImageElement>('[data-home-image] img'),
           ].map((image) => imagePending(image))
-          if (
-            home.dataset.homeScenesReady !== 'true' ||
-            pendingArtwork ||
-            pendingImages.includes(true)
-          ) {
+          const pendingHero = home.querySelector('[data-slide="active"][data-ready="false"]')
+          if (home.dataset.homeScenesReady !== 'true' || pendingHero) {
+            return
+          }
+          if (!photoGraceExpired && (pendingArtwork || pendingImages.includes(true))) {
+            if (!photoGraceTimer) {
+              // Give the remaining photos a short chance to join the shared reveal.
+              photoGraceTimer = window.setTimeout(() => {
+                photoGraceExpired = true
+                check()
+              }, PHOTO_SYNC_GRACE_MS)
+            }
             return
           }
         }
@@ -122,6 +132,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       home.removeEventListener('load', check, true)
       home.removeEventListener('error', check, true)
       window.cancelAnimationFrame(frame)
+      window.clearTimeout(photoGraceTimer)
     }
     observer.observe(home, {
       subtree: true,
@@ -131,6 +142,8 @@ export function HomeEntrance({ className, children }: { className: string; child
         'data-home-pending',
         'data-home-position-pending',
         'data-home-scenes-ready',
+        'data-ready',
+        'data-slide',
         'data-image-ready',
         'hidden',
         'src',
