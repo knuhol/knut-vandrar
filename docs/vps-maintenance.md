@@ -33,6 +33,24 @@ in [repository authority](../AGENTS.md#restricted-vps-access).
   status. Include self-hosted Umami if it is on this host. Track any unrelated maintenance
   separately.
 
+### Monthly media capacity check
+
+1. Run `df -h /` and record total, used and available space and utilization. For both production
+   and development, find the actual volume mounted at `/media` on the backend container using
+   `docker inspect` and the [Compose project names](vps-deployment.md#persistent-stores). Get each
+   volume's mountpoint with `docker volume inspect --format '{{ .Mountpoint }}' <volume>` and run
+   `du -sh` on each mountpoint. Record the two gallery sizes separately.
+2. Record changes since the prior cycle and project root utilization and available space six
+   months ahead. Include expected expedition uploads, development copies, and temporary
+   processing and deployment space. The 1 January 2027 baseline was 7.2 GiB of production media
+   and 75 GiB total, 35 GiB used, 38 GiB available and 48% utilization on the root filesystem.
+3. Record the threshold decision for
+   [KV-115](https://linear.app/knutvandrar/issue/KV-115/migrate-media-storage-to-scalable-s3-compatible-object-storage-when).
+   Report to the owner when production media reaches 15 GiB or root utilization reaches 60%,
+   whichever comes first, or sooner if projected root utilization exceeds 70% within six months.
+   Target migration completion before 70%. At 80%, migration or a capacity plan is overdue.
+   The owner decides when to start migration.
+
 ## 2. Review updates and confirm recovery
 
 1. Review the current package candidates, provenance and expected restarts. On Ubuntu, refresh
