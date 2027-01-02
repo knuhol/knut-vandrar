@@ -1,3 +1,17 @@
+// Match the landscape and thumbnail fades without changing other pages.
+.imageMotion {
+  --duration-image-reveal: 520ms;
+  --ease-entrance: ease-in-out;
+
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      img[data-image-ready] {
+        opacity: 0;
+      }
+    }
+  }
+}
+
 .body {
   overflow-x: clip;
   background:

@@ -6,6 +6,7 @@ import { HeroPhotoSlideshow } from './HeroPhotoSlideshow'
 import { Introduction } from './Introduction'
 import type { OngoingFacts } from './ongoing'
 import styles from './Hero.module.scss'
+import homeStyles from '../../Home.module.scss'
 import { Signature } from '@/components/Signature/Signature'
 
 export function Hero({
@@ -20,7 +21,7 @@ export function Hero({
   const t = useTranslations('Site.homepage')
   return (
     <section
-      className={styles.hero}
+      className={`${styles.hero} ${homeStyles.imageMotion}`}
       data-header-backdrop
       data-hero=""
       data-ongoing={Boolean(facts)}

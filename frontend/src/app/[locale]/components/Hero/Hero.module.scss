@@ -46,23 +46,23 @@
     object-position: var(--position, center);
     filter: saturate(0.88) contrast(1.035);
   }
-  // Lift a light veil on the first photo without delaying its paint.
-  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    &[data-slide='active']::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: var(--color-eucalyptus);
-      opacity: 0;
-      transition: opacity var(--duration-image-reveal) var(--ease-entrance);
-    }
-    &[data-slide='active'][data-ready='false']::after {
-      opacity: 0.22;
-    }
-  }
   &[data-slide='inactive'] {
     z-index: 1;
     opacity: 0;
+  }
+
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+    &[data-ready='false'] {
+      opacity: 0;
+    }
+
+    @starting-style {
+      &[data-slide='active'] {
+        opacity: 0;
+      }
+    }
   }
 }
 .cloudWash {
@@ -114,6 +114,15 @@
   }
   span + span {
     opacity: 0;
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    span[data-label] {
+      transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
   }
 }
 .copy {

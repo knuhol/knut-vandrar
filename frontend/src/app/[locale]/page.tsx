@@ -88,7 +88,7 @@ export default async function Home({ params, searchParams }: Props) {
           ongoing={Boolean(facts)}
         />
       </Hero>
-      <div className={styles.body}>
+      <div className={`${styles.body} ${styles.imageMotion}`}>
         <HomeContent locale={locale} picks={picks} content={content} />
       </div>
     </>
