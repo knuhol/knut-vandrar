@@ -13,6 +13,14 @@
       }
     }
 
+    [data-home-scene-image]:not([data-home-scene-ready]) {
+      opacity: 0;
+    }
+
+    [data-home-scene-late] {
+      transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+    }
+
     [data-home-path] {
       --path-draw-origin: 0px;
       --path-feather-offset: 12px;
@@ -64,6 +72,10 @@
       @starting-style {
         opacity: 0;
       }
+    }
+
+    [data-home-backdrop-ready='false'] {
+      opacity: 0;
     }
 
     &[data-home-ready='false'] {

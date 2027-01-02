@@ -28,7 +28,16 @@ function positionSceneFlights(trail: SVGSVGElement) {
 }
 
 function sceneImage(name: string) {
-  return <image href={'/trail/' + name + '.svg'} x="-30" y="-30" width="680" height="460" />
+  return (
+    <image
+      data-home-scene-image=""
+      href={'/trail/' + name + '.svg'}
+      x="-30"
+      y="-30"
+      width="680"
+      height="460"
+    />
+  )
 }
 
 export function Trail({ locale }: { locale: Locale }) {
@@ -95,17 +104,27 @@ export function Trail({ locale }: { locale: Locale }) {
       return
     }
 
-    const images = trail.querySelectorAll<SVGImageElement>(
-      '[data-home-positioned-art] image, image[data-home-positioned-art]',
-    )
-
+    const images = [...trail.querySelectorAll<SVGImageElement>('[data-home-scene-image]')]
     let mounted = true
-    trail.dataset.homePositionPending = ''
-    void Promise.allSettled(
-      Array.from(images, (image) => decodeHomeImage(image.href.baseVal)),
-    ).finally(() => {
+    trail.dataset.homeScenesPending = ''
+    const decodeScene = async (image: SVGImageElement) => {
+      const source = image.href.baseVal
+      if (image.dataset.homeSceneReady === source) {
+        return
+      }
+
+      await decodeHomeImage(source)
+      if (mounted && image.href.baseVal === source) {
+        if (trail.closest('[data-home-positioned="true"]')) {
+          image.dataset.homeSceneLate = ''
+        }
+        image.dataset.homeSceneReady = source
+      }
+    }
+
+    void Promise.allSettled(images.map((image) => decodeScene(image))).finally(() => {
       if (mounted) {
-        delete trail.dataset.homePositionPending
+        delete trail.dataset.homeScenesPending
       }
     })
 
@@ -117,7 +136,8 @@ export function Trail({ locale }: { locale: Locale }) {
   return (
     <svg
       ref={svg}
-      data-home-position-pending=""
+      data-home-position-pending={layout ? undefined : ''}
+      data-home-scenes-pending=""
       className={styles.land}
       aria-hidden="true"
       strokeLinecap="round"
@@ -200,6 +220,8 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
           data-home-scene-flight={scene}
         >
           <image
+            key={locale + '-' + mode}
+            data-home-scene-image=""
             href={`/trail/${locale}-${mode}-${name}.svg`}
             x={stacked || index === 1 ? 0 : 680}
             y={(stacked ? [0, 780, 1408] : [0, 500, 1000])[index]}

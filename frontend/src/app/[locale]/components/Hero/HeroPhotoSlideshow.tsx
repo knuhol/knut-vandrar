@@ -328,7 +328,7 @@ export function HeroPhotoSlideshow({
             </picture>
           )
         })}
-        <div className={styles.mist} data-home-reveal="">
+        <div className={styles.mist} data-home-reveal="" data-home-backdrop-ready={backdropReady}>
           {MIST_IMAGES.map((source) => (
             <span key={source} style={{ backgroundImage: `url(${source})` }} />
           ))}
@@ -338,6 +338,7 @@ export function HeroPhotoSlideshow({
       <div
         className={styles.forest}
         data-home-reveal=""
+        data-home-backdrop-ready={backdropReady}
         style={{ '--hero-forest-image': `url(${FOREST_IMAGE})` } as CSSProperties}
       />
       <div className={styles.scrim} />

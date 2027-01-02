@@ -14,7 +14,7 @@ import { drawTrail } from './Trail/drawTrail'
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 const POSITIONED_REVEAL_MS = 150
 const COMPASS_DELAY_MS = 120
-const PHOTO_SYNC_GRACE_MS = 400
+const BATCH_SYNC_GRACE_MS = 400
 type EntrancePhase = 'initial' | 'positioned' | 'scenes-ready' | 'ready' | 'complete'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
@@ -40,6 +40,8 @@ export function HomeEntrance({ className, children }: { className: string; child
     const imageDecodes = new WeakMap<HTMLImageElement, { source: string; settled: boolean }>()
     let frame = 0
     let positioning = false
+    let sceneGraceTimer = 0
+    let sceneGraceExpired = false
     let photoGraceTimer = 0
     let photoGraceExpired = false
     let disposed = false
@@ -90,8 +92,16 @@ export function HomeEntrance({ className, children }: { className: string; child
         frame = 0
         if (motion.matches) {
           if (!positioning && !home.querySelector('[data-home-position-pending]')) {
-            positioning = true
-            setPhase('positioned')
+            const pendingScenes = home.querySelector('[data-home-scenes-pending]')
+            if (!pendingScenes || sceneGraceExpired) {
+              positioning = true
+              setPhase('positioned')
+            } else if (!sceneGraceTimer) {
+              sceneGraceTimer = window.setTimeout(() => {
+                sceneGraceExpired = true
+                check()
+              }, BATCH_SYNC_GRACE_MS)
+            }
           }
 
           const pendingArtwork = home.querySelector(
@@ -110,7 +120,7 @@ export function HomeEntrance({ className, children }: { className: string; child
               photoGraceTimer = window.setTimeout(() => {
                 photoGraceExpired = true
                 check()
-              }, PHOTO_SYNC_GRACE_MS)
+              }, BATCH_SYNC_GRACE_MS)
             }
             return
           }
@@ -132,6 +142,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       home.removeEventListener('load', check, true)
       home.removeEventListener('error', check, true)
       window.cancelAnimationFrame(frame)
+      window.clearTimeout(sceneGraceTimer)
       window.clearTimeout(photoGraceTimer)
     }
     observer.observe(home, {
@@ -141,6 +152,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       attributeFilter: [
         'data-home-pending',
         'data-home-position-pending',
+        'data-home-scenes-pending',
         'data-home-scenes-ready',
         'data-ready',
         'data-slide',
