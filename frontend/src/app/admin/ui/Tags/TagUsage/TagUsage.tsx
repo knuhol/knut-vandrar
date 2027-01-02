@@ -64,7 +64,7 @@ export function TagRelationships({
   return (
     <Stack className={styles.usage}>
       {totals && (
-        <Typography variant="listingMetadata" color="text.secondary">
+        <Typography variant="listingMetadata" color="textSecondary">
           {pluralCount(
             summaries.reduce((total, entry) => total + entry.count, 0),
             messages.tags.usageCount,

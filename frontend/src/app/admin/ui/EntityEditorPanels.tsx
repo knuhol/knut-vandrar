@@ -325,7 +325,7 @@ export function editorPanelLayout({
                       })
                 }
               >
-                {caption && <Typography color="text.secondary">{caption}</Typography>}
+                {caption && <Typography color="textSecondary">{caption}</Typography>}
                 {splitAfter ? (
                   <Panels formWidths={[width, width]}>
                     <EditorFormGroup width={width}>

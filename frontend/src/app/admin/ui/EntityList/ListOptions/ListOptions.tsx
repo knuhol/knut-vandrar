@@ -247,7 +247,7 @@ export function ListOptions({ options, label, children, invalid }: ListOptionsPr
             )}
           </ListOptionFields>
           {!options.active && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               {messages.persistence.filterDefault}
             </Typography>
           )}

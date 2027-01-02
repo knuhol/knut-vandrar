@@ -157,7 +157,7 @@ export function OrderedTable<T extends { id: string }>({
   const paging = (positions ? items.length > 0 : items.length > pageWindow) && (
     <Stack direction="row" className={styles.pagination}>
       {positions && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {labels.positions
             .replace('{start}', String(start + 1))
             .replace('{end}', String(end))
@@ -250,7 +250,7 @@ export function OrderedTable<T extends { id: string }>({
           {search && <Box className={styles.search}>{search}</Box>}
           {matching !== undefined && (
             <>
-              <Typography role="status" variant="listingMetadata" color="text.secondary">
+              <Typography role="status" variant="listingMetadata" color="textSecondary">
                 {matching.length > 0
                   ? pluralCount(matching.length, labels.orderMatches)
                       .replace('{number}', String((match % matching.length) + 1))
@@ -294,7 +294,7 @@ export function OrderedTable<T extends { id: string }>({
               >
                 <Typography
                   variant="listingMetadata"
-                  color="text.secondary"
+                  color="textSecondary"
                   className={styles.positionHeading}
                 >
                   {labels.position}
@@ -305,7 +305,7 @@ export function OrderedTable<T extends { id: string }>({
                   ) : (
                     <Typography
                       variant="listingMetadata"
-                      color="text.secondary"
+                      color="textSecondary"
                       className={styles.defaultHeading}
                     >
                       {labels.tagOrGroup}
@@ -411,7 +411,7 @@ export function OrderedTable<T extends { id: string }>({
                         />
                       </Tooltip>
                       {positions && (
-                        <Typography variant="listingMetadata" color="text.secondary">
+                        <Typography variant="listingMetadata" color="textSecondary">
                           {position + 1}
                         </Typography>
                       )}
@@ -472,7 +472,7 @@ export function OrderedTable<T extends { id: string }>({
             <Panel title={labels.moveTo} elevated>
               <Stack className={styles.moveForm}>
                 {render(direct)}
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {labels.currentPosition
                     .replace(
                       '{position}',
@@ -537,7 +537,7 @@ function OrderColumns<T>({ columns, item }: { columns: OrderColumn<T>[]; item?: 
               <Typography
                 component="span"
                 variant="listingMetadata"
-                color="text.secondary"
+                color="textSecondary"
                 aria-hidden
                 className={styles.label}
               >
@@ -546,7 +546,7 @@ function OrderColumns<T>({ columns, item }: { columns: OrderColumn<T>[]; item?: 
               {render(item)}
             </Box>
           ) : (
-            <Typography variant="listingMetadata" color="text.secondary">
+            <Typography variant="listingMetadata" color="textSecondary">
               {label}
             </Typography>
           )}

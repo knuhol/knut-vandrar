@@ -194,7 +194,7 @@ export function OvernightReview({
         className={styles.accommodation}
       >
         <AccommodationOption value={poi.accommodation_type} label={poi.name ?? undefined} />
-        <Typography component="span" variant="caption" color="text.secondary">
+        <Typography component="span" variant="caption" color="textSecondary">
           {fill(labels.distanceMetres, { distance: Math.round(poi.distance_metres) })}
         </Typography>
       </Stack>
@@ -222,7 +222,7 @@ export function OvernightReview({
           size="small"
         />
         {remaining > 0 && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {fill(labels.anotherNight, { count: remaining })}
           </Typography>
         )}
@@ -261,17 +261,17 @@ export function OvernightReview({
           />
         )}
         {loading && (
-          <Typography role="status" variant="body2" color="text.secondary">
+          <Typography role="status" variant="body2" color="textSecondary">
             {labels.poiLoading}
           </Typography>
         )}
         {!hasOrigin && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {labels.noOrigin}
           </Typography>
         )}
         {results?.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {labels.noMatches}
           </Typography>
         )}
@@ -283,7 +283,7 @@ export function OvernightReview({
             useFlexGap
             className={styles.nearby}
           >
-            <Typography component="h4" variant="subtitle2" color="text.secondary">
+            <Typography component="h4" variant="subtitle2" color="textSecondary">
               {labels.nearby}
             </Typography>
             <Stack component="ul" className={styles.results}>
@@ -310,7 +310,7 @@ export function OvernightReview({
               ))}
             </Stack>
             {value.snap && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {labels.snapOnSave}
               </Typography>
             )}

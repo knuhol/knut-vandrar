@@ -290,7 +290,7 @@ function AiTranslations({
                   <Stack className={styles.modelDetails}>
                     <Typography className={styles.modelName}>{model}</Typography>
                     {warnings.map((warning) => (
-                      <Typography key={warning} variant="body2" color="warning.main">
+                      <Typography key={warning} variant="body2" color="warning">
                         {warning}
                       </Typography>
                     ))}
@@ -306,7 +306,7 @@ function AiTranslations({
                         </Button>
                       ))}
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {m.eligibleCount.replace('{count}', String(count))}
                   </Typography>
                   <Button
@@ -327,7 +327,7 @@ function AiTranslations({
             })}
           </TranslationSurface>
         ) : (
-          <Typography color="text.secondary">{m.nothingWaiting}</Typography>
+          <Typography color="textSecondary">{m.nothingWaiting}</Typography>
         ))}
       {feedback && <Alert severity={feedback.error ? 'error' : 'success'}>{feedback.text}</Alert>}
     </Stack>
@@ -439,7 +439,7 @@ function HumanTranslationQueue({
           }}
         />
       ) : (
-        page && <Typography color="text.secondary">{m.nothingWaiting}</Typography>
+        page && <Typography color="textSecondary">{m.nothingWaiting}</Typography>
       )}
     </>
   )
@@ -840,7 +840,7 @@ function HumanTranslationItem({
           </Stack>
           <Stack className={styles.reviewActions} direction={{ xs: 'row', sm: 'column' }}>
             {position && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {m.itemPosition
                   .replace('{position}', String(position))
                   .replace('{total}', String(total))}
@@ -864,7 +864,7 @@ function HumanTranslationItem({
             <Stack className={styles.language}>
               <Stack className={styles.languageHeader} direction="row">
                 <TranslationFlag locale={EDITORIAL_SOURCE_LOCALE} compact />
-                <Typography color="text.secondary" variant="body2">
+                <Typography color="textSecondary" variant="body2">
                   {m.source}
                 </Typography>
               </Stack>
@@ -1047,7 +1047,7 @@ function LastTextChange({ date, source }: { date?: string | null; source?: boole
   return (
     <Typography
       variant="caption"
-      color="text.secondary"
+      color="textSecondary"
       component={date ? 'time' : 'span'}
       dateTime={date ?? undefined}
     >

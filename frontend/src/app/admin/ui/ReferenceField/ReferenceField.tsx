@@ -259,21 +259,22 @@ export function ReferenceField({
             placeholder={placeholder}
             data-admin-field-missing={(missing && !invalid) || undefined}
             slotProps={{
-              inputLabel: { ...params.InputLabelProps, required: mandatory },
+              ...params.slotProps,
+              inputLabel: { ...params.slotProps.inputLabel, required: mandatory },
               htmlInput: {
-                ...params.inputProps,
+                ...params.slotProps.htmlInput,
                 'aria-required': mandatory || required || undefined,
               },
               ...(selected?.entity && {
                 input: {
-                  ...params.InputProps,
+                  ...params.slotProps.input,
                   startAdornment: (
                     <>
                       <Stack component="span" direction="row" className={styles.selection}>
                         <EntityIcon entity={selected.entity} />
                         {selected.draft && <DraftBadge />}
                       </Stack>
-                      {params.InputProps.startAdornment}
+                      {params.slotProps.input.startAdornment}
                     </>
                   ),
                 },

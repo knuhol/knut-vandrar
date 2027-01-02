@@ -76,7 +76,7 @@ export function EntityList({
             <Button size="small" variant="outlined" disabled={fetching} onClick={loadMore}>
               {fetching ? messages.loading : messages.loadMoreRecords}
             </Button>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {messages.entityList.pageRange
                 .replace('{first}', '1')
                 .replace('{last}', String(items.length))

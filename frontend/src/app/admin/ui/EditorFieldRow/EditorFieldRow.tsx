@@ -98,7 +98,7 @@ export function EditorReadOnlyFields({
       <Stack component="dl" data-editor-read-only className={styles.readOnly} sx={horizontalLayout}>
         {rows.map(({ label, value }) => (
           <Box key={label} className={styles.readOnlyRow} data-align={align}>
-            <Typography component="dt" color="text.secondary">
+            <Typography component="dt" color="textSecondary">
               {label}
             </Typography>
             <Typography

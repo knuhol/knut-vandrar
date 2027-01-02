@@ -79,7 +79,13 @@ const theme = createTheme({
   components: {
     MuiAccordion: { defaultProps: { disableGutters: true } },
     MuiAccordionSummary: {
-      styleOverrides: { root: { '&.Mui-disabled': { opacity: 1 } } },
+      styleOverrides: {
+        root: {
+          // Preserve the native button font used by the text chevron before MUI v9.
+          font: 'revert',
+          '&.Mui-disabled': { opacity: 1 },
+        },
+      },
     },
     MuiAlert: {
       styleOverrides: {

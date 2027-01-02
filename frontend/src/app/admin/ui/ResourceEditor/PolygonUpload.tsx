@@ -130,10 +130,10 @@ export function PolygonUpload({
       <Stack spacing={0.5}>
         {saved && file && (
           <Stack direction="row" useFlexGap className={styles.labels}>
-            <Typography variant="caption" color="text.secondary" fontWeight="medium">
+            <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 'medium' }}>
               {labels.saved}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               {labels.active}
             </Typography>
           </Stack>
@@ -161,7 +161,7 @@ export function PolygonUpload({
         </EditorActionRow>
         {!edit && checkbox}
         {!saved && !edit && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {labels.help}
           </Typography>
         )}
@@ -169,7 +169,7 @@ export function PolygonUpload({
       {saved && file && <Divider />}
       {file && (
         <Stack spacing={0.5}>
-          <Typography variant="caption" color="text.secondary" fontWeight="medium">
+          <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 'medium' }}>
             {saved ? labels.replacement : labels.pending}
           </Typography>
           <PendingUploadRow

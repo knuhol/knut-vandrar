@@ -91,7 +91,7 @@ export function NightTimes({
         <FieldMetric icon={IconClock} label={labels.duration} value={duration} />
       </FieldMetrics>
       {night.ongoing && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {labels.ongoingStay}
         </Typography>
       )}
@@ -151,7 +151,7 @@ export function OvernightOverview({
           </FieldGroup>
         </>
       ) : (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {labels.noNights}
         </Typography>
       )}

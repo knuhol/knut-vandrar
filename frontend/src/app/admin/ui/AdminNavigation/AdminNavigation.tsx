@@ -75,7 +75,7 @@ export function AdminNavigation({
           </Typography>
           <Typography
             component="kbd"
-            color="text.secondary"
+            color="textSecondary"
             variant="caption"
             aria-hidden
             className={styles.shortcut}
@@ -90,7 +90,7 @@ export function AdminNavigation({
             <Typography
               component="h2"
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               className={styles.groupLabel}
             >
               {label}
