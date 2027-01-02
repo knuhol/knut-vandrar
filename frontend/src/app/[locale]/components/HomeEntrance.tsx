@@ -13,7 +13,8 @@ import { drawTrail } from './Trail/drawTrail'
 
 export const HOME_MOTION_QUERY = '(prefers-reduced-motion: no-preference)'
 const POSITIONED_REVEAL_MS = 150
-type EntrancePhase = 'initial' | 'positioned' | 'trail-visible' | 'ready' | 'complete'
+const COMPASS_DELAY_MS = 120
+type EntrancePhase = 'initial' | 'positioned' | 'scenes-ready' | 'ready' | 'complete'
 export const HomeEntrancePhase = createContext<EntrancePhase>('initial')
 
 export function decodeHomeImage(source: string) {
@@ -25,7 +26,7 @@ export function decodeHomeImage(source: string) {
 
 export function HomeEntrance({ className, children }: { className: string; children: ReactNode }) {
   const entrance = useRef<HTMLDivElement>(null)
-  const trail = useRef<ReturnType<typeof drawTrail> | undefined>(undefined)
+  const stopTrail = useRef<ReturnType<typeof drawTrail> | undefined>(undefined)
   const [phase, setPhase] = useState<EntrancePhase>('initial')
 
   useEffect(() => {
@@ -97,7 +98,7 @@ export function HomeEntrance({ className, children }: { className: string; child
             ...home.querySelectorAll<HTMLImageElement>('[data-home-image] img'),
           ].map((image) => imagePending(image))
           if (
-            home.dataset.homeTrailVisible !== 'true' ||
+            home.dataset.homeScenesReady !== 'true' ||
             pendingArtwork ||
             pendingImages.includes(true)
           ) {
@@ -107,7 +108,7 @@ export function HomeEntrance({ className, children }: { className: string; child
 
         stop()
         if (!motion.matches) {
-          trail.current?.cancel()
+          stopTrail.current?.()
         }
         setPhase(motion.matches ? 'ready' : 'complete')
       })
@@ -129,7 +130,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       attributeFilter: [
         'data-home-pending',
         'data-home-position-pending',
-        'data-home-trail-visible',
+        'data-home-scenes-ready',
         'data-image-ready',
         'hidden',
         'src',
@@ -144,7 +145,7 @@ export function HomeEntrance({ className, children }: { className: string; child
     return stop
   }, [])
 
-  useEffect(() => () => trail.current?.cancel(), [])
+  useEffect(() => () => stopTrail.current?.(), [])
 
   useEffect(() => {
     const home = entrance.current
@@ -153,18 +154,16 @@ export function HomeEntrance({ className, children }: { className: string; child
     }
 
     let disposed = false
+    let compassTimer = 0
     const finishBatch = async () => {
       if (phase === 'positioned') {
-        trail.current = drawTrail(home)
+        stopTrail.current = drawTrail(home)
         const scenes = [...home.querySelectorAll('[data-home-scene-flight]')]
         const flights = scenes.flatMap((scene) => scene.getAnimations())
-        await Promise.allSettled([
-          trail.current.visibleFinished,
-          ...flights.map((animation) => animation.finished),
-        ])
+        await Promise.allSettled(flights.map((animation) => animation.finished))
 
         if (!disposed) {
-          setPhase('trail-visible')
+          setPhase('scenes-ready')
         }
 
         return
@@ -184,7 +183,7 @@ export function HomeEntrance({ className, children }: { className: string; child
       await Promise.allSettled(fading.map((animation) => animation.finished))
 
       if (!disposed) {
-        setPhase('complete')
+        compassTimer = window.setTimeout(() => setPhase('complete'), COMPASS_DELAY_MS)
       }
     }
     const frame = window.requestAnimationFrame(() => {
@@ -194,6 +193,7 @@ export function HomeEntrance({ className, children }: { className: string; child
     return () => {
       disposed = true
       window.cancelAnimationFrame(frame)
+      window.clearTimeout(compassTimer)
     }
   }, [phase])
 
@@ -203,7 +203,7 @@ export function HomeEntrance({ className, children }: { className: string; child
         ref={entrance}
         className={className}
         data-home-positioned={phase !== 'initial'}
-        data-home-trail-visible={phase !== 'initial' && phase !== 'positioned'}
+        data-home-scenes-ready={phase !== 'initial' && phase !== 'positioned'}
         data-home-ready={phase === 'ready' || phase === 'complete'}
         data-home-compass={phase === 'complete'}
         style={

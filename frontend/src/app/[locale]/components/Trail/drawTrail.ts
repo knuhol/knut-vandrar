@@ -1,5 +1,5 @@
-const DASH_BEAT_MS = 36
-const MAX_VISIBLE_DRAW_MS = 1800
+const DASH_BEAT_MS = 24
+const MAX_VISIBLE_DRAW_MS = 1100
 const OPEN_MASK = 'center -8px'
 
 function dashBounds(path: SVGPathElement) {
@@ -63,7 +63,6 @@ export function drawTrail(home: HTMLElement) {
   )
   const below = dashes.filter((dash) => dash.top >= viewHeight)
   const start = Math.min(visible[0]?.top ?? viewHeight, viewHeight) - 8
-  const edge = visible.at(-1)?.bottom ?? start
   const beat = Math.min(DASH_BEAT_MS, MAX_VISIBLE_DRAW_MS / Math.max(1, visible.length))
   const tracks = paths.map((path) => {
     const { top, height } = (path.ownerSVGElement ?? path).getBoundingClientRect()
@@ -76,22 +75,17 @@ export function drawTrail(home: HTMLElement) {
     }
   })
 
-  const play = (from: number, beats: typeof dashes) => {
-    const edges = beats.map((dash) => dash.bottom)
-    if (edges.length === 0) {
-      return []
-    }
+  const edges = [...visible, ...below].map((dash) => dash.bottom)
+  let animations =
+    edges.length > 0
+      ? tracks.map(({ path, maskAt }) =>
+          path.animate(trailFrames(start, edges, maskAt), {
+            duration: edges.length * beat,
+            fill: 'forwards',
+          }),
+        )
+      : []
 
-    return tracks.map(({ path, maskAt }) =>
-      path.animate(trailFrames(from, edges, maskAt), {
-        duration: edges.length * beat,
-        fill: 'forwards',
-      }),
-    )
-  }
-
-  let cancelled = false
-  let animations = play(start, visible)
   const revealAll = () => {
     for (const path of paths) {
       path.style.maskPosition = OPEN_MASK
@@ -101,35 +95,12 @@ export function drawTrail(home: HTMLElement) {
     }
     animations = []
   }
-  const continueBelow = async () => {
+  const finish = async () => {
     await Promise.allSettled(animations.map((animation) => animation.finished))
-    if (cancelled) {
-      return
-    }
-    const visibleAnimations = animations
-    animations = play(edge, below)
-    if (animations.length === 0) {
-      revealAll()
-    }
-    for (const animation of visibleAnimations) {
-      animation.cancel()
-    }
-    if (animations.length > 0) {
-      void finishBelow()
-    }
-  }
-  const finishBelow = async () => {
-    await Promise.allSettled(animations.map((animation) => animation.finished))
-    if (!cancelled) {
-      revealAll()
-    }
+    revealAll()
   }
 
-  return {
-    visibleFinished: continueBelow(),
-    cancel() {
-      cancelled = true
-      revealAll()
-    },
-  }
+  void finish()
+
+  return revealAll
 }
