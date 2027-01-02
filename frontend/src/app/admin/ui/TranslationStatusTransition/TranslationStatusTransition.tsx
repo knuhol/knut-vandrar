@@ -30,7 +30,7 @@ function TranslationState({ name, status, flag }: State & { name: string }) {
     <Stack direction="row" className={styles.identity}>
       {flag}
       <Stack className={styles.status}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           {name}
         </Typography>
         <Typography variant="body2">{status}</Typography>

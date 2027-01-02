@@ -75,7 +75,7 @@ export function EditorCollection({
     </Button>
   )
   const limit = !canAdd && (
-    <Typography variant="caption" color="text.secondary">
+    <Typography variant="caption" color="textSecondary">
       {messages.persistence.addLimit}
     </Typography>
   )

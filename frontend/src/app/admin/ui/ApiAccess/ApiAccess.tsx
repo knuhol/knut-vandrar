@@ -169,7 +169,7 @@ export function ApiAccess() {
               })}
             </EditorSectionList>
           </EditorSections>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {copy.environment}
           </Typography>
           <PermissionReference />

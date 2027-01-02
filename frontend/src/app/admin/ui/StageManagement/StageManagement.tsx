@@ -150,7 +150,7 @@ export function StageManagement({
       <Stack className={styles.stages}>
         {pending && <OperationStatus label={messages.persistence.processing} />}
         <Stack direction="row" useFlexGap className={styles.overview}>
-          <Typography color="text.secondary">
+          <Typography color="textSecondary">
             {total === 1 ? copy.single : copy.count.replace('{count}', String(total))}
           </Typography>
           <EditorActionRow inline>
@@ -179,7 +179,7 @@ export function StageManagement({
           </FieldHelp>
         )}
         {total === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {copy.empty}
           </Typography>
         ) : (

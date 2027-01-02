@@ -61,7 +61,7 @@ const enumOptionRenderers: Partial<Record<string, ComponentType<{ value: string 
     const Icon = waterIcons[source]
 
     return (
-      <Stack component="span" direction="row" alignItems="center" spacing={1}>
+      <Stack component="span" direction="row" sx={{ alignItems: 'center' }} spacing={1}>
         <Icon aria-hidden="true" size="1em" />
         <span>{messages.collection.values.WaterSourceType[source]}</span>
       </Stack>
@@ -442,7 +442,7 @@ export function Fields({
           >
             {nested ? (
               <EditorFieldStack>
-                <Typography component="h3" color="text.secondary">
+                <Typography component="h3" color="textSecondary">
                   {captions?.[key] ?? adminFieldLabel(key)}
                 </Typography>
                 {control}
@@ -519,7 +519,10 @@ export function Fields({
     }
     const fieldLabel = collectionLabels[label] ?? labelText
     const feedback = hint && (
-      <Typography color={readiness ? adminColor('readiness', 'missing') : 'error'} variant="body2">
+      <Typography
+        sx={{ color: readiness ? adminColor('readiness', 'missing') : 'error.main' }}
+        variant="body2"
+      >
         {hint}
       </Typography>
     )
@@ -607,7 +610,7 @@ export function Fields({
             ),
         )}
         {!canAdd && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {messages.persistence.addLimit}
           </Typography>
         )}

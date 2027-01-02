@@ -162,7 +162,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
     <Stack spacing={2} className={styles.log}>
       <AppliedOptions options={options} total={total} />
       {invalid && <Typography color="error">{copy.filterError}</Typography>}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         <span className={styles.mobileOrder}>{copy.newestFirst} · </span>
         {copy.timesIn.replace('{zone}', eventTime.resolvedOptions().timeZone)}
       </Typography>
@@ -196,7 +196,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
       )}
       {rows && (total > 0 || page > 1) && (
         <Stack direction="row" className={styles.pagination}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {messages.entityList.pageRange
               .replace('{first}', String(Math.min(start + 1, total)))
               .replace('{last}', String(Math.min(end, total)))
@@ -223,7 +223,7 @@ export function AccessLog({ options }: { options: LogOptions }) {
           />
         </Stack>
       )}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {copy.retention}
       </Typography>
     </Stack>

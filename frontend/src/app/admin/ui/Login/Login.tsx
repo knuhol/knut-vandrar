@@ -119,7 +119,7 @@ export function Login({ environment }: { environment: DeploymentEnvironment }) {
               {busy ? messages.signingIn : messages.signIn}
             </Button>
             <Stack className={styles.caption}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {messages.login.description}
               </Typography>
               <Link

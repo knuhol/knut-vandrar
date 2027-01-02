@@ -235,7 +235,7 @@ export function TranslationPopover({
               )}
             </Stack>
             {status && (
-              <Typography variant="body2" color={status.color ?? 'text.secondary'}>
+              <Typography variant="body2" sx={{ color: status.color ?? 'text.secondary' }}>
                 {status.label}
               </Typography>
             )}
@@ -284,7 +284,7 @@ export function TranslationPopover({
           <Box component="dl" className={styles.details}>
             {saved.map(([label, value]) => (
               <Box key={label} className={styles.detail}>
-                <Typography component="dt" variant="caption" color="text.secondary">
+                <Typography component="dt" variant="caption" color="textSecondary">
                   {label}
                 </Typography>
                 <Typography component="dd" variant="caption" className={styles.value}>

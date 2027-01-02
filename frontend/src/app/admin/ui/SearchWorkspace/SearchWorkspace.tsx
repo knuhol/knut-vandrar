@@ -229,7 +229,7 @@ export function SearchWorkspace() {
       <Typography
         role="status"
         variant="listingMetadata"
-        color="text.secondary"
+        color="textSecondary"
         className={styles.status}
       >
         {status}
@@ -330,13 +330,7 @@ function MatchedTranslation({ text, locale }: { text?: string | null; locale?: s
   return (
     <Stack direction="row" className={styles.related}>
       <LanguageIndicator locale={locale} />
-      <Typography
-        variant="listingMetadata"
-        color="text.secondary"
-        lang={locale}
-        noWrap
-        title={text}
-      >
+      <Typography variant="listingMetadata" color="textSecondary" lang={locale} noWrap title={text}>
         {text}
       </Typography>
     </Stack>

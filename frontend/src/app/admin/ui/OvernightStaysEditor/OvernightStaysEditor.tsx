@@ -815,7 +815,7 @@ export function OvernightStaysEditor({
                 formWidth="medium"
               >
                 {selection === undefined ? (
-                  <Typography color="text.secondary">{messages.hikeEditor.noSelection}</Typography>
+                  <Typography color="textSecondary">{messages.hikeEditor.noSelection}</Typography>
                 ) : (
                   <Stack>
                     <Stack spacing={2}>

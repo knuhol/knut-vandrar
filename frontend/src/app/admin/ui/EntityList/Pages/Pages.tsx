@@ -43,7 +43,7 @@ export function Pages({ items, descending }: { items: AdminListItem[]; descendin
                   <Typography
                     component="code"
                     variant="listingMetadata"
-                    color="text.secondary"
+                    color="textSecondary"
                     noWrap
                     className={styles.pageKey}
                   >

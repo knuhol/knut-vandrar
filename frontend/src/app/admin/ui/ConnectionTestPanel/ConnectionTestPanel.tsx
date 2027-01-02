@@ -77,7 +77,7 @@ export function ConnectionTestPanel({
           <Typography
             component="div"
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             className={styles.response}
           >
             {labels.lastTested}{' '}
@@ -90,7 +90,7 @@ export function ConnectionTestPanel({
         <AdminMessage message={simulated ? messages.developer.testRequired : labels.notTested} />
       )}
       {passwordDirty && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {labels.saveBeforeTest}
         </Typography>
       )}

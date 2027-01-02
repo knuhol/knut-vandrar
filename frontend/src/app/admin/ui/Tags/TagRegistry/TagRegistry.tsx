@@ -138,10 +138,10 @@ export function TagRegistry({
           >
             {item.name || labels.missingName}
           </DirectoryLink>
-          <Typography variant="listingMetadata" color="text.secondary">
+          <Typography variant="listingMetadata" color="textSecondary">
             {group && pluralCount(item.member_count, labels.memberCount)}
           </Typography>
-          <Typography variant="listingMetadata" color="text.secondary">
+          <Typography variant="listingMetadata" color="textSecondary">
             {scopeLabel(item.applies_to ?? null)}
           </Typography>
         </Box>
@@ -244,7 +244,7 @@ export function TagRegistry({
           )}
           <Box className={styles.headings}>
             {[labels.name, labels.members, labels.appliesTo].map((label) => (
-              <Typography key={label} variant="listingMetadata" color="text.secondary">
+              <Typography key={label} variant="listingMetadata" color="textSecondary">
                 {label}
               </Typography>
             ))}

@@ -56,7 +56,7 @@ export function TranslationWorkspaceHeading({
               {title}
             </Typography>
           </Stack>
-          {description && <Typography color="text.secondary">{description}</Typography>}
+          {description && <Typography color="textSecondary">{description}</Typography>}
           {supportingAction}
         </Stack>
         {actions && (
