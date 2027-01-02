@@ -7,8 +7,9 @@ Apply these checks wherever deployment, configuration or tooling lives.
 
 - [knut-vandrar](https://github.com/knuhol/knut-vandrar) owns the application, its deployment
   workflows, application-specific infrastructure and database operations.
-- [knut-infra](https://github.com/knuhol/knut-infra) owns shared VPS infrastructure and service
-  configuration, including Traefik, Homepage, Uptime Kuma, ntfy and Umami. Keep shared service
+- The private [knut-infra](https://github.com/knuhol/knut-infra) repository owns shared VPS
+  infrastructure and service configuration, including Traefik, Homepage, Uptime Kuma, ntfy and
+  Umami. Keep shared service
   configuration and operational guides there. Reference them here where the application depends
   on a shared service.
 - [knut-vandrar-design](https://github.com/knuhol/knut-vandrar-design) owns the canonical visual
