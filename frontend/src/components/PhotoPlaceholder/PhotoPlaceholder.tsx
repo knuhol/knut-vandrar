@@ -19,7 +19,9 @@ export function PhotoPlaceholder({
       data-portrait={portrait ? '' : undefined}
     >
       <svg viewBox="0 0 112 73" className={styles.mark}>
-        <BrandMarkArtwork colors={colors} />
+        <g>
+          <BrandMarkArtwork colors={colors} />
+        </g>
       </svg>
     </span>
   )

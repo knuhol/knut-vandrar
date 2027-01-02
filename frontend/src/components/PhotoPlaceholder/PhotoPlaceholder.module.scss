@@ -13,8 +13,18 @@
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .placeholder[data-portrait][data-hold-reveal] .mark {
-    animation: portrait-placeholder-pulse 1200ms ease-in-out infinite alternate;
+  .placeholder[data-portrait] .mark {
+    transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+
+    > g {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: portrait-placeholder-pulse 1200ms ease-in-out infinite alternate paused;
+    }
+  }
+
+  .placeholder[data-portrait][data-hold-reveal] .mark > g {
+    animation-play-state: running;
   }
 }
 
@@ -38,5 +48,9 @@
 
   @media (prefers-reduced-motion: no-preference) {
     transition: visibility var(--duration-image-reveal) step-end;
+
+    &[data-portrait] .mark {
+      opacity: 0;
+    }
   }
 }
