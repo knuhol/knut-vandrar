@@ -1,6 +1,8 @@
 """Rotate verified predecessors after a completed VPS restore."""
 
+import fcntl
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy import URL, Connection, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -88,7 +90,7 @@ def _verified_predecessors(
     return predecessors
 
 
-def rotate(url: URL, completed: RestoreOperation) -> tuple[list[str], str | None]:
+def _retire_excess(url: URL, completed: RestoreOperation) -> tuple[list[str], str | None]:
     retired: list[str] = []
     try:
         with maintenance(url) as db:
@@ -119,3 +121,21 @@ def rotate(url: URL, completed: RestoreOperation) -> tuple[list[str], str | None
         return retired, "Could not verify the predecessor catalog. Review the retained copies."
 
     return retired, None
+
+
+def rotate(
+    url: URL, completed: RestoreOperation, state_dir: Path, environment: str
+) -> tuple[list[str], str | None]:
+    try:
+        with (state_dir / f"{environment}.lock").open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                (state_dir / f"{environment}.restore").lstat()
+            except FileNotFoundError:
+                return _retire_excess(url, completed)
+
+            return [], "A maintenance hold needs owner reconciliation."
+    except BlockingIOError:
+        return [], "A deployment or restore acquired the lock before rotation."
+    except OSError:
+        return [], "Could not verify the deployment lock and hold state."

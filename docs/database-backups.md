@@ -138,6 +138,22 @@ When a maintenance hold remains, follow this order as the owner:
    ./scripts/operation-endpoint.sh "$environment" restore-backend restore-finish
    ```
 
+If the helper failed before writing its first database marker, or the never-switched staging copy
+has already been removed, `restore-finish` may be unable to establish the outcome. The owner may
+clear the hold without rotation only after independently confirming
+that the original database still has its recorded preflight OID and the restore helper has exited.
+Make those checks under the destination deployment lock and release only that hold. If the OID or
+the helper state is uncertain, keep the hold and reconcile the operation.
+
+```sh
+environment=dev  # Use the confirmed destination, dev or prod.
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
+flock -xn "$state_dir/$environment.lock" env state_dir="$state_dir" environment="$environment" bash
+# In that shell, verify the original database OID and check for the labeled helper.
+# After both checks pass, run: rm -- "$state_dir/$environment.restore"
+# Exit the locked shell when finished.
+```
+
 Exit status 0 records successful verification and any automatic restart that was attempted. A
 deliberate owner-managed hold appears in the summary even on success. Status 3 reports media
 warnings, status 1 requires investigation, and status 130 reports interruption. Read the database
@@ -150,8 +166,9 @@ operation. The owner controls service reopening.
 Each destination keeps its three newest verified rollback databases. The launcher checks for
 excess predecessors after verified DEV automatic completion or when the owner finishes recovery
 and releases a hold. It follows existing restore evidence in order and retires eligible excess
-copies oldest first under the same deployment lock. Use the updated launcher with its matching
-backend image.
+copies oldest first. The helper takes the same deployment lock through a read-only mount of the
+deployment state directory and checks for a hold before it proceeds. Use the updated launcher with
+its matching backend image.
 
 A retention warning preserves affected copies and leaves a successful restore in place. Resolve
 uncertain identities, staging copies, active clients, or protected stores through owner maintenance.

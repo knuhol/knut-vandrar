@@ -26,15 +26,15 @@ restore_notice() {
 }
 
 restore_lock() {
-  local lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
-  mkdir -p "$lock_dir"
+  restore_state="${XDG_STATE_HOME:-$HOME/.local/state}/knut-vandrar"
+  mkdir -p "$restore_state"
   # Same lock and directory as scripts/deploy.sh. Hold it in this process through restart.
-  exec 9>"$lock_dir/$environment.lock"
+  exec 9>"$restore_state/$environment.lock"
   if ! flock -n "$1" 9; then
     printf 'A %s deployment or restore is already running.\n' "$environment" >&2
     exit 1
   fi
-  restore_hold="$lock_dir/$environment.restore"
+  restore_hold="$restore_state/$environment.restore"
 }
 
 require_no_restore_hold() {
@@ -80,7 +80,12 @@ restore_backend() {
 }
 
 rotate_restore_predecessors() {
-  if ! restore_backend restore-rotate "$environment" "$1" "$2" </dev/null >/dev/null; then
+  local state_mount=/run/knut-vandrar-restore
+  local -a backend_runner=("${backend_runner[@]}" --volume "$restore_state:$state_mount:ro")
+  # The Docker helper can outlive this process. It must acquire the same lock itself
+  # and refuse a hold created between this release and its acquisition.
+  exec 9>&-
+  if ! restore_backend restore-rotate "$environment" "$1" "$2" "$state_mount" </dev/null >/dev/null; then
     restore_notice 'Warning: Could not complete restore predecessor rotation. Review the retained copies.'
   fi
 }
@@ -167,7 +172,7 @@ start_restore_containers() {
 
 vps_cutover() {
   local operation="$1" database="$2" reopen="$3" protocol="$4"
-  local active id response outcome status service_state=unchanged
+  local active id response outcome status service_state=unchanged rotate=false
   local -a containers=()
   [[ "$reopen" == sanitized || "$reopen" == recovery ]] || return 2
   restore_lock -x
@@ -231,10 +236,12 @@ vps_cutover() {
       fi
       if [[ "$service_state" != restart-failed ]]; then
         rm -- "$restore_hold"
-        rotate_restore_predecessors "$operation" "$database"
+        rotate=true
       fi
     fi
-    printf '%s\n' "$response" | python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data.update(services=sys.argv[1], maintenance_hold=pathlib.Path(sys.argv[2]).exists()); print(json.dumps(data))' "$service_state" "$restore_hold"
+    response="$(python3 -c 'import json, pathlib, sys; data = json.load(sys.stdin); data.update(services=sys.argv[1], maintenance_hold=pathlib.Path(sys.argv[2]).exists()); print(json.dumps(data))' "$service_state" "$restore_hold" <<<"$response")" || return
+    if [[ "$rotate" == true ]]; then rotate_restore_predecessors "$operation" "$database"; fi
+    printf '%s\n' "$response"
   else
     status=$?
     if [[ "$service_state" == stopped ]]; then

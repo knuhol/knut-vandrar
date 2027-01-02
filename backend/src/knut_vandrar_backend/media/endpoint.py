@@ -439,9 +439,14 @@ def serve(action: str, application: str, args: list[str]) -> None:
 
         reply(reconcile(settings.database_url, RestoreOperation(args[0], args[1])))
     elif action == "restore-rotate":
-        environment, operation, database = args
+        environment, operation, database, state_dir = args
         require_vps_restore_identity(environment, database)
-        retired, warning = rotate(settings.database_url, RestoreOperation(operation, database))
+        retired, warning = rotate(
+            settings.database_url,
+            RestoreOperation(operation, database),
+            Path(state_dir),
+            environment,
+        )
         for name in retired:
             event(notice=f"Retired verified restore predecessor {name}.")
         if warning:

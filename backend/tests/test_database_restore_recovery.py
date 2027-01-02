@@ -1,6 +1,7 @@
 """Exercise the restore CLI with genuine PostgreSQL archives and killed endpoints."""
 
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -383,6 +384,10 @@ def test_vps_rotation_keeps_three_newest_without_changing_media(
     engine, _, root = native_media
     destination = engine.url.database or ""
     output = tmp_path / "restore.zip"
+    state = tmp_path / "restore-state"
+    state.mkdir()
+    lock_file = state / f"{environment}.lock"
+    lock_file.touch()
     # Reverse lexical order so it cannot coincidentally match cutover order.
     operations = [RestoreOperation(char * 24, destination) for char in "edcba"]
     oldest, second, third, fourth, latest = operations
@@ -400,7 +405,9 @@ def test_vps_rotation_keeps_three_newest_without_changing_media(
 
         def rotate(operation: RestoreOperation) -> dict[str, Any]:
             result = json.loads(
-                target.backend("restore-rotate", b"", environment, operation.id, destination)
+                target.backend(
+                    "restore-rotate", b"", environment, operation.id, destination, str(state)
+                )
             )
             assert isinstance(result, dict)
 
@@ -448,8 +455,21 @@ def test_vps_rotation_keeps_three_newest_without_changing_media(
                 other_environment = "dev"
 
             with pytest.raises(ValueError, match="environment"):
-                target.backend("restore-rotate", b"", other_environment, latest.id, destination)
+                target.backend(
+                    "restore-rotate", b"", other_environment, latest.id, destination, str(state)
+                )
             assert all(exists(op) for op in remaining)
+
+            hold = state / f"{environment}.restore"
+            hold.touch()
+            assert "maintenance hold" in rotate(latest)["warning"]
+            assert all(exists(op) for op in remaining)
+            hold.unlink()
+
+            with lock_file.open("rb") as lease:
+                fcntl.flock(lease, fcntl.LOCK_SH)
+                assert "acquired the lock" in rotate(latest)["warning"]
+                assert all(exists(op) for op in remaining)
 
             admin.exec_driver_sql(f"CREATE DATABASE {staging}")
             assert rotate(latest)["warning"]
