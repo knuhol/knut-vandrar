@@ -13,6 +13,11 @@ Apply these checks wherever deployment, configuration or tooling lives.
   on a shared service.
 - [knut-vandrar-design](https://github.com/knuhol/knut-vandrar-design) owns the canonical visual
   designs and design systems.
+- [knut-vandrar-content](https://github.com/knuhol/knut-vandrar-content) is the private editorial
+  workspace for multilingual hike articles and achievements, curated photo galleries, and Czech
+  source content for trails and hiking areas, including structured facts, ratings and tags.
+  Approved content is delivered separately through the application's restricted Editorial API.
+  The application manages location translations.
 
 ## Engineering checks
 
