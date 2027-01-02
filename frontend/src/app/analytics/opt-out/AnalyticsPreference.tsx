@@ -2,7 +2,7 @@
 
 import { startTransition, useEffect, useState } from 'react'
 
-import { saveAnalyticsPreference } from '@/analytics/preference'
+import { saveAnalyticsPreference } from '@/analytics/umami'
 import { Button } from '@/components/Button/Button'
 import type { messages } from '@/i18n/messages'
 

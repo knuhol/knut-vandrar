@@ -149,11 +149,15 @@ async function checkAnalyticsOptOut() {
     await page.getByText('Your analytics opt-out was removed from this browser.').waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), null)
 
+    await page.reload()
+    await page.getByText('Your analytics opt-out was saved in this browser.').waitFor()
     const cookies = await context.cookies(url)
     const logout = await context.request.delete(origin + '/api/admin/auth', {
       headers: { Origin: origin },
     })
     assert.equal(logout.status(), 200)
+    await page.goto(origin + '/en')
+    assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), '1')
     await context.addCookies(cookies)
     const revoked = await context.request.get(url, { maxRedirects: 0 })
     assert.equal(revoked.status(), 307)

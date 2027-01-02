@@ -437,7 +437,13 @@ export default typescriptEslint.config(
       'unicorn/escape-case': ['error'],
       'unicorn/expiring-todo-comments': ['error'],
       'unicorn/explicit-length-check': ['error'],
-      'unicorn/filename-case': ['error', { cases: { camelCase: true, pascalCase: true } }],
+      'unicorn/filename-case': [
+        'error',
+        {
+          cases: { camelCase: true, pascalCase: true },
+          directoryRoots: ['src/app/analytics/opt-out'],
+        },
+      ],
       'unicorn/import-style': ['error'],
       'unicorn/new-for-builtins': ['error'],
       'unicorn/no-abusive-eslint-disable': ['error'],
@@ -613,19 +619,6 @@ export default typescriptEslint.config(
     files: ['src/app/**/{not-found,global-not-found}.tsx'],
     rules: { 'unicorn/filename-case': 'off' },
   },
-  {
-    files: ['src/app/analytics/opt-out/**/*.{ts,tsx}'],
-    rules: {
-      'unicorn/filename-case': [
-        'error',
-        {
-          cases: { camelCase: true, pascalCase: true },
-          directoryRoots: ['src/app/analytics/opt-out'],
-        },
-      ],
-    },
-  },
-
   {
     files: ['{src,tests}/**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}'],
     plugins: {

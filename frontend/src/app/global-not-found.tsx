@@ -1,7 +1,5 @@
 import type { Metadata } from 'next'
-import { cache } from 'react'
-import { cookies } from 'next/headers'
-import { hasLocale, NextIntlClientProvider } from 'next-intl'
+import { NextIntlClientProvider } from 'next-intl'
 
 import './globals.css'
 import '@/styles/publicLayout.scss'
@@ -10,17 +8,12 @@ import { ButtonLink } from '@/components/Button/Button'
 import { MessagePage } from '@/components/MessagePage/MessagePage'
 import { Header, Footer } from '@/components/Shell/Shell'
 import { messages } from '@/i18n/messages'
-import { routing } from '@/i18n/routing'
+import { getSavedLocale } from '@/i18n/savedLocale'
 import { siteIdentity } from '@/config/site'
 import { PublicFontPreloads } from '@/styles/PublicFontPreloads'
 
-const errorLocale = cache(async () => {
-  const saved = (await cookies()).get('NEXT_LOCALE')?.value
-  return hasLocale(routing.locales, saved) ? saved : routing.defaultLocale
-})
-
 export async function generateMetadata(): Promise<Metadata> {
-  const locale = await errorLocale()
+  const locale = await getSavedLocale()
   return {
     title: `${messages[locale].Site.pageNotFound} · ${siteIdentity.name}`,
     robots: { index: false, follow: false },
@@ -28,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function GlobalNotFound() {
-  const locale = await errorLocale()
+  const locale = await getSavedLocale()
   const t = messages[locale].Site
 
   return (
