@@ -190,18 +190,6 @@ export const messages = {
         limited: 'För många försök. Försök igen om 15 minuter.',
         unavailable: 'Förhandsvisningen är inte tillgänglig just nu.',
       },
-      analyticsOptOut: {
-        title: 'Webbplatsanalys',
-        pending: 'Stänger av analys i den här webbläsaren…',
-        disabled: 'Ditt val att stänga av analys sparades i den här webbläsaren.',
-        enabled: 'Ditt val att stänga av analys togs bort från den här webbläsaren.',
-        disableFailed:
-          'Det gick inte att stänga av analys. Tillåt lokal lagring för den här webbplatsen och ladda om sidan.',
-        enableFailed:
-          'Det gick inte att aktivera analys igen. Kontrollera webbläsarens inställningar för lokal lagring och försök igen.',
-        enable: 'Aktivera analys igen',
-        requiresJavaScript: 'Aktivera JavaScript och ladda om sidan för att stänga av analys.',
-      },
       privacyPolicy: 'Integritetspolicy',
       sourceCode: 'Källkod',
       softwareLicense: 'Programvarulicens',
@@ -1006,19 +994,6 @@ export const messages = {
         invalid: 'Nesprávné heslo. Zkus to znovu.',
         limited: 'Příliš mnoho pokusů. Zkus to znovu za 15 minut.',
         unavailable: 'Náhled je momentálně nedostupný.',
-      },
-      analyticsOptOut: {
-        title: 'Analytika webu',
-        pending: 'Vypínám analytiku v tomto prohlížeči…',
-        disabled: 'Vypnutí analytiky bylo uloženo v tomto prohlížeči.',
-        enabled: 'Vypnutí analytiky bylo zrušeno v tomto prohlížeči.',
-        disableFailed:
-          'Analytiku se nepodařilo vypnout. Povol pro tento web místní úložiště a načti stránku znovu.',
-        enableFailed:
-          'Analytiku se nepodařilo znovu zapnout. Zkontroluj nastavení místního úložiště v prohlížeči a zkus to znovu.',
-        enable: 'Znovu zapnout analytiku',
-        requiresJavaScript:
-          'Pokud chceš vypnout analytiku, povol JavaScript a načti stránku znovu.',
       },
       privacyPolicy: 'Zásady ochrany soukromí',
       sourceCode: 'Zdrojový kód',

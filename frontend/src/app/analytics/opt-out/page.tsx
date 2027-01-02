@@ -10,13 +10,11 @@ import { getSavedLocale } from '@/i18n/savedLocale'
 import { siteIdentity } from '@/config/site'
 import { hasSession } from '@/admin/security'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const locale = await getSavedLocale()
+const copy = messages.en.Site
 
-  return {
-    title: `${messages[locale].Site.analyticsOptOut.title} · ${siteIdentity.name}`,
-    robots: { index: false, follow: false },
-  }
+export const metadata: Metadata = {
+  title: `${copy.analyticsOptOut.title} · ${siteIdentity.name}`,
+  robots: { index: false, follow: false },
 }
 
 export default async function AnalyticsOptOutPage() {
@@ -25,14 +23,13 @@ export default async function AnalyticsOptOutPage() {
   }
 
   const locale = await getSavedLocale()
-  const t = messages[locale].Site
 
   return (
     <Container>
       <div className={`content-enter ${styles.content}`}>
-        <Heading>{t.analyticsOptOut.title}</Heading>
-        <AnalyticsPreference messages={t.analyticsOptOut} />
-        <a href={`/${locale}`}>{t.home}</a>
+        <Heading>{copy.analyticsOptOut.title}</Heading>
+        <AnalyticsPreference messages={copy.analyticsOptOut} />
+        <a href={`/${locale}`}>{copy.home}</a>
       </div>
     </Container>
   )
