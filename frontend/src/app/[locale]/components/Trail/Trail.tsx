@@ -70,22 +70,17 @@ export function Trail({ locale }: { locale: Locale }) {
       return
     }
 
-    const sources = (selector: string) =>
-      Array.from(trail.querySelectorAll<SVGImageElement>(selector), (image) => image.href.baseVal)
-    const lightImages = sources('[data-home-positioned-art] image, image[data-home-positioned-art]')
-    const scenes = sources('[data-home-reveal] image')
+    const images = trail.querySelectorAll<SVGImageElement>(
+      '[data-home-positioned-art] image, image[data-home-positioned-art]',
+    )
 
     let mounted = true
     trail.dataset.homePositionPending = ''
-    trail.dataset.homePending = ''
-    void Promise.allSettled(lightImages.map((source) => decodeHomeImage(source))).finally(() => {
+    void Promise.allSettled(
+      Array.from(images, (image) => decodeHomeImage(image.href.baseVal)),
+    ).finally(() => {
       if (mounted) {
         delete trail.dataset.homePositionPending
-      }
-    })
-    void Promise.allSettled(scenes.map((source) => decodeHomeImage(source))).finally(() => {
-      if (mounted) {
-        delete trail.dataset.homePending
       }
     })
 
@@ -97,7 +92,6 @@ export function Trail({ locale }: { locale: Locale }) {
   return (
     <svg
       ref={svg}
-      data-home-pending=""
       data-home-position-pending=""
       className={styles.land}
       aria-hidden="true"
@@ -140,17 +134,17 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
         </g>
       </defs>
       <path data-walk="" d={walk} fill="none" />
-      <g transform={forest.transform} data-home-reveal="">
+      <g transform={forest.transform} data-home-positioned-art="">
         {sceneImage('spruce')}
       </g>
       <path className={styles.approach} d={start} data-home-positioned-art="" />
       <use href="#walker" data-layer="forest" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-reveal="">
+      <g transform={mountain.transform} data-home-positioned-art="">
         <circle cx="151" cy="110" r="52" fill="#f39200" opacity=".6" />
       </g>
       <path className={styles.path} d={middle} data-home-positioned-art="" />
       <use href="#walker" data-layer="behind" data-home-positioned-art="" visibility="hidden" />
-      <g transform={mountain.transform} data-home-reveal="">
+      <g transform={mountain.transform} data-home-positioned-art="">
         {sceneImage('fjall')}
       </g>
       <g data-ground="">
@@ -159,19 +153,19 @@ function Landscape({ layout, locale }: { layout: Layout; locale: Locale }) {
       <path className={styles.path} d={lower} data-home-positioned-art="" />
       <path className={styles.path} d={finish} data-home-positioned-art="" />
       <use href="#walker" data-layer="far" data-home-positioned-art="" visibility="hidden" />
-      <g transform={bog.transform} data-home-reveal="">
+      <g transform={bog.transform} data-home-positioned-art="">
         {sceneImage('mire')}
       </g>
       <use href="#walker" data-layer="near" data-home-positioned-art="" visibility="hidden" />
-      <g transform={forest.transform} data-home-reveal="">
+      <g transform={forest.transform} data-home-positioned-art="">
         {sceneImage('spruce-front')}
         <Fire />
       </g>
-      <g transform={mountain.transform} data-home-reveal="">
+      <g transform={mountain.transform} data-home-positioned-art="">
         {sceneImage('fjall-front')}
         <Swarm />
       </g>
-      <g transform={bog.transform} data-home-reveal="">
+      <g transform={bog.transform} data-home-positioned-art="">
         {sceneImage('mire-front')}
         <Moose />
       </g>
