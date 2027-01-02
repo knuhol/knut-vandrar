@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 
 import { getAnalyticsLocale } from './locale'
 import { AnalyticsPreference } from './AnalyticsPreference'
@@ -7,6 +8,7 @@ import { Container } from '@/components/Container/Container'
 import { Heading } from '@/components/Heading/Heading'
 import { messages } from '@/i18n/messages'
 import { siteIdentity } from '@/config/site'
+import { hasSession } from '@/admin/security'
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getAnalyticsLocale()
@@ -18,6 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AnalyticsOptOutPage() {
+  if (!(await hasSession())) {
+    redirect('/admin')
+  }
+
   const locale = await getAnalyticsLocale()
   const t = messages[locale].Site
 

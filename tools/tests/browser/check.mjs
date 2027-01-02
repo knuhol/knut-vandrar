@@ -127,6 +127,41 @@ async function signIn(context) {
   assert.equal(response.status(), 200, 'Synthetic admin sign-in failed')
 }
 
+async function checkAnalyticsOptOut() {
+  const context = await contextFor(390, false, 'en')
+  const url = origin + '/analytics/opt-out'
+  try {
+    const anonymous = await context.request.get(url, { maxRedirects: 0 })
+    assert.equal(anonymous.status(), 307)
+    assert.equal(new URL(anonymous.headers().location, origin).pathname, '/admin')
+    assert.match(anonymous.headers()['x-robots-tag'], /noindex/)
+
+    await signIn(context)
+    const page = await context.newPage()
+    const response = await page.goto(url)
+    assert.equal(response?.status(), 200)
+    assert.match(response.headers()['cache-control'], /no-store/)
+    assert.match(response.headers()['x-robots-tag'], /noindex/)
+    assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/)
+    await page.getByText('Analytics is off for this website in this browser.').waitFor()
+    assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), '1')
+    await page.getByRole('button', { name: 'Turn analytics back on' }).click()
+    assert.equal(await page.evaluate(() => localStorage.getItem('umami.disabled')), null)
+
+    const cookies = await context.cookies(url)
+    const logout = await context.request.delete(origin + '/api/admin/auth', {
+      headers: { Origin: origin },
+    })
+    assert.equal(logout.status(), 200)
+    await context.addCookies(cookies)
+    const revoked = await context.request.get(url, { maxRedirects: 0 })
+    assert.equal(revoked.status(), 307)
+    assert.equal(new URL(revoked.headers().location, origin).pathname, '/admin')
+  } finally {
+    await context.close()
+  }
+}
+
 async function contextFor(width, authenticated, locale, forcedColors = 'none', timezoneId = 'UTC') {
   const context = await browser.newContext({
     ...(authenticated && editorSession ? { storageState: editorSession } : {}),
@@ -469,6 +504,8 @@ try {
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   })
   await checkNotFoundLanguage(browser, origin)
+  await checkAnalyticsOptOut()
+  console.log('Verified admin-only, unlisted analytics opt-out and re-enable')
   await checkAdminIcons(browser, origin, signIn)
   await checkStreaming(browser, origin, api, signIn)
   await checkImages(browser, origin, api)

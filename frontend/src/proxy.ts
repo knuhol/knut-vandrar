@@ -10,6 +10,7 @@ export default function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === '/analytics/opt-out') {
     const response = NextResponse.next()
     response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    response.headers.set('Cache-Control', 'private, no-store')
 
     return response
   }
