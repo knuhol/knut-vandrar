@@ -26,13 +26,11 @@ type Props = {
   ongoing: boolean
 }
 
-const routeIcon = <IconRoute className={styles.route} aria-hidden />
-
 async function PlannedRoute({ id, locale }: { id: string; locale: Locale }) {
   const path = await plannedOutline(id, locale)
 
   return path ? (
-    <svg className={styles.route} viewBox="0 0 100 80" aria-hidden="true">
+    <svg viewBox="0 0 100 80">
       <path
         d={path}
         fill="none"
@@ -43,7 +41,7 @@ async function PlannedRoute({ id, locale }: { id: string; locale: Locale }) {
       />
     </svg>
   ) : (
-    routeIcon
+    <IconRoute />
   )
 }
 
@@ -157,9 +155,17 @@ export function Highlights({ locale, selection, film, pick, season, ongoing }: P
             href={hikePath(locale, hike.slug)}
           >
             {planned ? (
-              <Suspense fallback={routeIcon}>
-                <PlannedRoute id={hike.id} locale={locale} />
-              </Suspense>
+              <span className={styles.route} aria-hidden="true">
+                <Suspense
+                  fallback={
+                    <noscript>
+                      <IconRoute />
+                    </noscript>
+                  }
+                >
+                  <PlannedRoute id={hike.id} locale={locale} />
+                </Suspense>
+              </span>
             ) : (
               <div className={styles.media}>
                 <HighlightCover
