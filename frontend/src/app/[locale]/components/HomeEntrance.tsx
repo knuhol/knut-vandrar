@@ -183,7 +183,9 @@ export function HomeEntrance({ className, children }: { className: string; child
       await Promise.allSettled(fading.map((animation) => animation.finished))
 
       if (!disposed) {
-        compassTimer = window.setTimeout(() => setPhase('complete'), COMPASS_DELAY_MS)
+        compassTimer = window.setTimeout(() => {
+          setPhase('complete')
+        }, COMPASS_DELAY_MS)
       }
     }
     const frame = window.requestAnimationFrame(() => {
