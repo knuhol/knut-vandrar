@@ -128,3 +128,19 @@ with its own configuration and migrates. The deployment job confirms the promoti
 at the selected DEV revision. The host launcher locks the environment, checks the branch tip and waits
 for service health. Prepare and verify matching data before the owner merges a release that requires
 a storage change. Use [matched recovery](database-backups.md) for rollback.
+
+### Production deployment page
+
+The owner provisions the responder and the scoped `knut-vandrar-deployment-maintenance` helper
+before deploying application code that calls it. Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
+for provisioning and recovery. No new application environment variables or DEV privileges are required.
+
+Production builds its images while the current containers continue serving. The deploy script then
+activates its own 503 hold, confirms Traefik serves it, and replaces the containers. Compose health
+and the existing translation-worker credential check must pass before the script clears its hold.
+An active planned window or previous deployment hold blocks a new deployment before it replaces services.
+
+If a deployment fails or is cancelled after activation, the hold remains. The owner verifies the
+intended release or a safe rollback before clearing the hold. Do not retry a release by discarding
+the hold while readiness is unknown. Use the existing database recovery and maintenance locks for
+any rollback involving data.
