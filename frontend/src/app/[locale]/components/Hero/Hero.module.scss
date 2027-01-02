@@ -32,6 +32,7 @@
   }
   bottom: 42px;
   overflow: clip;
+  background: linear-gradient(#43564e, #263d32 56%, #192921);
   &::after {
     content: '';
     position: absolute;
@@ -44,6 +45,20 @@
     object-fit: cover;
     object-position: var(--position, center);
     filter: saturate(0.88) contrast(1.035);
+  }
+  // Lift a light veil on the first photo without delaying its paint.
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    &[data-slide='active']::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: #43564e;
+      opacity: 0;
+      transition: opacity var(--duration-image-reveal) var(--ease-entrance);
+    }
+    &[data-slide='active'][data-ready='false']::after {
+      opacity: 0.22;
+    }
   }
   &[data-slide='inactive'] {
     z-index: 1;
@@ -235,7 +250,9 @@
   }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     img {
-      transition: scale 300ms ease;
+      transition:
+        opacity var(--duration-image-reveal) var(--ease-entrance),
+        scale 300ms ease;
     }
     &:hover img {
       scale: 1.025;
@@ -252,6 +269,7 @@
   width: 91%;
   margin: 4.5% auto 0;
   aspect-ratio: 1;
+  background: var(--color-beige);
   position: relative;
   overflow: clip;
   img {

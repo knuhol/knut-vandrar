@@ -229,6 +229,8 @@ export function HeroPhotoSlideshow({
     >
       <div className={styles.sky}>
         {slides.map((index) => {
+          const isActive = index === active
+          const isBackground = !isActive && activeReady
           const photo = heroPhotos[index]
           const [small, medium, large, wide] = photo.sources
           const desktopSources = `${small.src} 960w, ${medium.src} 1600w, ${large.src} 2560w, ${wide.src} 3840w`
@@ -238,7 +240,8 @@ export function HeroPhotoSlideshow({
               key={medium.src}
               className={styles.slide}
               data-photo={index}
-              data-slide={index === active ? 'active' : 'inactive'}
+              data-slide={isActive ? 'active' : 'inactive'}
+              data-ready={isActive ? activeReady : Boolean(pendingReady)}
             >
               <source media={responsiveMedia.fullHikeCover} type="image/avif" srcSet={wide.src} />
               <source media={responsiveMedia.tablet} srcSet={desktopSources} sizes="100vw" />
@@ -248,11 +251,14 @@ export function HeroPhotoSlideshow({
                 alt=""
                 fill
                 unoptimized
-                loading="lazy"
-                fetchPriority={index === active ? 'high' : 'low'}
+                loading={isBackground ? 'lazy' : 'eager'}
+                fetchPriority={isBackground ? 'low' : 'high'}
                 style={{ '--position': photo.position } as React.CSSProperties}
-                onLoad={() => {
-                  if (index === active) {
+                onLoad={(event) => {
+                  if (event.currentTarget.naturalWidth === 0) {
+                    return
+                  }
+                  if (isActive) {
                     setActiveLoaded(true)
 
                     return

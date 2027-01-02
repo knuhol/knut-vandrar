@@ -1,14 +1,17 @@
 'use client'
 
-import Image from 'next/image'
 import { useState } from 'react'
+import { RevealImage } from '@/components/RevealImage/RevealImage'
 
 export function HighlightCover({ src, fallback }: { src: string; fallback: string }) {
   const [failed, setFailed] = useState(false)
+  const source = failed ? fallback : src
   return (
-    <Image
-      src={failed ? fallback : src}
+    <RevealImage
+      key={source}
+      src={source}
       alt=""
+      fit="cover"
       fill
       unoptimized
       onError={(event) => {
