@@ -131,17 +131,11 @@ a storage change. Use [matched recovery](database-backups.md) for rollback.
 
 ### Production deployment page
 
-Before promoting this change, the owner verifies that the production GitHub environment uses a
-production-only Unix identity and SSH key. The owner provisions the responder and grants that identity
-access to the scoped `knut-vandrar-deployment-maintenance` helper. The existing `SERVER_USER` and
-`SERVER_SSH_KEY` settings identify the caller. Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
+Before promoting this change, the owner verifies the updated Traefik responder and grants the
+existing deploy account the scoped `knut-vandrar-deployment-maintenance` helper. Deploy and
+restore keep the current account and share the existing `prod.lock` and `prod.restore`.
+Follow the [shared infrastructure operations guide](https://github.com/knuhol/knut-infra/blob/main/docs/operations.md#production-deployment-holds)
 for provisioning, responder verification and recovery.
-
-Verify that production deployment and the owner’s production restore procedure use the same
-effective state directory and can both see `prod.lock` and `prod.restore`. If changing the
-production Unix identity, first pause deployment and restore and reconcile any existing hold
-under its current lock. Bring both callers onto the same owner-verified state and permissions
-before enabling the new identity in GitHub. Follow the [restore lock procedure](database-backups.md#restore-and-cutover).
 
 Production builds its images while the current containers continue serving. The deploy script then
 activates its own 503 hold, confirms Traefik serves it, and replaces the containers. Compose health

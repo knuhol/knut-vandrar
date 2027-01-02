@@ -251,18 +251,49 @@ class ReleaseGit(unittest.TestCase):
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         for name, body in (
-            ("flock", "exit 0"),
+            ("flock", 'test "$SCENARIO" != locked'),
+            ("sleep", "exit 0"),
             (
                 "sudo",
-                'test "$1" = -n && test "$2" = /usr/local/sbin/knut-vandrar-deployment-maintenance',
+                """set -eu
+test "$1" = -n && test "$2" = /usr/local/sbin/knut-vandrar-deployment-maintenance
+case "$3" in
+  begin)
+    test "$SCENARIO" != planned && test ! -e "$CALL_LOG.hold" || exit 1
+    printf "%s" "$4" > "$CALL_LOG.hold"
+    ;;
+  finish)
+    test "$(cat "$CALL_LOG.hold")" = "$4"
+    rm "$CALL_LOG.hold"
+    ;;
+  *) exit 2 ;;
+esac
+""",
             ),
-            ("curl", "printf 'HTTP/2 503\\r\\nX-Knut-Deployment: active\\r\\n'"),
+            (
+                "curl",
+                """test -f "$CALL_LOG.hold" || exit 1
+printf 'HTTP/2 503\r\n'
+if [ "$SCENARIO" != activation ]; then
+  printf 'X-Knut-Deployment: active\r\n'
+fi
+""",
+            ),
             (
                 "docker",
-                'printf "%s %s\\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"\n'
-                'case " $* " in\n'
-                '  *" exec "*) test -f "$CALL_LOG.worker-ready" ;;\n'
-                "esac",
+                """printf "%s %s\n" "$NEXT_PUBLIC_SOURCE_REVISION" "$*" >> "$CALL_LOG"
+case " $* " in
+  *" build "*) test "$SCENARIO" != build ;;
+  *" up --no-build "*)
+    test -f "$CALL_LOG.hold" || exit 1
+    case "$SCENARIO" in
+      unhealthy) exit 1 ;;
+      cancelled) kill -TERM "$PPID" ;;
+    esac
+    ;;
+  *" exec "*) test -f "$CALL_LOG.worker-ready" ;;
+esac
+""",
             ),
         ):
             stub = bin_dir / name
@@ -292,14 +323,14 @@ class ReleaseGit(unittest.TestCase):
         env.pop("COMPOSE_PROFILES", None)
         launcher = (ROOT / "scripts/deploy.sh").read_text()
 
-        def deploy(environment, target, revision):
+        def deploy(environment, target, revision, scenario="success"):
             return subprocess.run(
                 ["bash", "-s", "--", environment, revision],
                 input=launcher,
                 check=False,
                 text=True,
                 capture_output=True,
-                env=env | {"TARGET": target},
+                env=env | {"TARGET": target, "SCENARIO": scenario},
                 cwd=self.checkout,
             )
 
@@ -309,6 +340,7 @@ class ReleaseGit(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.result)
         self.assertFalse(calls.exists())
         ready = tmp / "calls.worker-ready"
+        hold = tmp / "calls.hold"
         for environment, target, project, revision in (
             ("dev", "development", "knut-vandrar-dev-beta-001", self.source),
             ("prod", "production", "knut-vandrar-prod", self.result),
@@ -318,6 +350,8 @@ class ReleaseGit(unittest.TestCase):
                 self.assertNotEqual(failed.returncode, 0)
                 self.assertIn("requires a running translation-worker", failed.stderr)
                 self.assertNotIn("Deployed", failed.stdout)
+                self.assertEqual(hold.exists(), environment == "prod")
+                hold.unlink(missing_ok=True)
 
                 calls.write_text("")
                 ready.touch()
@@ -325,6 +359,7 @@ class ReleaseGit(unittest.TestCase):
                 ready.unlink()
                 self.assertEqual(current.returncode, 0, current.stderr)
                 self.assertIn(f"Deployed {environment} at {revision}", current.stdout)
+                self.assertFalse(hold.exists())
                 self.assertEqual(self.git("rev-parse", "HEAD"), revision)
 
                 prefix = (
@@ -347,3 +382,33 @@ class ReleaseGit(unittest.TestCase):
                         prefix + 'exec -T translation-worker sh -c test -n "$OPENAI_API_KEY"',
                     ],
                 )
+
+        restore = tmp / "state" / "knut-vandrar" / "prod.restore"
+        cases = {
+            "locked": (False, False),
+            "restore": (False, False),
+            "build": (False, False),
+            "planned": (False, False),
+            "retained": (True, False),
+            "activation": (True, False),
+            "unhealthy": (True, True),
+            "cancelled": (True, True),
+        }
+        ready.touch()
+        for scenario, (kept_hold, attempted_replacement) in cases.items():
+            with self.subTest(scenario=scenario):
+                calls.write_text("")
+                if scenario == "restore":
+                    restore.touch()
+                if scenario == "retained":
+                    hold.write_text("existing hold")
+                failed = deploy("prod", "production", self.result, scenario)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertEqual(hold.exists(), kept_hold)
+                self.assertEqual("up --no-build" in calls.read_text(), attempted_replacement)
+                if scenario == "retained":
+                    self.assertEqual(hold.read_text(), "existing hold")
+                if scenario == "restore":
+                    self.assertTrue(restore.is_file())
+                hold.unlink(missing_ok=True)
+                restore.unlink(missing_ok=True)

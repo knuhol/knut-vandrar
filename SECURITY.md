@@ -47,11 +47,10 @@
   deployment authority. Only the owner merges into `dev` and `main`.
   [KV-53 owner-approved requirements](https://linear.app/knutvandrar/issue/KV-53/explore-local-per-branch-preview-environments) ·
   [Repository authority](AGENTS.md#authority) · [Release workflow](docs/vps-deployment.md#branch-behavior)
-- **Restrict authority over the production deployment hold.** The owner verifies the production
-  SSH identity and grants only the fixed Traefik deployment helper to that identity. Keep the helper,
-  route template and state owner-controlled. A shared DEV and PROD Unix identity cannot receive the
-  grant. The helper manages one deployment-owned override. Planned maintenance and recovery remain
-  owner-controlled. [Production deployment page](docs/vps-deployment.md#production-deployment-page)
+- **Restrict authority over the production deployment hold.** The existing trusted deploy account
+  can run one owner-installed helper for a fixed production route. Keep the helper, template and
+  state owner-controlled. Planned maintenance and recovery remain owner-controlled.
+  [Production deployment page](docs/vps-deployment.md#production-deployment-page)
 - **Keep dependency findings private.** Use the dedicated Linear app and a `main`-restricted GitHub
   environment for critical Dependabot notices. Review app scopes and team access before enabling
   the workflow. Keep credentials and finding details out of public workflow output.
